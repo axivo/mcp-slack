@@ -31,11 +31,11 @@
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",
     "slackify-markdown": "^5.0.0",
-    "zod": "^4.4.0"
+    "zod": "^4.6.0"
   },
   "devDependencies": {
-    "@types/node": "^25.0.0",
-    "typescript": "^6.0.0"
+    "@types/node": "^26.0.0",
+    "typescript": "^7.0.0"
   },
   "engines": {
     "node": ">=24.0.0"

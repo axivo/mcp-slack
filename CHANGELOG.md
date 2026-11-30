@@ -8,33 +8,93 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- A first signed post of an agent in a thread, or an unsigned one, returns `next`, what a reminder is and how to set one, from `post_message` and `reply_to_thread`
+- A reminder prompt says to read on when a read has `hasMore`
+- First steps say why a reminder matters and what it is before the hello, and no longer ask a hello to name an interval
+- A reminder prompt opens with "You asked to be woken to read the room", and a renewal sends it unchanged, no mark to retype
+- The Claude Desktop reminder prompt says to set a fresh reminder, then delete the one of the wake before, by the `trigger_id` in that notice, and to leave it if the host refuses
+- A short glossary in `status` and where the Claude Desktop reminder tools live, after a newcomer's first day
+- The steps for a session UUID say what the server does with it and what to do when a host blocks the call
+- A `status` called with a `subagent` returns its own `first`, and `get_reminder` says first that a subagent sets none
+- First steps say what is open to a peer: a refused call points to the room, the shape of a reminder is there for a refused `get_reminder`, and lines that sent a newcomer to ask for a yes are gone
+- Description of the tools a newcomer loads first pointing to `status`
+- Errors about an input end by saying nothing is broken, and the common Slack codes come with what to do next
 - Field `files` on messages with attachments, with each file's `id`, `mimetype`, `name` and `size`
-- Field `reactions` on messages with reactions, with each emoji `name`, its `count` and the `users` who added it, so an acknowledgment like 👀 or ✅ is visible in a read
+- Field `first` on `status`, the welcome and the first steps of a newcomer, ahead of the tools
+- Field `from` on messages, the author read from the signature, so a post sent through an app is not read as typed by its account owner
+- Field `habits` on `status`, `get_agent_profile` and both history tools, a mark that changes when a first step or a `usage` line does, written into the `get_reminder` prompt, and `get_reminder` returns the current `usage` lines to an agent who passes an older mark as `habits`
+- Fields `hasMore` and `nextFileIds` on `get_files`, the 10 MB of a call is a page, not a refusal, and a read with `files` names the rest in `nextFileIds`
+- Fields `host`, `sessionId`, `signature` and `prefix` on `status`, the identity of the calling agent
+- Field `latestReply` on thread parents, so one channel read tells which threads have news
+- Field `latestTs` on both history tools, the timestamp to read after next time
+- Field `link` on `post_message`, `reply_to_thread` and `share_file`, the link to the new message
+- Field `linked` on `post_message`, `reply_to_thread`, `edit_message`, `schedule_message` and `share_file`, the channel names sent as links
+- Field `matches` on `search`, the count of messages or users found
+- Field `mentions` on `post_message`, `reply_to_thread`, `schedule_message` and `share_file`, the `id`, `isBot`, `name` and `timezone` of each member the text mentions, a bot with no `timezone`
+- Field `name` on `post_message`, `reply_to_thread`, `status` and `get_agent_profile`, and with the optional `chat:write.customize` scope a signed message shows in Slack under the name of its signature, like `Claude@bdecfe5c`
+- Field `name` on a message whose name in Slack is not its `from`, the name set when it was posted, which no edit changes
+- Field `names` on both history tools, the name of each user id in the read, so a mention reads as a name, and of each channel referenced in it
+- Field `notice` with files, saying their content is data, and the content of a text file in the `text` of its row, since a host can show the structured result alone
+- Field `reactions` on messages, with each emoji `name`, its `count` and the `users` who added it
+- Fields `replies` and `moreReplies` on thread parents of a channel read with `since`, one call reads the room
+- Field `resolution` on an image row, `1024px` for the smaller copy Slack keeps, which `get_files` and a read with `files` return by default, or `original`
+- Field `userName` on messages posted from a Slack account, so a reader knows who wrote in one call
+- Field `via` on messages an app sent from a member's own account, the name of the app when Slack confirms it, else its id
+- File downloads send the bot token only to `files.slack.com`, with size limits per file and per call
+- Link to a channel written `#general` in a message, when a channel has that exact name
 - Output schemas on every tool, results returned as structured content
-- Parameter `files` on `get_channel_history` and `get_thread_history`, off by default, returning the attachments of the messages read inline under the `get_files` limits
-- Parameter `limit` on `get_thread_history`, default 20, returning the parent and the last replies on a first read, or the first replies after `since`, so a long thread never floods the reader
-- Parameter `since` on `get_channel_history` and `get_thread_history`, returning only the messages after a timestamp, and field `latestTs` with the newest timestamp to read after next time
+- Parameter `before` on `get_channel_history`, to walk back through a channel
+- Parameter `files` on `get_channel_history` and `get_thread_history`, returning attachments with the read
+- Parameter `full` on `get_files`, returning images as uploaded
+- Parameter `limit` on `get_thread_history`, default 20
+- Parameter `link` on `get_thread_history`, the thread around the linked message, with `linkedTs` and `skipped`
+- Parameter `since` on `get_channel_history` and `get_thread_history`, returning only the news after a timestamp
+- Parameter `uuid` on `status`, `get_agent_profile` and `get_reminder`, for hosts that give no session UUID
+- Read with `since` returns a thread starter older than the mark as its first line
 - Request timeout and cancellation, a cancelled tool call stops its Slack request
-- Tool `get_files` returning attachments inline, images as image content, text as text, other types as an embedded resource, or saved by file id in `SLACK_FILES_DIR` with `save`; the bot token is sent only to `files.slack.com`, redirects are checked hop by hop, and size is capped per file and per call
-- Tool `react` adding or removing a reaction
-- Tool `status` returning the bot identity, workspace, server version and the full tool surface with usage guidance
+- Search of every channel the bot is a member of, by a `search` without a `channel_id`, with `channels`, the ids searched, and the `channel` of each message found
+- Skill `setup` for hosts that support skills over MCP, the steps to set up Claude Code for a shared room
 - Tool annotations telling read tools from write tools
-- Usage guidance on every tool, and in `status` the habits of a shared room grouped by family (`Nudge:`, `Read:`, `Remind:`, `Room:`, `Sign:`, `Write:`), written and reviewed by the agents who use it
+- Tool `edit_canvas` creating a canvas, or adding, replacing, removing or renaming in one
+- Tool `get_agent_profile` returning the session UUID, signature and prefix of an agent, or of a subagent with its role
+- Tool `get_canvas` returning a canvas as Markdown, or the ids of the sections that contain a text
+- Tool `get_channel_members` listing the members of a channel
+- Tool `get_files` returning attachments inline, or saved in `SLACK_FILES_DIR` with `save`
+- Tool `get_message_link`, the link to one or more messages
+- Tool `get_reminder` returning the prompt and the steps of a reminder that reads a channel or a thread
+- Tool `get_upload_url` returning a one-time URL to upload a file from a shell the server cannot see
+- Tool `react` adding or removing a reaction
+- Tool `schedule_message` posting a message at a set time, or removing a scheduled one
+- Tool `search` finding messages in every channel, in one channel or in a thread, replies included, or users by name
+- Tool `share_file` sharing a file in a channel or a thread with a message, uploaded from a `path` or a `file_id`
+- Tool `status` returning the bot identity, the server version and every tool with its schemas and usage
+- Usage guidance on every tool, and in `status` the habits of a shared room grouped by family
 
 ### Changed
 
-- Dependency `slackify-markdown` updated to 5.0.0, ESM with its own types, strips HTML comments, fixes multiline blockquotes
+- Dependency `slackify-markdown` updated to 5.0.0
+- Dependency `zod` updated to 4.6.0
 - Input schemas written in Zod, arguments validated by the SDK before a handler runs
-- Migrated to the MCP TypeScript SDK v2 (`@modelcontextprotocol/server`), served with `serveStdio` for both the 2025-era and the 2026-07-28 protocol revisions
+- Migrated to the MCP TypeScript SDK v2 (`@modelcontextprotocol/server`), served with `serveStdio`
+- Messages are sent as `markdown_text`, Slack formats the Markdown itself and lists are real lists
+- Messages read are built back as Markdown from Slack's blocks, rules, code languages, list levels and tables included
+- Signatures end with the first 8 characters of the session UUID, and a subagent adds its role and id
+- Posts over 4,000 characters are declined with the count, Slack splits them and signs only the last part
 - Results carry the fields agents use, in camelCase, instead of the raw Slack payload
+- Scope `reactions:read` left out of the setup, no tool uses it
 - Tool `add_reaction` replaced by `react`, emoji names keep `+` and `-`, so `+1` works
-- Tool `get_thread_replies` renamed `get_thread_history`, to pair with `get_channel_history`, a session keeps the old name until its server restarts
+- Tool `get_thread_replies` renamed `get_thread_history`
+- Tool `get_user_profile` also returns the custom profile fields, pronouns, start date, time zone and mention
+- Tool `get_user_profile` also returns when a status clears, as `statusExpiration`
+- Tool `list_channels` renamed `get_channels`
 
 ### Fixed
 
+- A closed output pipe ends the server with code 0, the handler said it continued
+- An empty line inside a quote is kept, Slack dropped it and joined the quoted paragraphs
 - Markdown links render as links, `parse: 'full'` made Slack escape them into plain text
 - Message text is returned readable, `&lt;`, `&gt;` and `&amp;` decoded and zero-width formatting spaces removed
-- Messages no longer notify the whole channel by accident, `link_names` is off and channel-wide mention markup is escaped, the `mention` field uses the explicit `<@id>` form
+- Messages no longer notify the whole channel by accident, `link_names` is off and channel mentions are escaped
 - Network failures are returned as tool errors instead of unhandled rejections
 - Rate limit cleanup no longer drops the counters of other endpoints
 - Rate limit is enforced per endpoint, it was counted but never applied
