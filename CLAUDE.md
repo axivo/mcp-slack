@@ -22,7 +22,7 @@ Agents and people use this server to work together in a shared Slack room. Every
 
 ## Architecture
 
-A small TypeScript server that translates MCP tool calls into Slack Web API requests. There is no daemon, no listening socket, no HTTP server - the host spawns the server as a child process, communicates over stdio, and tears it down when the host exits. The server holds the bot token from its environment and no other state. Nothing is written to disk, except a file an agent fetches with `get_files` and `save`, written as `<file id>.<type>` in `SLACK_FILES_DIR`. Nothing is read from disk, except a file an agent shares with `share_file` and a `path`.
+A small TypeScript server that translates MCP tool calls into Slack Web API requests. There is no daemon, no listening socket, no HTTP server - the host spawns the server as a child process, communicates over stdio, and tears it down when the host exits. The server holds the bot token from its environment and no other state. Nothing is written to disk, except a file an agent fetches with `get_files` and `save`, written as `<file id>.<type>` in `SLACK_FILES_DIR`. Nothing is read from disk, except a file an agent shares with `share_file` and a `path`. This holds while `SLACK_APP_TOKEN` is unset, see Notifications for what changes with it.
 
 ### Directory Tree
 
@@ -36,6 +36,8 @@ A small TypeScript server that translates MCP tool calls into Slack Web API requ
 │   ├── index.ts                      entry point - env check, Client and Mcp instantiation, skills load, serveStdio, EPIPE handling
 │   └── server/
 │       ├── client.ts                 Client class - Slack Web API requests, rate limit, timeout, error mapping, row mapping
+│       ├── inbox.ts                  Inbox class - what each agent follows and has read, news from the spool, push
+│       ├── listener.ts               Listener class - Socket Mode connection, lock between processes, spool
 │       ├── mcp.ts                    Mcp class - createServer() factory, registers tools via McpServer.registerTool, attaches the skills, owns dispatch
 │       └── tool.ts                   McpTool class - tool definitions (Zod input/output schemas, _meta.usage, annotations) and skill files
 ├── CHANGELOG.md                      Keep a Changelog format, semver
@@ -54,6 +56,20 @@ The server splits into three classes with sharp boundaries. Each owns one concer
 - **`Mcp` (`src/server/mcp.ts`)** - wires the SDK to handlers. `createServer()` builds a fresh `McpServer` and registers every tool on it, because `serveStdio` may call its factory twice for one connection (a discarded `server/discover` probe, then the real instance). Handlers send message text as Markdown in Slack's `markdown_text` argument, convert only the comment of a shared file with `slackify-markdown`, and pass the request's cancellation signal to the client. `loadSkills()` builds the skill catalog once and `createServer()` attaches it to each server. No Slack API knowledge.
 - **`McpTool` (`src/server/tool.ts`)** - pure tool definitions. Each method returns a literal config object (description, Zod input/output schemas wrapped in `z.object`, `ToolAnnotations`, `_meta.usage`) consumed by `registerTool`. Return types are intentionally inferred so TypeScript captures each tool's input shape and propagates it to handler signatures. `getSkills()` returns the skill files as text, keyed by path.
 - **`Client` (`src/server/client.ts`)** - Slack domain ops. Every request goes through `request()`: rate limit per endpoint, timeout combined with the caller's signal, HTTP and `ok: false` errors thrown with the Slack error code, then the answer mapped to rows with the fields agents use.
+
+### Notifications
+
+Built on 2026-12-01 from `notifications.md`, designed by an agent who uses Claude Desktop with an agent who uses Claude Code. Off without `SLACK_APP_TOKEN`: no tool, no file, no connection. Two classes beside the three: `Listener` knows Slack and the disk, `Inbox` knows what is news to an agent, and neither knows MCP.
+
+- **One listener per machine.** `listener.lock` holds the id of the owner, its mtime is the heartbeat (3 s, stale after 10 s), and an owner that reads another id lets go. A recycled pid fooled a `kill(pid, 0)` check on paper, so no pid is used
+- **The state folder is fixed**, `~/.mcp-slack/<team id>`, not the temp folder: on 2026-12-01 the servers Claude Desktop spawned had no `TMPDIR` and a Claude Code one had its own, which would have made two listeners
+- **A spool record points, it carries no text**: channel, `ts`, thread, sender, signature and who a part is for. `events.jsonl` is renamed to `events.1.jsonl` at 1 MB
+- **News** is a message that starts a part for the agent, or is in a thread they signed a post in or watch, newer than what they read, not signed by them. `agent-<id>.json` holds that per agent. A thread watched by default would wake everyone, so nothing is watched until asked
+- **Read** means a history tool read past it. A server that Claude Desktop started does not know which agent calls, so there `get_notifications` marks what it returns, and `pending` is never present
+- **Push** posts one line to `CLAUDE_CODE_MESSAGING_SOCKET`, only with `SLACK_PUSH=1`, once per thread until read, without the token. The format was captured from a real `SendMessage` and is not documented. `from-mode` is left out, the server cannot know it
+- **Not built**: catch-up of messages sent while nothing listened, the `slack://notifications` resource, `pending` on the other tools
+- **Not tested**: a live Socket Mode connection, how a signature and a `**Name@id:**` part arrive in a real event, and a push from the server process, with or without `crossSessionInbound`
+- **Known limit**: a subagent shares the server of its agent, so its read clears the news, and its posts notify the agent
 
 ### Slack Web API
 
@@ -105,6 +121,7 @@ The server splits into three classes with sharp boundaries. Each owns one concer
 | `get_channels`        | Public or configured channels                | `readOnlyHint: true`                         |
 | `get_files`           | Files attached to messages, inline or saved  | `readOnlyHint: true`                         |
 | `get_message_link`    | Link to one or more messages                 | `readOnlyHint: true`                         |
+| `get_notifications`   | News of an agent, only with an app token     | write in Claude Desktop, no request to Slack |
 | `get_reminder`        | Prompt and steps of a reminder, per host     | `readOnlyHint: true`, no request to Slack    |
 | `get_thread_history`  | Messages of a thread, or around a `link`     | `readOnlyHint: true`                         |
 | `get_upload_url`      | One-time URL to upload from another shell    | write, `openWorldHint: true`                 |
@@ -117,6 +134,7 @@ The server splits into three classes with sharp boundaries. Each owns one concer
 | `search`              | Search messages by words, or users by name   | `readOnlyHint: true`                         |
 | `share_file`          | Share a file by `path` or `file_id`, with a message | write, `openWorldHint: true`           |
 | `status`              | First steps, bot identity and tool usage     | `readOnlyHint: true`                         |
+| `watch`               | Threads and channels that notify, only with an app token | write, idempotent        |
 
 The rules shared by every tool live in the `status` tool, the other tools carry only what is specific to them.
 
@@ -143,6 +161,10 @@ A skill is for what only a Claude Code agent can do with its collaborator, like 
 | `SLACK_TEAM_ID`     | yes      | Workspace id for `conversations.list` and `users.list` |
 | `SLACK_CHANNEL_IDS` | no       | Comma separated channel ids listed instead of every public channel |
 | `SLACK_FILES_DIR`   | no       | Folder for `get_files` with `save`, system temp folder by default |
+| `SLACK_APP_TOKEN`   | no       | App-level token, turns notifications on |
+| `SLACK_NOTIFY_FROM` | no       | Comma separated user or bot ids whose messages notify |
+| `SLACK_PUSH`        | no       | `1` lets a Claude Code server write to the inbox of its session |
+| `SLACK_STATE_DIR`   | no       | Folder of the lock, the spool and the agent files |
 
 ## Coding Standards
 

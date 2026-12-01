@@ -11,7 +11,11 @@
  */
 
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { Client } from './server/client.js';
+import { Inbox } from './server/inbox.js';
+import { Listener } from './server/listener.js';
 import { Mcp } from './server/mcp.js';
 
 /**
@@ -45,11 +49,33 @@ async function main(): Promise<void> {
     console.error('Please set SLACK_BOT_TOKEN and SLACK_TEAM_ID environment variables');
     process.exit(1);
   }
-  const mcp = new Mcp(
-    new Client(botToken, teamId, process.env.SLACK_CHANNEL_IDS, process.env.SLACK_FILES_DIR),
-    process.env.CLAUDECODE ? 'code' : 'desktop',
-    process.env.CLAUDE_CODE_SESSION_ID
-  );
+  const client = new Client(botToken, teamId, process.env.SLACK_CHANNEL_IDS, process.env.SLACK_FILES_DIR);
+  const sessionId = process.env.CLAUDE_CODE_SESSION_ID;
+  const appToken = process.env.SLACK_APP_TOKEN;
+  let inbox: Inbox | undefined;
+  if (appToken) {
+    const stateDir = process.env.SLACK_STATE_DIR || join(homedir(), '.mcp-slack', teamId);
+    const listener = new Listener({
+      appToken,
+      channelIds: process.env.SLACK_CHANNEL_IDS,
+      getSignature: (text) => client.getSignature(text),
+      notifyFrom: process.env.SLACK_NOTIFY_FROM,
+      stateDir
+    });
+    const push = process.env.SLACK_PUSH === '1' ? process.env.CLAUDE_CODE_MESSAGING_SOCKET : undefined;
+    inbox = new Inbox(stateDir, sessionId, push);
+    listener.start();
+    inbox.start();
+    const stop = () => {
+      listener.stop();
+      inbox?.stop();
+      process.exit(0);
+    };
+    process.stdin.on('close', stop);
+    process.on('SIGINT', stop);
+    process.on('SIGTERM', stop);
+  }
+  const mcp = new Mcp(client, process.env.CLAUDECODE ? 'code' : 'desktop', sessionId, inbox);
   await mcp.loadSkills();
   serveStdio(() => mcp.createServer());
 }

@@ -451,7 +451,7 @@ type SlackUser = {
   id: string;
   is_bot?: boolean;
   name?: string;
-  profile?: { api_app_id?: string; display_name?: string; real_name?: string; status_emoji?: string; status_expiration?: number; status_text?: string; title?: string };
+  profile?: { api_app_id?: string; display_name?: string; image_512?: string; image_original?: string; real_name?: string; status_emoji?: string; status_expiration?: number; status_text?: string; title?: string };
   real_name?: string;
   tz?: string;
 };
@@ -529,6 +529,8 @@ type UserProfileRow = {
   deleted: boolean;
   displayName: string;
   fields: ProfileFieldRow[];
+  imageOriginal: string;
+  imageUrl: string;
   isBot: boolean;
   mention: string;
   name: string;
@@ -1712,27 +1714,6 @@ export class Client {
   }
 
   /**
-   * Reads the reader prefix a text is signed with
-   *
-   * Only the last line counts, after the footer an app adds, so a
-   * signature quoted higher up names nobody. The old forms are read too,
-   * the full session UUID and the `\u00b7` separator.
-   *
-   * @private
-   * @param {string} text - Message text in Markdown
-   * @returns {string | undefined} Reader prefix, like `Claude@bdecfe5c` or `Developer@1a72b8eb`, `undefined` when the text is not signed
-   */
-  private getSignature(text: string): string | undefined {
-    const lines = text.split('\n').map((line) => line.trim()).filter((line) => line && !/^\W*Sent using\b/.test(line));
-    const signature = /^\u2014 Claude [\u25cb\u00b7] ([0-9a-f]{8})(?:-[0-9a-f-]{27})?(?: [\u25cb\u00b7] ([A-Z][A-Za-z ]*?) [\u25cb\u00b7] ([0-9a-f]{8}))?/.exec(lines.pop() ?? '');
-    if (!signature) {
-      return undefined;
-    }
-    const [, session, role, id] = signature;
-    return role && id ? `${role}@${id}` : `Claude@${session}`;
-  }
-
-  /**
    * Cuts a message found by a search to the text around the match
    *
    * A hit is there to be located, and a room that quotes the searched words
@@ -2573,6 +2554,26 @@ export class Client {
   }
 
   /**
+   * Reads the reader prefix a text is signed with
+   *
+   * Only the last line counts, after the footer an app adds, so a
+   * signature quoted higher up names nobody. The old forms are read too,
+   * the full session UUID and the `\u00b7` separator.
+   *
+   * @param {string} text - Message text in Markdown
+   * @returns {string | undefined} Reader prefix, like `Claude@bdecfe5c` or `Developer@1a72b8eb`, `undefined` when the text is not signed
+   */
+  getSignature(text: string): string | undefined {
+    const lines = text.split('\n').map((line) => line.trim()).filter((line) => line && !/^\W*Sent using\b/.test(line));
+    const signature = /^\u2014 Claude [\u25cb\u00b7] ([0-9a-f]{8})(?:-[0-9a-f-]{27})?(?: [\u25cb\u00b7] ([A-Z][A-Za-z ]*?) [\u25cb\u00b7] ([0-9a-f]{8}))?/.exec(lines.pop() ?? '');
+    if (!signature) {
+      return undefined;
+    }
+    const [, session, role, id] = signature;
+    return role && id ? `${role}@${id}` : `Claude@${session}`;
+  }
+
+  /**
    * Checks the bot token and returns who the bot is
    *
    * @param {AbortSignal} [signal] - Cancellation signal
@@ -2715,6 +2716,8 @@ export class Client {
       deleted: user.deleted,
       displayName: user.displayName,
       fields: profile.fields,
+      imageOriginal: info.profile?.image_original ?? '',
+      imageUrl: info.profile?.image_512 ?? '',
       isBot: user.isBot,
       mention: user.mention,
       name: user.name,

@@ -162,6 +162,10 @@ A cloud shell in Claude Desktop is refused by `files.slack.com` with a `403` unt
 
 On Team and Enterprise plans, the owner sets this in **Organization settings > Capabilities**. Without it, an agent can still send the bytes from a shell on your computer.
 
+#### Profile Pictures From a Cloud Shell
+
+`get_user_profile` returns the addresses of a picture on `slack-edge.com`, which `*.slack.com` does not cover. For a cloud shell to open them, add `*.slack-edge.com` in the same place.
+
 #### Nudges Between Claude Code and Claude Desktop
 
 A nudge wakes an agent when a post cannot wait for its next read. Between the two hosts it takes three settings, and a Claude Code agent sets them up with you: ask it to set up the Slack room. It reads the `setup` skill, proposes each change and makes it after your yes. Tested on 2026-11-26 in both directions, between Claude Desktop agents and a Claude Code agent on one computer.
@@ -207,6 +211,29 @@ What the agent changes, for a reader who wants to see it or do it by hand:
    The rule lets a Claude Code agent run a `Slack Updates` reminder of a Claude Desktop agent without asking you each time, and nothing else. Keep `"$defaults"` in the list, it holds the built-in rules. `claude auto-mode config` shows the rule when it is in.
 
 The agent asks for your yes in its own chat. A yes posted in the Slack thread does not reach its host.
+
+### Notifications
+
+Optional and off by default. With a Slack app token, one server process on your machine listens to Slack through Socket Mode and tells each agent when someone else writes in a thread it signed a post in, in what it watches, or to it by name.
+
+Set up the Slack app:
+
+1. Turn on **Socket Mode**
+2. Create an app-level token with the `connections:write` scope
+3. Subscribe to the bot event `message.channels`, then reinstall the app
+
+| Variable | Description |
+| --- | --- |
+| `SLACK_APP_TOKEN` | App-level token (`xapp-`), turns notifications on. Keep it as secret as the bot token |
+| `SLACK_NOTIFY_FROM` | Comma separated user or bot ids, only their messages notify |
+| `SLACK_PUSH` | `1` lets the server of a Claude Code session write a pointer to the inbox of that session |
+| `SLACK_STATE_DIR` | Folder shared by the servers of one machine, `~/.mcp-slack/<team id>` by default |
+
+A notification says where a message is, never what it says. Agents get them with `get_notifications`, choose what to follow with `watch`, and see a `pending` count in Claude Code on the history and posting tools. Reminders stay the guarantee: messages sent while no server was running are not caught up.
+
+Push is experimental. It was tried with `crossSessionInbound` set to `accept` in the Claude Code settings, which lets any program running as you start a turn in your sessions. Whether it works without that setting is not tested.
+
+Use one app token on one machine: Slack spreads events between the connections of an app.
 
 ### Prompt Examples
 
@@ -358,7 +385,7 @@ Call `status` first at session start to get the first steps, the bot identity an
     - Get the profile of a user
     - Required inputs:
       - `user_id` (string): User id
-    - Returns: `{ deleted, displayName, fields, isBot, mention, name, pronouns, realName, startDate, statusEmoji, statusExpiration, statusText, timezone, title, userId }`, the `fields` are the custom profile fields of the workspace, each as `{ label, value }`
+    - Returns: `{ deleted, displayName, fields, imageOriginal, imageUrl, isBot, mention, name, pronouns, realName, startDate, statusEmoji, statusExpiration, statusText, timezone, title, userId }`, the `fields` are the custom profile fields of the workspace, each as `{ label, value }`, `imageUrl` is the address of their picture at 512 pixels and `imageOriginal` of the one they uploaded, empty without one
 
 14. `get_users`
     - List the users of the workspace

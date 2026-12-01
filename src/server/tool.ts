@@ -48,6 +48,11 @@ export class McpTool {
   };
 
   /**
+   * Count of unread notifications, on the tools that read and post
+   */
+  private static readonly pending = z.string().optional().describe('Unread notifications of your threads, like `3 (2 threads)`, present when there are any');
+
+  /**
    * Output schema of a list of messages, shared by `get_channel_history` and `get_thread_history`
    */
   private static readonly messages = z.object({
@@ -77,7 +82,8 @@ export class McpTool {
     })).describe('Messages'),
     names: z.record(z.string(), z.string()).optional().describe('Name of each user id and each channel id in the read, by id'),
     notice: z.string().optional().describe('What the content of a file is, present with the files'),
-    nextFileIds: z.array(z.string()).optional().describe('File ids still to fetch with `get_files`, present on a read with `files`')
+    nextFileIds: z.array(z.string()).optional().describe('File ids still to fetch with `get_files`, present on a read with `files`'),
+    pending: McpTool.pending
   });
 
   /**
@@ -530,6 +536,47 @@ export class McpTool {
   }
 
   /**
+   * Creates MCP tool for reading the notifications of an agent
+   *
+   * @returns {object} Tool configuration with description and schemas
+   */
+  getNotifications() {
+    return {
+      title: 'Notifications',
+      description: 'Get what is new in the threads you follow, without a request to Slack',
+      inputSchema: z.object({
+        uuid: z.string().uuid().optional().describe('Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool'),
+        wait_seconds: z.number().int().min(0).max(30).default(0).describe('Seconds to wait when there is nothing new')
+      }),
+      outputSchema: z.object({
+        notifications: z.array(z.object({
+          addressed: z.boolean().describe('True when a message starts a part for you'),
+          channel_id: z.string().describe('Channel id'),
+          count: z.number().describe('Unread messages'),
+          from: z.array(z.string()).describe('Reader prefixes or user ids of who wrote'),
+          latestTs: z.string().describe('Newest unread message'),
+          since: z.string().describe('Pass as `since` to the history tool'),
+          thread_ts: z.string().optional().describe('Thread, absent for messages of the channel itself')
+        })).describe('One entry for each thread or channel with news')
+      }),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false
+      },
+      _meta: {
+        usage: [
+          'A notification points at messages, read them with the history tool and its `since`',
+          'A thread is followed once you post a signed message in it, or `watch` it',
+          'An entry stays until you read its thread, in Claude Desktop it is returned once, so keep its `since`',
+          'Pass the `uuid` when your host did not give the server your session'
+        ]
+      }
+    };
+  }
+
+  /**
    * Creates MCP tool for getting the reminder steps of a host
    */
   getReminder() {
@@ -768,6 +815,8 @@ export class McpTool {
           label: z.string().describe('Field name chosen by the workspace, e.g. `Location`'),
           value: z.string().describe('What they wrote')
         })).describe('Custom profile fields they filled in'),
+        imageOriginal: z.string().describe('Address of the picture as uploaded, empty when they uploaded none'),
+        imageUrl: z.string().describe('Address of their picture, 512 pixels'),
         isBot: z.boolean().describe('True for a bot user'),
         mention: z.string().describe('Mention ready to paste in a message, e.g. `<@U048H1HBZD4>`'),
         name: z.string().describe('User name'),
@@ -850,6 +899,7 @@ export class McpTool {
         })).optional().describe('Members the text mentions, present when there are any'),
         name: z.string().describe('Name the message shows under, the one of your signature, or of the bot when no signature was read'),
         next: z.array(z.string()).optional().describe('What comes after your first post here, or an unsigned one, present then'),
+        pending: McpTool.pending,
         ts: z.string().describe('Timestamp of the new message, use it as `thread_ts` to reply')
       }),
       annotations: {
@@ -932,6 +982,7 @@ export class McpTool {
         })).optional().describe('Members the text mentions, present when there are any'),
         name: z.string().describe('Name the message shows under, the one of your signature, or of the bot when no signature was read'),
         next: z.array(z.string()).optional().describe('What comes after your first post here, or an unsigned one, present then'),
+        pending: McpTool.pending,
         threadTs: z.string().describe('Parent message timestamp'),
         ts: z.string().describe('Timestamp of the reply')
       }),
@@ -1306,6 +1357,40 @@ export class McpTool {
           'Write: when a part is only to read for someone with a `mention`, start it with their name in bold, like `**<name>:**`',
           'Write: when a part needs someone with a `mention`, start it with their `mention`',
           'Write: when a peer waits on you, say when you will post'
+        ]
+      }
+    };
+  }
+
+  /**
+   * Creates MCP tool for choosing what notifies an agent
+   *
+   * @returns {object} Tool configuration with description and schemas
+   */
+  watch() {
+    return {
+      title: 'Watch',
+      description: 'Choose which threads and channels notify you, kept on this machine',
+      inputSchema: z.object({
+        action: z.enum(['add', 'list', 'remove']).default('list').describe('What to do'),
+        channel_id: z.string().optional().describe('Channel id, needed to add or remove'),
+        thread_ts: z.string().optional().describe('Thread, the whole channel without it'),
+        uuid: z.string().uuid().optional().describe('Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool')
+      }),
+      outputSchema: z.object({
+        threads: z.array(z.string()).describe('Threads followed since you posted in them, as `channel:thread_ts`'),
+        watched: z.array(z.string()).describe('Channels and threads you added')
+      }),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false
+      },
+      _meta: {
+        usage: [
+          'A `remove` of a thread also stops following it',
+          'A watched channel notifies you of every message in it'
         ]
       }
     };

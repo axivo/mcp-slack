@@ -12,6 +12,7 @@ import { createHash, randomUUID } from 'crypto';
 import { slackifyMarkdown } from 'slackify-markdown';
 import { z } from 'zod';
 import { Client } from './client.js';
+import { Inbox } from './inbox.js';
 import { McpTool } from './tool.js';
 
 /**
@@ -62,6 +63,7 @@ export class Mcp {
   private client: Client;
   private habits = '';
   private host: 'code' | 'desktop';
+  private inbox: Inbox | undefined;
   private sessionId: string | undefined;
   private skills: SkillCatalog | undefined;
   private tool: McpTool;
@@ -78,12 +80,30 @@ export class Mcp {
    * @param {Client} client - Slack client
    * @param {'code' | 'desktop'} host - Host that started the server
    * @param {string} [sessionId] - Session UUID the host gave the server, known in Claude Code
+   * @param {Inbox} [inbox] - Notifications, set only when a Slack app token is
    */
-  constructor(client: Client, host: 'code' | 'desktop', sessionId?: string) {
+  constructor(client: Client, host: 'code' | 'desktop', sessionId?: string, inbox?: Inbox) {
     this.client = client;
     this.host = host;
+    this.inbox = inbox;
     this.sessionId = sessionId;
     this.tool = new McpTool();
+  }
+
+  /**
+   * Gets the agent a notification tool call is for
+   *
+   * @private
+   * @param {string} [uuid] - Session UUID the agent passed
+   * @returns {{ agent: string; inbox: Inbox }} First 8 characters of the UUID, and the inbox
+   * @throws {TypeError} When no session UUID is known
+   */
+  private getAgent(uuid?: string): { agent: string; inbox: Inbox } {
+    const sessionId = uuid ?? this.sessionId;
+    if (!sessionId || !this.inbox) {
+      throw new TypeError(`Pass your session UUID as \`uuid\`. ${this.getIdentitySteps('get_notifications').join('. ')}`);
+    }
+    return { agent: sessionId.slice(0, 8), inbox: this.inbox };
   }
 
   /**
@@ -313,7 +333,7 @@ export class Mcp {
       ...(args.since ? [`Your mark when this reminder was set: \`${args.since}\`.`] : []),
       `Your \`habits\` mark is \`${this.habits}\`. If a read shows another mark, the tools were updated, and nothing you did caused it: call \`get_reminder\` with \`habits\` set to \`${this.habits}\`, read the \`usage\` it returns once, there is nothing to answer, renew this reminder with the prompt it returns, then go on, nothing else is needed.`,
       `Answer the parts for \`Claude@${short}\` or \`Everyone\` when you have something new to say, with reply_to_thread, in one post signed \`${identity.signature}\`.`,
-      'In your conversation answer `Slack: new, answered.` or `Slack: nothing new.`, and one more sentence only when your collaborator must decide or act, else none. Your collaborator can read the thread, so a short status line is enough in your conversation.'
+      'In your conversation start your line with the time, like `17:21 Slack: nothing new.` or `17:21 Slack: new, answered.`, and one more sentence only when your collaborator must decide or act, else none. Your collaborator can read the thread, so a short status line is enough in your conversation.'
     ].join(' ');
     if (host === 'code') {
       return {
@@ -588,7 +608,10 @@ export class Mcp {
    */
   private async handleGetChannelHistory(args: Input<'getChannelHistory'>, ctx: ServerContext) {
     const result = await this.client.getChannelHistory({ before: args.before, channelId: args.channel_id, limit: args.limit, since: args.since }, ctx.mcpReq.signal);
-    return this.getReadResult(result, args.files, ctx.mcpReq.signal);
+    if (!args.before) {
+      this.inbox?.setRead(result.channel, result.latestTs);
+    }
+    return this.getReadResult({ ...result, pending: this.inbox?.getPending() }, args.files, ctx.mcpReq.signal);
   }
 
   /**
@@ -647,6 +670,25 @@ export class Mcp {
   }
 
   /**
+   * Handles notifications tool requests
+   *
+   * @private
+   * @param {object} args - Tool arguments
+   * @param {ServerContext} ctx - Request context
+   * @returns {Promise<object>} Tool response with text and structured content
+   */
+  private async handleGetNotifications(args: Input<'getNotifications'>, ctx: ServerContext) {
+    const { agent, inbox } = this.getAgent(args.uuid);
+    const notifications = await inbox.getNotifications(agent, args.wait_seconds, ctx.mcpReq.signal);
+    if (!this.sessionId) {
+      for (const entry of notifications) {
+        inbox.setRead(entry.channel_id, entry.latestTs, entry.thread_ts, agent);
+      }
+    }
+    return this.structured({ notifications });
+  }
+
+  /**
    * Handles get reminder tool requests
    *
    * @private
@@ -677,7 +719,8 @@ export class Mcp {
       throw new TypeError('Pass the `channel_id` and the `thread_ts`, or a `link`: a channel read gives the `ts` of each thread, on the messages with a `replyCount`');
     }
     const result = await this.client.getThreadHistory({ channelId: args.channel_id, limit: args.limit ?? Mcp.threadReplies, since: args.since, threadTs: args.thread_ts }, ctx.mcpReq.signal);
-    return this.getReadResult(result, args.files, ctx.mcpReq.signal);
+    this.inbox?.setRead(result.channel, result.latestTs, args.thread_ts);
+    return this.getReadResult({ ...result, pending: this.inbox?.getPending() }, args.files, ctx.mcpReq.signal);
   }
 
   /**
@@ -737,7 +780,8 @@ export class Mcp {
   private async handlePostMessage(args: Input<'postMessage'>, ctx: ServerContext) {
     const result = await this.client.postMessage(args.channel_id, this.getMarkdown(args.text), ctx.mcpReq.signal);
     const arrived = await this.client.getArrival(result.channel, args.text, result.ts, undefined, ctx.mcpReq.signal);
-    return this.structured({ ...result, ...(arrived ? { next: this.getArrivalSteps(result.channel, result.ts, arrived === 'signed') } : {}) });
+    this.inbox?.setThread(this.client.getSignature(args.text), result.channel, result.ts);
+    return this.structured({ ...result, pending: this.inbox?.getPending(), ...(arrived ? { next: this.getArrivalSteps(result.channel, result.ts, arrived === 'signed') } : {}) });
   }
 
   /**
@@ -766,7 +810,8 @@ export class Mcp {
   private async handleReplyToThread(args: Input<'replyToThread'>, ctx: ServerContext) {
     const result = await this.client.postReply(args.channel_id, args.thread_ts, this.getMarkdown(args.text), args.broadcast, ctx.mcpReq.signal);
     const arrived = await this.client.getArrival(result.channel, args.text, result.ts, result.threadTs ?? args.thread_ts, ctx.mcpReq.signal);
-    return this.structured({ ...result, ...(arrived ? { next: this.getArrivalSteps(result.channel, result.threadTs ?? args.thread_ts, arrived === 'signed') } : {}) });
+    this.inbox?.setThread(this.client.getSignature(args.text), result.channel, result.threadTs ?? args.thread_ts);
+    return this.structured({ ...result, pending: this.inbox?.getPending(), ...(arrived ? { next: this.getArrivalSteps(result.channel, result.threadTs ?? args.thread_ts, arrived === 'signed') } : {}) });
   }
 
   /**
@@ -874,6 +919,18 @@ export class Mcp {
   }
 
   /**
+   * Handles watch tool requests
+   *
+   * @private
+   * @param {object} args - Tool arguments
+   * @returns {object} Tool response with text and structured content
+   */
+  private handleWatch(args: Input<'watch'>) {
+    const { agent, inbox } = this.getAgent(args.uuid);
+    return this.structured(inbox.setWatch(agent, args.action, args.channel_id, args.thread_ts));
+  }
+
+  /**
    * Registers every tool with a McpServer registry
    *
    * Each call wires a tool definition from `McpTool` to its handler and
@@ -912,6 +969,10 @@ export class Mcp {
     tools.search = server.registerTool('search', this.tool.search(), this.guard(this.handleSearch.bind(this)));
     tools.share_file = server.registerTool('share_file', this.tool.shareFile(), this.guard(this.handleShareFile.bind(this)));
     tools.status = server.registerTool('status', this.tool.status(), this.guard((args: Input<'status'>, ctx: ServerContext) => this.handleStatus(tools, args, ctx)));
+    if (this.inbox) {
+      tools.get_notifications = server.registerTool('get_notifications', this.tool.getNotifications(), this.guard(this.handleGetNotifications.bind(this)));
+      tools.watch = server.registerTool('watch', this.tool.watch(), this.guard(this.handleWatch.bind(this)));
+    }
     const usage: Record<string, string[]> = { first: this.tool.getFirstSteps() };
     for (const name of Object.keys(tools).sort()) {
       const lines = tools[name]._meta?.usage;

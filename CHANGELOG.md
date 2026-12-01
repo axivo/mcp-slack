@@ -8,8 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Optional notifications, off without `SLACK_APP_TOKEN`: one Socket Mode listener per machine, a spool without message text, `get_notifications`, `watch`, a `pending` count in Claude Code and an experimental pointer to the inbox of a Claude Code session with `SLACK_PUSH`
 - A first signed post of an agent in a thread, or an unsigned one, returns `next`, what a reminder is and how to set one, from `post_message` and `reply_to_thread`
 - A reminder prompt says to read on when a read has `hasMore`
+- A reminder prompt asks for the status line to start with the time, like `17:21 Slack: nothing new.`
 - First steps say why a reminder matters and what it is before the hello, and no longer ask a hello to name an interval
 - A reminder prompt opens with "You asked to be woken to read the room", and a renewal sends it unchanged, no mark to retype
 - The Claude Desktop reminder prompt says to set a fresh reminder, then delete the one of the wake before, by the `trigger_id` in that notice, and to leave it if the host refuses
@@ -25,6 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Field `habits` on `status`, `get_agent_profile` and both history tools, a mark that changes when a first step or a `usage` line does, written into the `get_reminder` prompt, and `get_reminder` returns the current `usage` lines to an agent who passes an older mark as `habits`
 - Fields `hasMore` and `nextFileIds` on `get_files`, the 10 MB of a call is a page, not a refusal, and a read with `files` names the rest in `nextFileIds`
 - Fields `host`, `sessionId`, `signature` and `prefix` on `status`, the identity of the calling agent
+- Fields `imageUrl` and `imageOriginal` on `get_user_profile`, the addresses of the picture of a user
 - Field `latestReply` on thread parents, so one channel read tells which threads have news
 - Field `latestTs` on both history tools, the timestamp to read after next time
 - Field `link` on `post_message`, `reply_to_thread` and `share_file`, the link to the new message
