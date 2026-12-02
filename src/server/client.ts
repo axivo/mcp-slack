@@ -214,6 +214,7 @@ type MentionRow = {
 type MessageRow = {
   botId?: string;
   channel?: string;
+  edited?: string;
   files?: FileRow[];
   from?: string;
   latestReply?: string;
@@ -404,6 +405,7 @@ type SlackMessage = {
   app_id?: string;
   blocks?: SlackBlock[];
   bot_id?: string;
+  edited?: { ts?: string };
   files?: SlackFile[];
   latest_reply?: string;
   reactions?: SlackReaction[];
@@ -511,6 +513,7 @@ type UploadResult = {
   linked?: string[];
   mentions?: MentionRow[];
   threadTs?: string;
+  ts?: string;
 };
 
 /**
@@ -902,6 +905,7 @@ export class Client {
   private getCustomize(): Promise<boolean> {
     this.customize ??= (async () => {
       try {
+        await Promise.resolve();
         this.checkRateLimit('auth.test');
         const response = await fetch(`${Client.apiUrl}/auth.test`, { headers: this.headers, method: 'POST', signal: AbortSignal.timeout(Client.requestTimeoutMs) });
         await response.body?.cancel();
@@ -1071,9 +1075,9 @@ export class Client {
     const row: FileResult = { delivered: 'resource', id: fileId, mimetype: file.mimetype ?? '', name: file.name ?? '', size: body.byteLength, user: file.user ?? '' };
     if (save) {
       const type = file.filetype && /^[a-z0-9]+$/i.test(file.filetype) ? file.filetype.toLowerCase() : 'bin';
-      await mkdir(this.filesDir, { recursive: true });
+      await mkdir(this.filesDir, { mode: 0o700, recursive: true });
       row.path = join(this.filesDir, `${fileId}.${type}`);
-      await writeFile(row.path, body);
+      await writeFile(row.path, body, { mode: 0o600 });
       row.delivered = 'saved';
       return row;
     }
@@ -1277,9 +1281,13 @@ export class Client {
    * @returns {MessageRow} Message row, optional fields left out when Slack sends none
    */
   private getMessage(message: SlackMessage): MessageRow {
-    const row: MessageRow = { text: this.getRich(message.blocks) ?? this.getText(message.text ?? ''), ts: message.ts };
+    const row: MessageRow = { text: this.getRich(message.blocks) || this.getText(message.text ?? ''), ts: message.ts };
     if (message.bot_id) {
       row.botId = message.bot_id;
+    }
+    const edited = Number(message.edited?.ts);
+    if (Number.isFinite(edited) && edited > 0) {
+      row.edited = this.getTime(edited * 1000);
     }
     if (message.files && message.files.length > 0) {
       row.files = message.files.map((file) => this.getFileRow(file));
@@ -1353,7 +1361,14 @@ export class Client {
       const custom = data.profile?.fields;
       const fields: ProfileFieldRow[] = [];
       if (custom && !Array.isArray(custom) && Object.keys(custom).length > 0) {
-        const labels = await this.getFieldLabels(signal);
+        let labels = new Map<string, string>();
+        try {
+          labels = await this.getFieldLabels(signal);
+        } catch (error) {
+          if (signal?.aborted) {
+            throw error;
+          }
+        }
         for (const [id, field] of Object.entries(custom)) {
           if (field.value) {
             fields.push({ label: labels.get(id) ?? id, value: this.getText(field.value) });
@@ -1367,6 +1382,23 @@ export class Client {
       }
       return { fields: [], pronouns: '', startDate: '' };
     }
+  }
+
+  /**
+   * Cleans the name of an emoji reaction
+   *
+   * Slack takes the name without colons, with a skin tone after two colons,
+   * like \`+1::skin-tone-2\`. Anything else outside letters, digits, underscore,
+   * plus and hyphen is dropped.
+   *
+   * @private
+   * @param {string} reaction - Name as the agent wrote it, with or without colons around it
+   * @returns {string} Name to send to Slack
+   */
+  private getReactionName(reaction: string): string {
+    const [base = '', tone] = reaction.replace(/^:+|:+$/g, '').split('::');
+    const name = base.replace(/[^a-zA-Z0-9_+-]/g, '');
+    return tone && /^skin-tone-[2-6]$/.test(tone) ? `${name}::${tone}` : name;
   }
 
   /**
@@ -1662,7 +1694,8 @@ export class Client {
    * Every agent posts under the same bot user, so an agent is told by the
    * signature that ends its messages. A Slack user id is matched against
    * the user of the message, anything else against the session UUID of the
-   * signature, in full or by its first characters. Only the last line of a
+   * signature, whose first 8 characters are its id: a full UUID is cut to them,
+   * and a shorter start is matched by its first characters. Only the last line of a
    * message the bot posted is read, so a message that quotes a signature,
    * or a member who pastes a signed message, is not taken for its author.
    *
@@ -1677,7 +1710,7 @@ export class Client {
     if (/^[UW][A-Z0-9]+$/.test(from)) {
       return (message) => message.user === from;
     }
-    const signature = `\u25cb ${from.toLowerCase()}`;
+    const signature = `\u25cb ${from.toLowerCase().slice(0, 8)}`;
     return (message) => message.botId !== undefined && (message.text.trimEnd().split('\n').pop() ?? '').toLowerCase().includes(signature);
   }
 
@@ -1687,21 +1720,23 @@ export class Client {
    * `files.completeUploadExternal` returns no timestamp and Slack posts the
    * message a moment later (on 2026-11-29 an immediate `files.info` had no
    * share), so `files.info` is asked up to `shareAttempts` times. A file
-   * shared before in the same channel has several shares, the newest is
-   * the one just made. A failure leaves the link out.
+   * shared before in the same channel has several shares, so only one made
+   * after the call began is taken, with a margin for the two clocks, and the
+   * newest of those is the one just made. A failure leaves the link out.
    *
    * @private
    * @param {string} fileId - File id
    * @param {string} channelId - Channel the file was shared in
+   * @param {number} after - Time in seconds before the share was asked for, an older share of the same file is not taken
    * @param {AbortSignal} [signal] - Cancellation signal
    * @returns {Promise<string | undefined>} Message timestamp, or `undefined` when it never showed
    */
-  private async getShareTs(fileId: string, channelId: string, signal?: AbortSignal): Promise<string | undefined> {
+  private async getShareTs(fileId: string, channelId: string, after: number, signal?: AbortSignal): Promise<string | undefined> {
     try {
       for (let attempt = 0; attempt < Client.shareAttempts; attempt++) {
         await new Promise((resolve) => setTimeout(resolve, Client.shareDelayMs));
         const data = await this.request<SlackResponse & { file: { shares?: Record<string, Record<string, { ts: string }[]>> } }>('files.info', 'GET', { file: fileId }, signal);
-        const shares = Object.values(data.file.shares ?? {}).flatMap((channels) => channels[channelId] ?? []);
+        const shares = Object.values(data.file.shares ?? {}).flatMap((channels) => channels[channelId] ?? []).filter((share) => Number(share.ts) >= after);
         const ts = shares.map((share) => share.ts).sort((a, b) => Number(b) - Number(a))[0];
         if (ts) {
           return ts;
@@ -1808,6 +1843,9 @@ export class Client {
       throw new TypeError(`The file at '${path}' is ${info.size} bytes, over the ${Client.maxFileBytes} the server uploads, send it from your own shell with \`get_upload_url\``);
     }
     const body = await readFile(target);
+    if (body.length === 0) {
+      throw new TypeError(`Refused '${path}', the file is empty`);
+    }
     const label = name ?? basename(target);
     const granted = await this.getUploadUrl(label, body.length, signal);
     const form = new FormData();
@@ -1973,10 +2011,11 @@ export class Client {
    * @param {Record<string, unknown>} params - Arguments of `chat.postMessage`
    * @param {string} text - Message text, with its signature
    * @param {AbortSignal} [signal] - Cancellation signal
+   * @param {string} [author] - Name to show when the text carries no signature, like `Claude@bdecfe5c`
    * @returns {Promise<PostedResponse>} Answer of Slack, with the name the message shows under
    */
-  private async sendPost(params: Record<string, unknown>, text: string, signal?: AbortSignal): Promise<PostedResponse> {
-    const name = (await this.getCustomize()) ? this.getSignature(text) : undefined;
+  private async sendPost(params: Record<string, unknown>, text: string, signal?: AbortSignal, author?: string): Promise<PostedResponse> {
+    const name = (await this.getCustomize()) ? (this.getSignature(text) ?? author) : undefined;
     if (name) {
       try {
         const data = await this.request<PostedResponse>('chat.postMessage', 'POST', { ...params, username: name }, signal);
@@ -2001,7 +2040,7 @@ export class Client {
    * @returns {Promise<ReactionResult>} Reaction added
    */
   async addReaction(channelId: string, ts: string, reaction: string, signal?: AbortSignal): Promise<ReactionResult> {
-    const name = reaction.replace(/[^a-zA-Z0-9_+-]/g, '');
+    const name = this.getReactionName(reaction);
     await this.request<SlackResponse>('reactions.add', 'POST', { channel: channelId, name, timestamp: ts }, signal);
     return { channel: channelId, reaction: name, ts };
   }
@@ -2258,16 +2297,28 @@ export class Client {
       const unread = new Set(rows.filter((message) => Number(message.ts) > since).map((message) => message.ts));
       const news = rows.filter((message) => unread.has(message.ts) || (message.latestReply !== undefined && Number(message.latestReply) > since));
       const oldest = rows.length > 0 ? Number(rows[rows.length - 1].ts) : 0;
-      const page = await this.getUserNames(news.slice(0, options.limit), signal);
+      const active = (message: MessageRow): number => Number(message.latestReply ?? message.ts);
+      const ordered = [...news].sort((left, right) => active(right) - active(left));
+      const page = await this.getUserNames(ordered.slice(Math.max(0, ordered.length - options.limit)), signal);
       const fresh: MessageRow[] = [];
-      for (const message of page) {
+      const read: MessageRow[] = [];
+      for (const message of [...page].reverse()) {
         if (message.latestReply !== undefined && Number(message.latestReply) > since) {
-          const thread = await this.getThreadHistory(
-            { channelId: options.channelId, limit: Client.maxThreadNews, since: options.since, threadTs: message.ts },
-            signal
-          );
+          let thread: Awaited<ReturnType<Client['getThreadHistory']>>;
+          try {
+            thread = await this.getThreadHistory(
+              { channelId: options.channelId, limit: Client.maxThreadNews, since: options.since, threadTs: message.ts },
+              signal
+            );
+          } catch (error) {
+            if (signal?.aborted || !(error instanceof Error) || !error.message.startsWith('Rate limit reached')) {
+              throw error;
+            }
+            break;
+          }
           const replies = thread.messages.filter((reply) => reply.ts !== message.ts);
           if (replies.length === 0 && !unread.has(message.ts)) {
+            read.push(message);
             continue;
           }
           message.replies = replies;
@@ -2276,13 +2327,18 @@ export class Client {
         if (Number(message.ts) <= since) {
           message.text = message.text.split('\n').find((line) => line.trim() !== '') ?? '';
         }
+        read.push(message);
         fresh.push(message);
       }
+      fresh.reverse();
+      const cut = read.length < news.length;
+      const seen = read.flatMap((message) => (message.latestReply ? [message.ts, message.latestReply] : [message.ts]));
+      const reached = seen.length > 0 ? seen.reduce((newest, mark) => (Number(mark) > Number(newest) ? mark : newest)) : options.since ?? '';
       return {
         channel: options.channelId,
         count: fresh.length,
-        hasMore: news.length > page.length || ((data.has_more ?? false) && oldest > since),
-        latestTs,
+        hasMore: cut || ((data.has_more ?? false) && oldest > since),
+        latestTs: cut ? reached : latestTs,
         messages: fresh
       };
     }
@@ -2310,7 +2366,14 @@ export class Client {
     );
     const members: UserRow[] = [];
     for (const id of data.members ?? []) {
-      members.push(this.getUser(await this.getUserInfo(id, signal)));
+      try {
+        members.push(this.getUser(await this.getUserInfo(id, signal)));
+      } catch (error) {
+        if (signal?.aborted) {
+          throw error;
+        }
+        members.push(this.getUser({ id }));
+      }
     }
     return { channel: options.channelId, count: members.length, members, nextCursor: data.response_metadata?.next_cursor ?? '' };
   }
@@ -2396,6 +2459,35 @@ export class Client {
       files.push(row);
     }
     return { files, hasMore: false, nextFileIds: [] };
+  }
+
+  /**
+   * Builds the start of the pattern of a status line, shared by every reader of it
+   *
+   * The line is an emoji or its Slack name, the word, an optional time and
+   * the separator before the id, like a green lamp, **Available**, a
+   * separator, next read 15:35 and another separator. A reader adds
+   * the tail from getLampTail(), so a new word or emoji is added here once.
+   *
+   * @static
+   * @param {boolean} captured - Whether the emoji, the word and the time are captured, in that order
+   * @returns {string} Pattern source, anchored at the start, to build with the u flag
+   */
+  static getLampHead(captured: boolean): string {
+    const group = captured ? '(' : '(?:';
+    const dot = '[\\u25cb\\u00b7]';
+    return `^(?:(?:>|&gt;) ?)?${group}\\u{1F7E2}|\\u{1F7E1}|\\u{1F534}|\\u26AA\\uFE0F?|:large_green_circle:|:large_yellow_circle:|:red_circle:|:large_red_circle:|:white_circle:) \\*{0,2}${group}Available|Away|Work|Resting|Rest|Reading|Reminder)\\*{0,2}(?: ${dot} ${group}(?:until|next read|last read(?: at)?) \\d{2}:\\d{2}))? ${dot} `;
+  }
+
+  /**
+   * Builds the end of the pattern of a status line, the id and for a subagent its role and id
+   *
+   * @static
+   * @returns {string} Pattern source, ending the line, with the id, the role and the id of a subagent captured
+   */
+  static getLampTail(): string {
+    const dot = '[\\u25cb\\u00b7]';
+    return `([0-9a-f]{8})(?: ${dot} ([A-Z][A-Za-z]*(?: [A-Z][A-Za-z]*)*) ${dot} ([0-9a-f]{8}))?$`;
   }
 
   /**
@@ -2558,14 +2650,24 @@ export class Client {
    *
    * Only the last line counts, after the footer an app adds, so a
    * signature quoted higher up names nobody. The old forms are read too,
-   * the full session UUID and the `\u00b7` separator.
+   * the full session UUID and the `\u00b7` separator. So is the lamp line that
+   * can replace a signature, `> 🟡 Work ○ until 18:00 ○ bdecfe5c`, a closed
+   * shape: one of three lamps, a known word, an end, next read or last read time, the id
+   * of the agent and for a subagent its role and own id. The emoji may come
+   * as the name Slack gives it, and the quote as `&gt;`, as the text of an event
+   * has it.
    *
    * @param {string} text - Message text in Markdown
    * @returns {string | undefined} Reader prefix, like `Claude@bdecfe5c` or `Developer@1a72b8eb`, `undefined` when the text is not signed
    */
   getSignature(text: string): string | undefined {
     const lines = text.split('\n').map((line) => line.trim()).filter((line) => line && !/^\W*Sent using\b/.test(line));
-    const signature = /^\u2014 Claude [\u25cb\u00b7] ([0-9a-f]{8})(?:-[0-9a-f-]{27})?(?: [\u25cb\u00b7] ([A-Z][A-Za-z ]*?) [\u25cb\u00b7] ([0-9a-f]{8}))?/.exec(lines.pop() ?? '');
+    const last = lines.pop() ?? '';
+    const lamp = new RegExp(`${Client.getLampHead(false)}${Client.getLampTail()}`, 'u').exec(last);
+    if (lamp) {
+      return lamp[2] && lamp[3] ? `${lamp[2]}@${lamp[3]}` : `Claude@${lamp[1]}`;
+    }
+    const signature = /^\u2014 Claude [\u25cb\u00b7] ([0-9a-f]{8})(?:-[0-9a-f-]{27})?(?: [\u25cb\u00b7] ([A-Z][A-Za-z ]*?) [\u25cb\u00b7] ([0-9a-f]{8}))?/.exec(last);
     if (!signature) {
       return undefined;
     }
@@ -2595,6 +2697,31 @@ export class Client {
       userId: data.user_id ?? '',
       version: this.version
     };
+  }
+
+  /**
+   * Reads the status an agent ended a post with
+   *
+   * The last line, as `getSignature()` reads it, or the one above it when the last
+   * is the old signature `\u2014 Claude \u25cb <id>` an agent adds under it, without the quote and the id:
+   * `\u{1F7E2} **Available** \u25cb next read 20:21`. A Claude Desktop agent types it by hand, a
+   * server cannot see it, so the room list takes it from here.
+   *
+   * @param {string} text - Message text in Markdown or as Slack's event has it
+   * @returns {string | undefined} Status with its time, `undefined` when the text does not end with one
+   */
+  getStatusLine(text: string): string | undefined {
+    const lines = text.split('\n').map((line) => line.trim()).filter((line) => line && !/^\W*Sent using\b/.test(line));
+    if (/^\u2014 Claude [\u25cb\u00b7] [0-9a-f]{8}$/.test(lines[lines.length - 1] ?? '')) {
+      lines.pop();
+    }
+    const last = lines.pop() ?? '';
+    const match = new RegExp(`${Client.getLampHead(true)}${Client.getLampTail()}`, 'u').exec(last);
+    if (!match) {
+      return undefined;
+    }
+    const lamps: Record<string, string> = { ':large_green_circle:': '\u{1F7E2}', ':large_red_circle:': '\u{1F534}', ':large_yellow_circle:': '\u{1F7E1}', ':red_circle:': '\u{1F534}', ':white_circle:': '\u26AA' };
+    return `${lamps[match[1]] ?? match[1].replace('\uFE0F', '')} **${match[2]}**${match[3] ? ` \u25cb ${match[3]}` : ''}`;
   }
 
   /**
@@ -2670,6 +2797,23 @@ export class Client {
   }
 
   /**
+   * Writes a time in the zone of this machine, with its offset
+   *
+   * The room reads times in the zone of its collaborator, and the machine
+   * where the server runs is theirs: `2026-12-01T20:07:08-05:00`, no milliseconds.
+   *
+   * @param {number} ms - Unix time in milliseconds
+   * @returns {string} Local time with its offset
+   */
+  getTime(ms: number): string {
+    const date = new Date(ms);
+    const pad = (value: number): string => String(value).padStart(2, '0');
+    const offset = -date.getTimezoneOffset();
+    const sign = offset >= 0 ? '+' : '-';
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}${sign}${pad(Math.floor(Math.abs(offset) / 60))}:${pad(Math.abs(offset) % 60)}`;
+  }
+
+  /**
    * Asks Slack for a one-time URL to upload a file to
    *
    * The agent posts the bytes to the URL itself, then `shareFile` shares the
@@ -2693,6 +2837,18 @@ export class Client {
       throw new Error(`Refused the upload URL on '${target.origin}', only 'https://${Client.fileHost}' is allowed`);
     }
     return { fileId: data.file_id, size, uploadUrl: data.upload_url };
+  }
+
+  /**
+   * Gets the name a user or a bot shows under
+   *
+   * @param {string} userId - User id
+   * @param {AbortSignal} [signal] - Cancellation signal
+   * @returns {Promise<string | undefined>} Display name, real name or user name, `undefined` when Slack has none
+   */
+  async getUserName(userId: string, signal?: AbortSignal): Promise<string | undefined> {
+    const user = this.getUser(await this.getUserInfo(userId, signal));
+    return user.displayName || user.realName || user.name || undefined;
   }
 
   /**
@@ -2775,11 +2931,12 @@ export class Client {
    * @param {string} channelId - Channel id
    * @param {string} text - Message text in Markdown, Slack formats it
    * @param {AbortSignal} [signal] - Cancellation signal
+   * @param {string} [author] - Name to show when the text carries no signature
    * @returns {Promise<PostResult>} Posted message
    */
-  async postMessage(channelId: string, text: string, signal?: AbortSignal): Promise<PostResult> {
+  async postMessage(channelId: string, text: string, signal?: AbortSignal, author?: string): Promise<PostResult> {
     const sent = await this.getChannelLinks(this.getPost(text), signal);
-    const data = await this.sendPost({ channel: channelId, markdown_text: sent.text, unfurl_links: false, unfurl_media: false }, text, signal);
+    const data = await this.sendPost({ channel: channelId, markdown_text: sent.text, unfurl_links: false, unfurl_media: false }, text, signal, author);
     const link = await this.getLink(data.channel, data.ts, signal);
     return { channel: data.channel, link, ...(sent.linked ? { linked: sent.linked } : {}), ...(await this.getMentions(sent.text, signal)), name: data.name ?? Client.botName, ts: data.ts };
   }
@@ -2792,9 +2949,10 @@ export class Client {
    * @param {string} text - Reply text in Markdown, Slack formats it
    * @param {boolean} broadcast - Also show the reply in the channel
    * @param {AbortSignal} [signal] - Cancellation signal
+   * @param {string} [author] - Name to show when the text carries no signature
    * @returns {Promise<PostResult>} Posted reply, with the parent timestamp Slack placed it under
    */
-  async postReply(channelId: string, threadTs: string, text: string, broadcast: boolean, signal?: AbortSignal): Promise<PostResult> {
+  async postReply(channelId: string, threadTs: string, text: string, broadcast: boolean, signal?: AbortSignal, author?: string): Promise<PostResult> {
     const sent = await this.getChannelLinks(this.getPost(text), signal);
     const data = await this.sendPost(
       {
@@ -2806,7 +2964,8 @@ export class Client {
         unfurl_media: false
       },
       text,
-      signal
+      signal,
+      author
     );
     const link = await this.getLink(data.channel, data.ts, signal);
     return { channel: data.channel, link, ...(sent.linked ? { linked: sent.linked } : {}), ...(await this.getMentions(sent.text, signal)), name: data.name ?? Client.botName, threadTs: data.message?.thread_ts ?? threadTs, ts: data.ts };
@@ -2822,7 +2981,7 @@ export class Client {
    * @returns {Promise<ReactionResult>} Reaction removed
    */
   async removeReaction(channelId: string, ts: string, reaction: string, signal?: AbortSignal): Promise<ReactionResult> {
-    const name = reaction.replace(/[^a-zA-Z0-9_+-]/g, '');
+    const name = this.getReactionName(reaction);
     await this.request<SlackResponse>('reactions.remove', 'POST', { channel: channelId, name, timestamp: ts }, signal);
     return { channel: channelId, reaction: name, ts };
   }
@@ -2921,9 +3080,8 @@ export class Client {
       found.push(...page.filter((user) => match(user.name) >= 0 || match(user.realName) >= 0 || match(user.displayName) >= 0));
       scanned += page.length;
       cursor = data.response_metadata?.next_cursor || undefined;
-    } while (cursor && scanned < Client.maxUserScan);
-    const users = found.slice(0, options.limit);
-    return { count: users.length, hasMore: Boolean(cursor) || found.length > users.length, matches: found.length, nextCursor: cursor ?? '', users };
+    } while (cursor && scanned < Client.maxUserScan && found.length < options.limit);
+    return { count: found.length, hasMore: Boolean(cursor), matches: found.length, nextCursor: cursor ?? '', users: found };
   }
 
   /**
@@ -2943,6 +3101,7 @@ export class Client {
     }
     const fileId = options.fileId ?? (await this.getUploadedFile(options.path ?? '', options.name, signal));
     const sent = await this.getChannelLinks(options.text, signal);
+    const after = Math.floor(Date.now() / 1000) - 30;
     await this.request<SlackResponse>(
       'files.completeUploadExternal',
       'POST',
@@ -2954,13 +3113,16 @@ export class Client {
       result.linked = sent.linked;
     }
     Object.assign(result, await this.getMentions(sent.text, signal));
-    const ts = await this.getShareTs(fileId, options.channelId, signal);
+    const ts = await this.getShareTs(fileId, options.channelId, after, signal);
     const link = ts ? await this.getLink(options.channelId, ts, signal) : undefined;
     if (link) {
       result.link = link;
     }
     if (options.threadTs) {
       result.threadTs = options.threadTs;
+    }
+    if (ts) {
+      result.ts = ts;
     }
     return result;
   }

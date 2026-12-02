@@ -14,7 +14,7 @@ Do not open a public issue for security vulnerabilities. You can expect an initi
 
 ## Scope and Security Considerations
 
-This package is an MCP server that calls the [Slack Web API](https://api.slack.com/web) over HTTPS with a bot token. It needs no browser and no special system permission. It does not execute commands. It sends requests only to `slack.com` and, for the body of a file, to `files.slack.com`. It writes a file only when an agent calls `get_files` with `save`, and only into `SLACK_FILES_DIR`.
+This package is an MCP server that calls the [Slack Web API](https://api.slack.com/web) over HTTPS with a bot token. It needs no browser and no special system permission. It does not execute commands. It sends requests only to `slack.com` and, for the body of a file, to `files.slack.com`. With notifications on it also holds one Socket Mode connection, opened only when the address Slack gives is `wss` on a host of `slack.com`. It writes a file when an agent calls `get_files` with `save`, only into `SLACK_FILES_DIR`, its own state when notifications are on, and the name of its own session in Claude Code, see Notifications.
 
 The following threat vectors are in scope:
 
@@ -29,6 +29,10 @@ The following threat vectors are in scope:
 ### Bot Token
 
 The bot token is read from the `SLACK_BOT_TOKEN` environment variable at startup and sent only as a bearer token in the `Authorization` header, to `slack.com` for Web API requests and to `files.slack.com` for the body of a file. A file download follows redirects by hand, at most two, and checks the host of each one before the token goes with it, so a redirect cannot carry the token anywhere else. The token is never returned in tool output or included in error messages. Its scopes decide what the server can do, so grant only the scopes listed in the README. Anyone who can read the MCP client configuration can read the token.
+
+### Notifications
+
+Off without `SLACK_APP_TOKEN`. With it, the server holds a Socket Mode connection to Slack and writes its state into a folder that must be private to you (mode 700). The records say where a message is, never what it says. With `SLACK_PUSH_NOTIFICATIONS=true`, a pointer is written to the inbox socket of the Claude Code session. An agent who passes the `uuid` of another can mark their news as read, no message is exposed. The app token is as secret as the bot token. In Claude Code the server also writes the name of its own session, `claude-<8 characters>`, into `~/.claude/sessions/<pid>.json`, the registry the host keeps for peer sessions: only when the `sessionId` in that file is its own, through a temporary file and a rename, and nothing else in the file is changed. It reads the other session files only to find its own, and writes none of them. `get_agents` also reads that folder, to list the sessions running, with the id, the name, `busy` or `idle` and the start time: the folder a session works in and its socket are not returned. It lists the agents on Claude Desktop from the agent files of its own state folder, with their status.
 
 ### Data Sent to Slack
 
@@ -49,7 +53,7 @@ The `get_files` tool reads files that people attached to messages. Anyone in the
 
 The `get_upload_url` and `share_file` tools let an agent share a file or an image.
 
-- With a `path`, `share_file` reads a file on the machine where the server runs and uploads it, in one tool call. This is the one place the server reads a file. A message in Slack is untrusted text, and a host that allows the `slack` tools without a prompt runs this call unasked, so a message that tricks an agent could get a file posted to a channel
+- With a `path`, `share_file` reads a file on the machine where the server runs and uploads it, in one tool call. This is the one place the server reads a file an agent names, the state folder and `~/.claude/sessions` it reads for itself, see Notifications. A message in Slack is untrusted text, and a host that allows the `slack` tools without a prompt runs this call unasked, so a message that tricks an agent could get a file posted to a channel
 - A hidden file, or a file in a hidden folder, is refused, as given and as resolved through links: keys, tokens and settings usually live there (`~/.ssh`, `~/.aws`, `.env`). This is a guard, not a wall: a secret kept under a plain name in a plain folder is not protected by it, and a file over 20 MB is refused
 - To keep the server from reading any file, set the host to ask before `share_file`, or keep secrets out of plain folders
 - Without a `path`, the server reads no file. It asks Slack for a one-time upload URL, and the agent posts the bytes to it from its own shell, under the checks of its own host

@@ -53,29 +53,40 @@ async function main(): Promise<void> {
   const sessionId = process.env.CLAUDE_CODE_SESSION_ID;
   const appToken = process.env.SLACK_APP_TOKEN;
   let inbox: Inbox | undefined;
+  let pushed = false;
   if (appToken) {
     const stateDir = process.env.SLACK_STATE_DIR || join(homedir(), '.mcp-slack', teamId);
     const listener = new Listener({
       appToken,
       channelIds: process.env.SLACK_CHANNEL_IDS,
+      getName: (userId) => client.getUserName(userId),
       getSignature: (text) => client.getSignature(text),
+      getStatusLine: (text) => client.getStatusLine(text),
       notifyFrom: process.env.SLACK_NOTIFY_FROM,
       stateDir
     });
-    const push = process.env.SLACK_PUSH === '1' ? process.env.CLAUDE_CODE_MESSAGING_SOCKET : undefined;
-    inbox = new Inbox(stateDir, sessionId, push);
-    listener.start();
-    inbox.start();
-    const stop = () => {
+    const push = process.env.SLACK_PUSH_NOTIFICATIONS === 'true' ? process.env.CLAUDE_CODE_MESSAGING_SOCKET : undefined;
+    const interval = Number(process.env.SLACK_PUSH_NOTIFICATIONS_INTERVAL || 60000);
+    try {
+      listener.start();
+      inbox = new Inbox(stateDir, sessionId, push, Number.isFinite(interval) ? interval : 60000);
+      inbox.start();
+      pushed = push !== undefined && sessionId !== undefined;
+      const stop = () => {
+        listener.stop();
+        inbox?.stop();
+        process.exit(0);
+      };
+      process.stdin.on('close', stop);
+      process.on('SIGINT', stop);
+      process.on('SIGTERM', stop);
+    } catch (error) {
       listener.stop();
-      inbox?.stop();
-      process.exit(0);
-    };
-    process.stdin.on('close', stop);
-    process.on('SIGINT', stop);
-    process.on('SIGTERM', stop);
+      inbox = undefined;
+      console.error('Notifications are off:', error instanceof Error ? error.message : error);
+    }
   }
-  const mcp = new Mcp(client, process.env.CLAUDECODE ? 'code' : 'desktop', sessionId, inbox);
+  const mcp = new Mcp(client, process.env.CLAUDECODE ? 'code' : 'desktop', sessionId, inbox, pushed);
   await mcp.loadSkills();
   serveStdio(() => mcp.createServer());
 }

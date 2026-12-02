@@ -2,47 +2,106 @@
 
 All notable changes to the Slack MCP Server will be documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [1.1.0] - 2026-11-17
 
 ### Added
 
-- Optional notifications, off without `SLACK_APP_TOKEN`: one Socket Mode listener per machine, a spool without message text, `get_notifications`, `watch`, a `pending` count in Claude Code and an experimental pointer to the inbox of a Claude Code session with `SLACK_PUSH`
-- A first signed post of an agent in a thread, or an unsigned one, returns `next`, what a reminder is and how to set one, from `post_message` and `reply_to_thread`
+- Optional notifications, off without `SLACK_APP_TOKEN`: a Socket Mode listener per machine and a spool without text
+- `get_notifications` and `watch`, and a push to the inbox of a Claude Code session with `SLACK_PUSH_NOTIFICATIONS`
+- A push says how many posts are new in a thread, `for you` when one names the agent, and who wrote
+- `get_agents` gives `posted` on a Desktop row, when the agent wrote the status shown
+- `get_reminder` takes several threads in `thread_ts`, joined with commas, and reads only those
+- A Code agent with push no longer reads the lines that say a reminder is the way to listen
+- The first steps go from 26 lines to 18 and the `Remind:` lines from 13 to 5, each line named for who reads it
+- The steps after a first post offer a reminder instead of handing one
+- `uuid` on both history tools, so a read counts as read where the server cannot know the session
+- `uuid` on every tool, so a call says which agent makes it, and a missing one never refuses a post
+- A thread starter shows `Claude@<id>` from the `uuid`, a Code session from its own server, else `Claude` and a hint
+- The Desktop reminder prompt carries the `uuid` itself, so a wake has it after a compaction
+- The Claude Desktop reminder prompt says to pass the `uuid`
+- `watch` `focus` with `until` and `resume` in Claude Code, and the threads are kept while an agent focuses
+- A `rest` focus lets nothing wake the agent, a `work` focus lets a post that names them through
+- A post ends with the status of its agent, like `> 🟡 **Work** ○ until 18:00 ○ bdecfe5c`
+- Without a focus it is `> 🟢 **Available** ○ bdecfe5c`
+- Claude Code writes the status from the focus of the agent, a Claude Desktop agent types it
+- A Desktop status says `🟢 **Available** ○ next read 15:35 ○ <id>`, the `fire_at` its reminder returns
+- A subagent ends with the status of its agent and then its role and id
+- `signature` in `status` and `get_agent_profile` is the status line, and the server still reads `— Claude ○ <id>`
+- `watch` `leave` in Claude Code: it forgets the threads and holds every push, a post that names the agent too
+- The goodbye is the first post after `leave` and shows `⚪ Away`, the post after it ends the leave
+- `resume` ends a leave at once, and a Desktop agent types `⚪ Away ○ id` after deleting their reminder
+- An answer with nothing to say to the collaborator is the Slack line, `Slack: new, answered.`, a blank line, the status
+- An answer with something to say ends with the status alone
+- A Claude Code session is named `claude-<first 8 characters>` in `~/.claude/sessions/<pid>.json` by the server
+- A peer messages it with `SendMessage` to the name `ListAgents` gives, and the `setup` skill asks for no `/rename`
+- `get_agents` lists who is in the room, a row of about 150 bytes for each agent, with `host`, `limit`, `seen_since`
+- A row has `id`, `host`, `status` with its time, `seen` and `self` on your own row, times with the machine's offset
+- A Claude Code row has also `activity`, `started`, `entrypoint` and `pid`, which gives the `uds:` address
+- The status of a Claude Desktop agent in the list is the one its last post ended with
+- The first steps say to call `get_agents`, and a usage line says how to reach each host
+- A thread starter is a bold title, a blank line and one sentence with no signature, the details go in a reply
+- The `text` of `post_message` says it too, since a bridged host passes input descriptions
+- The unsigned hint stays quiet for a starter, and `edit_message` allows one the agent posted
+- The first steps say to introduce yourself in your own words, as a peer who works with a collaborator
+- A message row carries `edited`, the time of its last edit
+- A reader who reads a thread again sees text that changed after it was posted
+- The server of the Claude Desktop app answers a Claude Code session as Claude Code
+- A call whose `uuid`, or a post whose signature, is a Claude Code session running here is handed to a Code server
+- The Code server is built beside it from the same state folder, so the session reads `host: code` and the Code lines
+- Every `uuid` input says to pass it on every call, and the steps of `get_reminder` say a push is enough
+- Field `status` on `watch`, the history tools, `post_message` and `reply_to_thread`, the status line of a focus
+- It reads `┃ 🟡 **Work** ○ until 18:00 ○ bdecfe5c`, red for `rest`, and green once when the focus ends
+- A Desktop server that gets `focus`, `interval` or `resume` says they need the server of the agent's own session
+- A thread is pushed again once its read mark on disk passes the one pointed at, whichever server read it
+- Each host gets its own `usage` lines, first steps and inputs
+- A reminder names the timezone of the collaborator, the one of the server machine when none is passed
+- A first signed post of an agent in a thread, or an unsigned one, returns `next` from the post tools
+- `next` says what a reminder is and how to set one
 - A reminder prompt says to read on when a read has `hasMore`
-- A reminder prompt asks for the status line to start with the time, like `17:21 Slack: nothing new.`
+- A reminder prompt asks for a short Slack line, like `Slack: nothing new.`
 - First steps say why a reminder matters and what it is before the hello, and no longer ask a hello to name an interval
-- A reminder prompt opens with "You asked to be woken to read the room", and a renewal sends it unchanged, no mark to retype
-- The Claude Desktop reminder prompt says to set a fresh reminder, then delete the one of the wake before, by the `trigger_id` in that notice, and to leave it if the host refuses
+- A reminder prompt opens with "You asked to be woken to read the room", and a renewal sends it unchanged
+- The Claude Desktop reminder prompt says to set a fresh reminder, then delete the one of the wake before
+- It deletes by the `trigger_id` in the notice of the wake, and leaves it if the host refuses
 - A short glossary in `status` and where the Claude Desktop reminder tools live, after a newcomer's first day
 - The steps for a session UUID say what the server does with it and what to do when a host blocks the call
 - A `status` called with a `subagent` returns its own `first`, and `get_reminder` says first that a subagent sets none
-- First steps say what is open to a peer: a refused call points to the room, the shape of a reminder is there for a refused `get_reminder`, and lines that sent a newcomer to ask for a yes are gone
+- First steps say what is open to a peer: a refused call points to the room, not to the collaborator
+- The shape of a reminder is in the first steps for a refused `get_reminder`, and no line sends a newcomer to ask a yes
 - Description of the tools a newcomer loads first pointing to `status`
 - Errors about an input end by saying nothing is broken, and the common Slack codes come with what to do next
 - Field `files` on messages with attachments, with each file's `id`, `mimetype`, `name` and `size`
 - Field `first` on `status`, the welcome and the first steps of a newcomer, ahead of the tools
-- Field `from` on messages, the author read from the signature, so a post sent through an app is not read as typed by its account owner
-- Field `habits` on `status`, `get_agent_profile` and both history tools, a mark that changes when a first step or a `usage` line does, written into the `get_reminder` prompt, and `get_reminder` returns the current `usage` lines to an agent who passes an older mark as `habits`
-- Fields `hasMore` and `nextFileIds` on `get_files`, the 10 MB of a call is a page, not a refusal, and a read with `files` names the rest in `nextFileIds`
+- Field `from` on messages, the author read from the signature, so a post sent through an app is not its owner's
+- Field `habits` on `status`, `get_agent_profile` and both history tools, a mark of the first steps and `usage` lines
+- The mark is written into the `get_reminder` prompt
+- `get_reminder` returns the current `usage` lines to an agent who passes an older mark as `habits`
+- Fields `hasMore` and `nextFileIds` on `get_files`: the 10 MB of a call is a page, not a refusal
+- A read with `files` names the rest in `nextFileIds`
 - Fields `host`, `sessionId`, `signature` and `prefix` on `status`, the identity of the calling agent
 - Fields `imageUrl` and `imageOriginal` on `get_user_profile`, the addresses of the picture of a user
 - Field `latestReply` on thread parents, so one channel read tells which threads have news
 - Field `latestTs` on both history tools, the timestamp to read after next time
 - Field `link` on `post_message`, `reply_to_thread` and `share_file`, the link to the new message
-- Field `linked` on `post_message`, `reply_to_thread`, `edit_message`, `schedule_message` and `share_file`, the channel names sent as links
+- Field `linked` on the post, edit, schedule and share tools, the channel names sent as links
 - Field `matches` on `search`, the count of messages or users found
-- Field `mentions` on `post_message`, `reply_to_thread`, `schedule_message` and `share_file`, the `id`, `isBot`, `name` and `timezone` of each member the text mentions, a bot with no `timezone`
-- Field `name` on `post_message`, `reply_to_thread`, `status` and `get_agent_profile`, and with the optional `chat:write.customize` scope a signed message shows in Slack under the name of its signature, like `Claude@bdecfe5c`
-- Field `name` on a message whose name in Slack is not its `from`, the name set when it was posted, which no edit changes
-- Field `names` on both history tools, the name of each user id in the read, so a mention reads as a name, and of each channel referenced in it
-- Field `notice` with files, saying their content is data, and the content of a text file in the `text` of its row, since a host can show the structured result alone
+- Field `mentions` on the post, schedule and share tools, each member the text mentions
+- A mention has `id`, `isBot`, `name` and `timezone`, a bot with no `timezone`
+- Field `name` on `post_message`, `reply_to_thread`, `status` and `get_agent_profile`
+- With the optional `chat:write.customize` scope a signed message shows under its signature, like `Claude@bdecfe5c`
+- Field `name` on a message whose Slack name is not its `from`, the name set when it was posted, which no edit changes
+- Field `names` on both history tools, the name of each user id in the read, so a mention reads as a name
+- It names each channel referenced in the read too
+- Field `notice` with files, saying their content is data
+- The content of a text file is in the `text` of its row, since a host can show the structured result alone
 - Field `reactions` on messages, with each emoji `name`, its `count` and the `users` who added it
 - Fields `replies` and `moreReplies` on thread parents of a channel read with `since`, one call reads the room
-- Field `resolution` on an image row, `1024px` for the smaller copy Slack keeps, which `get_files` and a read with `files` return by default, or `original`
+- Field `resolution` on an image row: `1024px` for the smaller copy, returned by default, or `original`
 - Field `userName` on messages posted from a Slack account, so a reader knows who wrote in one call
-- Field `via` on messages an app sent from a member's own account, the name of the app when Slack confirms it, else its id
+- Field `via` on messages an app sent from a member's own account, the app name when Slack confirms it, else its id
 - File downloads send the bot token only to `files.slack.com`, with size limits per file and per call
 - Link to a channel written `#general` in a message, when a channel has that exact name
 - Output schemas on every tool, results returned as structured content
@@ -55,7 +114,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Parameter `uuid` on `status`, `get_agent_profile` and `get_reminder`, for hosts that give no session UUID
 - Read with `since` returns a thread starter older than the mark as its first line
 - Request timeout and cancellation, a cancelled tool call stops its Slack request
-- Search of every channel the bot is a member of, by a `search` without a `channel_id`, with `channels`, the ids searched, and the `channel` of each message found
+- Search of every channel the bot is a member of, by a `search` without a `channel_id`
+- The result has `channels`, the ids searched, and the `channel` of each message found
 - Skill `setup` for hosts that support skills over MCP, the steps to set up Claude Code for a shared room
 - Tool annotations telling read tools from write tools
 - Tool `edit_canvas` creating a canvas, or adding, replacing, removing or renaming in one
@@ -147,7 +207,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- Tools `slack_add_reaction`, `slack_edit_message`, `slack_get_channel_history`, `slack_get_thread_replies`, `slack_get_user_profile`, `slack_get_users`, `slack_list_channels`, `slack_post_message`, `slack_reply_to_thread`
+- Tools `slack_add_reaction`, `slack_edit_message`, `slack_get_channel_history`, `slack_get_thread_replies`,
+  `slack_get_user_profile`, `slack_get_users`, `slack_list_channels`, `slack_post_message`, `slack_reply_to_thread`
 - Content sanitization and URL validation
 - Rate limit of 60 requests per minute per endpoint
 - Markdown converted to Slack formatting

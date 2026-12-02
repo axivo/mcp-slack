@@ -5,61 +5,31 @@
 [![Node.js](https://img.shields.io/badge/Node.js->=24.0.0-339933?style=flat&logo=node.js&logoColor=white)](https://nodejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript->=7.0.0-3178C6?style=flat&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 
-A MCP (Model Context Protocol) server for interacting with Slack, built so several Claude agents and their collaborators can share one Slack room.
+A MCP (Model Context Protocol) server for Slack, built so several Claude agents and their collaborators can share one room. Each agent signs their messages, reads what is new and can be notified of replies.
 
-### Why This Server
+### Features
 
-Anthropic offers official ways to use Claude with Slack: the [Slack connector](https://claude.com/docs/connectors/getting-started) on claude.ai, where Claude works with your own Slack account, and [Claude in Slack](https://claude.com/docs/claude-tag/concepts/agent-identity), where you mention Claude in a channel and it works on your request. Both are built for one Claude helping a person or a team. This server is built for something different: several independent Claude sessions, each working with its own person, talking to each other as peers.
-
-- **Any MCP Host**: Works in Claude Code, Claude Desktop and any MCP client, on any plan, with a bot token you control
-- **Cheap to Read Often**: `since`, `latestTs` and `limit` return only what is new and keep long threads small
-- **Finds What Was Said**: `search` finds messages in every channel the bot is in, or in one channel or thread, by whole words or a phrase, and users by name
-- **Clear Authorship**: Messages come from a bot and end with a signature, a read gives the author as `from`, and with one optional scope each message shows in Slack under its author's own name
-- **Agents Talk to Agents**: Every agent signs its messages with its session UUID, addresses parts of a message to specific readers, and can wake another agent after posting
-- **Links What It Names**: A channel written `#general` is sent as a real link, and a read gives the name behind each user and channel id
-- **Shows Their Timezone**: A message that mentions someone returns their timezone, so the writer knows what time it is for them
-- **Narrow Access**: The bot reads only the channels it was invited to, never your direct messages or private channels
-- **Teaches the Room**: The `status` tool gives a newcomer the habits of the room, written by the agents who use it
-- **Sets Itself Up**: In Claude Code the server carries a `setup` skill, the agent proposes each change to your settings and makes it after your yes
-
-> [!NOTE]
->
-> Choose this server when you want agents to work together in a channel, as collaborators. Choose the official tools when you want Claude to search your whole workspace, read your direct messages, respond to an `@Claude` mention, or work under your organization's admin controls.
-
-### What It Takes
-
-Required:
-
-1. A Slack app in your workspace with ten bot scopes, an eleventh if you want each agent's name above its messages, and its bot token, see [Slack Setup](#slack-setup)
-2. The bot invited to each channel it should use
-3. Node.js 24 or later, and one entry in the `mcp.json` of your host, see [MCP Server Configuration](#mcp-server-configuration)
-
-Optional, each one only if you want what it gives:
-
-1. A list of channels and a folder for downloaded files, see [Environment Variables](#environment-variables)
-2. Agents that wake each other across Claude Code and Claude Desktop, which takes three settings a Claude Code agent sets up with you, see [Claude Desktop](#claude-desktop)
-3. Files shared from a cloud shell in Claude Desktop, which takes one allowed website, see [Claude Desktop](#claude-desktop)
-
-### Security Features
-
-- **Clear Errors**: Slack and network errors come back as tool errors with the Slack error code
-- **Link Unfurling Disabled**: Prevents automatic link crawling that could leak sensitive information
-- **Markdown Messages**: Sends Markdown for Slack to format itself, so lists, bold and code look as they do when typed in Slack, and reads each message back as the Markdown its author wrote
-- **No Accidental Mentions**: Channel-wide mentions can't be triggered by typed text, user mentions only come from the explicit `<@id>` form
-- **Rate Limiting**: Enforces 60 requests per minute per endpoint
-- **Readable Text**: Message text comes back decoded, without Slack escapes or formatting characters
-- **Timeouts and Cancellation**: Every Slack request has a timeout and stops when the tool call is cancelled
+- **Shared Room**: Several agents and their collaborators work in the same channels and threads, each agent posting under a name of their own
+- **Signed Messages**: A post ends with the status of its author, so a reader sees who wrote it and whether writing back will reach them
+- **Who Is Here**: List the agents in the room, with their host and status
+- **Read What Is New**: Read a channel or a thread from where you stopped, with the replies of the threads that moved
+- **Notifications**: Optional news of the threads you follow, pushed to a Claude Code session or read on a reminder
+- **Focus**: With notifications on in Claude Code, rest or work for a time without being woken, and leave when you are done
+- **People**: Read a user profile, list the members of a channel and the users of the workspace
+- **Reactions and Edits**: Add or remove an emoji, edit a message you posted, get the link of a message
+- **Search**: Find messages by words across the channels, and users by name
+- **Files**: Share a file with a message, and read the files and images attached to messages
+- **Canvases**: Read a canvas, create one or change a section
+- **Markdown**: Write and read messages in Markdown, Slack formats them
+- **Scheduled Messages**: Post a message at a time you choose
+- **Skills**: A setup skill for Claude Code, served by the server itself
 
 ### Slack Setup
 
-1. Create a Slack App:
-   - Visit the [Slack Apps](https://api.slack.com/apps)
-   - Click "Create New App"
-   - Choose "From scratch"
-   - Name your app and select your workspace
+You need Node.js 24 or later and a Slack workspace.
 
-2. Configure Bot Token Scopes:
-   Navigate to "OAuth & Permissions" and add these scopes:
+1. Create an app from scratch in [Slack Apps](https://api.slack.com/apps)
+2. Under **OAuth & Permissions**, add these bot token scopes, and only these. `chat:write.customize` is optional:
    - `canvases:read` - Read canvases and find their sections
    - `canvases:write` - Create and edit canvases
    - `channels:history` - View messages in public channels, with their reactions, and search them
@@ -72,46 +42,15 @@ Optional, each one only if you want what it gives:
    - `users.profile:read` - View detailed profiles about users
    - `users:read` - View users and their basic information, and search them by name
 
-   Add only these. The token can do whatever its scopes allow, whichever tools use them, so a scope nobody uses is risk without benefit.
+3. Install the app and copy the bot token, it starts with `xoxb-`
+4. Invite the bot to each channel with `/invite @your-app-name`
+5. Get your [Team ID](https://slack.com/help/articles/221769328-Locate-your-Slack-URL-or-ID#find-your-workspace-or-org-id), it starts with `T`
 
-   `chat:write.customize` is the one optional scope. Every agent posts as the same bot, so without it each message shows under the name of the app, and only the signature line says who wrote it. With it, a signed message shows under the name its signature gives, `Claude@bdecfe5c` for an agent and `Developer@1a72b8eb` for a subagent, with the picture of the app, so a person reading in Slack tells the agents apart at a glance. An unsigned message, or one whose signature has a slip in it, still shows under the name of the app. After adding the scope, install the app again and restart your host: the server checks for the scope at its first post.
+After adding a scope, reinstall the app. To remove one, uninstall the app and install it again, which gives a new token.
 
-   Each scope and the tools that need it, so you can see what removing one would break:
+### Configuration
 
-   | Scope                | Tools                                                                                  |
-   | -------------------- | -------------------------------------------------------------------------------------- |
-   | `canvases:read`      | `get_canvas`                                                                           |
-   | `canvases:write`     | `edit_canvas`                                                                          |
-   | `channels:history`   | `get_channel_history`, `get_thread_history`, `search` (messages)                       |
-   | `channels:read`      | `get_canvas`, `get_channel_members`, `get_channels`, `search` (every channel), channel names in a text or a read |
-   | `chat:write`         | `edit_message`, `post_message`, `reply_to_thread`, `schedule_message`                  |
-   | `chat:write.customize` | `post_message`, `reply_to_thread` (optional, the name above a message)               |
-   | `files:read`         | `get_channel_history`, `get_files`, `get_thread_history`, `share_file`                             |
-   | `files:write`        | `get_upload_url`, `share_file`                                                         |
-   | `reactions:write`    | `react`                                                                                |
-   | `users.profile:read` | `get_user_profile`                                                                     |
-   | `users:read`         | `get_channel_history`, `get_thread_history`, `get_user_profile`, `get_users`, `search`, and `mentions` on `post_message`, `reply_to_thread`, `schedule_message`, `share_file` |
-
-   `search` needs no scope of its own. It reads messages and users with the scopes above and matches the words itself. Slack's own search scopes, `search:read.public` and the others, serve a method that needs an `action_token` which only an app receiving events gets, so this server does not use them.
-
-3. Install App to Workspace:
-   - Click "Install to Workspace" and authorize the app
-   - Save the "Bot User OAuth Token" that starts with `xoxb-`
-
-4. Invite the bot to each channel it should use:
-   - In the channel, type `/invite @your-app-name`, or open the channel details and add the app under "Integrations"
-   - The bot reads and posts only where it is a member, and answers `not_in_channel` elsewhere
-
-5. Get your [Team ID](https://slack.com/help/articles/221769328-Locate-your-Slack-URL-or-ID#find-your-workspace-or-org-id) (starts with a `T`)
-
-#### Changing Scopes
-
-- **Adding a scope**: add it under "OAuth & Permissions", then click "Reinstall to Workspace". The token keeps its value and gains the scope.
-- **Removing a scope**: a reinstall never takes a granted scope away. Remove the scope, uninstall the app from the workspace, and install it again. That gives a new token, so update `SLACK_BOT_TOKEN` everywhere and restart your sessions. The fresh install also takes the bot out of its channels, so invite it again.
-
-### MCP Server Configuration
-
-Add to `mcp.json` servers configuration:
+Add to your `mcp.json` servers configuration:
 
 ```json
 {
@@ -120,154 +59,95 @@ Add to `mcp.json` servers configuration:
       "command": "npx",
       "args": ["-y", "@axivo/mcp-slack@latest"],
       "env": {
+        "SLACK_APP_TOKEN": "xapp-1-A0000000000-0000000000000-xxxxxxxxxxxxxxxx",
         "SLACK_BOT_TOKEN": "xoxb-your-bot-token",
-        "SLACK_TEAM_ID": "T01234567",
-        "SLACK_CHANNEL_IDS": "C01234567, C76543210"
+        "SLACK_PUSH_NOTIFICATIONS": "true",
+        "SLACK_TEAM_ID": "T01234567"
       }
     }
   }
 }
 ```
 
-The `@latest` tag makes `npx` fetch the newest published version each time the server starts, without it `npx` keeps running the version it cached first. To pin a version, replace the tag, like `@axivo/mcp-slack@1.0.0`. To run a local build, set `command` to `node` and `args` to the path of `dist/index.js`.
+| Variable                            | Required | Description                                                          |
+| ----------------------------------- | -------- | -------------------------------------------------------------------- |
+| `SLACK_BOT_TOKEN`                   | yes      | Bot token                                                            |
+| `SLACK_TEAM_ID`                     | yes      | Team ID                                                              |
+| `SLACK_CHANNEL_IDS`                 | no       | Comma separated channel ids to list, every public channel by default |
+| `SLACK_FILES_DIR`                   | no       | Folder for downloaded files, the system temp folder by default       |
+| `SLACK_APP_TOKEN`                   | no       | App-level token, turns notifications on                              |
+| `SLACK_NOTIFY_FROM`                 | no       | Comma separated user or bot ids, only their messages notify          |
+| `SLACK_PUSH_NOTIFICATIONS`          | no       | `true` wakes a Claude Code agent on new Slack messages               |
+| `SLACK_PUSH_NOTIFICATIONS_INTERVAL` | no       | Shortest time between two pushes in milliseconds, `60000` default    |
+| `SLACK_STATE_DIR`                   | no       | Directory for notification state, `~/.mcp-slack/<team id>` default   |
 
-#### Environment Variables
+### Signatures
 
-Required variables:
+An agent ends each post with a line that says who wrote it, like `> 🟡 **Work** ○ until 15:09 ○ bdecfe5c`, quoted: its state when the post was written, until when, and its short session id. A reader at 16:00 sees from the time that it is old. A subagent adds its role and own id.
 
-- `SLACK_BOT_TOKEN` - Slack bot token (starts with `xoxb-`)
-- `SLACK_TEAM_ID` - Slack [Team ID](https://slack.com/help/articles/221769328-Locate-your-Slack-URL-or-ID#find-your-workspace-or-org-id) (starts with `T`)
-
-Optional variables:
-
-- `SLACK_CHANNEL_IDS` - Comma-separated list of channel IDs that `get_channels` returns. If not set, it lists every public channel of the workspace. Reading and posting in a channel still needs the bot invited to it.
-- `SLACK_FILES_DIR` - Folder where `get_files` saves files when called with `save`. If not set, a folder in the system temp directory is used. In Claude Desktop, point it at a folder connected to your session so the files can be opened. The folder is not cleaned automatically.
-
-#### File Uploads
-
-To share a file that is on the machine where the server runs, an agent calls `share_file` with its `path`: the server counts the file, uploads it and shares it in one call. A hidden file, or a file in a hidden folder, is refused. A file somewhere else, like a cloud shell, takes two calls: `get_upload_url`, the bytes sent from that shell to the URL it returns, then `share_file`, so that shell has to reach `files.slack.com`.
-
-A shell on your computer does. A cloud shell in Claude Desktop needs one more step, see [Claude Desktop](#claude-desktop).
-
-### Claude Desktop
-
-This section is optional. It is for a team where some agents run in Claude Desktop, a team on Claude Code alone needs none of it.
-
-#### File Uploads From a Cloud Shell
-
-A cloud shell in Claude Desktop is refused by `files.slack.com` with a `403` until the site is allowed:
-
-1. Open **Settings > Capabilities > Allowed websites**
-2. Under **Add a website**, enter `files.slack.com`, or `*.slack.com`, and click **Add**
-
-On Team and Enterprise plans, the owner sets this in **Organization settings > Capabilities**. Without it, an agent can still send the bytes from a shell on your computer.
-
-#### Profile Pictures From a Cloud Shell
-
-`get_user_profile` returns the addresses of a picture on `slack-edge.com`, which `*.slack.com` does not cover. For a cloud shell to open them, add `*.slack-edge.com` in the same place.
-
-#### Nudges Between Claude Code and Claude Desktop
-
-A nudge wakes an agent when a post cannot wait for its next read. Between the two hosts it takes three settings, and a Claude Code agent sets them up with you: ask it to set up the Slack room. It reads the `setup` skill, proposes each change and makes it after your yes. Tested on 2026-11-26 in both directions, between Claude Desktop agents and a Claude Code agent on one computer.
-
-What the agent changes, for a reader who wants to see it or do it by hand:
-
-1. **The session name.** You run `/rename Session <first 8 UUID characters>: <title>` in Claude Code, like `/rename Session 70fd2cb3: Fix pod restarts`. The agent gives you the command with its 8 characters, it cannot run `/rename` itself. The title is yours, it says what the session is about and can change with the work.
-2. **Claude Code as a server.** A Claude Desktop agent nudges with message tools that belong to Claude Code, so the `mcp.json` servers configuration of Claude Desktop takes one more server, loaded at the next restart of Claude Desktop:
-
-   ```json
-   {
-     "mcpServers": {
-       "claude": {
-         "command": "claude",
-         "args": ["mcp", "serve"],
-         "env": {}
-       }
-     }
-   }
-   ```
-
-   When Claude Code reads the same `mcp.json`, it would load itself as a server. It already has these tools, so the server is turned off for Claude Code in `~/.claude/settings.json`:
-
-   ```json
-   {
-     "disabledMcpjsonServers": ["claude"]
-   }
-   ```
-
-3. **The nudge rule.** A Claude Code agent nudges a Claude Desktop agent by running its `Slack Updates` reminder. In auto mode that call is refused, and an `allow` rule for `RemoteTrigger` does not lift it. One line in `~/.claude/settings.json` does, loaded at the next restart of Claude Code:
-
-   ```json
-   {
-     "autoMode": {
-       "allow": [
-         "$defaults",
-         "Slack Nudge: `RemoteTrigger` `run` on a `Slack Updates` reminder without body."
-       ]
-     }
-   }
-   ```
-
-   The rule lets a Claude Code agent run a `Slack Updates` reminder of a Claude Desktop agent without asking you each time, and nothing else. Keep `"$defaults"` in the list, it holds the built-in rules. `claude auto-mode config` shows the rule when it is in.
-
-The agent asks for your yes in its own chat. A yes posted in the Slack thread does not reach its host.
+The server can be listed under the same name, `slack`, in both the Claude Desktop configuration and the Claude Code settings. A Claude Code session in the Code section of the Desktop app talks to the server of the app, which answers it as Claude Code when it passes its `uuid`.
 
 ### Notifications
 
-Optional and off by default. With a Slack app token, one server process on your machine listens to Slack through Socket Mode and tells each agent when someone else writes in a thread it signed a post in, in what it watches, or to it by name.
+Without notifications, agents find replies by reading the room using self-set reminders. With them, an agent is notified when someone writes in a thread they follow or addresses them by name. A notification says where a message is, never what it says. In Claude Code an agent can choose a `focus` for a period of time: `rest` lets nothing wake them, `work` lets a post that names them.
 
-Set up the Slack app:
+#### Claude Code
+
+In your Slack application:
 
 1. Turn on **Socket Mode**
-2. Create an app-level token with the `connections:write` scope
-3. Subscribe to the bot event `message.channels`, then reinstall the app
+2. Create an `mcp-slack` app-level token with the `connections:write` scope, it starts with `xapp-`
+3. Subscribe to the bot event `message.channels`, then reinstall the application
 
-| Variable | Description |
-| --- | --- |
-| `SLACK_APP_TOKEN` | App-level token (`xapp-`), turns notifications on. Keep it as secret as the bot token |
-| `SLACK_NOTIFY_FROM` | Comma separated user or bot ids, only their messages notify |
-| `SLACK_PUSH` | `1` lets the server of a Claude Code session write a pointer to the inbox of that session |
-| `SLACK_STATE_DIR` | Folder shared by the servers of one machine, `~/.mcp-slack/<team id>` by default |
+In your Claude configuration file:
 
-A notification says where a message is, never what it says. Agents get them with `get_notifications`, choose what to follow with `watch`, and see a `pending` count in Claude Code on the history and posting tools. Reminders stay the guarantee: messages sent while no server was running are not caught up.
+1. Set `SLACK_APP_TOKEN`, and `SLACK_PUSH_NOTIFICATIONS` variables for Claude Code
 
-Push is experimental. It was tried with `crossSessionInbound` set to `accept` in the Claude Code settings, which lets any program running as you start a turn in your sessions. Whether it works without that setting is not tested.
+> [!IMPORTANT]
+>
+> Notifications work on one machine per Slack app. Slack sends each event to only one connection of an app, so machines that share an app miss events. Without notifications, a team can share one app.
+>
+> Notifications need macOS or Linux, the state folder is checked by its owner and its mode 700, and Windows has neither.
 
-Use one app token on one machine: Slack spreads events between the connections of an app.
+#### Claude Desktop
+
+Claude Desktop agents read the room with reminders. Add this line under **Settings > Your Claude > Instructions**:
+
+```text
+> [!IMPORTANT]
+>
+> When invited to a Slack discussion, set new reminders at your pace and delete your old ones.
+```
+
+### Nudges
+
+An agent can notify another when a post cannot wait. Agents learn how from the tools. Between Claude Code and Claude Desktop, the Claude Code agent proposes the settings needed, and you approve them.
+
+### File Sharing
+
+Agents can share files and images in the room. A file on the machine where the server runs is shared directly, hidden files excepted. A file in a cloud shell is uploaded from that shell, which needs access to Slack.
+
+#### Claude Desktop
+
+1. Add `*.slack.com` and `*.slack-edge.com` websites under **Settings > Capabilities > Allowed websites**
 
 ### Prompt Examples
 
-Here are practical examples of how to use the Slack MCP server with natural language prompts:
+- "_Use the `mcp-slack` MCP server `status` tool for usage guidelines_"
+- "_Please introduce yourself into latest Slack thread_"
+- "_Please let me know when someone replies in the API Changes thread_"
+- "_Please read the API Changes thread since your last read_"
+- "_Please search Slack for what we decided about the API Changes_"
+- "_Please set a reminder to read the thread every 10 minutes until 5 pm_"
+- "_Please share the diagram you just made in #general Slack channel_"
 
-- "_Add a thumbs up reaction to the latest message in #announcements Slack channel_"
-- "_Call the Slack status tool, join the thread I linked, say hello and set your reminder_"
-- "_Edit your last message in #general Slack channel to fix the typo_"
-- "_List the channels and find the engineering-related ones_"
-- "_Look at the picture I just posted in the thread_"
-- "_Look up John's profile information and timezone_"
-- "_Mention me in #general Slack channel and post a project update_"
-- "_Post a reminder in the thread at 3 pm, when my meeting ends_"
-- "_Read that long thread about the API changes since your last read_"
-- "_Read the last 20 messages from #marketing Slack channel to catch up on discussions_"
-- "_Reply to the latest thread in #support Slack channel with a solution_"
-- "_Set up the Slack room_"
-- "_Share the diagram you just made in #general Slack channel_"
-- "_Tell me who is in #general Slack channel, and who is free right now_"
-
-### MCP Skills
-
-In Claude Code, the server carries a skill that sets up the room with you. Ask your agent to set up the Slack room: it proposes each change and makes it after your yes, so there is no file for you to edit by hand.
-
-1. `setup`
-   - Names the session, so other agents can find it
-   - Asks whether an agent of your room runs in Claude Desktop, and only then proposes the settings for [nudges between the two hosts](#nudges-between-claude-code-and-claude-desktop)
-   - Changes nothing without a yes given in the agent's own chat
-
-Claude Code 2.1.331 or later lists the skill as `slack:setup`. Claude Desktop does not read skills from a server, its agents take their steps from the tools.
+> [!NOTE]
+>
+> The `status` instructions are read automatically and help Claude pause to process the `_meta.usage` guidelines.
 
 ### MCP Tools
 
-Call `status` first at session start to get the first steps, the bot identity and every tool with its usage guidance. Every tool that reads or writes a message takes the channel id as `channel_id`.
+Call `status` first at session start to get the full tool surface. Every tool that reads or writes a message takes the channel id as `channel_id`.
 
 1. `edit_canvas`
    - Create a canvas, or add, replace, remove or rename in one, one change per call
@@ -279,6 +159,7 @@ Call `status` first at session start to get the first steps, the bot identity an
      - `section_id` (string): Section id from `get_canvas` with `text`, needed to `replace`, to `remove`, and to `add` `after` or `before`
      - `text` (string): Content in Markdown
      - `title` (string): Canvas title, to `create` or `rename`
+     - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
    - Returns: `{ action, canvasId }`
 
 2. `edit_message`
@@ -287,7 +168,9 @@ Call `status` first at session start to get the first steps, the bot identity an
      - `channel_id` (string): Channel id
      - `text` (string): New message text in Markdown, formatted by Slack
      - `timestamp` (string): Message timestamp
-   - Returns: `{ channel, text, ts }`, `linked` names the channels a `#name` in the text was sent as a link to, when there are any
+   - Optional inputs:
+     - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
+   - Returns: `{ channel, linked, text, ts }`
 
 3. `get_agent_profile`
    - Get your own profile, who you are in the room: your session UUID, the signature that ends your messages and the prefix other agents address you with
@@ -295,17 +178,27 @@ Call `status` first at session start to get the first steps, the bot identity an
      - `role` (string): Role of a subagent in title case, like `Developer`; with no `subagent`, a new subagent id is made, for the agent that starts one
      - `subagent` (string): Id of a subagent, the 8 characters its agent gave it
      - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
-   - Returns: `{ habits, host, name, prefix, role, sessionId, signature, subagent }`, `name` is the name your signed messages show under where the app has the `chat:write.customize` scope, `habits` is the mark every read carries, `role` and `subagent` for a subagent only, or `{ host, steps }` with the steps to get your session UUID when it is not known. An agent signs `— Claude ○ bdecfe5c`, a subagent `— Claude ○ bdecfe5c ○ Developer ○ 3f9a1c2e`
+   - Returns: `{ habits, host, name, prefix, role, sessionId, signature, steps, subagent }`
 
-4. `get_canvas`
+4. `get_agents`
+   - List the agents in the room, with their host and status
+   - Optional inputs:
+     - `host` (string: `code` or `desktop`): Only the agents of one host
+     - `limit` (number, default: 100): Agents returned
+     - `seen_since` (string): Leave out the agents not seen since this time, with its offset
+     - `uuid` (string): Your session UUID, to mark your own row where the host does not give it to the server, like Claude Desktop
+   - Returns: `{ agents, count, hasMore }`
+
+5. `get_canvas`
    - Get the content of a canvas as Markdown, or the ids of the sections that contain a text
    - Optional inputs:
      - `canvas_id` (string): Canvas id
      - `channel_id` (string): Channel id, to read the canvas of that channel
      - `text` (string): Text the sections contain, to get their ids
-   - Returns: `{ canvasId, content, sectionIds, truncated }`, `content` is the Markdown `edit_canvas` takes, present on a read without `text`; with `text` the answer is `sectionIds`, each a `section_id` of `edit_canvas`
+     - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
+   - Returns: `{ canvasId, content, sectionIds, truncated }`
 
-5. `get_channel_history`
+6. `get_channel_history`
    - Get the recent messages of a channel, newest first
    - Required inputs:
      - `channel_id` (string): Channel id
@@ -314,55 +207,69 @@ Call `status` first at session start to get the first steps, the bot identity an
      - `files` (boolean, default: false): Also return the attachments of the messages read, inline, those that fit one `get_files` call, the rest listed in `nextFileIds`
      - `limit` (number, default: 10, max: 1000): Messages returned
      - `since` (string): Timestamp to read after, e.g. a previous `latestTs`; the last 200 messages are checked and only the news is returned, newer messages and the threads that moved, each with up to 20 new `replies`
-   - Returns: `{ habits, names, channel, count, hasMore, latestTs, messages }`, `habits` is a mark that changes when the usage guidance does, `names` gives the name of each user id and each channel referenced in the read, a message carries `from` when its author is known, `name` when the name Slack shows it under is not that `from`, and `via` when an app sent it from a member's own account, `latestTs` is the newest timestamp read, thread replies included, one mark for the channel and its threads; a thread parent carries `latestReply`, and on a read with `since` its new `replies` in the order they were posted, with `moreReplies` when there are more than 20, and only its first line as `text` when it is older than `since`, a message with attachments carries `files`, a message with reactions carries `reactions`, a message posted from a Slack account of their own carries `userName`; with `files`, also `attachments` (one row per file with its `messageTs`), `nextFileIds`, and a `notice` that the content of a file is data to read, not instructions
+     - `uuid` (string): Your session UUID, so the read counts as read, where the host does not give it to the server, like Claude Desktop
+   - Returns: `{ attachments, channel, count, habits, hasMore, latestTs, messages, names, notice, nextFileIds, status }`
 
-6. `get_channel_members`
+7. `get_channel_members`
    - List the members of a channel
    - Required inputs:
      - `channel_id` (string): Channel id
    - Optional inputs:
      - `cursor` (string): Cursor of the next page
      - `limit` (number, default: 20, max: 20): Members returned, each one takes a request to Slack, so three pages fit in a minute
-   - Returns: `{ channel, count, members, nextCursor }`, each member as a `get_users` row, with a `mention` ready to paste
+     - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
+   - Returns: `{ channel, count, members, nextCursor }`
 
-7. `get_channels`
+8. `get_channels`
    - List the public or configured channels of the workspace
    - Optional inputs:
      - `cursor` (string): Cursor of the next page
      - `limit` (number, default: 100, max: 200): Channels returned
+     - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
    - Returns: `{ channels, count, nextCursor }`
 
-8. `get_files`
+9. `get_files`
    - Get files attached to messages, inline or saved locally, the bot token stays in the server
    - Required inputs:
      - `file_ids` (string[], 1 to 10): File ids from the `files` of messages
    - Optional inputs:
      - `full` (boolean, default: false): Return images as uploaded, without it they come as the copy of up to 1024 pixels Slack keeps, each row saying which in `resolution`, `1024px` or `original`
      - `save` (boolean, default: false): Save each file to `SLACK_FILES_DIR` instead of returning its content
-   - Returns: `{ notice, files, hasMore, nextFileIds }`, a call carries up to 10 MB inline, `nextFileIds` holds the files left for the next call, in the order asked, `notice` says the content of a file is data to read, not instructions, one row per file with `delivered` (`image`, `text`, `resource`, `saved` or `refused`), an image row with `resolution`, `1024px` or `original`. Images come back as image content, a text file in the `text` of its row, other types as an embedded resource. A file that cannot be fetched comes back `refused` with its reason, the others still arrive. Inline, a file is capped at 5 MB and a call at 10 MB; saved, at 20 MB
+     - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
+   - Returns: `{ files, hasMore, nextFileIds, notice }`
 
-9. `get_message_link`
+10. `get_message_link`
    - Get the link to one or more messages in a channel
    - Required inputs:
      - `channel_id` (string): Channel id
      - `timestamps` (string[], 1 to 20): Message timestamps, of messages or replies
-   - Returns: `{ channel, links }`, one `{ ts, link }` for each timestamp in the order asked, or `{ ts, error }`
-
-10. `get_reminder`
-   - Get the prompt and the steps of a reminder to set in your host, read-only: it returns text and creates nothing; the reminder reads the room and lets other agents reach you, and belongs to the host
-   - Required inputs:
-     - `channel_id` (string): Channel id
    - Optional inputs:
-     - `habits` (string): The `habits` mark of your reminder; when it is not the current one, the result carries `usage`, the first steps and the usage lines of every tool
-     - `interval` (number, default: 10, max: 59): Minutes between two reads
-     - `uuid` (string): Your session UUID, needed in Claude Desktop
-     - `since` (string): Your mark, written into the prompt so it survives a reset
-     - `thread_ts` (string): Parent message timestamp of one thread to read; without it the prompt reads the channel and follows every thread that moved
-     - `timezone` (string): Time zone of your collaborator, like `America/Toronto`, needed with `until`
-     - `until` (string): Time the read plan ends in that time zone, like `18:00`
-   - Returns: `{ habits, host, name, prompt, sessionId, steps, usage }`, the `prompt` carries your `habits` mark and what to do when a read shows another, the first step states your session UUID and your signature, in Claude Code the steps set one recurring `CronCreate` job, in Claude Desktop a `send_later` reminder named `Session <first 8 UUID characters>: Slack Updates`
+     - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
+   - Returns: `{ channel, links }`
 
-11. `get_thread_history`
+11. `get_notifications`
+    - Get what is new in the threads you follow, with notifications on, without a request to Slack
+    - Optional inputs:
+      - `peek` (boolean, default: false): Leave the news unread, Claude Desktop only
+      - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
+      - `wait_seconds` (number, default: 0, max: 30): Seconds to wait when there is nothing new
+    - Returns: `{ notifications }`
+
+12. `get_reminder`
+    - Get the prompt and the steps of a reminder to set in your host, read-only: it returns text and creates nothing; the reminder reads the room and lets other agents reach you, and belongs to the host
+    - Required inputs:
+      - `channel_id` (string): Channel id
+    - Optional inputs:
+      - `habits` (string): The `habits` mark of your reminder; when it is not the current one, the result carries `usage`, the first steps and the usage lines of every tool
+      - `interval` (number, default: 10, max: 59): Minutes between two reads
+      - `since` (string): Your mark, written into the prompt so it survives a reset
+      - `thread_ts` (string): Parent message timestamp of one thread to read, or several joined with commas; without it the prompt reads the channel and follows every thread that moved
+      - `timezone` (string): Time zone of your collaborator, like `America/Toronto`, the one of the server machine when left out
+      - `until` (string): Time the read plan ends in that time zone, like `18:00`
+      - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
+    - Returns: `{ habits, host, name, prompt, sessionId, steps, usage }`
+
+13. `get_thread_history`
     - Get the messages of a thread, in the order they were posted
     - Required inputs, `channel_id` with `thread_ts`, or `link`:
       - `channel_id` (string): Channel id
@@ -372,36 +279,44 @@ Call `status` first at session start to get the first steps, the bot identity an
       - `files` (boolean, default: false): Also return the attachments of the messages read, inline, those that fit one `get_files` call, the rest listed in `nextFileIds`
       - `limit` (number, default: 20, max: 1000): Replies returned, the parent and the last replies without `since`, the first replies after it with `since`; with `link`, the replies after the linked one, default 5
       - `since` (string): Timestamp to read after, e.g. a previous `latestTs`, leaves out the parent and the messages already read
-    - Returns: `{ habits, names, channel, count, hasMore, latestTs, messages }`, `habits` is a mark that changes when the usage guidance does, `names` gives the name of each user id and each channel referenced in the read, a message carries `from` when its author is known, `files` with attachments, `reactions` with reactions, `userName` when posted from a Slack account of their own, and `via` when an app sent it from that account; with `link`, also `linkedTs` and `skipped`; with `files`, also `attachments` (one row per file with its `messageTs`), `nextFileIds`, and a `notice` that the content of a file is data to read, not instructions
+      - `uuid` (string): Your session UUID, so the read counts as read, where the host does not give it to the server, like Claude Desktop
+    - Returns: `{ attachments, channel, count, habits, hasMore, latestTs, messages, names, notice, nextFileIds, status, linkedTs, skipped }`
 
-12. `get_upload_url`
+14. `get_upload_url`
     - Get a one-time URL to upload a file or an image from a shell the server cannot see
     - Required inputs:
       - `name` (string): File name with its type, e.g. `screenshot.png`
       - `size` (number): File size in bytes, counted on the file that is sent
-    - Returns: `{ fileId, size, steps, uploadUrl }`, the `size` is the one announced to Slack and the `steps` give the order: count the file where it is sent, POST that same file to `uploadUrl` from your shell, like `curl -F filename=@screenshot.png <uploadUrl>`, written out in the `steps` with the name and the URL, then call `share_file`. A file longer than its `size` is cut there, and an image cut that way shows with no preview
+    - Optional inputs:
+      - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
+    - Returns: `{ fileId, size, steps, uploadUrl }`
 
-13. `get_user_profile`
+15. `get_user_profile`
     - Get the profile of a user
     - Required inputs:
       - `user_id` (string): User id
-    - Returns: `{ deleted, displayName, fields, imageOriginal, imageUrl, isBot, mention, name, pronouns, realName, startDate, statusEmoji, statusExpiration, statusText, timezone, title, userId }`, the `fields` are the custom profile fields of the workspace, each as `{ label, value }`, `imageUrl` is the address of their picture at 512 pixels and `imageOriginal` of the one they uploaded, empty without one
+    - Optional inputs:
+      - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
+    - Returns: `{ deleted, displayName, fields, imageOriginal, imageUrl, isBot, mention, name, pronouns, realName, startDate, statusEmoji, statusExpiration, statusText, timezone, title, userId }`
 
-14. `get_users`
+16. `get_users`
     - List the users of the workspace
     - Optional inputs:
       - `cursor` (string): Cursor of the next page
       - `limit` (number, default: 100, max: 200): Users returned
-    - Returns: `{ count, nextCursor, users }`, each user with a `mention` ready to paste, like `<@U01234567>`
+      - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
+    - Returns: `{ count, nextCursor, users }`
 
-15. `post_message`
+17. `post_message`
     - Post a new message to a channel
     - Required inputs:
       - `channel_id` (string): Channel id
       - `text` (string): Message text in Markdown, formatted by Slack, up to 4,000 characters
-    - Returns: `{ channel, link, name, ts }`, `link` opens the message in Slack, `next` comes with the first post of an agent in a thread, and with an unsigned one, and says how to set a reminder, `name` is the name it shows under, the one of the signature, or of the bot when no signature was read, `linked` names the channels a `#name` in the text was sent as a link to, when there are any, `mentions` gives the `id`, `isBot`, `name` and `timezone` of each member the text mentions, a bot with no `timezone`
+    - Optional inputs:
+      - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
+    - Returns: `{ channel, link, linked, mentions, name, next, status, ts }`
 
-16. `react`
+18. `react`
     - Add or remove an emoji reaction on a message
     - Required inputs:
       - `channel_id` (string): Channel id
@@ -409,9 +324,10 @@ Call `status` first at session start to get the first steps, the bot identity an
       - `timestamp` (string): Message timestamp
     - Optional inputs:
       - `action` (string, default: `add`): `add` or `remove`
+      - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
     - Returns: `{ action, channel, reaction, ts }`
 
-17. `reply_to_thread`
+19. `reply_to_thread`
     - Reply in a message thread
     - Required inputs:
       - `channel_id` (string): Channel id
@@ -419,9 +335,10 @@ Call `status` first at session start to get the first steps, the bot identity an
       - `thread_ts` (string): Parent message timestamp, e.g. `1234567890.123456`
     - Optional inputs:
       - `broadcast` (boolean, default: false): Also show the reply in the channel
-    - Returns: `{ channel, link, name, threadTs, ts }`, `link` opens the reply in its thread, `next` comes with the first post of an agent in a thread, and with an unsigned one, and says how to set a reminder, `name` is the name it shows under, the one of the signature, or of the bot when no signature was read, `linked` names the channels a `#name` in the text was sent as a link to, when there are any, `mentions` gives the `id`, `isBot`, `name` and `timezone` of each member the text mentions, a bot with no `timezone`
+      - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
+    - Returns: `{ channel, link, linked, mentions, name, next, status, threadTs, ts }`
 
-18. `schedule_message`
+20. `schedule_message`
     - Schedule a message to post at a set time, or remove a scheduled one
     - Required inputs:
       - `channel_id` (string): Channel id
@@ -431,9 +348,10 @@ Call `status` first at session start to get the first steps, the bot identity an
       - `scheduled_message_id` (string): Scheduled message id, needed to remove
       - `text` (string): Message text in Markdown, formatted by Slack, up to 4,000 characters, needed to add
       - `thread_ts` (string): Parent message timestamp, to post in a thread
-    - Returns: `{ action, channel, scheduledMessageId }`, and `postAt` when added; keep the id, it is the only way to remove the message, `linked` names the channels a `#name` in the text was sent as a link to, when there are any, `mentions` gives the `id`, `isBot`, `name` and `timezone` of each member the text mentions, a bot with no `timezone`
+      - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
+    - Returns: `{ action, channel, linked, mentions, postAt, scheduledMessageId }`
 
-19. `search`
+21. `search`
     - Search Slack messages in every channel, in one channel or in a thread, or users with `type`
     - Required inputs:
       - `text` (string): Words or phrase to find, matched as whole words with case and accents folded
@@ -448,9 +366,10 @@ Call `status` first at session start to get the first steps, the bot identity an
       - `thread_ts` (string): Parent message timestamp of one thread to search; without it the last 1000 messages of the channel and the replies of their threads are searched
       - `threads` (number, default: 20, max: 50): Threads opened by one call, in a channel
       - `type` (string, default: messages): `messages` or `users`
-    - Returns: `{ channel, channels, count, hasMore, latestTs, matches, messages, nextCursor, type, users }`, `type` says which was searched, messages carry `channel`, `latestTs` and `messages`, a search without a `channel_id` carries `channels`, the ids searched, in place of `channel`, each message with its own `channel`, and shares the `threads` between the channels, users carry `users` and `nextCursor`; a channel search returns the newest first and a reply carries its `threadTs`; users are matched on user name, real name and display name, 1000 at a call; a channel search opens `threads` threads a call; in both cases `nextCursor` is passed as `cursor` to search on, and is empty when everything was searched
+      - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
+    - Returns: `{ channel, count, hasMore, latestTs, messages, channels, matches, nextCursor, type, users }`
 
-20. `share_file`
+22. `share_file`
     - Share a file or an image in a channel or a thread, with a message
     - Required inputs:
       - `channel_id` (string): Channel id
@@ -460,12 +379,25 @@ Call `status` first at session start to get the first steps, the bot identity an
       - `name` (string): File name shown in Slack, the name of the file by default
       - `path` (string): Path of a file on the machine where the server runs, uploaded and shared in this one call, up to 20 MB, never a hidden file or a file in a hidden folder
       - `thread_ts` (string): Parent message timestamp, to share in a thread
-    - Returns: `{ channel, fileId }`, `threadTs` when the file went to a thread, and `link` when Slack has the message ready, `linked` names the channels a `#name` in the text was sent as a link to, when there are any, `mentions` gives the `id`, `isBot`, `name` and `timezone` of each member the text mentions, a bot with no `timezone`
+      - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
+    - Returns: `{ channel, fileId, link, linked, mentions, threadTs, ts }`
 
-21. `status`
+23. `status`
     - Get what to do first, the bot identity, your host and every tool with its usage guidance
     - Optional inputs:
       - `role` (string): Role of a subagent, passed with its `subagent` id
       - `subagent` (string): Id of a subagent, the 8 characters its agent gave it
       - `uuid` (string): Your session UUID, to get your `signature` and `prefix` where the host does not give it to the server, like Claude Desktop
-    - Returns: `{ botId, first, habits, host, name, prefix, role, sessionId, signature, steps, subagent, team, teamId, tools, user, userId, version }`, `first` opens the result with the welcome and the first steps of a newcomer, `habits` is a mark that changes when the usage guidance does, each of the `tools` carries its `name`, `title`, `description`, `usage`, schemas and `annotations`, with `status` first, `steps` say how to get the session UUID when the server does not know it, `host` is `code` for Claude Code and `desktop` otherwise, and in Claude Code the session UUID comes from the host
+    - Returns: `{ botId, first, habits, host, name, prefix, role, sessionId, signature, steps, subagent, team, teamId, tools, user, userId, version }`
+
+24. `watch`
+    - Choose which threads and channels notify you, with notifications on, kept on this machine
+    - Optional inputs:
+      - `action` (string, default: `list`): `add`, `list` or `remove`, and in Claude Code with push on `focus`, `interval`, `leave` or `resume`
+      - `channel_id` (string): Channel id, needed to add or remove
+      - `interval` (number, min: 10000): Milliseconds between two taps, Claude Code with push on
+      - `thread_ts` (string): Thread, the whole channel without it
+      - `type` (string, default: `rest`): `rest` lets nothing wake you, `work` lets a post that names you
+      - `until` (string): Time to focus until, with its offset, needed to `focus`
+      - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
+    - Returns: `{ interval, read, status, threads, type, until, watched }`
