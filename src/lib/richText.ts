@@ -200,6 +200,7 @@ export class RichText {
         return texts.includes(undefined) ? undefined : texts.join(' ');
       }
       case 'divider':
+      case 'rich_text_divider':
         return '---';
       case 'header':
         return typeof element.text === 'object' ? `${'#'.repeat(element.level ?? 1)} ${element.text.text ?? ''}` : undefined;

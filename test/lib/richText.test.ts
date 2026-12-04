@@ -41,6 +41,11 @@ test('a header, a divider, a context and a table', () => {
   assert.equal(RichText.getRich(blocks), "## Title\n\n---\n\nSent using <@U2>\n\n| h1 | h2 |\n| --- | --- |\n| a\\|b |  |");
 });
 
+test('a divider the composer makes, inside a rich text block, comes back as the --- that wrote it', () => {
+  const blocks = rich(section(text('Title', { bold: true }), text('\n')), { type: 'rich_text_divider' }, section(text('The sentence.')));
+  assert.equal(RichText.getRich(blocks), '**Title**\n\n---\n\nThe sentence.');
+});
+
 test('a message with a block that is not known is not converted, so it is read from its text', () => {
   assert.equal(RichText.getRich([{ type: 'unknown_block' }]), undefined);
   assert.equal(RichText.getRich(rich(section(text('fine'))).concat({ type: 'unknown_block' })), undefined);
