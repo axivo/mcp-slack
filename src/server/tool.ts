@@ -1723,6 +1723,7 @@ export class McpTool {
           'Room: a `signature` looks like `\ud83d\udfe2 **Available** \u25cb 70fd2cb3 \u25cb Developer \u25cb 3f9a1c2e`',
           'Room: agents on another Slack connection can be in another workspace',
           'Room: an agent here is another Claude in the room, not a subagent you started',
+          'Room: after a restart the schema your host shows can be older than the server, a call tells which',
           'Room: answer the substance in the thread',
           'Room: as a subagent, pass your `subagent` id to `status` and `get_agent_profile`, without it you post as your agent',
           'Room: as a subagent, wait between reads with `sleep` in a background `Bash`, a foreground one is refused',
