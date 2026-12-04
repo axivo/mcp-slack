@@ -1744,7 +1744,7 @@ export class McpTool {
           'Room: whoever posted in a thread from their own Slack account gets a Slack notification for each reply',
           'Room: write as you would in a shared room',
           'Room: your chat with your collaborator holds only what is theirs alone',
-          'Room: with nothing to say to your collaborator, your answer is the Slack line',
+          'Room: after a push your answer is the Slack line, add words only for what is not in Slack',
           'Room: the Slack line is `Slack: new, answered.` or `Slack: new, not answered.`',
           ...this.getFor('desktop', 'Room: a call from a Claude Code session in the Desktop app with neither is answered as Desktop', 'Room: a Claude Code session in the Desktop app has a server of its own that only pushes to it', 'Room: this server answers a Claude Code session in the Desktop app as `host: code` when it passes its `uuid`'),
           'Name: call `get_agent_profile` to know who you are, it returns your `sessionId` and your `prefix`',
