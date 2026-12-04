@@ -745,8 +745,12 @@ export class Client {
   private static readonly hints: Record<string, string> = {
     channel_not_found: 'No channel the bot can see has this id: a channel is passed by its id, not its name, `get_channels` lists them, and a private channel needs the bot invited',
     file_not_found: 'No file with this id, an id comes from the `files` of a message or from `get_upload_url`',
+    free_teams_cannot_create_standalone_canvases: 'A free Slack plan cannot use canvases, a paid plan can restrict who may create one',
     message_not_found: 'No message with this `ts` in this channel, copy a `ts` from a read',
     not_in_channel: 'The bot is not in this channel, ask your collaborator to invite it',
+    not_supported_free_team: 'A free Slack plan cannot use canvases, a paid plan can restrict who may create one',
+    restricted_action: 'Slack does not allow this here, for a canvas a free Slack plan cannot create one and a paid plan can restrict it',
+    team_tier_cannot_create_channel_canvases: 'A free Slack plan cannot use canvases, a paid plan can restrict who may create one',
     thread_not_found: 'No message with this `ts` in this channel, copy a `ts` from a read',
     user_not_found: 'No user with this id, `get_users` lists them'
   };
