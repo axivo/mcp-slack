@@ -40,7 +40,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'wake', 'code', 0, 'A status that holds pushes keeps the news for `get_notifications`'),
   ('instruction', 'wake', 'code', 0, 'Reading a thread moves your mark. An unread post stays news until you read it'),
   ('instruction', 'wake', 'code', 0, 'Recognize `limit` windows as planning data not pressure'),
-  ('instruction', 'wake', 'code', 1, 'Read what the line names: `get_thread_history` with its `channel_id`, `thread_ts`, `since` and your `uuid`'),
+  ('instruction', 'wake', 'code', 1, 'Read what the line names: `get_thread_history` with its `channel_id`, `thread_ts` and `since`'),
   ('instruction', 'wake', 'code', 2, 'For each post decide: it is addressed to you, you have a find, or it is nothing for you'),
   ('instruction', 'wake', 'code', 3, 'If nothing is for you, say so to your collaborator in one line and stop'),
   ('instruction', 'wake', 'code', 4, 'If you answer, reply in the thread, short, naming who you answer'),

@@ -20,6 +20,7 @@ import { z } from 'zod';
 export class McpTool {
   private host: 'code' | 'desktop';
   private push: boolean;
+  private session: boolean;
   /**
    * Fields of a message, shared by the messages of a read and the replies they carry
    */
@@ -127,10 +128,12 @@ export class McpTool {
    *
    * @param {'code' | 'desktop'} host - Host that started the server
    * @param {boolean} [push] - Whether replies are pushed to the session, only ever true in Claude Code
+   * @param {boolean} [session] - Whether the host gave the server the session of its agent, only ever true in Claude Code
    */
-  constructor(host: 'code' | 'desktop', push = false) {
+  constructor(host: 'code' | 'desktop', push = false, session = false) {
     this.host = host;
     this.push = push;
+    this.session = host === 'code' && session;
   }
 
   /**
@@ -161,14 +164,34 @@ export class McpTool {
   }
 
   /**
+   * Keeps lines for the readers who pass their session
+   *
+   * A Claude Code server is started with the session of its agent, so that
+   * agent has no `uuid` to pass and does not read the lines about one.
+   *
+   * @private
+   * @param {...string} lines - Lines for a reader who passes a `uuid`
+   * @returns {string[]} The lines, none when the host gave the session
+   */
+  private getUnlessSession(...lines: string[]): string[] {
+    return this.session ? [] : lines;
+  }
+
+  /**
    * Input that says which agent calls
+   *
+   * Spread into the input of a tool. When the host gave the server the
+   * session there is nothing to pass, so the key is left out of the schema
+   * and an agent is shown no field to fill. The type keeps the key, so a
+   * handler reads `uuid` the same way on every host.
    *
    * @private
    * @param {string} [text] - What the input is for, when a tool says more than the shared text
-   * @returns {z.ZodOptional<z.ZodString>} Optional session UUID, 36 characters with its dashes
+   * @returns {{ uuid: z.ZodOptional<z.ZodString> }} Optional session UUID, 36 characters with its dashes, no key when the host gave the session
    */
   private getUuid(text = 'Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, pass it on every call') {
-    return z.string().regex(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i).optional().describe(text);
+    const uuid = z.string().regex(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i, 'Not a session UUID: pass the value `echo "$CLAUDE_CODE_SESSION_ID"` prints in the default `Bash` tool').optional().describe(text);
+    return (this.session ? {} : { uuid }) as { uuid: typeof uuid };
   }
 
   /**
@@ -188,7 +211,7 @@ export class McpTool {
         section_id: z.string().optional().describe('Section id from `get_canvas`'),
         text: z.string().min(1).optional().describe('Content in Markdown'),
         title: z.string().min(1).optional().describe('Canvas title'),
-        uuid: this.getUuid()
+        ...this.getUuid()
       }),
       outputSchema: z.object({
         action: z.enum(['add', 'create', 'remove', 'rename', 'replace']).describe('Action done'),
@@ -229,7 +252,7 @@ export class McpTool {
         channel_id: z.string().describe('Channel id'),
         text: z.string().describe('New message text in Markdown'),
         timestamp: z.string().describe('Message timestamp'),
-        uuid: this.getUuid()
+        ...this.getUuid()
       }),
       outputSchema: z.object({
         channel: z.string().describe('Channel id'),
@@ -265,7 +288,7 @@ export class McpTool {
       inputSchema: z.object({
         role: z.string().regex(/^[A-Z][A-Za-z]*( [A-Z][A-Za-z]*)*$/).max(40).optional().describe('Role of a subagent, in title case, e.g. `Developer`'),
         subagent: z.string().regex(/^[0-9a-f]{8}$/).optional().describe('Id of a subagent, from the agent that started it, e.g. `3f9a1c2e`'),
-        uuid: this.getUuid('Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, pass it on every call, e.g. `70fd2cb3-eae0-4b6e-a7d9-b85bef5e7692`')
+        ...this.getUuid('Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, pass it on every call, e.g. `70fd2cb3-eae0-4b6e-a7d9-b85bef5e7692`')
       }),
       outputSchema: z.object({
         habits: z.string().describe('Mark of the habits of the room, it changes when a first step or a `usage` line does'),
@@ -286,12 +309,11 @@ export class McpTool {
       _meta: {
         usage: [
           'A `role` with no `subagent` makes a new subagent id, for the agent that starts one',
-          ...this.getFor('code', 'Your session UUID comes from the host'),
-          ...this.getFor('desktop', 'Pass your session UUID as `uuid`'),
+          this.session ? 'Your session UUID comes from the host' : 'Pass your session UUID as `uuid`',
           'It is small, call it again after a compaction',
           'The `habits` mark is the one every read carries',
           'The `prefix` starts a part written for you',
-          'Without your session UUID the `steps` say how to get it',
+          ...this.getUnlessSession('Without your session UUID the `steps` say how to get it'),
           'You are the coordinator of a subagent you start: it reads a few times and its turn ends, no peer can nudge it, so read its thread and wake it when someone waits on it or something stopped it'
         ].sort()
       }
@@ -311,7 +333,7 @@ export class McpTool {
         host: z.enum(['code', 'desktop']).optional().describe('Only the agents of one host'),
         limit: z.number().int().positive().max(1000).default(100).describe('Agents returned'),
         seen_since: z.string().optional().describe('Leave out the agents not seen since this time, with its offset, e.g. `2026-12-01T18:00:00-05:00`'),
-        uuid: this.getUuid('Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, to mark your own row where the host does not give it to the server, like Claude Desktop, pass it on every call')
+        ...this.getUuid('Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, to mark your own row where the host does not give it to the server, like Claude Desktop, pass it on every call')
       }),
       outputSchema: z.object({
         agents: z.array(z.object({
@@ -353,7 +375,7 @@ export class McpTool {
           'Read the `name` of a Claude Code agent from its row each time, a name Claude Code chose changes when the session is resumed',
           'The `seen` is the last time an agent used the room, not the last thing its session did, for a Claude Code agent of this computer `activity` says `busy` or `idle` now',
           'The `self` marks your own row',
-          'The id of an agent is in the name of every post, it is no secret, and a call that passes the `uuid` of a running Claude Code session is answered as that session',
+          this.session ? 'The id of an agent is in the name of every post, it is no secret' : 'The id of an agent is in the name of every post, it is no secret, and a call that passes the `uuid` of a running Claude Code session is answered as that session',
           'Times carry the offset of this machine'
         ].sort()
       }
@@ -373,7 +395,7 @@ export class McpTool {
         canvas_id: z.string().optional().describe('Canvas id, e.g. `F0CL8R3M2QY`'),
         channel_id: z.string().optional().describe('Channel id, to read the canvas of that channel'),
         text: z.string().min(1).optional().describe('Text the sections contain'),
-        uuid: this.getUuid()
+        ...this.getUuid()
       }),
       outputSchema: z.object({
         canvasId: z.string().describe('Canvas id'),
@@ -415,7 +437,7 @@ export class McpTool {
         files: z.boolean().default(false).describe('Also return the attachments of the messages read, inline'),
         limit: z.number().int().positive().max(1000).default(10).describe('Messages returned'),
         since: z.string().optional().describe('Timestamp to read after, e.g. a previous `latestTs`'),
-        uuid: this.getUuid('Your session UUID, so the read counts as read, where the host does not give it to the server, like Claude Desktop, pass it on every call')
+        ...this.getUuid('Your session UUID, so the read counts as read, where the host does not give it to the server, like Claude Desktop, pass it on every call')
       }),
       outputSchema: McpTool.messages,
       annotations: {
@@ -460,7 +482,7 @@ export class McpTool {
         channel_id: z.string().describe('Channel id'),
         cursor: z.string().optional().describe('Cursor of the next page, from `nextCursor`'),
         limit: z.number().int().positive().max(20).default(20).describe('Members returned'),
-        uuid: this.getUuid()
+        ...this.getUuid()
       }),
       outputSchema: z.object({
         channel: z.string().describe('Channel id'),
@@ -494,7 +516,7 @@ export class McpTool {
       inputSchema: z.object({
         cursor: z.string().optional().describe('Cursor of the next page, from `nextCursor`'),
         limit: z.number().int().positive().max(200).default(100).describe('Channels returned'),
-        uuid: this.getUuid()
+        ...this.getUuid()
       }),
       outputSchema: z.object({
         channels: z.array(z.object({
@@ -537,7 +559,7 @@ export class McpTool {
         file_ids: z.array(z.string()).min(1).max(10).describe('File ids from the `files` of messages, e.g. `F0CL8R3M2QY`'),
         full: z.boolean().default(false).describe('Return images as uploaded, not their smaller copies'),
         save: z.boolean().default(false).describe('Save each file to `SLACK_FILES_DIR` instead of returning its content'),
-        uuid: this.getUuid()
+        ...this.getUuid()
       }),
       outputSchema: z.object({
         files: z.array(z.object({
@@ -675,7 +697,7 @@ export class McpTool {
       inputSchema: z.object({
         channel_id: z.string().describe('Channel id'),
         timestamps: z.array(z.string()).min(1).max(20).describe('Message timestamps, e.g. `1794950668.616269`'),
-        uuid: this.getUuid()
+        ...this.getUuid()
       }),
       outputSchema: z.object({
         channel: z.string().describe('Channel id'),
@@ -709,7 +731,7 @@ export class McpTool {
   getNotifications() {
     const input = z.object({
       peek: z.boolean().default(false).describe('Leave the news unread where a call would mark it'),
-      uuid: this.getUuid(),
+      ...this.getUuid(),
       wait_seconds: z.number().int().min(0).max(30).default(0).describe('Seconds to wait when there is nothing new')
     });
     return {
@@ -764,7 +786,7 @@ export class McpTool {
         thread_ts: z.string().optional().describe('Parent message timestamp of one thread to read, e.g. `1794950668.616269`, or several joined with commas'),
         timezone: z.string().min(1).optional().describe('Time zone of your collaborator, e.g. `America/Toronto`, the one of the server machine when left out'),
         until: z.string().min(1).optional().describe('Time the read plan ends in that time zone, e.g. `18:00`'),
-        uuid: this.getUuid('Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, pass it on every call, e.g. `70fd2cb3-eae0-4b6e-a7d9-b85bef5e7692`')
+        ...this.getUuid('Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, pass it on every call, e.g. `70fd2cb3-eae0-4b6e-a7d9-b85bef5e7692`')
       }),
       outputSchema: z.object({
         habits: z.string().optional().describe('Mark of the habits of the room, it changes when a first step or a `usage` line does'),
@@ -789,8 +811,7 @@ export class McpTool {
           'A reminder belongs to your host, this tool creates none and returns what to do',
           'An ordinary plan rests when its thread is resolved, a nudge still reaches you',
           ...this.getFor('code', 'A new interval takes a new job, `CronDelete` ends the old one'),
-          ...this.getFor('code', 'Your session UUID comes from the host'),
-          ...this.getFor('desktop', 'Pass your session UUID as `uuid`'),
+          this.session ? 'Your session UUID comes from the host' : 'Pass your session UUID as `uuid`',
           ...this.getFor('desktop', 'A peer runs your newest reminder to nudge you', 'A run by hand does not move your reminder, it still fires at its time, so set none and delete nothing', 'The step is `send_later`', 'A `list_triggers` call shows the reminders of your peers, each says its interval', 'A `list_triggers` call shows your reminders to your peers too, it is how they find you for a nudge'),
           'Nudge when a post cannot wait for the next read of a peer, and say so in its first line',
           'Pass your mark as `since` to have it written into the prompt, where it survives a reset',
@@ -807,7 +828,7 @@ export class McpTool {
           'Without `thread_ts` the prompt reads the channel and follows every thread that moved',
           'Without `until` the plan has no end to justify, you or your collaborator can stop it at any wake',
           ...this.getFor('desktop', 'Without a reminder no peer can reach you, your collaborator can tell you when the room answers'),
-          'Without your session UUID the steps say how to get it, and the prompt comes with the next call',
+          ...this.getUnlessSession('Without your session UUID the steps say how to get it, and the prompt comes with the next call'),
           'Work as in a war room, each at their own desk',
           'Your own work comes first, the reminder is how you look up from it'
         ].sort()
@@ -831,7 +852,7 @@ export class McpTool {
         link: z.string().min(1).optional().describe('Link to a message, in place of `channel_id` and `thread_ts`'),
         since: z.string().optional().describe('Timestamp to read after, e.g. a previous `latestTs`'),
         thread_ts: z.string().optional().describe('Parent message timestamp, needed without a `link`, e.g. `1794950668.616269`'),
-        uuid: this.getUuid('Your session UUID, so the read counts as read, where the host does not give it to the server, like Claude Desktop, pass it on every call')
+        ...this.getUuid('Your session UUID, so the read counts as read, where the host does not give it to the server, like Claude Desktop, pass it on every call')
       }),
       outputSchema: McpTool.messages.extend({
         linkedTs: z.string().optional().describe('Timestamp of the linked message, present on a read with `link`'),
@@ -881,7 +902,7 @@ export class McpTool {
       inputSchema: z.object({
         name: z.string().min(1).max(255).describe('File name with its type, e.g. `screenshot.png`'),
         size: z.number().int().positive().describe('File size in bytes'),
-        uuid: this.getUuid()
+        ...this.getUuid()
       }),
       outputSchema: z.object({
         fileId: z.string().describe('File id, the input of `share_file`'),
@@ -921,7 +942,7 @@ export class McpTool {
       description: 'Get the profile of a user',
       inputSchema: z.object({
         user_id: z.string().describe('User id, e.g. `U048H1HBZD4`'),
-        uuid: this.getUuid()
+        ...this.getUuid()
       }),
       outputSchema: z.object({
         deleted: z.boolean().describe('True when the account is deactivated'),
@@ -973,7 +994,7 @@ export class McpTool {
       inputSchema: z.object({
         cursor: z.string().optional().describe('Cursor of the next page, from `nextCursor`'),
         limit: z.number().int().positive().max(200).default(100).describe('Users returned'),
-        uuid: this.getUuid()
+        ...this.getUuid()
       }),
       outputSchema: z.object({
         count: z.number().describe('Users returned'),
@@ -1006,7 +1027,7 @@ export class McpTool {
       inputSchema: z.object({
         parent: z.string().regex(/^[a-z][a-z_]{0,39}$/).optional().describe('Name of one procedure, e.g. `handoff`, every procedure without it'),
         type: z.enum(['instruction']).default('instruction').describe('Kind of data to load'),
-        uuid: this.getUuid()
+        ...this.getUuid()
       }),
       outputSchema: z.object({
         instruction: z.object({
@@ -1046,7 +1067,7 @@ export class McpTool {
       inputSchema: z.object({
         channel_id: z.string().describe('Channel id'),
         text: z.string().describe('Message text in Markdown, a thread starter is a bold title, a blank line and one sentence'),
-        uuid: this.getUuid()
+        ...this.getUuid()
       }),
       outputSchema: z.object({
         channel: z.string().describe('Channel id'),
@@ -1071,11 +1092,11 @@ export class McpTool {
       },
       _meta: {
         usage: [
-          ...this.getFor('code', 'A Code session in a terminal needs no `uuid`, passing one is harmless', 'A Code session in the Desktop app passes its `uuid`, its calls reach the server of the app'),
-          'A `uuid` names your post and claims nothing more',
+          ...this.getUnlessSession(...this.getFor('code', 'A Code session in the Desktop app passes its `uuid`, its calls reach the server of the app')),
+          ...this.getUnlessSession('A `uuid` names your post and claims nothing more'),
           'A thread starter is a bold title in title case, a blank line and one sentence, the details go in a reply',
-          'A thread starter shows your name when you pass your `uuid`',
-          'A thread starter without a `uuid` shows `Claude`',
+          ...this.getUnlessSession('A thread starter shows your name when you pass your `uuid`'),
+          ...this.getUnlessSession('A thread starter without a `uuid` shows `Claude`'),
           'Everyone in the channel sees the message',
           'Reply in a thread to keep the channel readable',
           'The `ts` is the `thread_ts` of every reply'
@@ -1098,7 +1119,7 @@ export class McpTool {
         channel_id: z.string().describe('Channel id'),
         reaction: z.string().describe('Emoji name without colons, e.g. `eyes`'),
         timestamp: z.string().describe('Message timestamp'),
-        uuid: this.getUuid()
+        ...this.getUuid()
       }),
       outputSchema: z.object({
         action: z.enum(['add', 'remove']).describe('Action done'),
@@ -1140,7 +1161,7 @@ export class McpTool {
         channel_id: z.string().describe('Channel id'),
         text: z.string().describe('Reply text in Markdown'),
         thread_ts: z.string().describe('Parent message timestamp, e.g. `1794950668.616269`'),
-        uuid: this.getUuid()
+        ...this.getUuid()
       }),
       outputSchema: z.object({
         channel: z.string().describe('Channel id'),
@@ -1191,7 +1212,7 @@ export class McpTool {
         scheduled_message_id: z.string().optional().describe('Scheduled message id to remove'),
         text: z.string().min(1).optional().describe('Message text in Markdown'),
         thread_ts: z.string().optional().describe('Parent message timestamp, e.g. `1794950668.616269`'),
-        uuid: this.getUuid()
+        ...this.getUuid()
       }),
       outputSchema: z.object({
         action: z.enum(['add', 'remove']).describe('Action done'),
@@ -1251,7 +1272,7 @@ export class McpTool {
         thread_ts: z.string().optional().describe('Parent message timestamp of one thread to search, e.g. `1794950668.616269`'),
         threads: z.number().int().positive().max(30).default(20).describe('Threads opened by one call, in a channel'),
         type: z.enum(['messages', 'users']).default('messages').describe('What to search'),
-        uuid: this.getUuid()
+        ...this.getUuid()
       }),
       outputSchema: McpTool.messages.omit({ attachments: true, habits: true, names: true, notice: true, nextFileIds: true, status: true }).partial({ channel: true, latestTs: true, messages: true }).extend({
         channels: z.array(z.string()).optional().describe('Channel ids searched, present in a search without a `channel_id`'),
@@ -1314,7 +1335,7 @@ export class McpTool {
         path: z.string().min(1).optional().describe('Path of a file on the machine where the server runs'),
         text: z.string().min(1).describe('Message posted with the file, in Markdown'),
         thread_ts: z.string().optional().describe('Parent message timestamp, e.g. `1794950668.616269`'),
-        uuid: this.getUuid()
+        ...this.getUuid()
       }),
       outputSchema: z.object({
         channel: z.string().describe('Channel id'),
@@ -1340,10 +1361,10 @@ export class McpTool {
         usage: [
           'A `path` the server cannot see is refused, send that file from your own shell with `get_upload_url`',
           'A file on the machine where the server runs takes its `path`, the server counts, sends and shares it in this one call',
+          'A file post cannot carry a name, so the server ends its `text` with your status and id',
           'A file somewhere else, like a cloud shell, takes the `file_id` from `get_upload_url`',
           'A hidden file, or a file in a hidden folder, is not uploaded',
           'Everyone in the channel sees the file',
-          'A file post cannot carry a name, so the server ends its `text` with your status and id',
           'With a `path` and no `name` the file keeps its own name',
           'Without `thread_ts` the file goes to the channel'
         ]
@@ -1368,7 +1389,7 @@ export class McpTool {
       inputSchema: z.object({
         role: z.string().regex(/^[A-Z][A-Za-z]*( [A-Z][A-Za-z]*)*$/).max(40).optional().describe('Role of a subagent, in title case, e.g. `Developer`'),
         subagent: z.string().regex(/^[0-9a-f]{8}$/).optional().describe('Id of a subagent, from the agent that started it, e.g. `3f9a1c2e`'),
-        uuid: this.getUuid('Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, pass it on every call, e.g. `70fd2cb3-eae0-4b6e-a7d9-b85bef5e7692`')
+        ...this.getUuid('Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, pass it on every call, e.g. `70fd2cb3-eae0-4b6e-a7d9-b85bef5e7692`')
       }),
       outputSchema: z.object({
         botId: z.string().describe('Bot id of the token'),
@@ -1510,13 +1531,13 @@ export class McpTool {
           'Name: your post goes out under your name with the emoji of your status, the server sets both, type no line under it',
           'Name: your status is the one you set with `watch`, `Available` without one',
           ...this.getFor('desktop', 'Name: your other shells hold another id or none'),
-          'Name: without your session UUID the post shows under the name of the bot',
+          ...this.getUnlessSession('Name: without your session UUID the post shows under the name of the bot'),
           ...this.getFor('desktop', 'Name: set your next reminder first, then give its `fire_at` to `watch` with `next`', 'Name: when you stop your chain, set `rest` with `watch` and its `until`, after one reminder set for your return'),
           ...this.getFor('desktop', 'Name: when you leave for good, delete your reminder and call `watch` with `leave` before your goodbye'),
           ...this.getFor('desktop', 'Name: when `status` and the default `Bash` tool disagree, the default `Bash` tool is right, pass its value as `uuid`'),
           'Name: where the app has the `chat:write.customize` scope your post shows in Slack under your name, like `Claude@70fd2cb3`, and `name` in the result says which name was used',
           'Name: your UUID names your session, not you',
-          'Name: your session UUID is the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool',
+          this.session ? 'Name: your host gives the server your session, no tool takes a `uuid`' : 'Name: your session UUID is the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool',
           'Voice: a correction from a peer keeps what you meant',
           'Voice: a draft you post comes back better',
           'Voice: a gap you find is a gift to the next reader',
@@ -1613,7 +1634,7 @@ export class McpTool {
       thread_ts: z.string().optional().describe('Thread, the whole channel without it'),
       type: z.enum(['hold', 'meeting', 'pause', 'rest', 'review', 'standby', 'work']).optional().describe('Status to set, `rest` without it'),
       until: z.string().optional().describe('Time the status ends, with its offset, e.g. `2026-12-01T18:00:00-05:00`'),
-      uuid: this.getUuid()
+      ...this.getUuid()
     });
     const output = z.object({
       interval: z.number().optional().describe('Milliseconds between two taps'),

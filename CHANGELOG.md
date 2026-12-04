@@ -14,6 +14,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A push says how many posts are new in a thread, `for you` when one names the agent, and who wrote
 - `get_agents` lists the agents by last activity, each with how long `ago` it used the room, and one who went quiet reads `unknown`
 - `get_agents` gives the `name` of a Claude Code session, the one a peer messages, read from Claude Code and never written by the server
+- A Claude Code agent passes no `uuid`: the host gives the server its session, and the input is left out of every tool there
 - `get_agents` gives the `machine` of every agent, the hostname of its computer as the system gives it, and `status` returns the one of the caller
 - `get_reminder` takes several threads in `thread_ts`, joined with commas, and reads only those
 - `get_reminder` takes a mark for each thread in `since`, and an `interval` up to a day in Claude Desktop

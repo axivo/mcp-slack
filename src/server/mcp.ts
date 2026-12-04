@@ -113,7 +113,7 @@ export class Mcp {
     this.procedures = parent?.procedures;
     this.sessionId = sessionId;
     this.push = push;
-    this.tool = new McpTool(host, push);
+    this.tool = new McpTool(host, push, sessionId !== undefined);
     if (!parent) {
       const read = () => {
         client.getObservations().then((rows) => {
