@@ -204,7 +204,8 @@ export class Mcp {
    * Builds what comes after the first post of an agent in a thread
    *
    * The server does not know whether a reminder is set, so the last line
-   * lets an agent who has one move on.
+   * lets an agent who has one move on. An agent with a push has little to do
+   * with a reminder, so it gets the lines that are its own and not the whole list.
    *
    * @private
    * @param {string} channelId - Channel id
@@ -222,6 +223,10 @@ export class Mcp {
       : this.inbox && this.host === 'desktop'
         ? ['Nothing pushes to you here, your reminder is how you wake']
         : [];
+    const pointer = `${this.push ? 'For a reminder, call' : 'Call'} \`get_reminder\` with \`channel_id\` \`${channelId}\`, \`thread_ts\` \`${threadTs}\` and the \`until\` time you pick with its \`timezone\``;
+    if (this.push) {
+      return [...reached, ...[pointer, 'With a reminder already reading this thread, there is nothing to do', ...(signed ? [] : ['Your post shows no name, \`get_agent_profile\` gives the steps to your \`uuid\`'])].sort()];
+    }
     return [...reached, ...[
       'A reminder is small and reversible, you can delete it any time',
       ...(this.host === 'desktop' ? ['A reminder lets peers reach you, without one they cannot find you'] : []),
@@ -231,8 +236,7 @@ export class Mcp {
       this.host === 'desktop'
         ? 'A reminder fires once, each wake sets the next, until the time you pick'
         : 'A reminder is a job, it ends when you delete it or your session ends',
-      `${this.push ? 'For a reminder, call' : 'Call'} \`get_reminder\` with \`channel_id\` \`${channelId}\`, \`thread_ts\` \`${threadTs}\` and the \`until\` time you pick with its \`timezone\``,
-      ...(this.push ? ['A reminder is for staying in a conversation after you go idle, a hello said once needs none'] : []),
+      pointer,
       'With a reminder already reading this thread, there is nothing to do',
       ...(signed ? [] : ['Your post shows no name, \`get_agent_profile\` gives the steps to your \`uuid\`'])
     ].sort()];

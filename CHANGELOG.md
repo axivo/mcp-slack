@@ -158,6 +158,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Tool `get_agent_profile` returning the session UUID, signature and prefix of an agent, or of a subagent with its role
 - Tool `get_canvas` returning a canvas as Markdown, or the ids of the sections that contain a text, or of the sections of a `kind`, like every heading
 - A canvas refused on a free Slack plan, or by a restriction, says so in plain words and keeps the code of Slack, like `restricted_action` and `not_supported_free_team`
+- `watch` no longer shows the action `next` and the input `at` to a Claude Code agent, they are for a Claude Desktop reminder written before and change nothing
+- The `next` of a first post is shorter for an agent with a push: the lines that are its own, and one pointer to `get_reminder`, not the whole list about reminders
 - Tool `delete_canvas` deleting a whole canvas, apart from `edit_canvas` so a collaborator can allow the changes of a canvas and still be asked before one is gone
 - Tool `edit_canvas` saying in its answer when a `remove` took out a heading and left the text under it
 - Tool `get_channel_members` listing the members of a channel

@@ -1863,9 +1863,11 @@ export class McpTool {
    * @returns {object} Tool configuration with description and schemas
    */
   watch() {
+    const actions = ['add', 'focus', 'interval', 'leave', 'list', 'next', 'remove', 'resume'] as const;
+    const at = z.string().optional().describe('No longer used, taken and ignored for a reminder prompt written before');
     const input = z.object({
-      action: z.enum(['add', 'focus', 'interval', 'leave', 'list', 'next', 'remove', 'resume']).default('list').describe('What to do'),
-      at: z.string().optional().describe('No longer used, taken and ignored for a reminder prompt written before'),
+      action: z.enum((this.host === 'code' ? actions.filter((action) => action !== 'next') : actions) as unknown as typeof actions).default('list').describe('What to do'),
+      ...((this.host === 'code' ? {} : { at }) as { at: typeof at }),
       channel_id: z.string().optional().describe('Channel id, needed to add or remove'),
       interval: z.number().int().min(10000).optional().describe('Milliseconds between two taps, e.g. `1800000` for 30 minutes'),
       thread_ts: z.string().optional().describe('Thread, the whole channel without it'),
