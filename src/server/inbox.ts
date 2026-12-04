@@ -74,7 +74,7 @@ export type HeldWhisper = {
 /**
  * What keeps the state of the agents, the database in practice
  */
-type Store = Pick<Client, 'claimAlarms' | 'claimWhispers' | 'getAgentId' | 'getAgentState' | 'getNews' | 'getNextDue' | 'listen' | 'peekAlarms' | 'peekWhispers' | 'releaseAlarms' | 'releaseWhispers' | 'setAgentLeave' | 'setAgentState' | 'setFollows'>;
+type Store = Pick<Client, 'claimAlarms' | 'claimWhispers' | 'getAgentId' | 'getAgentState' | 'getNews' | 'getNextDue' | 'getTime' | 'listen' | 'peekAlarms' | 'peekWhispers' | 'releaseAlarms' | 'releaseWhispers' | 'setAgentLeave' | 'setAgentState' | 'setFollows'>;
 
 /**
  * Notifications of the agents a server process serves
@@ -781,7 +781,7 @@ export class Inbox {
     }
     const state = await this.getState(agent);
     const focused = (state.focusUntil ?? 0) > Date.now();
-    return { interval: state.interval ?? this.intervalMs, read: state.read, threads: state.threads, ...(focused ? { holds: this.getHolds(state.focusType ?? 'rest'), type: state.focusType ?? 'rest', ...(state.focusOpen ? {} : { until: new Date(state.focusUntil ?? 0).toISOString() }) } : {}), status: this.getLine(state, agent), watched: state.watched };
+    return { interval: state.interval ?? this.intervalMs, read: state.read, threads: state.threads, ...(focused ? { holds: this.getHolds(state.focusType ?? 'rest'), type: state.focusType ?? 'rest', ...(state.focusOpen ? {} : { until: this.store.getTime(state.focusUntil ?? 0) }) } : {}), status: this.getLine(state, agent), watched: state.watched };
   }
 
   /**

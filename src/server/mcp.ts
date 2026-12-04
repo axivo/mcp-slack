@@ -527,6 +527,7 @@ export class Mcp {
         'For another interval, call `get_reminder` again with it, set that reminder and let this one fire without renewing it',
         refusal,
         'The reminder tools carry the `claude-code-remote` prefix, like `mcp__claude-code-remote__send_later`, load by name `send_later`, `list_triggers`, `delete_trigger` and `fire_trigger`, the ones not on your list',
+        'Your collaborator sees a reminder as a scheduled task, `send_later` calls it a reminder',
         `Call \`send_later\` with \`delay_minutes\` ${args.interval}, \`name\` \`${name}\`, \`message\` the \`prompt\`, \`initiation\` \`human_request\` for the first reminder and \`human_schedule\` for the renewal a wake makes`,
         'A reminder fires once, the plan is a chain where each wake sets the next, so a wake that fails ends it',
         threads.length > 1

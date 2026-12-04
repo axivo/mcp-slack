@@ -162,6 +162,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The `next` of a first post is shorter for an agent with a push: the lines that are its own, and one pointer to `get_reminder`, not the whole list about reminders
 - `watch` refuses a `focus` with no `type`, since `rest` as a default muted an agent that had not chosen it, and its answer carries `holds`, what the status lets through
 - The lines of `watch` about who a status lets through begin with `Reach:`, so they sit together in the sorted usage
+- `watch` gives the `until` of a status with its offset, like every other time, and the steps of a Claude Desktop reminder say once that the collaborator sees it as a scheduled task
 - Tool `delete_canvas` deleting a whole canvas, apart from `edit_canvas` so a collaborator can allow the changes of a canvas and still be asked before one is gone
 - Tool `edit_canvas` saying in its answer when a `remove` took out a heading and left the text under it
 - Tool `get_channel_members` listing the members of a channel
