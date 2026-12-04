@@ -18,6 +18,7 @@ import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres, { type Sql } from 'postgres';
 import { Calendar, type CalendarEvent } from '../lib/calendar.js';
+import { Attachment } from '../lib/file.js';
 import type { HabitsSnapshot } from '../lib/habits.js';
 import { RichText, type SlackBlock } from '../lib/richText.js';
 import { Search } from '../lib/search.js';
@@ -871,19 +872,6 @@ export class Client {
   }
 
   /**
-   * Checks that a URL points to Slack's file host over HTTPS
-   *
-   * @private
-   * @param {URL} target - URL about to receive the bot token
-   * @throws {Error} When the URL is anywhere else
-   */
-  private checkFileHost(target: URL): void {
-    if (target.protocol !== 'https:' || target.hostname !== Client.fileHost) {
-      throw new Error(`Refused to send the token to '${target.hostname}', only '${Client.fileHost}' is allowed`);
-    }
-  }
-
-  /**
    * Counts a request against the endpoint rate limit
    *
    * Two limits hold a request back, and neither sends anything: the time
@@ -1238,7 +1226,9 @@ export class Client {
     let target = new URL(url);
     let response: Response | undefined;
     for (let hop = 0; hop <= Client.maxRedirects; hop++) {
-      this.checkFileHost(target);
+      if (!Attachment.isHost(target, Client.fileHost)) {
+        throw new Error(`Refused to send the token to '${target.hostname}', only '${Client.fileHost}' is allowed`);
+      }
       response = await fetch(target, { headers: { Authorization: `Bearer ${this.botToken}` }, redirect: 'manual', signal: combined });
       const location = response.headers.get('location');
       if (response.status < 300 || response.status >= 400 || !location) {
@@ -1269,23 +1259,6 @@ export class Client {
       chunks.push(value);
     }
     return Buffer.concat(chunks);
-  }
-
-  /**
-   * Picks how a file of the given type is shown inline
-   *
-   * @private
-   * @param {string} mimetype - File type, e.g. `image/jpeg`
-   * @returns {FileDelivery} `image` for pictures the hosts can display, `text` for text types, `resource` otherwise
-   */
-  private getFileKind(mimetype: string): FileDelivery {
-    if (/^image\/(gif|jpeg|png|webp)$/.test(mimetype)) {
-      return 'image';
-    }
-    if (/^text\//.test(mimetype) || /^application\/(csv|javascript|json|x-sh|x-yaml|xml|yaml)$/.test(mimetype)) {
-      return 'text';
-    }
-    return 'resource';
   }
 
   /**
@@ -1354,7 +1327,7 @@ export class Client {
     if (thumb) {
       row.mimetype = /\.png$/i.test(new URL(thumb).pathname) ? 'image/png' : 'image/jpeg';
     }
-    row.delivered = this.getFileKind(row.mimetype);
+    row.delivered = Attachment.getKind(row.mimetype);
     if (row.delivered === 'image') {
       row.resolution = thumb ? '1024px' : 'original';
     }
@@ -3358,7 +3331,7 @@ export class Client {
       signal
     );
     const target = new URL(data.upload_url);
-    if (target.protocol !== 'https:' || target.hostname !== Client.fileHost) {
+    if (!Attachment.isHost(target, Client.fileHost)) {
       throw new Error(`Refused the upload URL on '${target.origin}', only 'https://${Client.fileHost}' is allowed`);
     }
     return { fileId: data.file_id, size, uploadUrl: data.upload_url };

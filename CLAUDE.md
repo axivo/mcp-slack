@@ -45,14 +45,17 @@ With the database down, a read of Slack and a post still work, since they never 
 ├── src/
 │   ├── index.ts                      entry point - env check, settings, Client, Listener, Inbox and Mcp, skills load, serveStdio, EPIPE handling
 │   ├── lib/
+│   │   ├── calendar.ts               Calendar class - the checks, the shape and the words of an event
+│   │   ├── file.ts                   Attachment class - whether a URL may receive the token, how a file type is shown
+│   │   ├── habits.ts                 Habits class - the mark of the habits of the room and what changed since one
 │   │   ├── message.ts                Message class - the label, the limit, the cleaning and the frame of a message
 │   │   ├── procedure.ts              Procedure class - shapes the procedure rows an agent loads
 │   │   ├── richText.ts               RichText class - Slack blocks and text to Markdown
 │   │   ├── search.ts                 Search class - matching and snippets of a search
 │   │   ├── signature.ts              Signature class - the status line and reader prefix of a post
 │   │   ├── skill.ts                  Skill class - builds skill files from `skill` rows
-│   │   ├── status.ts                 Status class - the statuses, loaded from their table at start
-│   │   ├── time.ts                   Time class - timestamp conversion to a timezone
+│   │   ├── status.ts                 Status class - the statuses, loaded from their table at start, their lamp and what each holds
+│   │   ├── time.ts                   Time class - timestamp conversion to a timezone, and the read marks
 │   │   └── usage.ts                  Usage class - context usage and plan usage limits of a session
 │   └── server/
 │       ├── client.ts                 Client class - Slack Web API requests, rate limit, row mapping, and every database query
