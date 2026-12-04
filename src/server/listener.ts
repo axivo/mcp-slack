@@ -36,7 +36,6 @@ type ListenerOptions = {
 type Relay = {
   lease: () => Promise<boolean>;
   plan: () => Promise<{ channel: string; oldest: string; threadTs?: string }[] | undefined>;
-  prune: () => Promise<void>;
   release: () => Promise<void>;
   scanned: (channel: string, threadTs?: string, ts?: string) => Promise<void>;
   set: (record: EventRecord) => Promise<void>;
@@ -101,7 +100,6 @@ export class Listener {
   private getStatusLine: (text: string) => string | undefined;
   private lastBeat = 0;
   private lastCatchUp = 0;
-  private lastPrune = 0;
   private names = new Map<string, string>();
   private notifyFrom: string[];
   private owner = false;
@@ -124,7 +122,6 @@ export class Listener {
   private static readonly maxRelayWaiting = 500;
   private static readonly maxRetryMs = 30000;
   private static readonly maxSeen = 1000;
-  private static readonly pruneMs = 60 * 60 * 1000;
   private static readonly relayAheadSeconds = 300;
   private static readonly relayMs = 60 * 1000;
   private static readonly skipped = ['channel_join', 'channel_leave', 'message_changed', 'message_deleted', 'message_replied'];
@@ -214,10 +211,6 @@ export class Listener {
       }
       if (Date.now() - this.lastCatchUp >= this.catchUpDelay) {
         this.catchUp().catch((error) => console.error('Listener catch-up failed:', error instanceof Error ? error.message : error));
-      }
-      if (Date.now() - this.lastPrune >= Listener.pruneMs) {
-        this.lastPrune = Date.now();
-        this.relay.prune().catch(() => undefined);
       }
     } catch (error) {
       this.setRelayState(true, error);

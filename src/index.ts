@@ -76,7 +76,6 @@ async function main(): Promise<void> {
       relay: {
         lease: () => client.getLease(teamId, lease, holder, 30),
         plan: () => client.getScans(teamId, holder),
-        prune: () => client.deleteEvents(teamId).then(() => client.deleteFollows()),
         release: () => client.setLease(teamId, lease, holder),
         scanned: (channel, threadTs, ts) => client.setScan(teamId, channel, threadTs, ts),
         set: (record) => client.setEvent(teamId, record)

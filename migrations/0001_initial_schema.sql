@@ -1,6 +1,18 @@
 -- =============================================================================
--- 0001 - schema - room tables, enums, and indexes
+-- 0001 - schema - room tables, enums, indexes, and the hourly cleanup
 -- =============================================================================
+
+-- -----------------------------------------------------------------------------
+-- Extensions
+-- -----------------------------------------------------------------------------
+
+do $$
+begin
+  create extension if not exists pg_cron;
+exception when others then
+  raise exception 'The hourly cleanup needs the pg_cron extension, enable it in the database (Supabase: Database, Extensions): %', sqlerrm;
+end
+$$;
 
 -- -----------------------------------------------------------------------------
 -- Migration tracking
@@ -203,5 +215,36 @@ create index idx_observation_label on observation (type, parent, label)
 
 create index idx_observation_parent on observation (type, parent, ord)
   where is_active;
+
+-- -----------------------------------------------------------------------------
+-- prune - the hourly cleanup, run by pg_cron whether or not a server is up
+-- -----------------------------------------------------------------------------
+
+-- Events older than the 3 days a catch-up reads, which the catch-up of the
+-- server reads as `maxEventDays`: the two numbers go together. Agents not seen
+-- for 30 days, with their follows, marks and whispers, and whispers older than
+-- 7 days. The run records of the job itself, older than 7 days, since pg_cron
+-- never trims them. The search path is the one of this migration, so a job
+-- outside the schema finds the tables.
+create function prune() returns void
+language plpgsql
+set search_path from current
+as $$
+begin
+  delete from event where created_at < now() - interval '3 days';
+  delete from agent where seen_at < now() - interval '30 days';
+  delete from whisper where created_at < now() - interval '7 days';
+  begin
+    delete from cron.job_run_details
+    where end_time < now() - interval '7 days'
+      and jobid in (select jobid from cron.job where jobname = current_schema() || '-prune');
+  exception when insufficient_privilege then
+    null;
+  end;
+end
+$$;
+
+-- A job of the same name is replaced, so the migration can run again.
+select cron.schedule(current_schema() || '-prune', '17 * * * *', format('select %I.prune()', current_schema()));
 
 insert into platform_migrations (version, name) values (1, 'initial_schema');

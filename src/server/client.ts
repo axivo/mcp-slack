@@ -718,10 +718,10 @@ export class Client {
   private static readonly maxAgentDays = 7;
   private static readonly maxAgents = 1000;
   private static readonly maxChannels = 200;
+  // The same 3 days as the events `prune()` keeps, in the first migration
   private static readonly maxEventDays = 3;
   private static readonly maxEvents = 1000;
   private static readonly maxFileBytes = 20 * 1024 * 1024;
-  private static readonly maxFollowDays = 30;
   private static readonly maxHistory = 1000;
   private static readonly maxInlineBytes = 5 * 1024 * 1024;
   private static readonly maxMarks = 500;
@@ -750,7 +750,6 @@ export class Client {
   private static readonly statusTimeoutSeconds = 2;
   private static readonly unreachable = ['CONNECT_TIMEOUT', 'CONNECTION_CLOSED', 'CONNECTION_DESTROYED', 'CONNECTION_ENDED', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH', 'ENETUNREACH', 'ENOTFOUND', 'ETIMEDOUT'];
   private static readonly uuidPattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-  private static readonly whisperKeepDays = 7;
 
   /**
    * Creates a new Client instance
@@ -2033,47 +2032,6 @@ export class Client {
       signal
     );
     return { canvasId: data.canvas_id };
-  }
-
-  /**
-   * Deletes the events older than `maxEventDays`
-   *
-   * An event is a pointer the computers pass to each other, and Slack keeps
-   * the message, so an old row serves nobody and the table would grow with
-   * every post of the team.
-   *
-   * @param {string} teamId - Workspace of the app
-   * @returns {Promise<void>}
-   * @throws {Error} When the database cannot be reached or the schema is missing
-   */
-  async deleteEvents(teamId: string): Promise<void> {
-    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
-    try {
-      await sql`delete from event where team_id = ${teamId} and created_at < now() - make_interval(days => ${Client.maxEventDays})`;
-    } finally {
-      await sql.end({ timeout: 5 });
-    }
-  }
-
-  /**
-   * Deletes the agents not seen for `maxFollowDays`, with what they follow and have read
-   *
-   * Rows go only with their agent. A quiet thread or a watched channel is a
-   * choice an agent made, and a row that went missing would read, on every
-   * computer, as a follow removed elsewhere. An agent who comes back after
-   * that finds no row, which a server reads as a table that lost its rows
-   * and fills again from the file.
-   *
-   * @returns {Promise<void>}
-   * @throws {Error} When the database cannot be reached or the schema is missing
-   */
-  async deleteFollows(): Promise<void> {
-    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
-    try {
-      await sql`delete from agent where seen_at < now() - make_interval(days => ${Client.maxFollowDays})`;
-    } finally {
-      await sql.end({ timeout: 5 });
-    }
   }
 
   /**
@@ -3730,10 +3688,9 @@ export class Client {
    * `get_agents` gives them, and has to be the one agent with them. It has
    * to have a `socket` in its row, since a row without one is a Claude
    * Desktop chat or a session that does not push, and a whisper to it would
-   * wait for ever. The row, the notification and the removal of whispers
-   * written more than `whisperKeepDays` ago, delivered or not, are one
-   * transaction. The notification carries the id of the whisper and never
-   * its text. Like `setEvent()` it opens its own connection with a short
+   * wait for ever. The row and the notification are one transaction, and
+   * the notification carries the id of the whisper and never its text. A
+   * whisper older than 7 days is removed by `prune()`, the hourly job. Like `setEvent()` it opens its own connection with a short
    * timeout, so a database that is down holds a tool call for 2 seconds at
    * most.
    *
@@ -3762,7 +3719,6 @@ export class Client {
           throw new TypeError(`The agent ${to} has no inbox socket, so a whisper cannot reach it: it is on Claude Desktop, or its session does not take pushes. Say it in a thread instead`);
         }
         await tx`insert into agent (id) values (${from}) on conflict (id) do nothing`;
-        await tx`delete from whisper where created_at < now() - make_interval(days => ${Client.whisperKeepDays})`;
         const written = await tx<{ id: string }[]>`insert into whisper (from_agent, to_agent, body) values (${from}, ${found[0].id}, ${text}) returning id`;
         await tx`select pg_notify(${Client.eventChannel}, ${`whisper:${written[0].id}`})`;
         return { id: written[0].id, to };
