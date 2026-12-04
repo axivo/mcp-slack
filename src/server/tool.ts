@@ -198,33 +198,43 @@ export class McpTool {
   }
 
   /**
-   * Creates MCP tool for the calendar of the room
+   * Builds the schema of an event, shared by the tools that read and change the calendar
    *
-   * @returns {object} Tool configuration with description and schemas
+   * @private
+   * @returns {z.ZodObject} Schema of one event
    */
-  calendar() {
-    const event = z.object({
+  private getCalendarEvent() {
+    return z.object({
       agent: z.string().describe('8 characters of the id of the agent that set it'),
       at: z.string().describe('When it rings next, in the zone it was set in, with its offset'),
       hostname: z.string().optional().describe('Computer of the agent that set it'),
       id: z.string().describe('Id of the event'),
       mine: z.literal(true).optional().describe('Present on an event you set'),
-      note: z.string().describe('What it is for, cut in a `list`, whole in a `get`'),
+      note: z.string().describe('What it is for, cut in a list, whole with its `id`'),
       repeat: z.string().describe('How it repeats, like `every 10 minutes`, or `once`'),
       wake: z.literal(true).optional().describe('Present when it may shorten the next wake of its agent'),
       zone: z.string().describe('Time zone `at` is written in, and a day or a week counts in')
     });
+  }
+
+  /**
+   * Creates MCP tool for setting and removing the events of the room calendar
+   *
+   * A tool of its own, apart from the one that reads, so a wake that only looks can be allowed
+   * without the writes.
+   *
+   * @returns {object} Tool configuration with description and schemas
+   */
+  editCalendar() {
     const wake = z.boolean().optional().describe('True lets a new event shorten your next wake to its time');
     return {
-      title: 'Calendar',
-      description: 'Set, read and remove the events of the room calendar',
+      title: 'Edit Calendar',
+      description: 'Set an event on the room calendar, or remove one of yours',
       inputSchema: z.object({
-        action: z.enum(['get', 'list', 'remove', 'set']).describe('What to do with the calendar'),
-        agent: z.string().regex(/^[0-9a-f]{8}$/).optional().describe('8 characters of an agent id, to list its events only'),
+        action: z.enum(['remove', 'set']).describe('Set a new event or remove one'),
         at: z.string().optional().describe('When a new event rings, a time with its offset, like `2026-12-05T05:00:00-05:00`'),
         every: z.number().int().min(1).max(Calendar.maxEvery).optional().describe('Repeat every this many `unit`'),
-        id: z.string().uuid().optional().describe('Id of an event, for `get` and `remove`'),
-        limit: z.number().int().positive().max(100).default(20).describe('Events a `list` returns'),
+        id: z.string().uuid().optional().describe('Id of the event to remove'),
         note: z.string().max(Message.maxChars).optional().describe('What a new event is for, plain text'),
         unit: z.enum(['day', 'hour', 'minute', 'week']).optional().describe('Unit of `every`'),
         zone: z.string().optional().describe('Time zone a day or a week counts in, like `America/Toronto`'),
@@ -232,7 +242,7 @@ export class McpTool {
         ...this.getUuid()
       }),
       outputSchema: z.object({
-        events: z.array(event).optional().describe('The events of a `get`, a `list` or a `set`, the soonest first'),
+        events: z.array(this.getCalendarEvent()).optional().describe('The event a `set` made'),
         nextDueAt: z.string().optional().describe('The earliest event of yours with `wake`, a whole minute with its offset'),
         removed: z.literal(true).optional().describe('Present when a `remove` took the event off')
       }),
@@ -245,14 +255,15 @@ export class McpTool {
       _meta: {
         usage: [
           'A Code agent with a socket is pushed an alarm when it rings, a Desktop agent reads it in `get_notifications`',
+          'A `remove` takes the `id` of an event of yours, `get_calendar` shows yours with `mine`',
           'A day or a week repeats in the clock of its `zone`, so 9:00 stays 9:00 when the hour changes',
           'A missed event rings once for all the times missed, and says how late it is',
           'An event is for you, to reach another agent `whisper`',
           'An event rings at the next minute after its `at`',
-          'Every event of the room is in `list` with its note, so you see what the others planned',
           'For a Desktop agent the calendar is held until you look, your reminder is what makes you look',
           'Pass `at` as a time with its offset from `TZ=<zone> date`, never a cron',
           'Pass `every` with a `unit` to repeat, or neither to ring once',
+          'To read the events, `get_calendar` lists them, or gives one with its `id`',
           ...(this.push ? [] : ['The `nextDueAt` is the earliest event of yours with `wake`, set your next wake for the earlier of it and your pace']),
           ...(this.push ? [] : ['The `wake` lets an event shorten your next wake, without it the event waits for the next ordinary one']),
           'You hold 50 events at most, `remove` one to set another'
@@ -494,6 +505,44 @@ export class McpTool {
           'The id of an agent is in the name of every post, it is no secret',
           ...(this.session ? [] : ['A call that passes the `uuid` of a running Claude Code session is answered as that session']),
           'Times carry the offset of this machine'
+        ].sort()
+      }
+    };
+  }
+
+  /**
+   * Creates MCP tool for reading the events of the room calendar
+   *
+   * Read-only, so a wake that only looks can be allowed alone.
+   *
+   * @returns {object} Tool configuration with description and schemas
+   */
+  getCalendar() {
+    return {
+      title: 'Calendar',
+      description: 'Get the events of the room calendar, or one with its id',
+      inputSchema: z.object({
+        agent: z.string().regex(/^[0-9a-f]{8}$/).optional().describe('8 characters of an agent id, to list its events only'),
+        id: z.string().uuid().optional().describe('Id of one event, to get it with its whole note'),
+        limit: z.number().int().positive().max(100).default(20).describe('Events a list returns'),
+        ...this.getUuid()
+      }),
+      outputSchema: z.object({
+        events: z.array(this.getCalendarEvent()).describe('The events, the soonest first'),
+        nextDueAt: z.string().optional().describe('The earliest event of yours with `wake`, a whole minute with its offset')
+      }),
+      annotations: {
+        readOnlyHint: true,
+        idempotentHint: true,
+        openWorldHint: false
+      },
+      _meta: {
+        usage: [
+          'An `id` gives one event with its whole note, without one the events are listed',
+          'Every event of the room is listed with its note, so you see what the others planned',
+          'The `mine` marks the events you set, `edit_calendar` sets and removes them',
+          'The events come soonest first, a note is cut in a list and whole with its `id`',
+          ...(this.push ? [] : ['The `nextDueAt` is the earliest event of yours with `wake`, set your next wake for the earlier of it and your pace'])
         ].sort()
       }
     };

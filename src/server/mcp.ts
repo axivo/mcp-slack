@@ -818,12 +818,40 @@ export class Mcp {
   }
 
   /**
-   * Handles calendar tool requests
+   * Handles calendar read requests
    *
    * An event is for the agent that sets it, so the caller is the session of
-   * the call and never a value it gives for someone else. A `list` shows the
-   * events of everyone, a `get` one in full, and only an agent's own can be
-   * removed. A note is cut to `calendarListChars` in a `list`.
+   * the call. A list shows the events of everyone, an `id` one in full. A note
+   * is cut to `calendarListChars` in a list.
+   *
+   * @private
+   * @param {object} args - Tool arguments
+   * @returns {Promise<object>} Tool response with text and structured content
+   * @throws {TypeError} When the session of the caller is not known, or no event has the id
+   * @throws {Error} When the database cannot be reached
+   */
+  private async handleGetCalendar(args: Input<'getCalendar'>) {
+    const sessionId = this.getCalendarSession(args.uuid, 'get_calendar');
+    if (args.id) {
+      const rows = await this.client.getCalendar({ id: args.id, limit: 1 });
+      if (rows.length === 0) {
+        throw new TypeError('No event has that id, it may have rung and been done, `get_calendar` without an `id` shows what is set');
+      }
+      return this.structured({ events: this.getCalendarShape(rows, sessionId, true) });
+    }
+    const nextDueAt = this.push ? undefined : await this.client.getNextDue(sessionId);
+    return this.structured({
+      events: this.getCalendarShape(await this.client.getCalendar({ agent: args.agent, limit: args.limit }), sessionId, false),
+      ...(nextDueAt ? { nextDueAt } : {})
+    });
+  }
+
+  /**
+   * Handles calendar change requests
+   *
+   * An event is for the agent that sets it, so the caller is the session of
+   * the call and never a value it gives for someone else. Only an agent's own
+   * event can be removed.
    *
    * @private
    * @param {object} args - Tool arguments
@@ -831,13 +859,53 @@ export class Mcp {
    * @throws {TypeError} When the session of the caller is not known, a field is not what it should be, or no event of the caller has the id
    * @throws {Error} When the database cannot be reached
    */
-  private async handleCalendar(args: Input<'calendar'>) {
-    const sessionId = this.getSessionId(args.uuid);
-    if (!sessionId || !Mcp.uuidPattern.test(sessionId)) {
-      throw new TypeError(`Your session UUID is not known, ${this.getIdentitySteps('calendar').join(', ')}`);
+  private async handleEditCalendar(args: Input<'editCalendar'>) {
+    const sessionId = this.getCalendarSession(args.uuid, 'edit_calendar');
+    if (args.action === 'set') {
+      const event = Calendar.getEvent({ at: args.at, every: args.every, note: args.note, unit: args.unit, wake: args.wake, zone: args.zone }, Intl.DateTimeFormat().resolvedOptions().timeZone);
+      const made = await this.client.setCalendar(sessionId, event);
+      const nextDueAt = this.push ? undefined : await this.client.getNextDue(sessionId);
+      return this.structured({ events: this.getCalendarShape(await this.client.getCalendar({ id: made.id, limit: 1 }), sessionId, true), ...(nextDueAt ? { nextDueAt } : {}) });
     }
+    if (!args.id) {
+      throw new TypeError('Pass the `id` of the event to remove, `get_calendar` gives it');
+    }
+    if (!(await this.client.deleteCalendar(sessionId, args.id))) {
+      throw new TypeError('No event of yours has that id, `get_calendar` shows yours with `mine`');
+    }
+    const nextDueAt = this.push ? undefined : await this.client.getNextDue(sessionId);
+    return this.structured({ removed: true as const, ...(nextDueAt ? { nextDueAt } : {}) });
+  }
+
+  /**
+   * Gives the session of the caller of a calendar tool
+   *
+   * @private
+   * @param {string} [uuid] - Session UUID the caller passed
+   * @param {string} tool - Name of the tool, for the steps when the session is not known
+   * @returns {string} Session UUID
+   * @throws {TypeError} When the session of the caller is not known
+   */
+  private getCalendarSession(uuid: string | undefined, tool: string): string {
+    const sessionId = this.getSessionId(uuid);
+    if (!sessionId || !Mcp.uuidPattern.test(sessionId)) {
+      throw new TypeError(`Your session UUID is not known, ${this.getIdentitySteps(tool).join(', ')}`);
+    }
+    return sessionId;
+  }
+
+  /**
+   * Shapes the rows of the calendar for an answer
+   *
+   * @private
+   * @param {Awaited<ReturnType<Client['getCalendar']>>} rows - Rows read
+   * @param {string} sessionId - Session UUID of the caller, whose events carry `mine`
+   * @param {boolean} whole - True to keep each note whole, false to cut it
+   * @returns {object[]} Events as the tools answer them
+   */
+  private getCalendarShape(rows: Awaited<ReturnType<Client['getCalendar']>>, sessionId: string, whole: boolean) {
     const mine = sessionId.slice(0, 8);
-    const shape = (rows: Awaited<ReturnType<Client['getCalendar']>>, whole: boolean) => rows.map((row) => ({
+    return rows.map((row) => ({
       agent: row.agent,
       at: row.at,
       ...(row.hostname ? { hostname: row.hostname } : {}),
@@ -848,30 +916,6 @@ export class Mcp {
       ...(row.wake ? { wake: true as const } : {}),
       zone: row.zone
     }));
-    if (args.action === 'set') {
-      const event = Calendar.getEvent({ at: args.at, every: args.every, note: args.note, unit: args.unit, wake: args.wake, zone: args.zone }, Intl.DateTimeFormat().resolvedOptions().timeZone);
-      const made = await this.client.setCalendar(sessionId, event);
-      const nextDueAt = this.push ? undefined : await this.client.getNextDue(sessionId);
-      return this.structured({ events: shape(await this.client.getCalendar({ id: made.id, limit: 1 }), true), ...(nextDueAt ? { nextDueAt } : {}) });
-    }
-    if (args.action === 'list') {
-      return this.structured({ events: shape(await this.client.getCalendar({ agent: args.agent, limit: args.limit }), false) });
-    }
-    if (!args.id) {
-      throw new TypeError('Pass the `id` of the event, `calendar` with `list` gives it');
-    }
-    if (args.action === 'get') {
-      const rows = await this.client.getCalendar({ id: args.id, limit: 1 });
-      if (rows.length === 0) {
-        throw new TypeError('No event has that id, it may have rung and been done, `list` shows what is set');
-      }
-      return this.structured({ events: shape(rows, true) });
-    }
-    if (!(await this.client.deleteCalendar(sessionId, args.id))) {
-      throw new TypeError('No event of yours has that id, `list` shows yours with `mine`');
-    }
-    const nextDueAt = this.push ? undefined : await this.client.getNextDue(sessionId);
-    return this.structured({ removed: true as const, ...(nextDueAt ? { nextDueAt } : {}) });
   }
 
   /**
@@ -1613,7 +1657,8 @@ export class Mcp {
     tools.status = server.registerTool('status', this.tool.status(), this.guard('status', (args: Input<'status'>, ctx: ServerContext) => this.handleStatus(tools, args, ctx)));
     tools.update = server.registerTool('update', this.tool.update(), this.guard('update', this.handleUpdate.bind(this)));
     if (this.inbox) {
-      tools.calendar = server.registerTool('calendar', this.tool.calendar(), this.guard('calendar', this.handleCalendar.bind(this)));
+      tools.edit_calendar = server.registerTool('edit_calendar', this.tool.editCalendar(), this.guard('edit_calendar', this.handleEditCalendar.bind(this)));
+      tools.get_calendar = server.registerTool('get_calendar', this.tool.getCalendar(), this.guard('get_calendar', this.handleGetCalendar.bind(this)));
       tools.get_notifications = server.registerTool('get_notifications', this.tool.getNotifications(), this.guard('get_notifications', this.handleGetNotifications.bind(this)));
       tools.watch = server.registerTool('watch', this.tool.watch(), this.guard('watch', this.handleWatch.bind(this)));
       tools.whisper = server.registerTool('whisper', this.tool.whisper(), this.guard('whisper', this.handleWhisper.bind(this)));
