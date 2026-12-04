@@ -2626,8 +2626,9 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getHabits(product: 'code' | 'desktop', mark: string): Promise<HabitsSnapshot | undefined> {
-    const rows = await this.getKept()<{ parts: HabitsSnapshot }[]>`select parts from habits where product = ${product} and mark = ${mark}`;
-    return rows[0]?.parts;
+    const rows = await this.getKept()<{ parts: Partial<HabitsSnapshot> | string }[]>`select parts from habits where product = ${product} and mark = ${mark}`;
+    const parts = rows[0]?.parts;
+    return typeof parts === 'object' && parts?.hashes && parts.usage ? { hashes: parts.hashes, usage: parts.usage } : undefined;
   }
 
   /**
@@ -3724,7 +3725,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async setHabits(product: 'code' | 'desktop', mark: string, snapshot: HabitsSnapshot): Promise<void> {
-    await this.getKept()`insert into habits (product, mark, parts) values (${product}, ${mark}, ${JSON.stringify(snapshot)}::jsonb) on conflict (product, mark) do nothing`;
+    await this.getKept()`insert into habits (product, mark, parts) values (${product}, ${mark}, ${JSON.stringify(snapshot)}::text::jsonb) on conflict (product, mark) do nothing`;
   }
 
   /**
