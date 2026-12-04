@@ -68,6 +68,7 @@ type AlarmRow = {
   id: string;
   late: number;
   note: string;
+  rings: number;
 };
 
 /**
@@ -2028,14 +2029,17 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async claimAlarms(id: string, limit: number): Promise<AlarmRow[]> {
-    const rows = await this.getKept()<{ id: string; late_ms: number; note: string }[]>`
-      update alarm set delivered_at = now()
-      where id in (
-        select id from alarm where agent = ${id} and delivered_at is null order by due_at limit ${limit} for update skip locked
+    const rows = await this.getKept()<{ id: string; late_ms: number; note: string; rings: number }[]>`
+      with claimed as (
+        update alarm set delivered_at = now()
+        where id in (
+          select id from alarm where agent = ${id} and delivered_at is null order by due_at limit ${limit} for update skip locked
+        )
+        returning id, note, rings, due_at, round(extract(epoch from (now() - due_at)) * 1000)::int as late_ms
       )
-      returning id, note, round(extract(epoch from (now() - due_at)) * 1000)::int as late_ms
+      select id, note, rings, late_ms from claimed order by due_at
     `;
-    return rows.map((row) => ({ id: row.id, late: row.late_ms, note: row.note }));
+    return rows.map((row) => ({ id: row.id, late: row.late_ms, note: row.note, rings: row.rings }));
   }
 
   /**

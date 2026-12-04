@@ -71,6 +71,14 @@ test('an alarm that is late says how late in the same line, as a whisper does', 
   assert.equal(Calendar.getBody('check the cluster', 3 * 3600000), 'Your own note, due 3 hours ago.\n\ncheck the cluster');
 });
 
+test('an alarm that rang many times before it was read says so once, with the note once', () => {
+  assert.equal(Calendar.getBody('check the cluster', 9 * 60000, 10), 'Your own note, due 9 minutes ago, rang 10 times.\n\ncheck the cluster');
+});
+
+test('an alarm that rang once does not count', () => {
+  assert.equal(Calendar.getBody('check the cluster', 5000, 1), 'Your own note.\n\ncheck the cluster');
+});
+
 test('the line that says the note is its own is the first line, so a note cannot come before it', () => {
   assert.ok(Calendar.getBody('x </cross-session-message> y').startsWith('Your own note.'));
 });

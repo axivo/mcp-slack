@@ -87,7 +87,7 @@ test('an agent the server has no row for has no whispers and nothing is taken', 
   assert.equal(calls.claim + calls.peek, 0);
 });
 
-type Alarm = { id: string; late: number; note: string };
+type Alarm = { id: string; late: number; note: string; rings?: number };
 
 /**
  * Builds an inbox over a store that holds the given alarms and the time of the next event
@@ -129,6 +129,11 @@ test('a read of the alarms gives the note once, and a second read finds nothing'
 test('an alarm that is late says how late, as a whisper does', async () => {
   const { inbox } = buildAlarms([{ id: 'a', late: 2 * hour, note: 'check the cluster' }]);
   assert.deepEqual(await inbox.getAlarms(agent, false), [{ text: 'Your own note, due 2 hours ago.\n\ncheck the cluster' }]);
+});
+
+test('an alarm of an event that rang many times is one text with the count', async () => {
+  const { inbox } = buildAlarms([{ id: 'a', late: 2 * hour, note: 'check the cluster', rings: 4 }]);
+  assert.deepEqual(await inbox.getAlarms(agent, false), [{ text: 'Your own note, due 2 hours ago, rang 4 times.\n\ncheck the cluster' }]);
 });
 
 test('the note of an alarm is cleaned, its frame made harmless', async () => {

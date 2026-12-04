@@ -17,6 +17,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A Claude Code agent passes no `uuid`: the host gives the server its session, and the input is left out of every tool there
 - `get_agents` gives the `hostname` of every agent, the name of its computer as the system gives it, and `status` returns the one of the caller
 - A row written before the hostname was kept has no `hostname` and shows `machineId`, 8 characters of the random id of its computer, never an id in place of a name
+- An event that rings again before its alarm was read adds to `rings` of that alarm, one open alarm for each event, so an agent that reads late finds "Your own note, due 9 minutes ago, rang 10 times." once, and alarms come oldest first
 - `get_agents` gives the `version` of the server each agent uses, the one of its `package.json`, kept in the `version` column of `agent`. A row of an agent that never wrote one has none
 - `get_agents` gives the `socket` of the session of a Claude Code agent, kept in the `socket` column of `agent`
 - The cleanup of old rows is an hourly database job, `prune()`, run by `pg_cron`, so it runs whether or not a server is up

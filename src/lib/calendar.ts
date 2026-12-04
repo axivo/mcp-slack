@@ -69,11 +69,13 @@ export class Calendar {
    * @static
    * @param {string} note - The note of the event
    * @param {number} [lateMs] - How long ago it was due, in milliseconds
+   * @param {number} [rings] - Times the event rang before the agent could read it
    * @returns {string} Text to show the agent
    */
-  static getBody(note: string, lateMs = 0): string {
+  static getBody(note: string, lateMs = 0, rings = 1): string {
     const late = lateMs >= Calendar.lateMs ? `, due ${Message.getAge(lateMs)}` : '';
-    return `Your own note${late}.\n\n${Message.clean(note).trim()}`;
+    const times = rings > 1 ? `, rang ${rings} times` : '';
+    return `Your own note${late}${times}.\n\n${Message.clean(note).trim()}`;
   }
 
   /**

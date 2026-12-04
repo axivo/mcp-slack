@@ -420,7 +420,7 @@ export class Inbox {
    */
   private async pushAlarms(socketPath: string, sessionId: string): Promise<void> {
     for (const row of await this.store.claimAlarms(sessionId, Inbox.maxWhispers)) {
-      const envelope = Message.getEnvelope(socketPath, Calendar.getBody(row.note, row.late), row.id, { name: 'Calendar' });
+      const envelope = Message.getEnvelope(socketPath, Calendar.getBody(row.note, row.late, row.rings), row.id, { name: 'Calendar' });
       this.writeOwed(socketPath, envelope, `alarm:${row.id}`, 'Alarm', () => this.store.releaseAlarms([row.id]));
     }
   }
@@ -508,7 +508,7 @@ export class Inbox {
     if (peek) {
       return (await this.store.peekAlarms(id, Inbox.maxWhispers)).map((row) => ({ late: Message.getAge(row.late) }));
     }
-    return (await this.store.claimAlarms(id, Inbox.maxWhispers)).map((row) => ({ text: Calendar.getBody(row.note, row.late) }));
+    return (await this.store.claimAlarms(id, Inbox.maxWhispers)).map((row) => ({ text: Calendar.getBody(row.note, row.late, row.rings) }));
   }
 
   /**

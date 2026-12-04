@@ -235,13 +235,17 @@ create index idx_calendar_agent on calendar (agent, due_at);
 
 create index idx_calendar_due on calendar (due_at);
 
--- An alarm is an event that rang, delivered once, as a whisper is.
+-- An alarm is an event that rang, delivered once, as a whisper is. An event
+-- that rings again before its alarm was delivered adds to `rings` and keeps
+-- the first `due_at`, so an agent that reads late finds one alarm for the
+-- event, with how late it is and how many times it rang, and not one for each.
 create table alarm (
   id            uuid primary key default gen_random_uuid(),
   agent         uuid not null references agent (id) on delete cascade,
   calendar      uuid references calendar (id) on delete set null,
   note          text not null,
   due_at        timestamptz not null,
+  rings         int not null default 1 check (rings >= 1),
   created_at    timestamptz not null default now(),
   delivered_at  timestamptz
 );
@@ -250,6 +254,9 @@ create index idx_alarm_created on alarm (created_at);
 
 create index idx_alarm_pending on alarm (agent, due_at)
   where delivered_at is null;
+
+create unique index idx_alarm_open on alarm (calendar)
+  where delivered_at is null and calendar is not null;
 
 -- -----------------------------------------------------------------------------
 -- observation - procedures an agent loads, a preamble and steps
@@ -329,9 +336,11 @@ $$;
 -- calendar_due - the minute job that rings the events that are due
 -- -----------------------------------------------------------------------------
 
--- An event that is due becomes an alarm and tells the servers. A one-shot is
--- done, and a repeating one moves to its next time after now, so a computer
--- that slept rings once for all the times it missed and never once for each. A
+-- An event that is due becomes an alarm and tells the servers. An alarm of the
+-- event that was not delivered yet takes the ring as one more, so a repeat that
+-- is shorter than the pace of a reader leaves one alarm and not many. A
+-- one-shot is done, and a repeating one moves to its next time after now, so a
+-- computer that slept rings once for all the times it missed and never once for each. A
 -- minute or an hour moves by the clock, and a day or a week by the clock of
 -- the zone, so 9:00 stays 9:00 across a change of hour. An event the job
 -- cannot move on, a zone it does not know, is dropped and never blocks the
@@ -347,7 +356,10 @@ declare
   seconds numeric;
 begin
   for item in select * from calendar where due_at <= now() order by due_at for update skip locked loop
-    insert into alarm (agent, calendar, note, due_at) values (item.agent, item.id, item.note, item.due_at);
+    update alarm set rings = rings + 1 where calendar = item.id and delivered_at is null;
+    if not found then
+      insert into alarm (agent, calendar, note, due_at) values (item.agent, item.id, item.note, item.due_at);
+    end if;
     perform pg_notify('slack_event', 'alarm:' || item.agent);
     begin
       if item.every is null then
