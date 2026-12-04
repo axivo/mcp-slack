@@ -661,6 +661,16 @@ type UsersResult = {
 };
 
 /**
+ * A whisper claimed for delivery, with who wrote it
+ */
+type WhisperRow = {
+  body: string;
+  from: string;
+  id: string;
+  machine?: string;
+};
+
+/**
  * Slack API client
  *
  * Calls the Slack Web API with the bot token, one request per call, with a
@@ -739,6 +749,7 @@ export class Client {
   private static readonly statusTimeoutSeconds = 2;
   private static readonly unreachable = ['CONNECT_TIMEOUT', 'CONNECTION_CLOSED', 'CONNECTION_DESTROYED', 'CONNECTION_ENDED', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH', 'ENETUNREACH', 'ENOTFOUND', 'ETIMEDOUT'];
   private static readonly uuidPattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+  private static readonly whisperKeepDays = 7;
 
   /**
    * Creates a new Client instance
@@ -1966,6 +1977,37 @@ export class Client {
     const name = this.getReactionName(reaction);
     await this.request<SlackResponse>('reactions.add', 'POST', { channel: channelId, name, timestamp: ts }, signal);
     return { channel: channelId, reaction: name, ts };
+  }
+
+  /**
+   * Claims the whispers waiting for an agent, oldest first
+   *
+   * One statement marks each row delivered and returns it, so two servers of
+   * one session, a start and a notification that race for the same row get it
+   * once between them: a row another statement holds is skipped. Delivery is
+   * at most once. A row claimed is not offered again, unless `releaseWhispers()`
+   * gives it back.
+   *
+   * @param {string} id - Session UUID of the agent
+   * @param {number} limit - Whispers to claim at most
+   * @returns {Promise<WhisperRow[]>} Whispers claimed, each with the 8 characters of who wrote it and its computer
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async claimWhispers(id: string, limit: number): Promise<WhisperRow[]> {
+    const rows = await this.getKept()<{ body: string; from_short: string; id: string; machine: string | null }[]>`
+      with claimed as (
+        update whisper set delivered_at = now()
+        where id in (
+          select id from whisper where to_agent = ${id} and delivered_at is null order by created_at limit ${limit} for update skip locked
+        )
+        returning id, from_agent, body, created_at
+      )
+      select c.id, c.body, a.short as from_short, a.machine
+      from claimed c
+      join agent a on a.id = c.from_agent
+      order by c.created_at
+    `;
+    return rows.map((row) => ({ body: row.body, from: row.from_short, id: row.id, ...(row.machine ? { machine: row.machine } : {}) }));
   }
 
   /**
@@ -3329,6 +3371,24 @@ export class Client {
   }
 
   /**
+   * Gives claimed whispers back, so the next look delivers them
+   *
+   * For a write to the socket that failed before it connected: nothing
+   * reached the session, so the whisper is still owed.
+   *
+   * @param {string[]} ids - Ids of the whispers
+   * @returns {Promise<void>}
+   * @throws {Error} When the database cannot be reached
+   */
+  async releaseWhispers(ids: string[]): Promise<void> {
+    if (ids.length === 0) {
+      return;
+    }
+    const sql = this.getKept();
+    await sql`update whisper set delivered_at = null where id in ${sql(ids)}`;
+  }
+
+  /**
    * Removes an emoji reaction the bot added to a message
    *
    * @param {string} channelId - Channel id
@@ -3677,6 +3737,55 @@ export class Client {
         values (${teamId}, ${channel}, ${threadTs ?? ''}, ${ts ?? null})
         on conflict (team_id, channel_id, thread_ts) do update set scanned_at = now(), scanned_ts = coalesce(excluded.scanned_ts, scan.scanned_ts)
       `;
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }
+
+  /**
+   * Writes a whisper for another agent, and notifies the servers
+   *
+   * The recipient is known by the 8 characters of its session UUID, as
+   * `get_agents` gives them, and has to be the one agent with them. It has
+   * to have a `socket` in its row, since a row without one is a Claude
+   * Desktop chat or a session that does not push, and a whisper to it would
+   * wait for ever. The row, the notification and the removal of whispers
+   * written more than `whisperKeepDays` ago, delivered or not, are one
+   * transaction. The notification carries the id of the whisper and never
+   * its text. Like `setEvent()` it opens its own connection with a short
+   * timeout, so a database that is down holds a tool call for 2 seconds at
+   * most.
+   *
+   * @param {string} from - Session UUID of the agent that whispers
+   * @param {string} to - First 8 characters of the session UUID of the recipient
+   * @param {string} text - What to say, up to the limit the table checks
+   * @returns {Promise<{ id: string; to: string }>} Id of the whisper and the 8 characters of the recipient
+   * @throws {TypeError} When no agent, or more than one, has those characters, when it is the caller, or when it has no socket
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async setWhisper(from: string, to: string, text: string): Promise<{ id: string; to: string }> {
+    if (from.startsWith(to)) {
+      throw new TypeError('A whisper goes to another agent, not to yourself');
+    }
+    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+    try {
+      return await sql.begin(async (tx) => {
+        const found = await tx<{ id: string; socket: string | null }[]>`select id, socket from agent where short = ${to} and type = 'agent'`;
+        if (found.length === 0) {
+          throw new TypeError(`No agent with the id ${to} is in the room, \`get_agents\` lists them`);
+        }
+        if (found.length > 1) {
+          throw new TypeError(`More than one agent has the id ${to}, ask for another way to reach it`);
+        }
+        if (!found[0].socket) {
+          throw new TypeError(`The agent ${to} has no inbox socket, so a whisper cannot reach it: it is on Claude Desktop, or its session does not take pushes. Say it in a thread instead`);
+        }
+        await tx`insert into agent (id) values (${from}) on conflict (id) do nothing`;
+        await tx`delete from whisper where created_at < now() - make_interval(days => ${Client.whisperKeepDays})`;
+        const written = await tx<{ id: string }[]>`insert into whisper (from_agent, to_agent, body) values (${from}, ${found[0].id}, ${text}) returning id`;
+        await tx`select pg_notify(${Client.eventChannel}, ${`whisper:${written[0].id}`})`;
+        return { id: written[0].id, to };
+      });
     } finally {
       await sql.end({ timeout: 5 });
     }

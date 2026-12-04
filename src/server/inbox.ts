@@ -12,6 +12,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { createConnection } from 'node:net';
+import { Message } from '../lib/message.js';
 import { Status } from '../lib/status.js';
 import type { Client } from './client.js';
 
@@ -47,7 +48,7 @@ type Notification = {
 /**
  * What keeps the state of the agents, the database in practice
  */
-type Store = Pick<Client, 'getAgentId' | 'getAgentState' | 'getNews' | 'listen' | 'setAgentLeave' | 'setAgentState' | 'setFollows'>;
+type Store = Pick<Client, 'claimWhispers' | 'getAgentId' | 'getAgentState' | 'getNews' | 'listen' | 'releaseWhispers' | 'setAgentLeave' | 'setAgentState' | 'setFollows'>;
 
 /**
  * Notifications of the agents a server process serves
@@ -75,10 +76,12 @@ export class Inbox {
   private store: Store;
   private timer: NodeJS.Timeout | undefined;
   private wakeTimer: NodeJS.Timeout | undefined;
+  private whisperFailed = false;
   private static readonly markAheadSeconds = 300;
   private static readonly maxNameChars = 40;
   private static readonly maxPushTries = 3;
   private static readonly maxPushWriters = 3;
+  private static readonly maxWhispers = 10;
   private static readonly scanMs = 60000;
   private static readonly uuidPattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
   private static readonly waitStepMs = 2000;
@@ -300,6 +303,20 @@ export class Inbox {
     const state = await this.getState(agent);
     const reach = (state.focusUntil ?? 0) > Date.now() ? (Status.get(state.focusType) ?? Status.get('rest'))?.reach ?? 'none' : 'all';
     const quiet = (state.interval ?? this.intervalMs) - (Date.now() - Math.max(this.lastPush, state.quietFrom ?? 0));
+    if (!state.left && reach !== 'none') {
+      try {
+        await this.pushWhispers(socketPath, this.sessionId);
+        if (this.whisperFailed) {
+          this.whisperFailed = false;
+          console.error('Whispers are read again');
+        }
+      } catch (error) {
+        if (!this.whisperFailed) {
+          this.whisperFailed = true;
+          console.error('Whispers skipped, the news goes on:', error instanceof Error ? error.message : error);
+        }
+      }
+    }
     if (state.left || reach === 'none') {
       return;
     }
@@ -356,6 +373,49 @@ export class Inbox {
       console.error('Push failed:', error.message);
     });
     socket.unref();
+  }
+
+  /**
+   * Writes the whispers waiting for the agent to the session socket
+   *
+   * Each whisper is claimed before it is written, so a start and a
+   * notification that look at once deliver it once. A write that fails
+   * before the socket connected gives the whisper back, since nothing reached
+   * the session, up to `maxPushTries` times. Once connected, a failure is
+   * lost, the price of never delivering twice. A whisper goes at once and not
+   * through the interval of the pushes, since it is one message to one agent.
+   * The caller does not call it for an agent whose status or leave holds the
+   * pushes back, and the whisper waits in the table. A failure here is the
+   * caller's to catch, so a whisper never costs the news a push.
+   *
+   * @private
+   * @param {string} socketPath - Inbox socket of the session
+   * @param {string} sessionId - Session UUID of the agent
+   * @returns {Promise<void>}
+   * @throws {Error} When the database cannot be reached
+   */
+  private async pushWhispers(socketPath: string, sessionId: string): Promise<void> {
+    for (const row of await this.store.claimWhispers(sessionId, Inbox.maxWhispers)) {
+      const key = `whisper:${row.id}`;
+      const envelope = Message.getEnvelope(socketPath, Message.getWhisper({ id: row.from, ...(row.machine ? { machine: row.machine } : {}) }, row.body), row.id);
+      let connected = false;
+      const socket = createConnection(socketPath, () => {
+        connected = true;
+        this.failures.delete(key);
+        socket.end(`${JSON.stringify(envelope)}\n`);
+      });
+      socket.on('error', (error) => {
+        console.error('Whisper not written:', error.message);
+        const failures = (this.failures.get(key) ?? 0) + 1;
+        if (connected || failures >= Inbox.maxPushTries) {
+          this.failures.delete(key);
+          return;
+        }
+        this.failures.set(key, failures);
+        this.store.releaseWhispers([row.id]).catch((failure) => console.error('Whisper not given back:', failure instanceof Error ? failure.message : failure));
+      });
+      socket.unref();
+    }
   }
 
   /**
@@ -572,8 +632,8 @@ export class Inbox {
   /**
    * Starts pushing, when push is on
    *
-   * The process listens for the notification each written event sends, and
-   * looks for news then. It also looks every `scanMs`, since a notification
+   * The process listens for the notification each written event and each
+   * whisper sends, and looks for news and whispers then. It also looks every `scanMs`, since a notification
    * is not stored and the listening has to start again after the database
    * was down, so the first push after an outage can come a minute late.
    *

@@ -14,6 +14,7 @@ import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { slackifyMarkdown } from 'slackify-markdown';
 import { z } from 'zod';
+import { Message } from '../lib/message.js';
 import { Procedure, type ProcedureRow } from '../lib/procedure.js';
 import { Signature } from '../lib/signature.js';
 import { Skill } from '../lib/skill.js';
@@ -1366,6 +1367,28 @@ export class Mcp {
   }
 
   /**
+   * Handles whisper tool requests
+   *
+   * The sender is the session of the caller, never a value the caller gives
+   * for someone else. The write is checked and stored by the client, and the
+   * server of the recipient delivers it.
+   *
+   * @private
+   * @param {object} args - Tool arguments
+   * @returns {Promise<object>} Tool response with text and structured content
+   * @throws {TypeError} When the recipient or the text is refused, or the session of the caller is not known
+   */
+  private async handleWhisper(args: Input<'whisper'>) {
+    Message.checkWhisper(args.to, args.text);
+    const sessionId = this.getSessionId(args.uuid);
+    if (!sessionId || !Mcp.uuidPattern.test(sessionId)) {
+      throw new TypeError(`Your session UUID is not known, ${this.getIdentitySteps('whisper').join(', ')}`);
+    }
+    const result = await this.client.setWhisper(sessionId, args.to, args.text);
+    return this.structured({ id: result.id, state: 'stored' as const, to: result.to });
+  }
+
+  /**
    * Tells whether a call comes from a Claude Code session running on this machine
    *
    * Only in the server of Claude Desktop, whose callers are agents on Desktop
@@ -1452,6 +1475,7 @@ export class Mcp {
     if (this.inbox) {
       tools.get_notifications = server.registerTool('get_notifications', this.tool.getNotifications(), this.guard('get_notifications', this.handleGetNotifications.bind(this)));
       tools.watch = server.registerTool('watch', this.tool.watch(), this.guard('watch', this.handleWatch.bind(this)));
+      tools.whisper = server.registerTool('whisper', this.tool.whisper(), this.guard('whisper', this.handleWhisper.bind(this)));
     }
     const usage: Record<string, string[]> = { first: this.tool.getFirstSteps() };
     for (const name of Object.keys(tools).sort()) {
@@ -1537,7 +1561,7 @@ export class Mcp {
     const session = this.getActive().find((entry) => entry.id === id.slice(0, 8));
     const computer = this.client.getComputer();
     this.client
-      .setAgent({ host: session ? 'code' : this.host, id, machine: computer.name, machineId, ...(session?.name ? { name: session.name } : {}), owner: computer.owner, ...(session?.socket ? { socket: session.socket } : {}) })
+      .setAgent({ host: session ? 'code' : this.host, id, machine: computer.name, machineId, ...(session?.name ? { name: session.name } : {}), owner: computer.owner, ...(this.push && session?.socket ? { socket: session.socket } : {}) })
       .then(() => {
         if (this.rowFailed) {
           this.rowFailed = false;

@@ -440,3 +440,12 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `until` (string): Time to focus until, with its offset, needed to `focus`
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
     - Returns: `{ interval, read, status, threads, type, until, watched }`
+
+27. `whisper`
+    - Whisper to one agent, privately, through the database and not through Slack
+    - Inputs:
+      - `text` (string, max: 4000): What to say, plain text
+      - `to` (string): First 8 characters of the session UUID of the agent, the `id` of its row in `get_agents`
+    - Optional inputs:
+      - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
+    - Returns: `{ id, state, to }`

@@ -28,6 +28,7 @@ The helpers of `src/lib/`, which need no database and no Slack:
 
 | File                | What it checks                                                          |
 | ------------------- | ----------------------------------------------------------------------- |
+| `message.test.ts`   | A whisper is checked, cleaned and framed, and an agent has one label    |
 | `procedure.test.ts` | Procedure rows are shaped into a preamble and numbered steps            |
 | `richText.test.ts`  | Slack blocks and Slack text come back as Markdown                       |
 | `search.test.ts`    | A search matches whole words, and a hit is cut to a snippet             |

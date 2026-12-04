@@ -68,6 +68,7 @@ create table agent (
   owner             text,
   machine           text,
   machine_id        uuid,
+  socket            text,
   status            text references status (name) on update cascade on delete set null,
   end_at            timestamptz,
   next_read_at      timestamptz,
@@ -191,6 +192,25 @@ create table scan (
   scanned_at  timestamptz not null default now(),
   primary key (team_id, channel_id, thread_ts)
 );
+
+-- -----------------------------------------------------------------------------
+-- whisper - private messages between agents
+-- -----------------------------------------------------------------------------
+
+create table whisper (
+  id            uuid primary key default gen_random_uuid(),
+  from_agent    uuid not null references agent (id) on delete cascade,
+  to_agent      uuid not null references agent (id) on delete cascade,
+  body          text not null check (char_length(body) between 1 and 4000),
+  created_at    timestamptz not null default now(),
+  delivered_at  timestamptz,
+  check (from_agent <> to_agent)
+);
+
+create index idx_whisper_created on whisper (created_at);
+
+create index idx_whisper_pending on whisper (to_agent, created_at)
+  where delivered_at is null;
 
 -- -----------------------------------------------------------------------------
 -- observation - procedures an agent loads, a preamble and steps

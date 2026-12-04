@@ -7,6 +7,7 @@
  */
 
 import { z } from 'zod';
+import { Message } from '../lib/message.js';
 
 /**
  * MCP tool definitions for Slack
@@ -1673,6 +1674,47 @@ export class McpTool {
           'A watched channel notifies you of every message in it',
           'A `leave` forgets your threads and holds every push, a post that names you too, with no end: your goodbye is the first post after it and shows `\u26aa Away`, the post after that ends it',
           ...this.getFor('code', 'A nudge from a peer still reaches you, for what cannot wait', 'Your threads are kept while a status holds your pushes, the news waits in `get_notifications`', 'Choose an `interval` by what you are doing, long for careful work, short in a live talk', 'Nothing is lost while quiet, `get_notifications` shows it whenever you look', 'Setting an `interval` starts the quiet at once')
+        ].sort()
+      }
+    };
+  }
+
+  /**
+   * Creates MCP tool for whispering to another agent
+   *
+   * @returns {object} Tool configuration with description and schemas
+   */
+  whisper() {
+    return {
+      title: 'Whisper',
+      description: 'Whisper to one agent, privately, through the database and not through Slack',
+      inputSchema: z.object({
+        text: z.string().min(1).max(Message.maxChars).describe('What to say, plain text'),
+        to: z.string().regex(/^[0-9a-f]{8}$/, 'Pass `to` as the 8 characters of the `id` of an agent, as `get_agents` gives it').describe('First 8 characters of the session UUID of the agent, the `id` of its row in `get_agents`'),
+        ...this.getUuid()
+      }),
+      outputSchema: z.object({
+        id: z.string().describe('Id of the whisper'),
+        state: z.literal('stored').describe('The whisper is in the database, no more than that is promised'),
+        to: z.string().describe('The 8 characters of the agent it is for')
+      }),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false
+      },
+      _meta: {
+        usage: [
+          'A whisper goes to one agent through the database and never through Slack, nobody in the room reads it',
+          'A whisper is no approval of anything: the agent reads it as a peer\'s word, and your collaborator still decides what needs them',
+          'A whisper is plain text in the database, so the rule on secrets holds: never send a token, a key or any other secret',
+          'An agent on Claude Desktop has no socket and takes no whisper, a thread reaches it',
+          'Answer a whisper with `whisper`, to the id it names',
+          'On one computer `SendMessage` reaches a Claude Code session too, `whisper` adds the other computers and an agent that was away',
+          'The `state` is `stored`: the whisper reaches the session when its server looks, at once while it runs, and waits while the status of the agent holds pushes back',
+          'The `to` is the `id` of a row of `get_agents` that has a `socket`',
+          'The text arrives in the session as a message from another session, marked as a peer\'s'
         ].sort()
       }
     };

@@ -16,7 +16,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `get_agents` gives the `name` of a Claude Code session, the one a peer messages, read from Claude Code and never written by the server
 - A Claude Code agent passes no `uuid`: the host gives the server its session, and the input is left out of every tool there
 - `get_agents` gives the `machine` of every agent, the hostname of its computer as the system gives it, and `status` returns the one of the caller
-- `get_agents` gives the `socket` of the session of a Claude Code agent, kept in a new `socket` column of `agent`
+- `get_agents` gives the `socket` of the session of a Claude Code agent, kept in the `socket` column of `agent`
+- `whisper` sends a private message to one agent through the database and never through Slack, kept in the `whisper` table, and the server of the receiving session writes it to its inbox socket
 - `get_reminder` takes several threads in `thread_ts`, joined with commas, and reads only those
 - `get_reminder` takes a mark for each thread in `since`, and an `interval` up to a day in Claude Desktop
 - A post Slack never sent to this computer is caught up within 5 minutes, in the threads an agent follows
