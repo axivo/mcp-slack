@@ -237,7 +237,7 @@ export class McpTool {
         id: z.string().uuid().optional().describe('Id of the event to remove'),
         note: z.string().max(Message.maxChars).optional().describe('What a new event is for, plain text'),
         unit: z.enum(['day', 'hour', 'minute', 'week']).optional().describe('Unit of `every`'),
-        zone: z.string().optional().describe('Time zone a day or a week counts in, like `America/Toronto`'),
+        zone: z.string().optional().describe('Time zone a day or a week counts in, like `America/Toronto`, the one of the server computer by default'),
         ...((this.push ? {} : { wake }) as { wake: typeof wake }),
         ...this.getUuid()
       }),
@@ -259,13 +259,15 @@ export class McpTool {
           'A day or a week repeats in the clock of its `zone`, so 9:00 stays 9:00 when the hour changes',
           'A missed event rings once for all the times missed, and says how late it is',
           'An event is for you, to reach another agent `whisper`',
-          'An event rings at the next minute after its `at`',
+          'An event rings at the first whole minute at or after its `at`',
+          'Without a `zone` an event takes the time zone of the computer where the server runs',
           'For a Desktop agent the calendar is held until you look, your reminder is what makes you look',
           'Pass `at` as a time with its offset from `TZ=<zone> date`, never a cron',
           'Pass `every` with a `unit` to repeat, or neither to ring once',
           'To read the events, `get_calendar` lists them, or gives one with its `id`',
           ...(this.push ? [] : ['The `nextDueAt` is the earliest event of yours with `wake`, set your next wake for the earlier of it and your pace']),
           ...(this.push ? [] : ['The `wake` lets an event shorten your next wake, without it the event waits for the next ordinary one']),
+          ...(this.push ? ['A status that holds your pushes holds an alarm too, it comes when the status ends'] : []),
           'You hold 50 events at most, `remove` one to set another'
         ].sort()
       }

@@ -101,7 +101,7 @@ export class Calendar {
     }
     const at = Date.parse(input.at);
     if (at < now - Calendar.lateMs) {
-      throw new TypeError('Pass an `at` that is not past, an event rings at the next minute after its time');
+      throw new TypeError('Pass an `at` that is not past, an event rings at the first whole minute at or after its time');
     }
     if ((input.every === undefined) !== (input.unit === undefined)) {
       throw new TypeError('Pass `every` and `unit` together, like 10 and `minute`, or neither for an event that rings once');

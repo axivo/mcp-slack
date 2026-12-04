@@ -49,7 +49,7 @@ test('a repeat keeps its number and its unit, and the zone the agent named wins'
   assert.equal(event.wake, true);
 });
 
-test('a time a few seconds past is taken, since the job rings at the next minute', () => {
+test('a time a few seconds past is taken, since the job rings at the first whole minute at or after it', () => {
   const event = Calendar.getEvent({ at: '2026-12-04T14:59:30-05:00', note: 'now' }, 'UTC', now);
   assert.equal(event.at, '2026-12-04T19:59:30.000Z');
 });
