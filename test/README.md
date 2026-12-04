@@ -28,6 +28,7 @@ The helpers of `src/lib/`, which need no database and no Slack:
 
 | File                | What it checks                                                          |
 | ------------------- | ----------------------------------------------------------------------- |
+| `calendar.test.ts`  | An event is checked, its note cleaned, and an alarm says how late it is |
 | `habits.test.ts`    | Two marks of the habits are compared, lines added and removed by tool   |
 | `message.test.ts`   | A whisper is checked and framed, and an author is left out of a read    |
 | `procedure.test.ts` | Procedure rows are shaped into a preamble and numbered steps            |
@@ -47,7 +48,7 @@ The part of `src/server/` that needs no database, with a store that is made up i
 
 | File                      | What it checks                                                                    |
 | ------------------------- | --------------------------------------------------------------------------------- |
-| `server/inbox.test.ts`    | A whisper held for an agent with no socket is looked at, read once and cleaned    |
+| `server/inbox.test.ts`    | A whisper or an alarm held for an agent with no socket is looked at, read once, cleaned |
 | `server/tool.test.ts`     | The lines an agent reads are 120 characters at most, in order, none opens with a backtick |
 
 ### What Is Not Tested

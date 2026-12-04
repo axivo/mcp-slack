@@ -16,6 +16,8 @@ export type MessageEnvelope = {
 export type MessageSender = {
   id: string;
   hostname?: string;
+} | {
+  name: string;
 };
 
 /**
@@ -167,13 +169,17 @@ export class Message {
    * `. _ -`, or when the name would pass `nameMaxChars`. The host keeps a
    * name to that length, takes control characters and `"`, `<` and `>` out,
    * and compares the frame it builds with the one it got, so a name it would
-   * change would make the frame plain text.
+   * change would make the frame plain text. A sender that is not an agent, the
+   * calendar, gives its own `name`, which has to be a plain word.
    *
    * @static
-   * @param {MessageSender} sender - The agent that sends
+   * @param {MessageSender} sender - The agent that sends, or the name of a sender that is not one
    * @returns {string} Name for `from-name`
    */
   static getName(sender: MessageSender): string {
+    if ('name' in sender) {
+      return sender.name;
+    }
     const label = Message.getLabel(sender.id);
     const named = sender.hostname && Message.hostnamePattern.test(sender.hostname) ? `${label} on ${sender.hostname}` : label;
     return named.length <= Message.nameMaxChars ? named : label;

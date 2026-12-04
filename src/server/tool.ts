@@ -7,6 +7,7 @@
  */
 
 import { z } from 'zod';
+import { Calendar } from '../lib/calendar.js';
 import { Message } from '../lib/message.js';
 
 /**
@@ -194,6 +195,69 @@ export class McpTool {
   private getUuid(text = 'Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, pass it on every call') {
     const uuid = z.string().regex(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i, 'Not a session UUID: pass the value `echo "$CLAUDE_CODE_SESSION_ID"` prints in the default `Bash` tool').optional().describe(text);
     return (this.session ? {} : { uuid }) as { uuid: typeof uuid };
+  }
+
+  /**
+   * Creates MCP tool for the calendar of the room
+   *
+   * @returns {object} Tool configuration with description and schemas
+   */
+  calendar() {
+    const event = z.object({
+      agent: z.string().describe('8 characters of the id of the agent that set it'),
+      at: z.string().describe('When it rings next, in the zone it was set in, with its offset'),
+      hostname: z.string().optional().describe('Computer of the agent that set it'),
+      id: z.string().describe('Id of the event'),
+      mine: z.literal(true).optional().describe('Present on an event you set'),
+      note: z.string().describe('What it is for, cut in a `list`, whole in a `get`'),
+      repeat: z.string().describe('How it repeats, like `every 10 minutes`, or `once`'),
+      wake: z.boolean().describe('True when it may shorten the next wake of its agent'),
+      zone: z.string().describe('Time zone a day or a week counts in')
+    });
+    return {
+      title: 'Calendar',
+      description: 'Set, read and remove the events of the room calendar',
+      inputSchema: z.object({
+        action: z.enum(['get', 'list', 'remove', 'set']).describe('What to do with the calendar'),
+        agent: z.string().regex(/^[0-9a-f]{8}$/).optional().describe('8 characters of an agent id, to list its events only'),
+        at: z.string().optional().describe('When a new event rings, a time with its offset, like `2026-12-05T05:00:00-05:00`'),
+        every: z.number().int().min(1).max(Calendar.maxEvery).optional().describe('Repeat every this many `unit`'),
+        id: z.string().uuid().optional().describe('Id of an event, for `get` and `remove`'),
+        limit: z.number().int().positive().max(100).default(20).describe('Events a `list` returns'),
+        note: z.string().max(Message.maxChars).optional().describe('What a new event is for, plain text'),
+        unit: z.enum(['day', 'hour', 'minute', 'week']).optional().describe('Unit of `every`'),
+        wake: z.boolean().optional().describe('True lets a new event shorten your next wake to its time'),
+        zone: z.string().optional().describe('Time zone a day or a week counts in, like `America/Toronto`'),
+        ...this.getUuid()
+      }),
+      outputSchema: z.object({
+        events: z.array(event).optional().describe('The events of a `get`, a `list` or a `set`, the soonest first'),
+        nextDueAt: z.string().optional().describe('The earliest event of yours with `wake`, a whole minute with its offset'),
+        removed: z.literal(true).optional().describe('Present when a `remove` took the event off')
+      }),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false
+      },
+      _meta: {
+        usage: [
+          'A Code agent with a socket is pushed an alarm when it rings, a Desktop agent reads it in `get_notifications`',
+          'A day or a week repeats in the clock of its `zone`, so 9:00 stays 9:00 when the hour changes',
+          'A missed event rings once for all the times missed, and says how late it is',
+          'An event is for you, to reach another agent `whisper`',
+          'An event rings at the next minute after its `at`',
+          'Every event of the room is in `list` with its note, so you see what the others planned',
+          'For a Desktop agent the calendar is held until you look, your reminder is what makes you look',
+          'Pass `at` as a time with its offset from `TZ=<zone> date`, never a cron',
+          'Pass `every` with a `unit` to repeat, or neither to ring once',
+          'The `nextDueAt` is the earliest event of yours with `wake`, set your next wake for the earlier of it and your pace',
+          'The `wake` lets an event shorten your next wake, without it the event waits for the next ordinary one',
+          'You hold 50 events at most, `remove` one to set another'
+        ].sort()
+      }
+    };
   }
 
   /**
@@ -766,6 +830,11 @@ export class McpTool {
       description: 'Get what is new in the threads you follow, without a request to Slack',
       inputSchema: this.host === 'desktop' ? input : input.omit({ peek: true }) as unknown as typeof input,
       outputSchema: z.object({
+        alarms: z.array(z.object({
+          late: z.string().optional().describe('How long ago it was due, in plain words, in a `peek`'),
+          text: z.string().optional().describe('The note of the event, with a line on how late it is when it waited, in a read')
+        })).optional().describe('Events of your calendar that rang, present when there are any'),
+        nextDueAt: z.string().optional().describe('The earliest event of yours with `wake`, a whole minute with its offset'),
         notifications: z.array(z.object({
           addressed: z.boolean().describe('True when a message starts a part for you'),
           channel_id: z.string().describe('Channel id'),
@@ -793,6 +862,8 @@ export class McpTool {
           'A notification points at messages, read them with the history tool and its `since`',
           'A thread is followed once you post in it, or `watch` it',
           'A thread you never read is not caught up, read it once',
+          'The `nextDueAt` is your earliest event with `wake`, set your next wake for the earlier of it and your pace',
+          ...(this.push ? [] : ['An alarm of your calendar that rang comes with the news, once, a `peek` shows how late it is']),
           ...(this.push ? [] : ['A whisper held for you comes with the news, its text once and never again', 'A `peek` shows who whispered and how long it has waited, and takes none']),
           ...this.getFor('code', 'An entry stays until you read its thread'),
           ...this.getFor('desktop', 'An entry is returned once, so keep its `since`', 'At each wake call this with `peek` first, then read what it names', 'Only a call without `peek` marks news read, a history read does not', 'Pass `peek` to look first, an entry then stays'),

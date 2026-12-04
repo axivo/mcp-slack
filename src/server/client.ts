@@ -17,6 +17,7 @@ import { hostname, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres, { type Sql } from 'postgres';
+import { Calendar, type CalendarEvent } from '../lib/calendar.js';
 import type { HabitsSnapshot } from '../lib/habits.js';
 import { RichText, type SlackBlock } from '../lib/richText.js';
 import { Search } from '../lib/search.js';
@@ -57,6 +58,30 @@ type AgentState = {
   quiet?: string;
   status?: string;
   until?: string;
+};
+
+/**
+ * An alarm waiting for an agent, an event that rang, and how long ago it was due
+ */
+type AlarmRow = {
+  id: string;
+  late: number;
+  note: string;
+};
+
+/**
+ * An event of the calendar, with the time in the zone it was set in
+ */
+type CalendarRow = {
+  agent: string;
+  at: string;
+  every?: number;
+  hostname?: string;
+  id: string;
+  note: string;
+  unit?: 'day' | 'hour' | 'minute' | 'week';
+  wake: boolean;
+  zone: string;
 };
 
 /**
@@ -1990,6 +2015,29 @@ export class Client {
   }
 
   /**
+   * Claims the alarms waiting for an agent, the oldest first
+   *
+   * An alarm is an event that rang. One statement marks each row delivered
+   * and returns it, as `claimWhispers()` does, so two servers of one session
+   * get it once between them, and `releaseAlarms()` gives it back.
+   *
+   * @param {string} id - Session UUID of the agent
+   * @param {number} limit - Alarms to claim at most
+   * @returns {Promise<AlarmRow[]>} Alarms claimed, each with how long ago it was due by the clock of the database
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async claimAlarms(id: string, limit: number): Promise<AlarmRow[]> {
+    const rows = await this.getKept()<{ id: string; late_ms: number; note: string }[]>`
+      update alarm set delivered_at = now()
+      where id in (
+        select id from alarm where agent = ${id} and delivered_at is null order by due_at limit ${limit} for update skip locked
+      )
+      returning id, note, round(extract(epoch from (now() - due_at)) * 1000)::int as late_ms
+    `;
+    return rows.map((row) => ({ id: row.id, late: row.late_ms, note: row.note }));
+  }
+
+  /**
    * Claims the whispers waiting for an agent, oldest first
    *
    * One statement marks each row delivered and returns it, so two servers of
@@ -2042,6 +2090,22 @@ export class Client {
       signal
     );
     return { canvasId: data.canvas_id };
+  }
+
+  /**
+   * Removes an event the agent set
+   *
+   * Only the agent's own: an event of another agent is not found, so the
+   * answer is the same as for one that is not there.
+   *
+   * @param {string} agent - Session UUID of the agent that removes it
+   * @param {string} id - Id of the event
+   * @returns {Promise<boolean>} True when an event of the agent was removed
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async deleteCalendar(agent: string, id: string): Promise<boolean> {
+    const removed = await this.getKept()<{ id: string }[]>`delete from calendar where id = ${id} and agent = ${agent} returning id`;
+    return removed.length > 0;
   }
 
   /**
@@ -2253,6 +2317,40 @@ export class Client {
       return undefined;
     }
     return cursor ? undefined : 'signed';
+  }
+
+  /**
+   * Reads the events of the calendar, the soonest first
+   *
+   * Everyone's, or one agent's by the 8 characters of its id, or one event by
+   * its id. Each time is written in the zone the event was set in, with its
+   * offset, so an agent reads one finished moment and never a cron.
+   *
+   * @param {{ agent?: string; id?: string; limit: number }} options - The 8 characters of an agent, an event id, and how many to return at most
+   * @returns {Promise<CalendarRow[]>} Events, `agent` being the 8 characters of who set each
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async getCalendar(options: { agent?: string; id?: string; limit: number }): Promise<CalendarRow[]> {
+    const rows = await this.getKept()<{ agent: string; due_at: Date; every: number | null; hostname: string | null; id: string; note: string; unit: CalendarRow['unit'] | null; wake: boolean; zone: string }[]>`
+      select a.short as agent, c.due_at, c.every, a.hostname, c.id, c.note, c.unit, c.wake, c.zone
+      from calendar c
+      join agent a on a.id = c.agent
+      where (${options.agent ?? null}::text is null or a.short = ${options.agent ?? null})
+        and (${options.id ?? null}::uuid is null or c.id = ${options.id ?? null})
+      order by c.due_at, c.id
+      limit ${options.limit}
+    `;
+    return rows.map((row) => ({
+      agent: row.agent,
+      at: Time.toLocal(row.due_at, row.zone) ?? row.due_at.toISOString(),
+      ...(row.every === null ? {} : { every: row.every }),
+      ...(row.hostname ? { hostname: row.hostname } : {}),
+      id: row.id,
+      note: row.note,
+      ...(row.unit === null ? {} : { unit: row.unit }),
+      wake: row.wake,
+      zone: row.zone
+    }));
   }
 
   /**
@@ -2935,6 +3033,24 @@ export class Client {
   }
 
   /**
+   * Reads when the next event of an agent that has `wake` is due
+   *
+   * An agent that wakes on a reminder sets its next wake for the earlier of
+   * this time and its own pace. The time is one finished moment with its
+   * offset, rounded up to the next whole minute, since a reminder takes none
+   * smaller. An event that does not wake the agent is not counted: it waits to
+   * be read at the next ordinary wake.
+   *
+   * @param {string} agent - Session UUID of the agent
+   * @returns {Promise<string | undefined>} The time with its offset, `undefined` when there is none
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async getNextDue(agent: string): Promise<string | undefined> {
+    const rows = await this.getKept()<{ due_at: Date | null }[]>`select date_trunc('minute', min(due_at) + interval '59 seconds 999 milliseconds') as due_at from calendar where agent = ${agent} and wake`;
+    return rows[0]?.due_at ? Time.toLocal(rows[0].due_at, Intl.DateTimeFormat().resolvedOptions().timeZone) ?? undefined : undefined;
+  }
+
+  /**
    * Reads the rows of one type the table holds, in the order of their lines
    *
    * @param {'instruction' | 'skill'} [type] - Type of the rows, the procedures by default
@@ -3310,6 +3426,29 @@ export class Client {
   }
 
   /**
+   * Looks at the alarms waiting for an agent, without taking any
+   *
+   * Nothing is marked delivered, so the alarms are still there for
+   * `claimAlarms()`. It gives how long ago each was due, never its note,
+   * since a look is not a read.
+   *
+   * @param {string} id - Session UUID of the agent
+   * @param {number} limit - Alarms to look at, at most
+   * @returns {Promise<{ late: number }[]>} How long ago each was due by the clock of the database, soonest first
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async peekAlarms(id: string, limit: number): Promise<{ late: number }[]> {
+    const rows = await this.getKept()<{ late_ms: number }[]>`
+      select round(extract(epoch from (now() - due_at)) * 1000)::int as late_ms
+      from alarm
+      where agent = ${id} and delivered_at is null
+      order by due_at
+      limit ${limit}
+    `;
+    return rows.map((row) => ({ late: row.late_ms }));
+  }
+
+  /**
    * Looks at the whispers waiting for an agent, without taking any
    *
    * Nothing is marked delivered, so the whispers are still there for
@@ -3377,6 +3516,24 @@ export class Client {
     );
     const link = await this.getLink(data.channel, data.ts, signal);
     return { channel: data.channel, link, ...(sent.linked ? { linked: sent.linked } : {}), ...(await this.getMentions(sent.text, signal)), name: data.name ?? Client.botName, threadTs: data.message?.thread_ts ?? threadTs, ts: data.ts };
+  }
+
+  /**
+   * Gives claimed alarms back, so the next look delivers them
+   *
+   * For a write to the socket that failed before it connected: nothing
+   * reached the session, so the alarm is still owed.
+   *
+   * @param {string[]} ids - Ids of the alarms
+   * @returns {Promise<void>}
+   * @throws {Error} When the database cannot be reached
+   */
+  async releaseAlarms(ids: string[]): Promise<void> {
+    if (ids.length === 0) {
+      return;
+    }
+    const sql = this.getKept();
+    await sql`update alarm set delivered_at = null where id in ${sql(ids)}`;
   }
 
   /**
@@ -3645,6 +3802,46 @@ export class Client {
         if (written[0]) {
           await tx`select pg_notify(${Client.eventChannel}, ${String(written[0].seq)})`;
         }
+      });
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }
+
+  /**
+   * Stores an event an agent sets for itself
+   *
+   * The zone has to be one the database knows, since the job that moves a
+   * repeating event on reads it, and an agent holds at most `maxEvents` open
+   * ones. The row of the agent is made when it is missing, since the event
+   * hangs on it. It opens its own connection with a short timeout, as
+   * `setWhisper()` does.
+   *
+   * @param {string} agent - Session UUID of the agent
+   * @param {CalendarEvent} event - The event, already checked by `Calendar.getEvent()`
+   * @returns {Promise<{ at: string; id: string }>} The id, and the time in the zone of the event with its offset
+   * @throws {TypeError} When the zone is not one the database knows, or the agent holds too many events
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async setCalendar(agent: string, event: CalendarEvent): Promise<{ at: string; id: string }> {
+    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+    try {
+      return await sql.begin(async (tx) => {
+        const known = await tx`select 1 from pg_timezone_names where name = ${event.zone}`;
+        if (known.length === 0) {
+          throw new TypeError(`The database does not know the time zone ${event.zone}`);
+        }
+        await tx`insert into agent (id) values (${agent}) on conflict (id) do nothing`;
+        const held = await tx<{ total: number }[]>`select count(*)::int as total from calendar where agent = ${agent}`;
+        if (held[0].total >= Calendar.maxEvents) {
+          throw new TypeError(`You hold ${Calendar.maxEvents} events, remove one with \`calendar\` before you set another`);
+        }
+        const made = await tx<{ due_at: Date; id: string }[]>`
+          insert into calendar (agent, due_at, every, unit, zone, wake, note)
+          values (${agent}, ${event.at}, ${event.every ?? null}, ${event.unit ?? null}, ${event.zone}, ${event.wake}, ${event.note})
+          returning id, due_at
+        `;
+        return { at: Time.toLocal(made[0].due_at, event.zone) ?? event.at, id: made[0].id };
       });
     } finally {
       await sql.end({ timeout: 5 });

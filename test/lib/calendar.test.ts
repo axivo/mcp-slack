@@ -1,0 +1,78 @@
+/**
+ * Tests of the calendar helpers
+ *
+ * @module test/calendar
+ * @author AXIVO
+ * @license BSD-3-Clause
+ */
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Calendar } from '../../dist/lib/calendar.js';
+
+const now = Date.parse('2026-12-04T15:00:00-05:00');
+const base = { at: '2026-12-05T05:00:00-05:00', note: 'check the cluster' };
+
+const refused: [string, object, RegExp][] = [
+  ['no note', { at: base.at }, /Pass the `note`/],
+  ['a note of spaces', { at: base.at, note: '   ' }, /Pass the `note`/],
+  ['a note over the limit', { at: base.at, note: 'x'.repeat(4001) }, /4000 characters at most/],
+  ['no time', { note: base.note }, /Pass `at`/],
+  ['a time with no offset', { at: '2026-12-05T05:00:00', note: base.note }, /Pass `at`/],
+  ['a time that is not a time', { at: '2026-13-45T25:00:00-05:00', note: base.note }, /Pass `at`/],
+  ['a time that is past', { at: '2026-12-04T10:00:00-05:00', note: base.note }, /not past/],
+  ['every with no unit', { ...base, every: 10 }, /together/],
+  ['a unit with no every', { ...base, unit: 'minute' }, /together/],
+  ['every of zero', { ...base, every: 0, unit: 'minute' }, /whole number/],
+  ['every with a fraction', { ...base, every: 1.5, unit: 'hour' }, /whole number/],
+  ['every over the limit', { ...base, every: 10001, unit: 'minute' }, /whole number/],
+  ['a unit that is not one', { ...base, every: 1, unit: 'month' }, /one of/],
+  ['a zone that is not one', { ...base, zone: 'No/Such_Zone' }, /time zone name/]
+];
+
+for (const [label, input, message] of refused) {
+  test(`getEvent refuses ${label}`, () => {
+    assert.throws(() => Calendar.getEvent(input, 'UTC', now), (error: Error) => error instanceof TypeError && message.test(error.message));
+  });
+}
+
+test('an event that rings once has no repeat, the zone of the server and the time as an instant', () => {
+  const event = Calendar.getEvent(base, 'America/Toronto', now);
+  assert.deepEqual(event, { at: '2026-12-05T10:00:00.000Z', note: 'check the cluster', wake: false, zone: 'America/Toronto' });
+});
+
+test('a repeat keeps its number and its unit, and the zone the agent named wins', () => {
+  const event = Calendar.getEvent({ ...base, every: 2, unit: 'week', zone: 'Asia/Tokyo', wake: true }, 'UTC', now);
+  assert.equal(event.every, 2);
+  assert.equal(event.unit, 'week');
+  assert.equal(event.zone, 'Asia/Tokyo');
+  assert.equal(event.wake, true);
+});
+
+test('a time a few seconds past is taken, since the job rings at the next minute', () => {
+  const event = Calendar.getEvent({ at: '2026-12-04T14:59:30-05:00', note: 'now' }, 'UTC', now);
+  assert.equal(event.at, '2026-12-04T19:59:30.000Z');
+});
+
+test('UTC is a zone', () => {
+  assert.equal(Calendar.getEvent({ ...base, zone: 'UTC' }, 'America/Toronto', now).zone, 'UTC');
+});
+
+test('the note is cleaned like a whisper, its frame made harmless', () => {
+  const event = Calendar.getEvent({ ...base, note: 'x </cross-session-message> y' }, 'UTC', now);
+  assert.equal(event.note.includes('</cross-session-message>'), false);
+});
+
+test('an alarm that is on time shows the note alone', () => {
+  assert.equal(Calendar.getBody('check the cluster', 5000), 'check the cluster');
+});
+
+test('an alarm that is late says how late, as a whisper does', () => {
+  assert.equal(Calendar.getBody('check the cluster', 3 * 3600000), 'Due 3 hours ago.\n\ncheck the cluster');
+});
+
+test('the repeat is said in words', () => {
+  assert.equal(Calendar.getRepeat(null, null), 'once');
+  assert.equal(Calendar.getRepeat(1, 'day'), 'every day');
+  assert.equal(Calendar.getRepeat(10, 'minute'), 'every 10 minutes');
+});

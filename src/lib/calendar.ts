@@ -1,0 +1,137 @@
+/**
+ * Calendar helpers
+ *
+ * @module lib/calendar
+ * @author AXIVO
+ * @license BSD-3-Clause
+ */
+
+import { Message } from './message.js';
+
+/**
+ * One unit a repeat counts in
+ */
+export type CalendarUnit = 'day' | 'hour' | 'minute' | 'week';
+
+/**
+ * What an agent asks to set, as the tool takes it
+ */
+export type CalendarInput = {
+  at?: string;
+  every?: number;
+  note?: string;
+  unit?: CalendarUnit;
+  wake?: boolean;
+  zone?: string;
+};
+
+/**
+ * An event that was checked and is ready to be stored
+ */
+export type CalendarEvent = {
+  at: string;
+  every?: number;
+  note: string;
+  unit?: CalendarUnit;
+  wake: boolean;
+  zone: string;
+};
+
+/**
+ * What an event is, and how it reaches an agent
+ *
+ * An event is for the agent that sets it: to reach another agent, whisper.
+ * The time is one finished moment with its offset, since an agent that wakes
+ * on a reminder sets its next wake from it and should never read a cron. A
+ * repeat is plain, a number of minutes, hours, days or weeks, and a day or a
+ * week counts in the clock of a zone, so 9:00 stays 9:00 when the hour
+ * changes. The note is the words of an agent, cleaned as a whisper is. This
+ * class holds what has no database in it.
+ *
+ * @class Calendar
+ */
+export class Calendar {
+  private static readonly atPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+  private static readonly units: CalendarUnit[] = ['day', 'hour', 'minute', 'week'];
+  static readonly lateMs = 60000;
+  static readonly maxEvents = 50;
+  static readonly maxEvery = 10000;
+
+  /**
+   * Builds the body of an alarm, the words the agent wrote
+   *
+   * An alarm that rang a minute or more before the agent could read it starts
+   * with one line that says how late it is, so it is not read as now.
+   *
+   * @static
+   * @param {string} note - The note of the event
+   * @param {number} [lateMs] - How long ago it was due, in milliseconds
+   * @returns {string} Text to show the agent
+   */
+  static getBody(note: string, lateMs = 0): string {
+    const clean = Message.clean(note).trim();
+    return lateMs >= Calendar.lateMs ? `Due ${Message.getAge(lateMs)}.\n\n${clean}` : clean;
+  }
+
+  /**
+   * Checks what an agent asks to set
+   *
+   * @static
+   * @param {CalendarInput} input - What the agent passed
+   * @param {string} zone - Zone to use when a day or a week has none
+   * @param {number} [now] - The time now, in milliseconds
+   * @returns {CalendarEvent} The event, with the time as an ISO instant
+   * @throws {TypeError} When a field is missing or is not what its name says
+   */
+  static getEvent(input: CalendarInput, zone: string, now = Date.now()): CalendarEvent {
+    if (typeof input.note !== 'string' || input.note.trim().length === 0) {
+      throw new TypeError('Pass the `note` of the event, what it is for');
+    }
+    const note = Message.clean(input.note).trim();
+    if (note.length > Message.maxChars) {
+      throw new TypeError(`A note is ${Message.maxChars} characters at most, this one has ${note.length}`);
+    }
+    if (typeof input.at !== 'string' || !Calendar.atPattern.test(input.at) || Number.isNaN(Date.parse(input.at))) {
+      throw new TypeError('Pass `at` as a time with its offset, like `2026-12-05T05:00:00-05:00`, from `TZ=<zone> date`');
+    }
+    const at = Date.parse(input.at);
+    if (at < now - Calendar.lateMs) {
+      throw new TypeError('Pass an `at` that is not past, an event rings at the next minute after its time');
+    }
+    if ((input.every === undefined) !== (input.unit === undefined)) {
+      throw new TypeError('Pass `every` and `unit` together, like 10 and `minute`, or neither for an event that rings once');
+    }
+    if (input.every !== undefined && (!Number.isInteger(input.every) || input.every < 1 || input.every > Calendar.maxEvery)) {
+      throw new TypeError(`Pass \`every\` as a whole number from 1 to ${Calendar.maxEvery}`);
+    }
+    if (input.unit !== undefined && !Calendar.units.includes(input.unit)) {
+      throw new TypeError(`Pass \`unit\` as one of ${Calendar.units.map((unit) => `\`${unit}\``).join(', ')}`);
+    }
+    const named = input.zone ?? zone;
+    if (named !== 'UTC' && !Intl.supportedValuesOf('timeZone').includes(named)) {
+      throw new TypeError('Pass `zone` as a time zone name, like `America/Toronto`');
+    }
+    return {
+      at: new Date(at).toISOString(),
+      ...(input.every === undefined || input.unit === undefined ? {} : { every: input.every, unit: input.unit }),
+      note,
+      wake: input.wake === true,
+      zone: named
+    };
+  }
+
+  /**
+   * Says how an event repeats, in words
+   *
+   * @static
+   * @param {number | null | undefined} every - Number of units, none for an event that rings once
+   * @param {string | null | undefined} unit - Unit of the repeat
+   * @returns {string} Like `every 10 minutes`, `every day`, `once`
+   */
+  static getRepeat(every?: number | null, unit?: string | null): string {
+    if (!every || !unit) {
+      return 'once';
+    }
+    return every === 1 ? `every ${unit}` : `every ${every} ${unit}s`;
+  }
+}

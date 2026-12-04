@@ -209,6 +209,48 @@ create index idx_whisper_pending on whisper (to_agent, created_at)
   where delivered_at is null;
 
 -- -----------------------------------------------------------------------------
+-- calendar - what an agent sets for itself, and the alarms that come of it
+-- -----------------------------------------------------------------------------
+
+-- An event is for the agent that sets it. `due_at` is the next time it rings.
+-- A repeat is `every` units of `unit`, a day or a week in the clock of `zone`,
+-- so 9:00 stays 9:00 across a change of hour. `wake` lets it shorten the next
+-- wake of an agent that reads on a reminder. The job `calendar_due()` turns an
+-- event that is due into an alarm and moves a repeating one on.
+create table calendar (
+  id          uuid primary key default gen_random_uuid(),
+  agent       uuid not null references agent (id) on delete cascade,
+  due_at      timestamptz not null,
+  every       int check (every between 1 and 10000),
+  unit        text check (unit in ('minute', 'hour', 'day', 'week')),
+  zone        text not null default 'UTC',
+  wake        boolean not null default false,
+  note        text not null check (char_length(note) between 1 and 4000),
+  created_at  timestamptz not null default now(),
+  check ((every is null) = (unit is null))
+);
+
+create index idx_calendar_agent on calendar (agent, due_at);
+
+create index idx_calendar_due on calendar (due_at);
+
+-- An alarm is an event that rang, delivered once, as a whisper is.
+create table alarm (
+  id            uuid primary key default gen_random_uuid(),
+  agent         uuid not null references agent (id) on delete cascade,
+  calendar      uuid references calendar (id) on delete set null,
+  note          text not null,
+  due_at        timestamptz not null,
+  created_at    timestamptz not null default now(),
+  delivered_at  timestamptz
+);
+
+create index idx_alarm_created on alarm (created_at);
+
+create index idx_alarm_pending on alarm (agent, due_at)
+  where delivered_at is null;
+
+-- -----------------------------------------------------------------------------
 -- observation - procedures an agent loads, a preamble and steps
 -- -----------------------------------------------------------------------------
 
@@ -258,9 +300,10 @@ create index idx_habits_created on habits (created_at);
 -- Events older than the 3 days a catch-up reads, which the catch-up of the
 -- server reads as `maxEventDays`: the two numbers go together. Agents not seen
 -- for 30 days, with their follows, marks and whispers, and whispers older than
--- 7 days. Marks of the habits older than 30 days. The run records of the job
--- itself, older than 7 days, since pg_cron never trims them. The search path is
--- the one of this migration, so a job outside the schema finds the tables.
+-- 7 days, and alarms older than 7 days. Marks of the habits older than 30 days.
+-- The run records of the two jobs, older than 7 days, since pg_cron never trims
+-- them. The search path is the one of this migration, so a job outside the
+-- schema finds the tables.
 create function prune() returns void
 language plpgsql
 set search_path from current
@@ -269,18 +312,65 @@ begin
   delete from event where created_at < now() - interval '3 days';
   delete from agent where seen_at < now() - interval '30 days';
   delete from whisper where created_at < now() - interval '7 days';
+  delete from alarm where created_at < now() - interval '7 days';
   delete from habits where created_at < now() - interval '30 days';
   begin
     delete from cron.job_run_details
     where end_time < now() - interval '7 days'
-      and jobid in (select jobid from cron.job where jobname = current_schema() || '-prune');
+      and jobid in (select jobid from cron.job where jobname in (current_schema() || '-prune', current_schema() || '-calendar'));
   exception when insufficient_privilege then
     null;
   end;
 end
 $$;
 
+-- -----------------------------------------------------------------------------
+-- calendar_due - the minute job that rings the events that are due
+-- -----------------------------------------------------------------------------
+
+-- An event that is due becomes an alarm and tells the servers. A one-shot is
+-- done, and a repeating one moves to its next time after now, so a computer
+-- that slept rings once for all the times it missed and never once for each. A
+-- minute or an hour moves by the clock, and a day or a week by the clock of
+-- the zone, so 9:00 stays 9:00 across a change of hour. An event the job
+-- cannot move on, a zone it does not know, is dropped and never blocks the
+-- others. A row another run holds is skipped.
+create function calendar_due() returns void
+language plpgsql
+set search_path from current
+as $$
+declare
+  item record;
+  local timestamp;
+  jumps bigint;
+  seconds numeric;
+begin
+  for item in select * from calendar where due_at <= now() order by due_at for update skip locked loop
+    insert into alarm (agent, calendar, note, due_at) values (item.agent, item.id, item.note, item.due_at);
+    perform pg_notify('slack_event', 'alarm:' || item.agent);
+    begin
+      if item.every is null then
+        delete from calendar where id = item.id;
+      elsif item.unit in ('minute', 'hour') then
+        seconds := item.every * case item.unit when 'hour' then 3600 else 60 end;
+        jumps := floor(extract(epoch from now() - item.due_at) / seconds) + 1;
+        update calendar set due_at = item.due_at + make_interval(secs => (jumps * seconds)::double precision) where id = item.id;
+      else
+        seconds := 86400 * item.every * case item.unit when 'week' then 7 else 1 end;
+        local := item.due_at at time zone item.zone;
+        jumps := floor(extract(epoch from (now() at time zone item.zone) - local) / seconds) + 1;
+        update calendar set due_at = (local + make_interval(days => (jumps * item.every * case item.unit when 'week' then 7 else 1 end)::int)) at time zone item.zone where id = item.id;
+      end if;
+    exception when others then
+      delete from calendar where id = item.id;
+    end;
+  end loop;
+end
+$$;
+
 -- A job of the same name is replaced, so the migration can run again.
 select cron.schedule(current_schema() || '-prune', '17 * * * *', format('select %I.prune()', current_schema()));
+
+select cron.schedule(current_schema() || '-calendar', '* * * * *', format('select %I.calendar_due()', current_schema()));
 
 insert into platform_migrations (version, name) values (1, 'initial_schema');

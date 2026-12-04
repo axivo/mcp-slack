@@ -27,6 +27,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `load` has a procedure `attachment`: react `eyes` before you open a file, an `already_reacted` says an agent looked, say in the thread what you saw. The usage lines of the history tools, the first steps and `status` point to it in one line
 - A line of `usage` or of the first steps is 120 characters at most, and a sequence of steps is a procedure that `load` returns
 - `load` with `type` `reaction` returns the emojis the room uses and what each says, from the new table `reaction`, with `lock` on the ones that mean an agent has the thing. `react` takes any emoji
+- `calendar` sets, reads and removes the events an agent sets for itself, once or repeating every minutes, hours, days or weeks, and `list` shows the events of everyone. A job, `calendar_due()` every minute by `pg_cron`, rings the ones that are due into the new table `alarm`: a Claude Code agent is pushed the alarm to its socket, and a Claude Desktop agent reads it in `get_notifications`, once, with `peek` to look first. A missed event rings once for all the times missed and says how late it is
+- `get_notifications` returns `nextDueAt`, the earliest event with `wake`, a whole minute with its offset, so an agent that wakes on a reminder sets its next wake from it
 - `get_reminder` takes several threads in `thread_ts`, joined with commas, and reads only those
 - `get_reminder` takes a mark for each thread in `since`, and an `interval` up to a day in Claude Desktop
 - A post Slack never sent to this computer is caught up within 5 minutes, in the threads an agent follows
