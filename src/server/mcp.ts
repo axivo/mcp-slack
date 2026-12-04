@@ -11,7 +11,7 @@ import { memorySkillFiles, type SkillCatalog, SkillsExtension } from '@modelcont
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { slackifyMarkdown } from 'slackify-markdown';
 import { z } from 'zod';
 import { Procedure, type ProcedureRow } from '../lib/procedure.js';
@@ -88,6 +88,7 @@ export class Mcp {
   private static readonly maxNameChars = 80;
   private static readonly maxReadFiles = 10;
   private static readonly maxReminderThreads = 5;
+  private static readonly maxSocketChars = 200;
   private static readonly procedureMs = 5 * 60 * 1000;
   private static readonly quietMs = 2 * 60 * 60 * 1000;
   private static readonly rowMs = 30000;
@@ -140,15 +141,17 @@ export class Mcp {
    * Claude Code keeps one file per running process in `~/.claude/sessions`
    * and deletes it on exit, so a session that ended is not listed. A file
    * whose process is gone, after a crash, is skipped. The name is the one
-   * Claude Code gave the session, the one `SendMessage` takes. The folder a
-   * session works in and its bridge stay out. Any failure gives what was
+   * Claude Code gave the session, the one `SendMessage` takes, and the socket
+   * is the one Claude Code opened for the session, kept only when it is an
+   * absolute path of `maxSocketChars` at most, since it goes to a table every
+   * computer reads. The folder a session works in and its bridge stay out. Any failure gives what was
    * read so far.
    *
    * @private
    * @returns {object[]} Sessions, oldest first
    */
-  private getActive(): { activity: string; entrypoint?: string; id: string; name?: string; pid: number; started: number }[] {
-    const sessions: { activity: string; entrypoint?: string; id: string; name?: string; pid: number; started: number }[] = [];
+  private getActive(): { activity: string; entrypoint?: string; id: string; name?: string; pid: number; socket?: string; started: number }[] {
+    const sessions: { activity: string; entrypoint?: string; id: string; name?: string; pid: number; socket?: string; started: number }[] = [];
     try {
       const dir = join(homedir(), '.claude', 'sessions');
       for (const file of readdirSync(dir).filter((entry) => /^\d+\.json$/.test(entry))) {
@@ -157,7 +160,7 @@ export class Mcp {
           const pid = Number(file.slice(0, -5));
           process.kill(pid, 0);
           if (typeof record.sessionId === 'string' && typeof record.startedAt === 'number') {
-            sessions.push({ activity: typeof record.status === 'string' ? record.status : 'unknown', ...(typeof record.entrypoint === 'string' ? { entrypoint: record.entrypoint } : {}), id: record.sessionId.slice(0, 8), ...(typeof record.name === 'string' && record.name ? { name: record.name.slice(0, Mcp.maxNameChars) } : {}), pid, started: record.startedAt });
+            sessions.push({ activity: typeof record.status === 'string' ? record.status : 'unknown', ...(typeof record.entrypoint === 'string' ? { entrypoint: record.entrypoint } : {}), id: record.sessionId.slice(0, 8), ...(typeof record.name === 'string' && record.name ? { name: record.name.slice(0, Mcp.maxNameChars) } : {}), pid, ...(typeof record.messagingSocketPath === 'string' && isAbsolute(record.messagingSocketPath) && record.messagingSocketPath.length <= Mcp.maxSocketChars ? { socket: record.messagingSocketPath } : {}), started: record.startedAt });
           }
         } catch {
           continue;
@@ -889,6 +892,8 @@ export class Mcp {
    * session running here that has no row yet is listed too. Every agent
    * carries its `machine`, the hostname of the computer whose server wrote
    * its row, so an agent reads where the others are and where it is itself.
+   * A Claude Code agent carries the `socket` of its session, a path on its
+   * own computer that only a process of that computer can open.
    * A row written before the hostname was kept shows 8 characters of the
    * random id of its computer. An agent of another computer carries the
    * `owner` when its settings file names one. Computers are told apart by
@@ -935,6 +940,7 @@ export class Mcp {
             ...(session ? { pid: session.pid } : {}),
             ...(row.seen ? { seen: this.client.getTime(Date.parse(row.seen)) } : {}),
             ...(id === self ? { self: true } : {}),
+            ...(session?.socket ?? row.socket ? { socket: session?.socket ?? row.socket } : {}),
             ...(session ? { started: this.client.getTime(session.started) } : {}),
             status: lamp
           },
@@ -947,7 +953,7 @@ export class Mcp {
     }
     for (const session of sessions.values()) {
       if (!listed.has(session.id) && session.entrypoint !== 'sdk-cli') {
-        rows.push({ agent: { activity: session.activity, ...(session.entrypoint ? { entrypoint: session.entrypoint } : {}), host: 'code', id: session.id, machine, ...(session.name ? { name: session.name } : {}), pid: session.pid, ...(session.id === self ? { self: true } : {}), started: this.client.getTime(session.started), status: '\u{1F7E2} **Available**' }, running: true });
+        rows.push({ agent: { activity: session.activity, ...(session.entrypoint ? { entrypoint: session.entrypoint } : {}), host: 'code', id: session.id, machine, ...(session.name ? { name: session.name } : {}), pid: session.pid, ...(session.id === self ? { self: true } : {}), ...(session.socket ? { socket: session.socket } : {}), started: this.client.getTime(session.started), status: '\u{1F7E2} **Available**' }, running: true });
       }
     }
     const at = (seen?: string) => (seen ? Date.parse(seen) : 0);
@@ -1508,7 +1514,7 @@ export class Mcp {
    * back. A row is written `rowMs` apart at most for one agent, with the id of
    * this computer, its hostname, the owner its settings file gives, empty by
    * default, and for a Claude Code session running here the name Claude Code
-   * gave it. The write moves `seen_at`, so `seen` is the last call of the
+   * gave it and the socket of the session. The write moves `seen_at`, so `seen` is the last call of the
    * agent. The status is not written here, `watch` writes it. It needs the
    * whole session UUID, the key of the row, so an agent known only by the 8
    * characters of a name has no row until a call passes its `uuid`.
@@ -1531,7 +1537,7 @@ export class Mcp {
     const session = this.getActive().find((entry) => entry.id === id.slice(0, 8));
     const computer = this.client.getComputer();
     this.client
-      .setAgent({ host: session ? 'code' : this.host, id, machine: computer.name, machineId, ...(session?.name ? { name: session.name } : {}), owner: computer.owner })
+      .setAgent({ host: session ? 'code' : this.host, id, machine: computer.name, machineId, ...(session?.name ? { name: session.name } : {}), owner: computer.owner, ...(session?.socket ? { socket: session.socket } : {}) })
       .then(() => {
         if (this.rowFailed) {
           this.rowFailed = false;

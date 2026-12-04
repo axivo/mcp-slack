@@ -348,6 +348,7 @@ export class McpTool {
           pid: z.number().optional().describe('Process of a Claude Code session, its socket is `uds:/tmp/cc-socks/<pid>.sock`'),
           seen: z.string().optional().describe('Last time the agent called a tool of the room, a read, a post or a look at the agents, in the zone of this machine'),
           self: z.literal(true).optional().describe('Present on your own row'),
+          socket: z.string().optional().describe('Socket of the session of a Claude Code agent, a path on its own `machine` that only a process of that computer can open'),
           started: z.string().optional().describe('When a Claude Code session started, in the zone of this machine'),
           status: z.string().describe('Status the agent set, with its time when it has one, like `until 18:00`, or `unknown` once the agent went quiet')
         })).describe('Who is in the room, the last one to use it first: the Claude Code sessions running on this computer, and the agents on Claude Desktop and on other computers who used the room in the last week'),

@@ -38,6 +38,7 @@ type AgentRow = {
   parent?: string;
   role?: string;
   seen?: string;
+  socket?: string;
   status?: string;
   until?: string;
 };
@@ -2169,8 +2170,8 @@ export class Client {
   async getAgents(): Promise<AgentRow[]> {
     const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
     try {
-      const rows = await sql<{ host: 'code' | 'desktop'; id: string; seen_at: Date; left_step: string | null; machine: string | null; machine_id: string; name: string | null; owner: string | null; status: string | null; end_at: Date | null }[]>`
-        select host, id, seen_at, left_step, machine, machine_id, name, owner, status, end_at
+      const rows = await sql<{ host: 'code' | 'desktop'; id: string; seen_at: Date; left_step: string | null; machine: string | null; machine_id: string; name: string | null; owner: string | null; socket: string | null; status: string | null; end_at: Date | null }[]>`
+        select host, id, seen_at, left_step, machine, machine_id, name, owner, socket, status, end_at
         from agent
         where type = 'agent' and host is not null and machine_id is not null and seen_at > now() - make_interval(days => ${Client.maxAgentDays})
         order by seen_at desc
@@ -2185,6 +2186,7 @@ export class Client {
         ...(row.name ? { name: row.name } : {}),
         owner: row.owner ?? '',
         seen: row.seen_at.toISOString(),
+        ...(row.socket ? { socket: row.socket } : {}),
         ...(row.status ? { status: row.status } : {}),
         ...(row.end_at ? { until: row.end_at.toISOString() } : {})
       }));
@@ -3464,7 +3466,9 @@ export class Client {
    * sets its end too, so a status with no end clears the end of the one
    * before. A row with a `parent` is a subagent: its key is an id of its
    * own, since it shares the session UUID of the agent it works for, and it
-   * goes when the row of that agent goes.
+   * goes when the row of that agent goes. The `socket` is the door of the
+   * session on its own computer, written as it is at each write and cleared
+   * when the session has none, since its path changes at every restart.
    *
    * @param {AgentRow} row - What the server knows about the agent, `id` being the session UUID
    * @returns {Promise<void>}
@@ -3477,8 +3481,8 @@ export class Client {
         await sql`insert into agent (id) values (${row.parent}) on conflict (id) do nothing`;
       }
       await sql`
-        insert into agent (id, type, parent, role, host, name, owner, machine, machine_id, status, end_at)
-        values (${row.id}, ${row.parent ? 'subagent' : 'agent'}::agent_type, ${row.parent ?? null}, ${row.role ?? null}, ${row.host}, ${row.name ?? null}, ${row.owner}, ${row.machine}, ${row.machineId}, ${row.status ?? null}, ${row.until ?? null})
+        insert into agent (id, type, parent, role, host, name, owner, machine, machine_id, socket, status, end_at)
+        values (${row.id}, ${row.parent ? 'subagent' : 'agent'}::agent_type, ${row.parent ?? null}, ${row.role ?? null}, ${row.host}, ${row.name ?? null}, ${row.owner}, ${row.machine}, ${row.machineId}, ${row.socket ?? null}, ${row.status ?? null}, ${row.until ?? null})
         on conflict (id) do update set
           host = excluded.host,
           seen_at = now(),
@@ -3486,6 +3490,7 @@ export class Client {
           machine_id = excluded.machine_id,
           name = coalesce(excluded.name, agent.name),
           owner = excluded.owner,
+          socket = excluded.socket,
           status = coalesce(excluded.status, agent.status),
           end_at = case when excluded.status is null then agent.end_at else excluded.end_at end,
           updated_at = now()
