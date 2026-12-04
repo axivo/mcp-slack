@@ -875,6 +875,19 @@ export class Mcp {
   }
 
   /**
+   * Handles delete canvas tool requests
+   *
+   * @private
+   * @param {object} args - Tool arguments
+   * @param {ServerContext} ctx - Request context
+   * @returns {Promise<object>} Tool response with text and structured content
+   */
+  private async handleDeleteCanvas(args: Input<'deleteCanvas'>, ctx: ServerContext) {
+    const deleted = await this.client.deleteCanvas(args.canvas_id, ctx.mcpReq.signal);
+    return this.structured(deleted);
+  }
+
+  /**
    * Handles edit canvas tool requests
    *
    * @private
@@ -892,10 +905,6 @@ export class Mcp {
     }
     if (!args.canvas_id) {
       throw new TypeError('To change a canvas, pass its `canvas_id`');
-    }
-    if (args.action === 'delete') {
-      const deleted = await this.client.deleteCanvas(args.canvas_id, ctx.mcpReq.signal);
-      return this.structured({ action: args.action, ...deleted });
     }
     if (args.action === 'rename') {
       if (!args.title) {
@@ -1578,6 +1587,7 @@ export class Mcp {
    */
   private registerAll(server: McpServer): void {
     const tools: Record<string, RegisteredTool> = {};
+    tools.delete_canvas = server.registerTool('delete_canvas', this.tool.deleteCanvas(), this.guard('delete_canvas', this.handleDeleteCanvas.bind(this)));
     tools.edit_canvas = server.registerTool('edit_canvas', this.tool.editCanvas(), this.guard('edit_canvas', this.handleEditCanvas.bind(this)));
     tools.edit_message = server.registerTool('edit_message', this.tool.editMessage(), this.guard('edit_message', this.handleEditMessage.bind(this)));
     tools.get_agent_profile = server.registerTool('get_agent_profile', this.tool.getAgentProfile(), this.guard('get_agent_profile', this.handleGetAgentProfile.bind(this)));

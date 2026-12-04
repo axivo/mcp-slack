@@ -138,8 +138,8 @@ On with `SLACK_APP_TOKEN`. Without it there is no listener, no push and no `watc
 | ------------------------ | --------------------- | ------------------------------------------------------------ |
 | `auth.test`              | `status`, `post_message`, `reply_to_thread` | Bot id, user, workspace; fails when the token is invalid. Asked once more at the first post, for the scopes of the token |
 | `canvases.create`        | `edit_canvas`         | With `action: create`, Markdown content; a free workspace cannot create one, Slack says so in its own tools, and a channel canvas goes through `conversations.canvases.create` |
-| `canvases.delete`        | `edit_canvas`         | With `action: delete`, the whole canvas; a `remove` is one section, so the two never share a word |
-| `canvases.edit`          | `edit_canvas`         | One change per request; `replace` and `delete` are sent only with a section id, so a canvas is never emptied |
+| `canvases.delete`        | `delete_canvas`       | The whole canvas, a tool of its own so the changes of a canvas can be allowed and its loss still asked |
+| `canvases.edit`          | `edit_canvas`         | One change per request; `replace` and a section `delete` are sent only with a section id, so a canvas is never emptied |
 | `canvases.getContent`    | `get_canvas`          | The whole canvas as Markdown in one `content` string, cut here at 50000 characters |
 | `canvases.sections.lookup` | `get_canvas`        | With `text`, sent as `criteria.contains_text`, with `kind`, sent as `criteria.section_types`, or both; returns section ids only, in the order of the canvas |
 | `chat.deleteScheduledMessage` | `schedule_message`   | With `action: remove`, removes a scheduled message before it posts |
@@ -179,6 +179,7 @@ On with `SLACK_APP_TOKEN`. Without it there is no listener, no push and no `watc
 | Tool                  | Role                                         | Annotations                                  |
 | --------------------- | -------------------------------------------- | -------------------------------------------- |
 | `calendar`            | Set, read and remove events, only with an app token | write                                 |
+| `delete_canvas`       | Delete a whole canvas                        | write, `destructiveHint: true`               |
 | `edit_canvas`         | Create a canvas or change one section        | write, `destructiveHint: true`               |
 | `edit_message`        | Edit a message the agent posted              | write, `destructiveHint: true`, idempotent   |
 | `get_agent_profile`   | Who the calling agent is in the room         | `readOnlyHint: true`, no request to Slack    |

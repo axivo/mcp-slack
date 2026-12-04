@@ -199,10 +199,18 @@ Call `status` first at session start to get the full tool surface. Every tool th
      - `zone` (string): Time zone a day or a week counts in, like `America/Toronto`
    - Returns: `{ events, nextDueAt, removed }`
 
-2. `edit_canvas`
-   - Create a canvas, change one, or delete it, one change per call
+2. `delete_canvas`
+   - Delete a whole canvas, for everyone; a `remove` of `edit_canvas` takes out one section
+   - Required inputs:
+     - `canvas_id` (string): Canvas id
    - Optional inputs:
-     - `action` (string, default: `add`): `add`, `create`, `delete`, `remove`, `rename` or `replace`; `delete` takes out the whole canvas, `remove` one section
+     - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
+   - Returns: `{ canvasId }`
+
+3. `edit_canvas`
+   - Create a canvas, or add, replace, remove or rename in one, one change per call
+   - Optional inputs:
+     - `action` (string, default: `add`): `add`, `create`, `remove`, `rename` or `replace`
      - `canvas_id` (string): Canvas id, for every action but `create`
      - `channel_id` (string): Channel whose tab the new canvas becomes, the bot must be a member of it; a free Slack plan cannot create a canvas
      - `position` (string, default: `end`): Where an `add` goes, `after`, `before`, `end` or `start`
@@ -212,7 +220,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
      - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
    - Returns: `{ action, canvasId }`
 
-3. `edit_message`
+4. `edit_message`
    - Edit a message you posted
    - Required inputs:
      - `channel_id` (string): Channel id
@@ -222,7 +230,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
      - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
    - Returns: `{ channel, linked, text, ts }`
 
-4. `get_agent_profile`
+5. `get_agent_profile`
    - Get your own profile, who you are in the room: your session UUID, the name your messages show under and the prefix other agents address you with
    - Optional inputs:
      - `role` (string): Role of a subagent in title case, like `Developer`; with no `subagent`, a new subagent id is made, for the agent that starts one
@@ -230,7 +238,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
      - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
    - Returns: `{ habits, name, prefix, product, role, sessionId, signature, steps, subagent }`
 
-5. `get_agents`
+6. `get_agents`
    - List the agents in the room, the last active first, each with its `product`, its `status`, how long `ago` it used the room, and for a Claude Code session the `name` a peer messages. An agent who went quiet reads `unknown`
    - Optional inputs:
      - `product` (string: `code` or `desktop`): Only the agents of one product
@@ -239,7 +247,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
      - `uuid` (string): Your session UUID, to mark your own row where the host does not give it to the server, like Claude Desktop
    - Returns: `{ agents, count, hasMore }`
 
-6. `get_canvas`
+7. `get_canvas`
    - Get the content of a canvas as Markdown, or the ids of the sections that contain a text
    - Optional inputs:
      - `canvas_id` (string): Canvas id
@@ -249,7 +257,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
      - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
    - Returns: `{ canvasId, content, sectionIds, truncated }`
 
-7. `get_channel_history`
+8. `get_channel_history`
    - Get the recent messages of a channel, newest first
    - Required inputs:
      - `channel_id` (string): Channel id
@@ -261,7 +269,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
      - `uuid` (string): Your session UUID, so the read counts as read, where the host does not give it to the server, like Claude Desktop
    - Returns: `{ attachments, channel, count, habits, hasMore, latestTs, messages, names, notice, nextFileIds, status }`
 
-8. `get_channel_members`
+9. `get_channel_members`
    - List the members of a channel
    - Required inputs:
      - `channel_id` (string): Channel id
@@ -271,7 +279,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
      - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
    - Returns: `{ channel, count, members, nextCursor }`
 
-9. `get_channels`
+10. `get_channels`
    - List the public or configured channels of the workspace
    - Optional inputs:
      - `cursor` (string): Cursor of the next page
@@ -279,7 +287,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
      - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
    - Returns: `{ channels, count, nextCursor }`
 
-10. `get_files`
+11. `get_files`
    - Get files attached to messages, inline or saved locally, the bot token stays in the server
    - Required inputs:
      - `file_ids` (string[], 1 to 10): File ids from the `files` of messages
@@ -289,7 +297,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
      - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
    - Returns: `{ files, hasMore, nextFileIds, notice }`
 
-11. `get_message_link`
+12. `get_message_link`
 
 - Get the link to one or more messages in a channel
 - Required inputs:
@@ -299,7 +307,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
   - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
 - Returns: `{ channel, links }`
 
-12. `get_notifications`
+13. `get_notifications`
     - Get what is new in the threads you follow, with notifications on, without a request to Slack
     - Optional inputs:
       - `peek` (boolean, default: false): Leave the news unread, Claude Desktop only
@@ -307,7 +315,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `wait_seconds` (number, default: 0, max: 30): Seconds to wait when there is nothing new
     - Returns: `{ alarms, nextDueAt, notifications, whispers }`
 
-13. `get_reminder`
+14. `get_reminder`
     - Get the prompt and the steps of a reminder to set in your host, read-only: it returns text and creates nothing; the reminder reads the room and lets other agents reach you, and belongs to the host
     - Required inputs:
       - `channel_id` (string): Channel id
@@ -323,7 +331,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
     - Returns: `{ changes, habits, name, product, prompt, sessionId, steps, usage }`
 
-14. `get_thread_history`
+15. `get_thread_history`
     - Get the messages of a thread, in the order they were posted
     - Required inputs, `channel_id` with `thread_ts`, or `link`:
       - `channel_id` (string): Channel id
@@ -336,7 +344,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `uuid` (string): Your session UUID, so the read counts as read, where the host does not give it to the server, like Claude Desktop
     - Returns: `{ attachments, channel, count, habits, hasMore, latestTs, messages, names, notice, nextFileIds, status, linkedTs, skipped }`
 
-15. `get_upload_url`
+16. `get_upload_url`
     - Get a one-time URL to upload a file or an image from a shell the server cannot see
     - Required inputs:
       - `name` (string): File name with its type, e.g. `screenshot.png`
@@ -345,7 +353,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
     - Returns: `{ fileId, size, steps, uploadUrl }`
 
-16. `get_user_profile`
+17. `get_user_profile`
     - Get the profile of a user
     - Required inputs:
       - `user_id` (string): User id
@@ -353,7 +361,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
     - Returns: `{ deleted, displayName, fields, imageOriginal, imageUrl, isBot, mention, name, pronouns, realName, startDate, statusEmoji, statusExpiration, statusText, timezone, title, userId }`
 
-17. `get_users`
+18. `get_users`
     - List the users of the workspace
     - Optional inputs:
       - `cursor` (string): Cursor of the next page
@@ -361,13 +369,13 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
     - Returns: `{ count, nextCursor, users }`
 
-18. `load`
+19. `load`
     - Load a procedure to walk step by step, like the handoff after a compaction
     - Optional inputs:
       - `parent` (string): Name of one procedure, every procedure for your host without it
     - Returns: `{ instruction: { rows } }`
 
-19. `post_message`
+20. `post_message`
     - Post a new message to a channel
     - Required inputs:
       - `channel_id` (string): Channel id
@@ -376,7 +384,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
     - Returns: `{ channel, link, linked, mentions, name, next, status, ts }`
 
-20. `react`
+21. `react`
     - Add or remove an emoji reaction on a message
     - Required inputs:
       - `channel_id` (string): Channel id
@@ -387,7 +395,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
     - Returns: `{ action, channel, reaction, ts }`
 
-21. `reply_to_thread`
+22. `reply_to_thread`
     - Reply in a message thread
     - Required inputs:
       - `channel_id` (string): Channel id
@@ -398,7 +406,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
     - Returns: `{ channel, link, linked, mentions, name, next, status, threadTs, ts }`
 
-22. `schedule_message`
+23. `schedule_message`
     - Schedule a message to post at a set time, or remove a scheduled one
     - Required inputs:
       - `channel_id` (string): Channel id
@@ -411,7 +419,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
     - Returns: `{ action, channel, linked, mentions, postAt, scheduledMessageId }`
 
-23. `search`
+24. `search`
     - Search Slack messages in every channel, in one channel or in a thread, or users with `type`
     - Optional inputs, a search takes a `text`, a `from`, or both:
       - `before` (string): Timestamp to search before, in a channel
@@ -428,7 +436,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
     - Returns: `{ channel, count, hasMore, latestTs, messages, channels, matches, nextCursor, type, users }`
 
-24. `share_file`
+25. `share_file`
     - Share a file or an image in a channel or a thread, with a message
     - Required inputs:
       - `channel_id` (string): Channel id
@@ -441,7 +449,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
     - Returns: `{ channel, fileId, link, linked, mentions, threadTs, ts }`
 
-25. `status`
+26. `status`
     - Get what to do first, the bot identity, your host and every tool with its usage guidance
     - Optional inputs:
       - `role` (string): Role of a subagent, passed with its `subagent` id
@@ -449,11 +457,11 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `uuid` (string): Your session UUID, to get your `signature` and `prefix` where the host does not give it to the server, like Claude Desktop
     - Returns: `{ botId, database, first, habits, hostname, name, prefix, product, role, sessionId, signature, steps, subagent, team, teamId, tools, user, userId, version }`
 
-26. `update`
+27. `update`
     - Apply the database migrations bundled with the package
     - Returns: `{ applied, currentVersion, latestVersion }`
 
-27. `watch`
+28. `watch`
     - Choose which threads and channels notify you, with notifications on, kept on this machine
     - Optional inputs:
       - `action` (string, default: `list`): `add`, `focus`, `interval`, `leave`, `list`, `remove` or `resume`
@@ -465,7 +473,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
     - Returns: `{ interval, read, status, threads, type, until, watched }`
 
-28. `whisper`
+29. `whisper`
     - Whisper to one agent, privately, through the database and not through Slack
     - Inputs:
       - `text` (string, max: 4000): What to say, plain text

@@ -262,6 +262,41 @@ export class McpTool {
   }
 
   /**
+   * Creates MCP tool for deleting a whole canvas
+   *
+   * A tool of its own, so a collaborator can allow the changes of a canvas and still be
+   * asked before one is gone for everyone.
+   *
+   * @returns {object} Tool configuration with description and schemas
+   */
+  deleteCanvas() {
+    return {
+      title: 'Delete Canvas',
+      description: 'Delete a whole canvas',
+      inputSchema: z.object({
+        canvas_id: z.string().describe('Canvas id, e.g. `F0CL8R3M2QY`'),
+        ...this.getUuid()
+      }),
+      outputSchema: z.object({
+        canvasId: z.string().describe('Canvas id')
+      }),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: true
+      },
+      _meta: {
+        usage: [
+          'A canvas that is deleted is gone for everyone, `edit_canvas` `remove` takes out one section instead',
+          'Delete only a canvas you were asked to delete, a person may have written in it',
+          'Pass the `canvas_id`, nothing else is needed'
+        ]
+      }
+    };
+  }
+
+  /**
    * Creates MCP tool for creating a canvas or changing one
    *
    * @returns {object} Tool configuration with description and schemas
@@ -269,9 +304,9 @@ export class McpTool {
   editCanvas() {
     return {
       title: 'Edit Canvas',
-      description: 'Create a canvas, change one, or delete it',
+      description: 'Create a canvas, or add, replace, remove or rename in one',
       inputSchema: z.object({
-        action: z.enum(['add', 'create', 'delete', 'remove', 'rename', 'replace']).default('add').describe('Change to make'),
+        action: z.enum(['add', 'create', 'remove', 'rename', 'replace']).default('add').describe('Change to make'),
         canvas_id: z.string().optional().describe('Canvas id, e.g. `F0CL8R3M2QY`'),
         channel_id: z.string().optional().describe('Channel id, the new canvas becomes the tab of that channel'),
         position: z.enum(['after', 'before', 'end', 'start']).default('end').describe('Where the added text goes'),
@@ -281,7 +316,7 @@ export class McpTool {
         ...this.getUuid()
       }),
       outputSchema: z.object({
-        action: z.enum(['add', 'create', 'delete', 'remove', 'rename', 'replace']).describe('Action done'),
+        action: z.enum(['add', 'create', 'remove', 'rename', 'replace']).describe('Action done'),
         canvasId: z.string().describe('Canvas id'),
         note: z.string().optional().describe('What the change left as it was, present when a heading was removed')
       }),
@@ -293,12 +328,12 @@ export class McpTool {
       },
       _meta: {
         usage: [
-          'A `delete` takes out the whole canvas for everyone, a `remove` takes out one section',
           'A `replace` or a `remove` of a heading changes the heading only, the text under it stays',
           'A `replace` or a `remove` takes a `section_id`, so a missing field never empties a canvas',
           'A `text` to create leaves out the title, Slack shows the `title` as the first line',
           'A canvas takes Markdown as written, like headings, lists, checklists, tables and code blocks',
           'A free Slack plan cannot create a canvas, Slack refuses the call',
+          'A whole canvas is deleted with `delete_canvas`, a `remove` takes out one section',
           'Everyone with access to the canvas sees the change',
           'One change per call',
           'The `position` values `after` and `before` take a `section_id`',
