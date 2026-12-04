@@ -1561,9 +1561,10 @@ export class Mcp {
    * What the mark was made of is kept in the table `habits`, once for each
    * mark of a product, so a later `get_reminder` with this mark can say what
    * changed since. Nothing is kept before the procedures and the reactions
-   * were read once, so a mark made of a half-loaded start leaves no row. A
-   * server that cannot write it logs and goes on: the mark works without
-   * it, and a mark with no row is answered with the whole text.
+   * were read once and the tools registered, so a mark made of a half-built
+   * start leaves no row, and a snapshot with no `usage` would read as every
+   * line added. A server that cannot write it logs and goes on: the mark
+   * works without it, and a mark with no row is answered with the whole text.
    *
    * @private
    */
@@ -1581,7 +1582,7 @@ export class Mcp {
     };
     this.habits = createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 8);
     this.snapshot = { hashes: Habits.getHashes(parts), usage: this.usage };
-    if (this.loaded && this.kept !== this.habits) {
+    if (this.loaded && Object.keys(this.usage).length > 0 && this.kept !== this.habits) {
       this.kept = this.habits;
       this.client.setHabits(this.host, this.habits, this.snapshot).catch((error) => {
         this.kept = '';
