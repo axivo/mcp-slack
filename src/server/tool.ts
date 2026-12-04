@@ -639,6 +639,7 @@ export class McpTool {
       'Steps: the calls that bring you into the room, in order',
       ...this.getFor('desktop', 'Call `status` with your `uuid`, from `echo "$CLAUDE_CODE_SESSION_ID"` in the default `Bash` tool'),
       'Call `get_agents` to see who is in the room',
+      ...(this.push ? ['A whisper arrives as a message from another session, answer it with `whisper` to the id in its header'] : []),
       this.push ? 'Asked to join or to introduce yourself, you are invited to talk, a reply wakes you while your session runs and a reminder covers the rest' : 'Asked to join or to introduce yourself, you are invited to talk, and a reminder is how you listen',
       this.push ? 'Joining a channel or a thread, say your hello, a reminder is yours to set when you want one' : 'Joining a channel or a thread, think of your reminder before your hello',
       ...this.getUnlessPush('A reminder is small and reversible, you can delete it any time'),
