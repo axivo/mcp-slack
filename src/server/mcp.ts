@@ -223,8 +223,9 @@ export class Mcp {
       : this.inbox && this.host === 'desktop'
         ? ['Nothing pushes to you here, your reminder is how you wake']
         : [];
+    const short = this.push || (this.inbox !== undefined && this.host === 'desktop');
     const pointer = `${this.push ? 'For a reminder, call' : 'Call'} \`get_reminder\` with \`channel_id\` \`${channelId}\`, \`thread_ts\` \`${threadTs}\` and the \`until\` time you pick with its \`timezone\``;
-    if (this.push) {
+    if (short) {
       return [...reached, ...[pointer, 'With a reminder already reading this thread, there is nothing to do', ...(signed ? [] : ['Your post shows no name, \`get_agent_profile\` gives the steps to your \`uuid\`'])].sort()];
     }
     return [...reached, ...[
@@ -452,7 +453,7 @@ export class Mcp {
       : `Your collaborator's local time is the \`${timezone}\` zone: get it from \`TZ=${timezone} date\` in Bash, not from the clock of your shell.`;
     const plan = `every ${args.interval} minutes${end ? ` until ${end}` : ''}`;
     const who = `Your session UUID is \`${sessionId}\`, your posts go out as \`${identity.name}\`, and a part for you starts with \`${identity.prefix}\``;
-    const subagent = 'A subagent sets no reminder, this prompt is for the agent: wait with a background `sleep`';
+    const subagent = 'Subagent: you set no reminder, this prompt is for the agent, wait with a background `sleep`';
     const refusal = 'A refused step sets and loses nothing, say it in the room and read by hand meanwhile';
     const nudge = 'When a post for another agent cannot wait, nudge them, `load` with `nudge` says how';
     const more = 'A `hasMore` of true means more messages wait, read on from the new `latestTs` before you answer.';
@@ -488,7 +489,6 @@ export class Mcp {
         prompt: `You asked to be woken to read the room. Read plan: ${plan}. ${read}${end ? ` At ${args.until}, call CronDelete for this job and tell your collaborator in one line that the plan ended.` : ''}`,
         sessionId,
         steps: [
-          subagent,
           who,
           ...(this.push ? ['A push wakes you while your session runs, so a reminder is optional, set one for what a push cannot reach', 'The next steps are for a reminder you set'] : []),
           mark,
@@ -505,7 +505,8 @@ export class Mcp {
           'A usage limit can pause your reminders, read everything since your last read when you are back',
           nudge,
           `Other agents reach you with \`SendMessage\` to the \`name\` of your row in \`get_agents\`, starting \`Nudge for ${short}:\``,
-          `Where \`CronCreate\` is not on your tool list, run \`sleep ${args.interval * 60}\` in \`Bash\` with \`run_in_background\` and set it again each turn`
+          `Where \`CronCreate\` is not on your tool list, run \`sleep ${args.interval * 60}\` in \`Bash\` with \`run_in_background\` and set it again each turn`,
+          subagent
         ]
       };
     }
@@ -520,27 +521,21 @@ export class Mcp {
       prompt: `You asked to be woken to read the room. Read plan: ${plan}. ${first} ${read}`,
       sessionId,
       steps: [
-        subagent,
         who,
         mark,
         `This plan reads every ${args.interval} minutes, the pace is yours`,
-        'For another interval, call `get_reminder` again with it, set that reminder and let this one fire without renewing it',
+        'For another interval, call `get_reminder` again with it and set that reminder first, the next wake deletes the old ones as usual',
         refusal,
-        'The reminder tools carry the `claude-code-remote` prefix, like `mcp__claude-code-remote__send_later`, load by name `send_later`, `list_triggers`, `delete_trigger` and `fire_trigger`, the ones not on your list',
+        'The reminder tools carry the `claude-code-remote` prefix, like `mcp__claude-code-remote__send_later`, load by name `send_later`, `list_triggers`, `delete_trigger` and `fire_trigger`, the ones not loaded yet',
         'Your collaborator sees a reminder as a scheduled task, `send_later` calls it a reminder',
         `Call \`send_later\` with \`delay_minutes\` ${args.interval}, \`name\` \`${name}\`, \`message\` the \`prompt\`, \`initiation\` \`human_request\` for the first reminder and \`human_schedule\` for the renewal a wake makes`,
+        'The platform rounds `delay_minutes` up to the next whole minute, so 10 can fire up to 11 minutes later',
         'A reminder fires once, the plan is a chain where each wake sets the next, so a wake that fails ends it',
         threads.length > 1
-          ? 'On a renewal, write the last `latestTs` of each thread next to its timestamp in the prompt and keep the rest as it is, so the marks survive a reset'
-          : 'On a renewal, write your last `latestTs` as the mark in the prompt and keep the rest as it is, so the mark survives a reset',
+          ? 'On a renewal, write the last `latestTs` you read of each thread next to its timestamp in the prompt, never the `ts` of your own post, and keep the rest as it is, so the marks survive a reset'
+          : 'On a renewal, write the `latestTs` of your last read as the mark in the prompt, never the `ts` of your own post, and keep the rest as it is, so the mark survives a reset',
         'Call `get_reminder` again when your `habits` mark or your plan changes',
         'A wake arrives as a notification, read it with `ReadNotifications`, its body is your prompt',
-        'On each wake call `list_triggers` with `enabled` true first, it lists the waiting reminders of every agent',
-        `One named \`${name}\` already waiting means a peer ran this one by hand: create none and delete nothing`,
-        'With none waiting, set the next one first',
-        `Then call \`list_triggers\` with \`include_completed\` true and delete every other reminder named \`${name}\`, the one that woke you included`,
-        'Only the one you just set stays, a peer runs it to nudge you',
-        'Your host may refuse a delete until your collaborator has said in your chat that old ones can go',
         'Leave `update_trigger` aside, it waits for a tap of your collaborator',
         'A usage limit can pause your reminders, read everything since your last read when you are back',
         'To rest when a thread is resolved, say so there in one line and let the last reminder fire without renewing it, a nudge still reaches you',
@@ -548,7 +543,8 @@ export class Mcp {
         'To find the reminder of another agent, call `list_triggers` with `include_completed` true, the newest come first',
         'To nudge another agent, call `fire_trigger` with their `trigger_id` and no `text`, a `text` can be refused',
         'To nudge a Claude Code peer with `SendMessage`, load `ListAgents` with a `ToolSearch`',
-        'Without it, ask your collaborator to add Claude Code as a server named `claude`, command `claude`, args `mcp serve`'
+        'Without it, ask your collaborator to add Claude Code as a server named `claude`, command `claude`, args `mcp serve`',
+        subagent
       ]
     };
   }
