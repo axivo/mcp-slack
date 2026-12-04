@@ -102,6 +102,7 @@ type CanvasChange = {
 type CanvasContentOptions = {
   canvasId?: string;
   channelId?: string;
+  kind?: string;
   text?: string;
 };
 
@@ -2076,8 +2077,9 @@ export class Client {
   /**
    * Creates a canvas
    *
-   * With a channel, the canvas becomes the tab of that channel, the only
-   * kind a free workspace allows. The content is Markdown as written.
+   * With a channel, the canvas becomes the tab of that channel. A free
+   * workspace cannot create one, Slack says so in its own tools. The content
+   * is Markdown as written.
    *
    * @param {CanvasOptions} options - Title, content and channel
    * @param {AbortSignal} [signal] - Cancellation signal
@@ -2085,7 +2087,7 @@ export class Client {
    */
   async createCanvas(options: CanvasOptions, signal?: AbortSignal): Promise<CanvasResult> {
     const data = await this.request<SlackResponse & { canvas_id: string }>(
-      'canvases.create',
+      options.channelId ? 'conversations.canvases.create' : 'canvases.create',
       'POST',
       {
         channel_id: options.channelId,
@@ -2125,6 +2127,18 @@ export class Client {
   detectSessionId(): string {
     const fromEnv = process.env.CLAUDE_CODE_SESSION_ID ?? '';
     return Client.uuidPattern.test(fromEnv) ? fromEnv.toLowerCase() : '';
+  }
+
+  /**
+   * Deletes a whole canvas
+   *
+   * @param {string} canvasId - Canvas id
+   * @param {AbortSignal} [signal] - Cancellation signal
+   * @returns {Promise<CanvasResult>} Id of the canvas
+   */
+  async deleteCanvas(canvasId: string, signal?: AbortSignal): Promise<CanvasResult> {
+    await this.request<SlackResponse>('canvases.delete', 'POST', { canvas_id: canvasId }, signal);
+    return { canvasId };
   }
 
   /**
@@ -2388,11 +2402,11 @@ export class Client {
     if (!canvasId) {
       throw new TypeError('To read a canvas, pass its `canvas_id`, or the `channel_id` of a channel canvas');
     }
-    if (options.text) {
+    if (options.text || options.kind) {
       const found = await this.request<SlackResponse & { sections?: { id: string }[] }>(
         'canvases.sections.lookup',
         'POST',
-        { canvas_id: canvasId, criteria: { contains_text: options.text } },
+        { canvas_id: canvasId, criteria: { ...(options.kind ? { section_types: [options.kind] } : {}), contains_text: options.text } },
         signal
       );
       return { canvasId, sectionIds: (found.sections ?? []).map((section) => section.id) };

@@ -156,7 +156,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Tool annotations telling read tools from write tools
 - Tool `edit_canvas` creating a canvas, or adding, replacing, removing or renaming in one
 - Tool `get_agent_profile` returning the session UUID, signature and prefix of an agent, or of a subagent with its role
-- Tool `get_canvas` returning a canvas as Markdown, or the ids of the sections that contain a text
+- Tool `get_canvas` returning a canvas as Markdown, or the ids of the sections that contain a text, or of the sections of a `kind`, like every heading
+- Tool `edit_canvas` deleting a whole canvas with `delete`, and saying in its answer when a `remove` took out a heading and left the text under it
 - Tool `get_channel_members` listing the members of a channel
 - Tool `get_files` returning attachments inline, or saved in `SLACK_FILES_DIR` with `save`
 - Tool `get_message_link`, the link to one or more messages

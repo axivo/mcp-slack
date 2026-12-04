@@ -200,11 +200,11 @@ Call `status` first at session start to get the full tool surface. Every tool th
    - Returns: `{ events, nextDueAt, removed }`
 
 2. `edit_canvas`
-   - Create a canvas, or add, replace, remove or rename in one, one change per call
+   - Create a canvas, change one, or delete it, one change per call
    - Optional inputs:
-     - `action` (string, default: `add`): `add`, `create`, `remove`, `rename` or `replace`
+     - `action` (string, default: `add`): `add`, `create`, `delete`, `remove`, `rename` or `replace`; `delete` takes out the whole canvas, `remove` one section
      - `canvas_id` (string): Canvas id, for every action but `create`
-     - `channel_id` (string): Channel whose tab the new canvas becomes, needed on a free Slack plan
+     - `channel_id` (string): Channel whose tab the new canvas becomes, the bot must be a member of it; a free Slack plan cannot create a canvas
      - `position` (string, default: `end`): Where an `add` goes, `after`, `before`, `end` or `start`
      - `section_id` (string): Section id from `get_canvas` with `text`, needed to `replace`, to `remove`, and to `add` `after` or `before`
      - `text` (string): Content in Markdown
@@ -244,6 +244,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
    - Optional inputs:
      - `canvas_id` (string): Canvas id
      - `channel_id` (string): Channel id, to read the canvas of that channel
+     - `kind` (string): Kind of section to find, `any_header`, `h1`, `h2`, `h3`, `list`, `table`, `code_block`, `blockquote` or `callout`, with or without a `text`; ids come in the order of the canvas
      - `text` (string): Text the sections contain, to get their ids
      - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
    - Returns: `{ canvasId, content, sectionIds, truncated }`

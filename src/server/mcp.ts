@@ -893,6 +893,10 @@ export class Mcp {
     if (!args.canvas_id) {
       throw new TypeError('To change a canvas, pass its `canvas_id`');
     }
+    if (args.action === 'delete') {
+      const deleted = await this.client.deleteCanvas(args.canvas_id, ctx.mcpReq.signal);
+      return this.structured({ action: args.action, ...deleted });
+    }
     if (args.action === 'rename') {
       if (!args.title) {
         throw new TypeError('To rename a canvas, pass its new `title`');
@@ -904,8 +908,10 @@ export class Mcp {
       if (!args.section_id) {
         throw new TypeError('To remove a section, pass its `section_id`');
       }
+      const headings = await this.client.getCanvas({ canvasId: args.canvas_id, kind: 'any_header' }, ctx.mcpReq.signal);
       const removed = await this.client.editCanvas(args.canvas_id, { operation: 'delete', sectionId: args.section_id }, ctx.mcpReq.signal);
-      return this.structured({ action: args.action, ...removed });
+      const note = headings.sectionIds?.includes(args.section_id) ? { note: 'A heading was removed, the text under it stays' } : {};
+      return this.structured({ action: args.action, ...removed, ...note });
     }
     if (!args.text) {
       throw new TypeError('To add or replace, pass the `text`');
@@ -1075,7 +1081,7 @@ export class Mcp {
    * @returns {Promise<object>} Tool response with text and structured content
    */
   private async handleGetCanvas(args: Input<'getCanvas'>, ctx: ServerContext) {
-    const result = await this.client.getCanvas({ canvasId: args.canvas_id, channelId: args.channel_id, text: args.text }, ctx.mcpReq.signal);
+    const result = await this.client.getCanvas({ canvasId: args.canvas_id, channelId: args.channel_id, kind: args.kind, text: args.text }, ctx.mcpReq.signal);
     return this.structured(result);
   }
 

@@ -137,10 +137,11 @@ On with `SLACK_APP_TOKEN`. Without it there is no listener, no push and no `watc
 | Method                   | Used by               | Notes                                                        |
 | ------------------------ | --------------------- | ------------------------------------------------------------ |
 | `auth.test`              | `status`, `post_message`, `reply_to_thread` | Bot id, user, workspace; fails when the token is invalid. Asked once more at the first post, for the scopes of the token |
-| `canvases.create`        | `edit_canvas`         | With `action: create`, Markdown content; a free workspace needs a `channel_id` and allows one canvas per channel |
+| `canvases.create`        | `edit_canvas`         | With `action: create`, Markdown content; a free workspace cannot create one, Slack says so in its own tools, and a channel canvas goes through `conversations.canvases.create` |
+| `canvases.delete`        | `edit_canvas`         | With `action: delete`, the whole canvas; a `remove` is one section, so the two never share a word |
 | `canvases.edit`          | `edit_canvas`         | One change per request; `replace` and `delete` are sent only with a section id, so a canvas is never emptied |
 | `canvases.getContent`    | `get_canvas`          | The whole canvas as Markdown in one `content` string, cut here at 50000 characters |
-| `canvases.sections.lookup` | `get_canvas`        | With `text`, sent as `criteria.contains_text`; returns section ids only |
+| `canvases.sections.lookup` | `get_canvas`        | With `text`, sent as `criteria.contains_text`, with `kind`, sent as `criteria.section_types`, or both; returns section ids only, in the order of the canvas |
 | `chat.deleteScheduledMessage` | `schedule_message`   | With `action: remove`, removes a scheduled message before it posts |
 | `chat.getPermalink`      | `get_message_link`, `post_message`, `reply_to_thread`, `share_file` | One request per message; a failure after a post leaves `link` out, the post stands |
 | `chat.postMessage`       | `post_message`, `reply_to_thread` | No `link_names`, no unfurls. With the optional `chat:write.customize` scope a `username` is sent, the name of the author with the emoji of its status. A second try without the name is made only when Slack answered that it refused: after a timeout the message may have been posted, and a second try would post it twice. No `icon` |
