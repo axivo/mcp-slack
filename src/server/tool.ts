@@ -92,7 +92,7 @@ export class McpTool {
         percent: z.number().describe('Used percentage of the limit'),
         resets: z.string().describe('When the window resets, ISO 8601 with timezone offset')
       })).describe('Cached usage windows')
-    }).optional().describe('Plan usage limits from the Claude Code cache, as old as `fetched`, present when your session UUID is known and there is a cache'),
+    }).optional().describe('Plan usage limits from the Claude Code cache, as old as `fetched`, planning data and no pressure, present when your session UUID is known and there is a cache'),
     messages: z.array(z.object({
       ...McpTool.message,
       moreReplies: z.boolean().optional().describe('True when the thread has more new replies than `replies` carries'),
