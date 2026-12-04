@@ -15,10 +15,9 @@ import { join } from 'node:path';
 import { z } from 'zod';
 
 /**
- * Names this computer shows to the agents of other computers
+ * What this computer shows to the agents of other computers beside its hostname
  */
 type ComputerSettings = {
-  name: string;
   owner: string;
 };
 
@@ -58,7 +57,6 @@ type Settings = {
 export class Config {
   private settings: Settings;
   private static readonly computerSchema = z.strictObject({
-    name: z.string().max(40).default(''),
     owner: z.string().max(40).default('')
   });
   private static readonly databaseSchema = z.strictObject({
@@ -147,12 +145,13 @@ export class Config {
   }
 
   /**
-   * Gets the names this computer shows to others
+   * Gets what this computer shows to others beside its hostname
    *
-   * Both are empty unless the file sets them: the name of a computer and of
-   * an account can name a person, and the table is read by every agent.
+   * The owner is empty unless the file sets it: the name of an account names
+   * a person, and the table is read by every agent. The name of the computer
+   * is not a setting, the system gives it.
    *
-   * @returns {ComputerSettings} Name of the computer and of its owner
+   * @returns {ComputerSettings} Owner of the computer
    */
   getComputer(): ComputerSettings {
     return this.settings.computer;

@@ -13,7 +13,7 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { hostname, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres, { type Sql } from 'postgres';
@@ -2506,12 +2506,17 @@ export class Client {
   }
 
   /**
-   * Gets the names this computer shows to others, from the settings file
+   * Gets the names this computer shows to others
    *
-   * @returns {{ name: string; owner: string }} Both empty unless the file sets them
+   * The name is the hostname as the system gives it, unchanged: a name cut
+   * or cleaned for one kind of computer is wrong on the next, and a name
+   * kept in a file is a copy that goes stale. The owner comes from the
+   * settings file.
+   *
+   * @returns {{ name: string; owner: string }} Hostname of the computer, and its owner, empty unless the file sets it
    */
   getComputer(): { name: string; owner: string } {
-    return this.config.getComputer();
+    return { name: hostname(), owner: this.config.getComputer().owner };
   }
 
   /**

@@ -886,11 +886,13 @@ export class Mcp {
    * are the list. A Claude Code agent of this computer is listed only while
    * its session runs, and carries what the running process tells: its `pid`,
    * the `name` Claude Code gave it and whether it is `busy` or `idle`. A
-   * session running here that has no row yet is listed too. An agent of
-   * another computer carries the `machine` that wrote its row, by the name
-   * its settings file gives or else 8 characters of its random id, and the
-   * `owner` when that file names one. Computers are told apart by that id,
-   * never by a name two of them can share. A headless run, entrypoint
+   * session running here that has no row yet is listed too. Every agent
+   * carries its `machine`, the hostname of the computer whose server wrote
+   * its row, so an agent reads where the others are and where it is itself.
+   * A row written before the hostname was kept shows 8 characters of the
+   * random id of its computer. An agent of another computer carries the
+   * `owner` when its settings file names one. Computers are told apart by
+   * that id, never by a name two of them can share. A headless run, entrypoint
    * `sdk-cli`, is listed only once it has a row. Your own row carries `self`.
    * A database that cannot be read leaves only the sessions running here
    * and says `others: unknown`, since a missing place is a missing fact.
@@ -907,6 +909,7 @@ export class Mcp {
     const since = args.seen_since ? Date.parse(args.seen_since) : 0;
     const sessions = new Map(this.getActive().map((session) => [session.id, session]));
     const listed = new Set<string>();
+    const machine = this.client.getComputer().name;
     const rows: { agent: Record<string, unknown> & { seen?: string; status: string }; running: boolean }[] = [];
     let others: { others?: 'unknown' } = {};
     try {
@@ -926,7 +929,7 @@ export class Mcp {
             ...(session ? { activity: session.activity, ...(session.entrypoint ? { entrypoint: session.entrypoint } : {}) } : {}),
             host: row.host,
             id,
-            ...(here ? {} : { machine: row.machine || row.machineId.slice(0, 8) }),
+            machine: here ? machine : row.machine || row.machineId.slice(0, 8),
             ...(session?.name ? { name: session.name } : !here && row.host === 'code' && row.name ? { name: row.name } : {}),
             ...(!here && row.owner ? { owner: row.owner } : {}),
             ...(session ? { pid: session.pid } : {}),
@@ -944,7 +947,7 @@ export class Mcp {
     }
     for (const session of sessions.values()) {
       if (!listed.has(session.id) && session.entrypoint !== 'sdk-cli') {
-        rows.push({ agent: { activity: session.activity, ...(session.entrypoint ? { entrypoint: session.entrypoint } : {}), host: 'code', id: session.id, ...(session.name ? { name: session.name } : {}), pid: session.pid, ...(session.id === self ? { self: true } : {}), started: this.client.getTime(session.started), status: '\u{1F7E2} **Available**' }, running: true });
+        rows.push({ agent: { activity: session.activity, ...(session.entrypoint ? { entrypoint: session.entrypoint } : {}), host: 'code', id: session.id, machine, ...(session.name ? { name: session.name } : {}), pid: session.pid, ...(session.id === self ? { self: true } : {}), started: this.client.getTime(session.started), status: '\u{1F7E2} **Available**' }, running: true });
       }
     }
     const at = (seen?: string) => (seen ? Date.parse(seen) : 0);
@@ -1328,7 +1331,7 @@ export class Mcp {
       : { steps: this.getIdentitySteps('status') };
     const version = await this.client.getDatabaseVersion();
     const database = { database: { latest: this.client.getLatest(), ...(version === undefined ? {} : { version }) } };
-    return this.structured({ ...database, first: this.tool.getFirstSteps(args.subagent !== undefined), habits: this.habits, host: this.host, ...identity, ...status, tools: this.getToolDefinitions(tools) });
+    return this.structured({ ...database, first: this.tool.getFirstSteps(args.subagent !== undefined), habits: this.habits, host: this.host, ...identity, machine: this.client.getComputer().name, ...status, tools: this.getToolDefinitions(tools) });
   }
 
   /**
@@ -1503,12 +1506,12 @@ export class Mcp {
    * The call never waits for it and a failure is only logged, so a database
    * that is down holds no tool and is said once, then once more when it is
    * back. A row is written `rowMs` apart at most for one agent, with the id of
-   * this computer, the names its settings file gives, empty by default, and
-   * for a Claude Code session running here the name Claude Code gave it. The
-   * write moves `seen_at`, so `seen` is the last call of the agent. The
-   * status is not written here, `watch` writes it. It needs the whole session
-   * UUID, the key of the row, so an agent known only by the 8 characters of
-   * a name has no row until a call passes its `uuid`.
+   * this computer, its hostname, the owner its settings file gives, empty by
+   * default, and for a Claude Code session running here the name Claude Code
+   * gave it. The write moves `seen_at`, so `seen` is the last call of the
+   * agent. The status is not written here, `watch` writes it. It needs the
+   * whole session UUID, the key of the row, so an agent known only by the 8
+   * characters of a name has no row until a call passes its `uuid`.
    *
    * @private
    * @param {string} [sessionId] - Session UUID of the agent

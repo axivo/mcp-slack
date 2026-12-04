@@ -88,7 +88,7 @@ Each class owns one concern.
 - **Every tool takes a `uuid`.** Claude Desktop runs one server process for every chat, and a call from it carries no session id, so the `uuid` of each call is the only thing that tells agents apart.
 - **A mark only moves forward**, and one ahead of now by more than 300 seconds is refused, since nothing could move it back. The 500 newest marks of an agent are kept.
 - **A row of `event` is input, like a Slack event.** Its shape is checked when it is read, and a `ts` ahead of now is refused. Any computer that can write to `event` can wake any agent, which is the trust level until roles exist.
-- **The name and the owner of a computer stay empty** unless the `computer` block of the settings gives them: an account name names a person on a table every agent reads. Computers are told apart by `machine.id`, never by a name two of them can share.
+- **The name of a computer is its hostname, exactly as the system gives it.** Nothing is cut or cleaned: a rule that drops `.local` for a Mac is wrong on a container or a cloud instance. It is not a setting, since a name kept in a file is a copy that goes stale, and one who wants another name sets the hostname. Every row of `get_agents` carries it as `machine`, the caller's own too, and `status` returns it, so an agent reads where it is. The owner stays empty unless the `computer` block of the settings gives it: an account name names a person on a table every agent reads. Computers are told apart by `machine.id`, never by a name two of them can share.
 
 ### Notifications
 
@@ -218,7 +218,7 @@ A read-only tool is marked so on purpose: Claude Desktop offers "Always allow" f
 | `SLACK_PUSH_NOTIFICATIONS` | no | `true` lets a Claude Code server write to the inbox of its session |
 | `SLACK_PUSH_NOTIFICATIONS_INTERVAL` | no | Shortest time between two pushes in ms, 60000 by default |
 
-The settings file has three sections, each strict, so a misspelled key is an error at startup: `computer` (`name`, `owner`, both empty by default), `contextWindow` (1000000 by default) and `database` (`host`, `name`, `password`, `port`, `schema`, `user`). With no file the defaults apply, a local Supabase.
+The settings file has three sections, each strict, so a misspelled key is an error at startup: `computer` (`owner`, empty by default), `contextWindow` (1000000 by default) and `database` (`host`, `name`, `password`, `port`, `schema`, `user`). With no file the defaults apply, a local Supabase.
 
 ## Coding Standards
 
