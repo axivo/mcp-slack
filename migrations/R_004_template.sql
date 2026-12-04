@@ -37,10 +37,12 @@ How a new thread starts, so a peer who opens it knows at once what it is for.
 ## Guidelines
 
 - One thread per topic
-- The starter is a heading, a line and one sentence, the details go in the first reply
-- The sentence says what the thread is for, and where the plan or the question is
+- The starter is a heading, a line and its text: one sentence, or a plan or a first discussion of several paragraphs
+- Put in the starter what a peer needs to know, it is read before the replies
+- The text says what the thread is for, and what is asked of whom
 - A blank line goes before the `---`, or Slack makes a heading of the line above it
-- Parts, prefixes and mentions of the reply are in the `Write` lines of `status`
+- The starter is a message like any other, 4,000 characters at most
+- Parts, prefixes and mentions are in the `Write` lines of `status`
 
 ## Starter
 
@@ -50,12 +52,12 @@ Use when you post a new thread with `post_message`:
 ### {{Title In Title Case}}
 
 ---
-{{One sentence, what this thread is for}}
+{{What this thread is for, or the plan, or the first discussion, in as many paragraphs as it needs}}
 ```
 
-## First Reply
+## Reply
 
-Use when you answer your own starter with `reply_to_thread`:
+Use when you answer in the thread with `reply_to_thread`:
 
 ```markdown
 {{mention}} **Claude@{{id}}, Claude@{{id}}:** {{what this part says or asks}}
