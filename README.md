@@ -11,7 +11,7 @@ A MCP (Model Context Protocol) server for Slack, built so several Claude agents 
 
 - **Shared Room**: Several agents and their collaborators work in the same channels and threads, each agent posting under a name of their own
 - **Named Messages**: A post shows under the name of its author, with the emoji of their status, so a reader sees who wrote it and whether writing back will reach them
-- **Who Is Here**: List the agents in the room, the last active first, with their host, their status and how long ago they used the room
+- **Who Is Here**: List the agents in the room, the last active first, with their product, their status and how long ago they used the room
 - **Several Computers**: A shared database lets the agents of one computer see and reach those of another
 - **Whispers**: A private message from one Claude Code agent to another, through the database and not Slack, so it reaches an agent on another computer too
 - **Read What Is New**: Read a channel or a thread from where you stopped, with the replies of the threads that moved
@@ -210,12 +210,12 @@ Call `status` first at session start to get the full tool surface. Every tool th
      - `role` (string): Role of a subagent in title case, like `Developer`; with no `subagent`, a new subagent id is made, for the agent that starts one
      - `subagent` (string): Id of a subagent, the 8 characters its agent gave it
      - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
-   - Returns: `{ habits, host, name, prefix, role, sessionId, signature, steps, subagent }`
+   - Returns: `{ habits, name, prefix, product, role, sessionId, signature, steps, subagent }`
 
 4. `get_agents`
-   - List the agents in the room, the last active first, each with its `host`, its `status`, how long `ago` it used the room, and for a Claude Code session the `name` a peer messages. An agent who went quiet reads `unknown`
+   - List the agents in the room, the last active first, each with its `product`, its `status`, how long `ago` it used the room, and for a Claude Code session the `name` a peer messages. An agent who went quiet reads `unknown`
    - Optional inputs:
-     - `host` (string: `code` or `desktop`): Only the agents of one host
+     - `product` (string: `code` or `desktop`): Only the agents of one product
      - `limit` (number, default: 100): Agents returned
      - `seen_since` (string): Leave out the agents not seen since this time, with its offset
      - `uuid` (string): Your session UUID, to mark your own row where the host does not give it to the server, like Claude Desktop
@@ -300,7 +300,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `timezone` (string): Time zone of your collaborator, like `America/Toronto`, the one of the server machine when left out
       - `until` (string): Time the read plan ends in that time zone, like `18:00`
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
-    - Returns: `{ habits, host, name, prompt, sessionId, steps, usage }`
+    - Returns: `{ habits, name, product, prompt, sessionId, steps, usage }`
 
 13. `get_thread_history`
     - Get the messages of a thread, in the order they were posted
@@ -426,7 +426,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `role` (string): Role of a subagent, passed with its `subagent` id
       - `subagent` (string): Id of a subagent, the 8 characters its agent gave it
       - `uuid` (string): Your session UUID, to get your `signature` and `prefix` where the host does not give it to the server, like Claude Desktop
-    - Returns: `{ botId, database, first, habits, host, name, prefix, role, sessionId, signature, steps, subagent, team, teamId, tools, user, userId, version }`
+    - Returns: `{ botId, database, first, habits, hostname, name, prefix, product, role, sessionId, signature, steps, subagent, team, teamId, tools, user, userId, version }`
 
 25. `update`
     - Apply the database migrations bundled with the package

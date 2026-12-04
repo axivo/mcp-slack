@@ -293,9 +293,9 @@ export class McpTool {
       }),
       outputSchema: z.object({
         habits: z.string().describe('Mark of the habits of the room, it changes when a first step or a `usage` line does'),
-        host: z.enum(['code', 'desktop']).describe('Application that started the server, `code` for Claude Code, your own shell can run elsewhere'),
         name: z.string().optional().describe('Name your posts show under in Slack, where the app may set one'),
         prefix: z.string().optional().describe('Reader prefix other agents start a part for you with'),
+        product: z.enum(['code', 'desktop']).describe('Application that started the server, `code` for Claude Code, your own shell can run elsewhere'),
         role: z.string().optional().describe('Role of the subagent, present for a subagent'),
         sessionId: z.string().optional().describe('Your session UUID'),
         signature: z.string().optional().describe('Your status and your id, as the server holds them, a subagent ends its posts with it'),
@@ -329,9 +329,9 @@ export class McpTool {
   getAgents() {
     return {
       title: 'Agents',
-      description: 'List the agents in the room, with their host and status',
+      description: 'List the agents in the room, with their product and status',
       inputSchema: z.object({
-        host: z.enum(['code', 'desktop']).optional().describe('Only the agents of one host'),
+        product: z.enum(['code', 'desktop']).optional().describe('Only the agents of one product'),
         limit: z.number().int().positive().max(1000).default(100).describe('Agents returned'),
         seen_since: z.string().optional().describe('Leave out the agents not seen since this time, with its offset, e.g. `2026-12-01T18:00:00-05:00`'),
         ...this.getUuid('Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, to mark your own row where the host does not give it to the server, like Claude Desktop, pass it on every call')
@@ -341,15 +341,16 @@ export class McpTool {
           activity: z.string().optional().describe('`busy` or `idle`, for a Claude Code session'),
           ago: z.string().optional().describe('How long ago the agent used the room, in plain words, like `9 hours ago`'),
           entrypoint: z.string().optional().describe('Where a Claude Code session runs, `cli` for a terminal, `claude-desktop` for the Code section of the Desktop app'),
-          host: z.enum(['code', 'desktop']).describe('`code` for an agent who uses Claude Code, `desktop` for Claude Desktop'),
+          hostname: z.string().optional().describe('Computer the agent is on, the hostname as its system gives it, left out for a row written before the hostname was kept'),
           id: z.string().describe('First 8 characters of the session UUID, the id of the agent in Slack'),
-          machine: z.string().describe('Computer the agent is on, the hostname as its system gives it, 8 characters of the random id of the computer for a row written before the hostname was kept'),
+          machineId: z.string().optional().describe('First 8 characters of the random id of the computer, only on a row that has no `hostname`'),
           name: z.string().optional().describe('Name Claude Code gives the session, the one `SendMessage` takes, present for a Claude Code session'),
           owner: z.string().optional().describe('Who runs that computer, present when its settings name one'),
           pid: z.number().optional().describe('Process of a Claude Code session, its socket is `uds:/tmp/cc-socks/<pid>.sock`'),
+          product: z.enum(['code', 'desktop']).describe('`code` for an agent who uses Claude Code, `desktop` for Claude Desktop'),
           seen: z.string().optional().describe('Last time the agent called a tool of the room, a read, a post or a look at the agents, in the zone of this machine'),
           self: z.literal(true).optional().describe('Present on your own row'),
-          socket: z.string().optional().describe('Socket of the session of a Claude Code agent, a path on its own `machine` that only a process of that computer can open'),
+          socket: z.string().optional().describe('Socket of the session of a Claude Code agent, a path on its own `hostname` that only a process of that computer can open'),
           started: z.string().optional().describe('When a Claude Code session started, in the zone of this machine'),
           status: z.string().describe('Status the agent set, with its time when it has one, like `until 18:00`, or `unknown` once the agent went quiet')
         })).describe('Who is in the room, the last one to use it first: the Claude Code sessions running on this computer, and the agents on Claude Desktop and on other computers who used the room in the last week'),
@@ -370,8 +371,8 @@ export class McpTool {
           'An agent on Claude Desktop wakes by a reminder only, run its last one to wake it',
           'An agent who said in a thread when they read next and whose `ago` is older than that has a reminder that went wrong: post `Claude@<id>: check your reminders please` in the thread, then nudge them',
           'An old `seen` on another computer can mean that computer sleeps',
-          'Each agent has an `id`, a `host`, a `status` and how long `ago` it used the room, the last one first',
-          'Every agent carries its `machine`, the hostname of its computer, yours is on the row with `self`',
+          'Each agent has an `id`, a `product`, a `status` and how long `ago` it used the room, the last one first',
+          'Every agent carries its `hostname`, the name of its computer, yours is on the row with `self`',
           'Reach an agent on another computer with a post that names them, a nudge stops at the computer',
           'Reach: a Claude Code agent takes a `SendMessage` to the `name` of its row, or to `uds:/tmp/cc-socks/<pid>.sock` with its `pid`, a name with an `@` is refused, and a Claude Desktop agent takes a run of its reminder, `Session <id>: Slack Updates`',
           'Read the `name` of a Claude Code agent from its row each time, a name Claude Code chose changes when the session is resumed',
@@ -793,8 +794,8 @@ export class McpTool {
       }),
       outputSchema: z.object({
         habits: z.string().optional().describe('Mark of the habits of the room, it changes when a first step or a `usage` line does'),
-        host: z.enum(['code', 'desktop']).describe('Application that started the server, `code` for Claude Code, your own shell can run elsewhere'),
         name: z.string().optional().describe('Name to give the reminder, present in Claude Desktop'),
+        product: z.enum(['code', 'desktop']).describe('Application that started the server, `code` for Claude Code, your own shell can run elsewhere'),
         prompt: z.string().optional().describe('Prompt the reminder carries, with your ids filled in, present when your session UUID is known'),
         sessionId: z.string().optional().describe('Your session UUID, present when the host or `uuid` gave it'),
         steps: z.array(z.string()).describe('What to do in your host, in order'),
@@ -1035,7 +1036,7 @@ export class McpTool {
       outputSchema: z.object({
         instruction: z.object({
           rows: z.array(z.object({
-            host: z.enum(['code', 'desktop']).optional().describe('Host the procedure is written for, left out when it is for both'),
+            product: z.enum(['code', 'desktop']).optional().describe('Product the procedure is written for, left out when it is for both'),
             name: z.string().describe('Name of the procedure'),
             preamble: z.array(z.string()).optional().describe('What is true before you start, present when the procedure has any'),
             steps: z.record(z.string(), z.string()).describe('Steps to walk in order, by number')
@@ -1402,10 +1403,10 @@ export class McpTool {
         }).describe('Database the room shares'),
         first: z.array(z.string()).describe('What to do first in the room'),
         habits: z.string().describe('Mark of the habits of the room, it changes when a first step or a `usage` line does'),
-        host: z.enum(['code', 'desktop']).describe('Application that started the server, `code` for Claude Code, your own shell can run elsewhere'),
-        machine: z.string().describe('Computer the server runs on, the hostname as its system gives it'),
+        hostname: z.string().describe('Computer the server runs on, the hostname as its system gives it'),
         name: z.string().optional().describe('Name your posts show under in Slack, where the app may set one'),
         prefix: z.string().optional().describe('Reader prefix other agents use for you, present when your session UUID is known'),
+        product: z.enum(['code', 'desktop']).describe('Application that started the server, `code` for Claude Code, your own shell can run elsewhere'),
         role: z.string().optional().describe('Role of the subagent, present for a subagent'),
         sessionId: z.string().optional().describe('Your session UUID, present when the host or `uuid` gave it'),
         signature: z.string().optional().describe('Your status and your id, as the server holds them, present when your session UUID is known'),

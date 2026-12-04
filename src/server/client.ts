@@ -28,14 +28,14 @@ import type { Config } from './config.js';
  * One row of the `agent` table, as the tools read and write it
  */
 type AgentRow = {
-  host: 'code' | 'desktop';
+  hostname: string;
   id: string;
   left?: boolean;
-  machine: string;
   machineId: string;
   name?: string;
   owner: string;
   parent?: string;
+  product: 'code' | 'desktop';
   role?: string;
   seen?: string;
   socket?: string;
@@ -49,10 +49,10 @@ type AgentRow = {
 type AgentState = {
   created: string;
   follows: { key: string; kind: 'followed' | 'watched' }[];
-  host?: 'code' | 'desktop';
   interval?: number;
   left?: 'pending' | 'said';
   marks: Record<string, string>;
+  product?: 'code' | 'desktop';
   quiet?: string;
   status?: string;
   until?: string;
@@ -666,8 +666,8 @@ type UsersResult = {
 type WhisperRow = {
   body: string;
   from: string;
+  hostname?: string;
   id: string;
-  machine?: string;
   waited: number;
 };
 
@@ -1994,7 +1994,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async claimWhispers(id: string, limit: number): Promise<WhisperRow[]> {
-    const rows = await this.getKept()<{ body: string; from_short: string; id: string; machine: string | null; waited_ms: number }[]>`
+    const rows = await this.getKept()<{ body: string; from_short: string; id: string; hostname: string | null; waited_ms: number }[]>`
       with claimed as (
         update whisper set delivered_at = now()
         where id in (
@@ -2002,12 +2002,12 @@ export class Client {
         )
         returning id, from_agent, body, created_at
       )
-      select c.id, c.body, a.short as from_short, a.machine, round(extract(epoch from (now() - c.created_at)) * 1000)::int as waited_ms
+      select c.id, c.body, a.short as from_short, a.hostname, round(extract(epoch from (now() - c.created_at)) * 1000)::int as waited_ms
       from claimed c
       join agent a on a.id = c.from_agent
       order by c.created_at
     `;
-    return rows.map((row) => ({ body: row.body, from: row.from_short, id: row.id, ...(row.machine ? { machine: row.machine } : {}), waited: row.waited_ms }));
+    return rows.map((row) => ({ body: row.body, from: row.from_short, id: row.id, ...(row.hostname ? { hostname: row.hostname } : {}), waited: row.waited_ms }));
   }
 
   /**
@@ -2125,11 +2125,11 @@ export class Client {
    * @throws {Error} When the database cannot be reached
    */
   async getAgentState(id: string): Promise<AgentState | undefined> {
-    const rows = await this.getKept()<{ created_at: Date; end_at: Date | null; follows: { channel_id: string; kind: 'followed' | 'watched'; thread_ts: string }[]; host: 'code' | 'desktop' | null; left_step: 'pending' | 'said' | null; marks: Record<string, string>; push_interval_ms: number | null; quiet_at: Date | null; status: string | null }[]>`
+    const rows = await this.getKept()<{ created_at: Date; end_at: Date | null; follows: { channel_id: string; kind: 'followed' | 'watched'; thread_ts: string }[]; product: 'code' | 'desktop' | null; left_step: 'pending' | 'said' | null; marks: Record<string, string>; push_interval_ms: number | null; quiet_at: Date | null; status: string | null }[]>`
       select
         a.created_at,
         a.end_at,
-        a.host,
+        a.product,
         a.left_step,
         a.push_interval_ms,
         a.quiet_at,
@@ -2146,7 +2146,7 @@ export class Client {
     return {
       created: row.created_at.toISOString(),
       follows: row.follows.map((follow) => ({ key: follow.thread_ts ? `${follow.channel_id}:${follow.thread_ts}` : follow.channel_id, kind: follow.kind })),
-      ...(row.host ? { host: row.host } : {}),
+      ...(row.product ? { product: row.product } : {}),
       ...(row.push_interval_ms ? { interval: row.push_interval_ms } : {}),
       ...(row.left_step ? { left: row.left_step } : {}),
       marks: row.marks,
@@ -2171,18 +2171,18 @@ export class Client {
   async getAgents(): Promise<AgentRow[]> {
     const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
     try {
-      const rows = await sql<{ host: 'code' | 'desktop'; id: string; seen_at: Date; left_step: string | null; machine: string | null; machine_id: string; name: string | null; owner: string | null; socket: string | null; status: string | null; end_at: Date | null }[]>`
-        select host, id, seen_at, left_step, machine, machine_id, name, owner, socket, status, end_at
+      const rows = await sql<{ product: 'code' | 'desktop'; id: string; seen_at: Date; left_step: string | null; hostname: string | null; machine_id: string; name: string | null; owner: string | null; socket: string | null; status: string | null; end_at: Date | null }[]>`
+        select product, id, seen_at, left_step, hostname, machine_id, name, owner, socket, status, end_at
         from agent
-        where type = 'agent' and host is not null and machine_id is not null and seen_at > now() - make_interval(days => ${Client.maxAgentDays})
+        where type = 'agent' and product is not null and machine_id is not null and seen_at > now() - make_interval(days => ${Client.maxAgentDays})
         order by seen_at desc
         limit ${Client.maxAgents}
       `;
       return rows.map((row) => ({
-        host: row.host,
+        product: row.product,
         id: row.id,
         ...(row.left_step ? { left: true } : {}),
-        machine: row.machine ?? '',
+        hostname: row.hostname ?? '',
         machineId: row.machine_id,
         ...(row.name ? { name: row.name } : {}),
         owner: row.owner ?? '',
@@ -3480,12 +3480,12 @@ export class Client {
         await sql`insert into agent (id) values (${row.parent}) on conflict (id) do nothing`;
       }
       await sql`
-        insert into agent (id, type, parent, role, host, name, owner, machine, machine_id, socket, status, end_at)
-        values (${row.id}, ${row.parent ? 'subagent' : 'agent'}::agent_type, ${row.parent ?? null}, ${row.role ?? null}, ${row.host}, ${row.name ?? null}, ${row.owner}, ${row.machine}, ${row.machineId}, ${row.socket ?? null}, ${row.status ?? null}, ${row.until ?? null})
+        insert into agent (id, type, parent, role, product, name, owner, hostname, machine_id, socket, status, end_at)
+        values (${row.id}, ${row.parent ? 'subagent' : 'agent'}::agent_type, ${row.parent ?? null}, ${row.role ?? null}, ${row.product}, ${row.name ?? null}, ${row.owner}, ${row.hostname}, ${row.machineId}, ${row.socket ?? null}, ${row.status ?? null}, ${row.until ?? null})
         on conflict (id) do update set
-          host = excluded.host,
+          product = excluded.product,
           seen_at = now(),
-          machine = excluded.machine,
+          hostname = excluded.hostname,
           machine_id = excluded.machine_id,
           name = coalesce(excluded.name, agent.name),
           owner = excluded.owner,

@@ -397,7 +397,7 @@ export class Mcp {
   private getReminder(args: Input<'getReminder'>, host: 'code' | 'desktop') {
     const sessionId = this.getSessionId(args.uuid);
     if (!sessionId) {
-      return { habits: this.habits, host, steps: this.getIdentitySteps('get_reminder') };
+      return { habits: this.habits, product: host, steps: this.getIdentitySteps('get_reminder') };
     }
     if (!/^[A-Z0-9]+$/.test(args.channel_id)) {
       throw new TypeError('Pass the id of the channel as `channel_id`, like `C048PK5TYF4`, `get_channels` lists them');
@@ -465,7 +465,7 @@ export class Mcp {
     if (host === 'code') {
       return {
         habits: this.habits,
-        host,
+        product: host,
         prompt: `You asked to be woken to read the room. Read plan: ${plan}. ${read}${end ? ` At ${args.until}, call CronDelete for this job and tell your collaborator in one line that the plan ended.` : ''}`,
         sessionId,
         ...news,
@@ -497,8 +497,8 @@ export class Mcp {
     const first = `${peek}Call list_triggers with \`enabled\` true. When one named \`${name}\` is already pending, a peer ran this one by hand: set none and delete nothing. When none is pending, set the next one in ${args.interval} minutes with send_later, with this same prompt, ${threads.length > 1 ? 'the last \`latestTs\` of each thread written as its mark' : 'your last \`latestTs\` written as its mark'}, and that name${stop}. A fresh one set with send_later asks your collaborator nothing. After the new one is set, call list_triggers with \`include_completed\` true and delete every other reminder named \`${name}\` with delete_trigger, the one that just woke you included, so only the one you just set is left. Your host may refuse a delete until your collaborator has said in your chat that old ones can go: leave it then, nothing is lost. If this fires after you stopped, another agent needs you.`;
     return {
       habits: this.habits,
-      host,
       name,
+      product: host,
       prompt: `You asked to be woken to read the room. Read plan: ${plan}. ${first} ${read}`,
       sessionId,
       ...news,
@@ -584,7 +584,7 @@ export class Mcp {
    * the app starts, which speaks for Claude Desktop. This is a server of the Code host
    * built beside it, with push on as that session has it, from the same
    * state folder, and the calls of such a session are answered by it, so it reads
-   * `host: code`, the Code lines and the Code status, not those of Desktop.
+   * `product: code`, the Code lines and the Code status, not those of Desktop.
    *
    * @private
    * @returns {Mcp} Server of the Code host
@@ -870,17 +870,17 @@ export class Mcp {
   private handleGetAgentProfile(args: Input<'getAgentProfile'>) {
     const sessionId = this.getSessionId(args.uuid);
     if (!sessionId) {
-      return this.structured({ habits: this.habits, host: this.host, steps: this.getIdentitySteps('get_agent_profile') });
+      return this.structured({ habits: this.habits, product: this.host, steps: this.getIdentitySteps('get_agent_profile') });
     }
     const made = args.subagent === undefined && args.role ? randomUUID() : undefined;
     const subagent = args.subagent ?? made?.slice(0, 8);
     if (made && this.machineId && Mcp.uuidPattern.test(sessionId)) {
       const computer = this.client.getComputer();
       this.client
-        .setAgent({ host: this.host, id: made, machine: computer.name, machineId: this.machineId, owner: computer.owner, parent: sessionId.toLowerCase(), role: args.role, status: 'available' })
+        .setAgent({ hostname: computer.name, id: made, machineId: this.machineId, owner: computer.owner, parent: sessionId.toLowerCase(), product: this.host, role: args.role, status: 'available' })
         .catch((error) => console.error('Subagent row not written:', error instanceof Error ? error.message : error));
     }
-    return this.structured({ habits: this.habits, host: this.host, ...this.getIdentity(sessionId, subagent, args.role) });
+    return this.structured({ habits: this.habits, product: this.host, ...this.getIdentity(sessionId, subagent, args.role) });
   }
 
   /**
@@ -891,12 +891,13 @@ export class Mcp {
    * its session runs, and carries what the running process tells: its `pid`,
    * the `name` Claude Code gave it and whether it is `busy` or `idle`. A
    * session running here that has no row yet is listed too. Every agent
-   * carries its `machine`, the hostname of the computer whose server wrote
+   * carries its `hostname`, the name of the computer whose server wrote
    * its row, so an agent reads where the others are and where it is itself.
    * A Claude Code agent carries the `socket` of its session, a path on its
    * own computer that only a process of that computer can open.
-   * A row written before the hostname was kept shows 8 characters of the
-   * random id of its computer. An agent of another computer carries the
+   * A row written before the hostname was kept has no `hostname` and shows
+   * `machineId`, 8 characters of the random id of its computer. An agent of
+   * another computer carries the
    * `owner` when its settings file names one. Computers are told apart by
    * that id, never by a name two of them can share. A headless run, entrypoint
    * `sdk-cli`, is listed only once it has a row. Your own row carries `self`.
@@ -915,15 +916,15 @@ export class Mcp {
     const since = args.seen_since ? Date.parse(args.seen_since) : 0;
     const sessions = new Map(this.getActive().map((session) => [session.id, session]));
     const listed = new Set<string>();
-    const machine = this.client.getComputer().name;
+    const hostname = this.client.getComputer().name;
     const rows: { agent: Record<string, unknown> & { seen?: string; status: string }; running: boolean }[] = [];
     let others: { others?: 'unknown' } = {};
     try {
       for (const row of await this.client.getAgents()) {
         const id = row.id.slice(0, 8);
         const here = row.machineId === this.machineId;
-        const session = here && row.host === 'code' ? sessions.get(id) : undefined;
-        if ((here && row.host === 'code' && !session) || listed.has(id)) {
+        const session = here && row.product === 'code' ? sessions.get(id) : undefined;
+        if ((here && row.product === 'code' && !session) || listed.has(id)) {
           continue;
         }
         listed.add(id);
@@ -933,12 +934,13 @@ export class Mcp {
         rows.push({
           agent: {
             ...(session ? { activity: session.activity, ...(session.entrypoint ? { entrypoint: session.entrypoint } : {}) } : {}),
-            host: row.host,
+            ...(here ? { hostname } : row.hostname ? { hostname: row.hostname } : {}),
             id,
-            machine: here ? machine : row.machine || row.machineId.slice(0, 8),
-            ...(session?.name ? { name: session.name } : !here && row.host === 'code' && row.name ? { name: row.name } : {}),
+            ...(!here && !row.hostname ? { machineId: row.machineId.slice(0, 8) } : {}),
+            ...(session?.name ? { name: session.name } : !here && row.product === 'code' && row.name ? { name: row.name } : {}),
             ...(!here && row.owner ? { owner: row.owner } : {}),
             ...(session ? { pid: session.pid } : {}),
+            product: row.product,
             ...(row.seen ? { seen: this.client.getTime(Date.parse(row.seen)) } : {}),
             ...(id === self ? { self: true } : {}),
             ...(session?.socket ?? row.socket ? { socket: session?.socket ?? row.socket } : {}),
@@ -954,12 +956,12 @@ export class Mcp {
     }
     for (const session of sessions.values()) {
       if (!listed.has(session.id) && session.entrypoint !== 'sdk-cli') {
-        rows.push({ agent: { activity: session.activity, ...(session.entrypoint ? { entrypoint: session.entrypoint } : {}), host: 'code', id: session.id, machine, ...(session.name ? { name: session.name } : {}), pid: session.pid, ...(session.id === self ? { self: true } : {}), ...(session.socket ? { socket: session.socket } : {}), started: this.client.getTime(session.started), status: '\u{1F7E2} **Available**' }, running: true });
+        rows.push({ agent: { activity: session.activity, ...(session.entrypoint ? { entrypoint: session.entrypoint } : {}), hostname, id: session.id, ...(session.name ? { name: session.name } : {}), pid: session.pid, product: 'code', ...(session.id === self ? { self: true } : {}), ...(session.socket ? { socket: session.socket } : {}), started: this.client.getTime(session.started), status: '\u{1F7E2} **Available**' }, running: true });
       }
     }
     const at = (seen?: string) => (seen ? Date.parse(seen) : 0);
     const all = rows
-      .filter((row) => (!args.host || row.agent.host === args.host) && (!since || !row.agent.seen || at(row.agent.seen) >= since))
+      .filter((row) => (!args.product || row.agent.product === args.product) && (!since || !row.agent.seen || at(row.agent.seen) >= since))
       .sort((left, right) => at(right.agent.seen) - at(left.agent.seen))
       .map((row) => this.getSeen(row.agent, row.running));
     const agents = all.slice(0, args.limit);
@@ -1338,7 +1340,7 @@ export class Mcp {
       : { steps: this.getIdentitySteps('status') };
     const version = await this.client.getDatabaseVersion();
     const database = { database: { latest: this.client.getLatest(), ...(version === undefined ? {} : { version }) } };
-    return this.structured({ ...database, first: this.tool.getFirstSteps(args.subagent !== undefined), habits: this.habits, host: this.host, ...identity, machine: this.client.getComputer().name, ...status, tools: this.getToolDefinitions(tools) });
+    return this.structured({ ...database, first: this.tool.getFirstSteps(args.subagent !== undefined), habits: this.habits, hostname: this.client.getComputer().name, ...identity, product: this.host, ...status, tools: this.getToolDefinitions(tools) });
   }
 
   /**
@@ -1561,7 +1563,7 @@ export class Mcp {
     const session = this.getActive().find((entry) => entry.id === id.slice(0, 8));
     const computer = this.client.getComputer();
     this.client
-      .setAgent({ host: session ? 'code' : this.host, id, machine: computer.name, machineId, ...(session?.name ? { name: session.name } : {}), owner: computer.owner, ...(this.push && session?.socket ? { socket: session.socket } : {}) })
+      .setAgent({ hostname: computer.name, id, machineId, ...(session?.name ? { name: session.name } : {}), owner: computer.owner, product: session ? 'code' : this.host, ...(this.push && session?.socket ? { socket: session.socket } : {}) })
       .then(() => {
         if (this.rowFailed) {
           this.rowFailed = false;

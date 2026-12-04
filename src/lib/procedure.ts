@@ -10,9 +10,9 @@
  * One procedure as `load` returns it
  */
 export interface ProcedureEntry {
-  host?: 'code' | 'desktop';
   name: string;
   preamble?: string[];
+  product?: 'code' | 'desktop';
   steps: Record<string, string>;
 }
 
@@ -91,7 +91,7 @@ export class Procedure {
       }
       const preamble = group.filter((row) => row.ord === 0).map((row) => row.body);
       const steps = Object.fromEntries(group.filter((row) => row.ord > 0).sort((left, right) => left.ord - right.ord).map((row) => [String(row.ord), row.body]));
-      entries.push({ ...(first.label === 'code' || first.label === 'desktop' ? { host: first.label } : {}), name: first.parent, ...(preamble.length > 0 ? { preamble } : {}), steps });
+      entries.push({ ...(first.label === 'code' || first.label === 'desktop' ? { product: first.label } : {}), name: first.parent, ...(preamble.length > 0 ? { preamble } : {}), steps });
     }
     return entries.sort((left, right) => left.name.localeCompare(right.name));
   }

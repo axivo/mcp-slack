@@ -15,7 +15,7 @@ export type MessageEnvelope = {
  */
 export type MessageSender = {
   id: string;
-  machine?: string;
+  hostname?: string;
 };
 
 /**
@@ -42,7 +42,7 @@ export class Message {
   private static readonly controlPattern = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
   private static readonly framePattern = /<(\/?)cross-session-message/gi;
   private static readonly idPattern = /^[0-9a-f]{8}$/;
-  private static readonly machinePattern = /^[A-Za-z0-9._-]+$/;
+  private static readonly hostnamePattern = /^[A-Za-z0-9._-]+$/;
   private static readonly nameMaxChars = 64;
   static readonly lateMs = 60000;
   static readonly maxChars = 4000;
@@ -175,7 +175,7 @@ export class Message {
    */
   static getName(sender: MessageSender): string {
     const label = Message.getLabel(sender.id);
-    const named = sender.machine && Message.machinePattern.test(sender.machine) ? `${label} on ${sender.machine}` : label;
+    const named = sender.hostname && Message.hostnamePattern.test(sender.hostname) ? `${label} on ${sender.hostname}` : label;
     return named.length <= Message.nameMaxChars ? named : label;
   }
 }

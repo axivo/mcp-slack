@@ -26,7 +26,7 @@ test('a procedure has its preamble and its steps in order', () => {
 
 test('the procedure written for a host comes before the one written for both', () => {
   const [handoff] = Procedure.get('desktop', rows, 'handoff');
-  assert.deepEqual(handoff, { host: 'desktop', name: 'handoff', steps: { '1': 'Desktop step' } });
+  assert.deepEqual(handoff, { name: 'handoff', product: 'desktop', steps: { '1': 'Desktop step' } });
 });
 
 test('a host gets no procedure written for the other one', () => {

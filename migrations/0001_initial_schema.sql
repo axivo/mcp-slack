@@ -34,7 +34,7 @@ create table if not exists platform_repeatable (
 -- Enums
 -- -----------------------------------------------------------------------------
 
-create type agent_host as enum ('code', 'desktop');
+create type agent_product as enum ('code', 'desktop');
 
 create type agent_type as enum ('agent', 'subagent');
 
@@ -73,10 +73,10 @@ create table agent (
   type              agent_type not null default 'agent',
   parent            uuid references agent (id) on delete cascade,
   role              text,
-  host              agent_host,
+  product           agent_product,
   name              text,
   owner             text,
-  machine           text,
+  hostname          text,
   machine_id        uuid,
   socket            text,
   status            text references status (name) on update cascade on delete set null,
@@ -89,7 +89,7 @@ create table agent (
   updated_at        timestamptz not null default now()
 );
 
-create index idx_agent_host on agent (host);
+create index idx_agent_product on agent (product);
 
 create index idx_agent_parent on agent (parent) where parent is not null;
 

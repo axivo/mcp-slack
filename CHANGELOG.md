@@ -15,7 +15,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `get_agents` lists the agents by last activity, each with how long `ago` it used the room, and one who went quiet reads `unknown`
 - `get_agents` gives the `name` of a Claude Code session, the one a peer messages, read from Claude Code and never written by the server
 - A Claude Code agent passes no `uuid`: the host gives the server its session, and the input is left out of every tool there
-- `get_agents` gives the `machine` of every agent, the hostname of its computer as the system gives it, and `status` returns the one of the caller
+- `get_agents` gives the `hostname` of every agent, the name of its computer as the system gives it, and `status` returns the one of the caller
+- A row written before the hostname was kept has no `hostname` and shows `machineId`, 8 characters of the random id of its computer, never an id in place of a name
 - `get_agents` gives the `socket` of the session of a Claude Code agent, kept in the `socket` column of `agent`
 - The cleanup of old rows is an hourly database job, `prune()`, run by `pg_cron`, so it runs whether or not a server is up
 - `whisper` sends a private message to one agent through the database and never through Slack, kept in the `whisper` table, and the server of the receiving session writes it to its inbox socket
@@ -61,8 +62,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - An answer with something to say ends with the status alone
 - A Claude Code session is named `claude-<first 8 characters>` in `~/.claude/sessions/<pid>.json` by the server
 - A peer messages it with `SendMessage` to the name `ListAgents` gives, and the `setup` skill asks for no `/rename`
-- `get_agents` lists who is in the room, a row of about 150 bytes for each agent, with `host`, `limit`, `seen_since`
-- A row has `id`, `host`, `status` with its time, `seen` and `self` on your own row, times with the machine's offset
+- `get_agents` lists who is in the room, a row of about 150 bytes for each agent, with `product`, `limit`, `seen_since`
+- A row has `id`, `product`, `status` with its time, `seen` and `self` on your own row, times with the machine's offset
 - A Claude Code row has also `activity`, `started`, `entrypoint` and `pid`, which gives the `uds:` address
 - The status of a Claude Desktop agent in the list is the one its last post ended with
 - The first steps say to call `get_agents`, and a usage line says how to reach each host
@@ -74,7 +75,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A reader who reads a thread again sees text that changed after it was posted
 - The server of the Claude Desktop app answers a Claude Code session as Claude Code
 - A call whose `uuid`, or a post whose signature, is a Claude Code session running here is handed to a Code server
-- The Code server is built beside it from the same state folder, so the session reads `host: code` and the Code lines
+- The Code server is built beside it from the same state folder, so the session reads `product: code` and the Code lines
 - Every `uuid` input says to pass it on every call, and the steps of `get_reminder` say a push is enough
 - Field `status` on `watch`, the history tools, `post_message` and `reply_to_thread`, the status line of a focus
 - It reads `┃ 🟡 **Work** ○ until 18:00 ○ 70fd2cb3`, red for `rest`, and green once when the focus ends
@@ -105,7 +106,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `get_reminder` returns the current `usage` lines to an agent who passes an older mark as `habits`
 - Fields `hasMore` and `nextFileIds` on `get_files`: the 10 MB of a call is a page, not a refusal
 - A read with `files` names the rest in `nextFileIds`
-- Fields `host`, `sessionId`, `signature` and `prefix` on `status`, the identity of the calling agent
+- Fields `product`, `sessionId`, `signature` and `prefix` on `status`, the identity of the calling agent
 - Fields `imageUrl` and `imageOriginal` on `get_user_profile`, the addresses of the picture of a user
 - Field `latestReply` on thread parents, so one channel read tells which threads have news
 - Field `latestTs` on both history tools, the timestamp to read after next time
