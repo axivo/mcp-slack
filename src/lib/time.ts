@@ -53,6 +53,37 @@ export class Time {
   }
 
   /**
+   * Tells whether a read mark can be kept
+   *
+   * A timestamp ahead of now would, once it is the mark of a thread, make
+   * every real post after it count as read, and a mark only moves forward,
+   * so nothing would move it back. The clock and the limit are inputs, so a
+   * test can set both.
+   *
+   * @static
+   * @param {string} key - `channel` or `channel:thread_ts`
+   * @param {unknown} ts - Timestamp of the mark
+   * @param {number} now - The time now, in milliseconds
+   * @param {number} aheadSeconds - How far ahead of now a mark may be, in seconds
+   * @returns {boolean} True for a mark of the right shape, not ahead of now by more than `aheadSeconds`
+   */
+  static isMark(key: string, ts: unknown, now: number, aheadSeconds: number): ts is string {
+    return /^[A-Z0-9]+(:\d+\.\d+)?$/.test(key) && typeof ts === 'string' && /^\d+\.\d+$/.test(ts) && Number(ts) <= now / 1000 + aheadSeconds;
+  }
+
+  /**
+   * Compares two message timestamps
+   *
+   * @static
+   * @param {string} left - Message timestamp
+   * @param {string} right - Message timestamp
+   * @returns {boolean} True when `left` is newer
+   */
+  static isNewer(left: string, right: string): boolean {
+    return Number(left) > Number(right);
+  }
+
+  /**
    * Renders a UTC timestamp as human-readable prose in the active agent's timezone
    *
    * Used for session metadata that appears in dashboard UIs and default

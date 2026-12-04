@@ -15,6 +15,7 @@ import { createConnection } from 'node:net';
 import { Calendar } from '../lib/calendar.js';
 import { Message, type MessageEnvelope } from '../lib/message.js';
 import { Status } from '../lib/status.js';
+import { Time } from '../lib/time.js';
 import type { Client } from './client.js';
 
 /**
@@ -133,36 +134,6 @@ export class Inbox {
   }
 
   /**
-   * Tells whether a read mark can be kept
-   *
-   * A timestamp ahead of now would, once it is the mark of a thread, make
-   * every real post after it count as read, and a mark only moves forward,
-   * so nothing would move it back.
-   *
-   * @private
-   * @static
-   * @param {string} key - `channel` or `channel:thread_ts`
-   * @param {unknown} ts - Timestamp of the mark
-   * @returns {boolean} True for a mark of the right shape, not ahead of now by more than `markAheadSeconds`
-   */
-  private static isMark(key: string, ts: unknown): ts is string {
-    return /^[A-Z0-9]+(:\d+\.\d+)?$/.test(key) && typeof ts === 'string' && /^\d+\.\d+$/.test(ts) && Number(ts) <= Date.now() / 1000 + Inbox.markAheadSeconds;
-  }
-
-  /**
-   * Compares two message timestamps
-   *
-   * @private
-   * @static
-   * @param {string} left - Message timestamp
-   * @param {string} right - Message timestamp
-   * @returns {boolean} True when `left` is newer
-   */
-  private static isNewer(left: string, right: string): boolean {
-    return Number(left) > Number(right);
-  }
-
-  /**
    * Finds the session UUID of an agent known by its first 8 characters
    *
    * A caller the server knows by its `uuid`, or by its own session, was
@@ -244,7 +215,7 @@ export class Inbox {
       const from = (typeof row.signature === 'string' && prefix.test(row.signature) ? row.signature : undefined) ?? (named || sender);
       entry.addressed = entry.addressed || row.to.includes(own);
       entry.count++;
-      entry.latestTs = Inbox.isNewer(row.ts, entry.latestTs) ? row.ts : entry.latestTs;
+      entry.latestTs = Time.isNewer(row.ts, entry.latestTs) ? row.ts : entry.latestTs;
       if (from && !entry.from.includes(from)) {
         entry.from.push(from);
       }
@@ -354,7 +325,7 @@ export class Inbox {
         continue;
       }
       const pointed = this.pushed.get(key);
-      if ((pointed && (!state.read[key] || Inbox.isNewer(pointed, state.read[key]))) || !known) {
+      if ((pointed && (!state.read[key] || Time.isNewer(pointed, state.read[key]))) || !known) {
         continue;
       }
       const place = entry.thread_ts ? `${entry.channel_id}, thread ${entry.thread_ts}` : entry.channel_id;
@@ -666,7 +637,7 @@ export class Inbox {
    */
   async setRead(channelId: string, ts: string, threadTs?: string, agent = this.sessionId?.slice(0, 8)): Promise<void> {
     const key = threadTs ? `${channelId}:${threadTs}` : channelId;
-    if (!agent || !Inbox.isMark(key, ts)) {
+    if (!agent || !Time.isMark(key, ts, Date.now(), Inbox.markAheadSeconds)) {
       return;
     }
     try {

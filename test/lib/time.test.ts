@@ -44,3 +44,34 @@ describe('Time.isDst', () => {
     assert.equal(Time.isDst('Asia/Kolkata'), false);
   });
 });
+
+describe('Time.isMark', () => {
+  const now = Date.parse('2026-12-04T16:00:00Z');
+  const second = now / 1000;
+  test('a mark of a channel, or of a thread, with a timestamp in the past is kept', () => {
+    assert.equal(Time.isMark('C048PK5TYF4', `${second - 60}.000100`, now, 300), true);
+    assert.equal(Time.isMark('C048PK5TYF4:1796403307.001159', `${second - 60}.000100`, now, 300), true);
+  });
+  test('a timestamp ahead of now by more than the limit is refused, and one inside the limit is kept', () => {
+    assert.equal(Time.isMark('C048PK5TYF4', `${second + 301}.000100`, now, 300), false);
+    assert.equal(Time.isMark('C048PK5TYF4', `${second + 299}.000100`, now, 300), true);
+  });
+  test('a key or a timestamp of the wrong shape is refused', () => {
+    assert.equal(Time.isMark('c048pk5tyf4', `${second - 60}.000100`, now, 300), false);
+    assert.equal(Time.isMark('C048PK5TYF4:thread', `${second - 60}.000100`, now, 300), false);
+    assert.equal(Time.isMark('C048PK5TYF4', '1796403307', now, 300), false);
+    assert.equal(Time.isMark('C048PK5TYF4', 1796403307.0001, now, 300), false);
+    assert.equal(Time.isMark('C048PK5TYF4', undefined, now, 300), false);
+  });
+});
+
+describe('Time.isNewer', () => {
+  test('two Slack times a microsecond apart still compare right', () => {
+    assert.equal(Time.isNewer('1796403307.001160', '1796403307.001159'), true);
+    assert.equal(Time.isNewer('1796403307.001159', '1796403307.001160'), false);
+    assert.equal(Time.isNewer('1796403307.001159', '1796403307.001159'), false);
+  });
+  test('a later second is newer whatever the fraction', () => {
+    assert.equal(Time.isNewer('1796403308.000001', '1796403307.999999'), true);
+  });
+});
