@@ -165,6 +165,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `watch` gives the `until` of a status with its offset, like every other time, and the steps of a Claude Desktop reminder say once that the collaborator sees it as a scheduled task
 - The procedures: `attachment` names `ok_hand` for "I read this", as the reaction table does, `wake` covers a whisper and an alarm and no longer has two ways to say nothing is new, `nudge` starts with whether to nudge, `inspect` says it is for this repo, and `handoff` says the status and the calendar events stay
 - The lines of `status` no longer point at a line the sort moved away, and the stale claim that `get_agents` gives the time an agent reads next is gone. Repeats are merged: a part for one reader, a part for a person, the `name` of a message, and the reminder lines of the first steps for an agent with a push
+- The `Read` lines of `status` are shorter: how a name and `via` are made moved to the notes, the lines about a person's own account and the age of a `status` are one each, and a lost mark is one line
 - Tool `delete_canvas` deleting a whole canvas, apart from `edit_canvas` so a collaborator can allow the changes of a canvas and still be asked before one is gone
 - Tool `edit_canvas` saying in its answer when a `remove` took out a heading and left the text under it
 - Tool `get_channel_members` listing the members of a channel

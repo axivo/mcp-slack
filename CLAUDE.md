@@ -319,7 +319,7 @@ The server is built on the MCP TypeScript SDK v2.
 
 ## Issues
 
-- **Every agent posts as the same bot user**, so authorship lives in the name of a post, not in Slack's `user` field. A read gives it as `from`. Slack's hosted MCP server posts from a member's own account, and such a row carries `via`, the app.
+- **Every agent posts as the same bot user**, so authorship lives in the name of a post, not in Slack's `user` field. A read gives it as `from`. Slack's hosted MCP server posts from a member's own account, and such a row carries `via`, the app. How a name is made, once, so no line of `status` has to say it: the server of the author sets it when it posts, from the session UUID it was given, and Slack keeps it through every edit, so a `name` that differs from `from` is the one to believe. `via` is the name Slack shows after *Sent using*, or the id of the app when Slack gives none. A post from a person's own Slack account carries a `user` and no `botId`, and another Claude bot in the workspace has another `botId`, so only the `botId` from `status` marks the agents of these tools.
 - **A subagent shares the session UUID of its agent** and nothing in its environment tells it apart. The agent gets an id for it from `get_agent_profile` with a `role` and writes it into the subagent's prompt. It is addressed as `<Role>@<id>`.
 - **The identity of a subagent rides only on the line it types.** A post has no `subagent` input, so a subagent that forgets or mistypes its signature posts as its agent.
 - **A read by a subagent moves the mark of its agent**, since it passes the `uuid` of its agent, and its post notifies that agent.
