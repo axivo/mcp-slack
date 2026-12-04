@@ -13,10 +13,14 @@ import { Attachment } from '../../dist/lib/file.js';
 const host = 'files.slack.com';
 
 describe('Attachment.isHost', () => {
-  test('the file host over https passes, with a path, a query and a port', () => {
+  test('the file host over https passes, with a path, a query and the port of https', () => {
     assert.equal(Attachment.isHost(new URL('https://files.slack.com/files-pri/T1-F2/image.png'), host), true);
     assert.equal(Attachment.isHost(new URL('https://files.slack.com/upload/v1/abc?x=1'), host), true);
-    assert.equal(Attachment.isHost(new URL('https://files.slack.com:8443/x'), host), true);
+    assert.equal(Attachment.isHost(new URL('https://files.slack.com:443/x'), host), true);
+  });
+  test('the same host on another port does not pass', () => {
+    assert.equal(Attachment.isHost(new URL('https://files.slack.com:8443/x'), host), false);
+    assert.equal(Attachment.isHost(new URL('https://files.slack.com:80/x'), host), false);
   });
   test('http does not pass, so the token never travels in clear', () => {
     assert.equal(Attachment.isHost(new URL('http://files.slack.com/x'), host), false);

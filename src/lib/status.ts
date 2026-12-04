@@ -130,7 +130,8 @@ export class Status {
    *
    * The clock and the zone are inputs, so the end is written in the zone the
    * caller chose and a test can set the time. An agent that left is `Away`,
-   * one with no focus, or one whose focus ended, is `Available`.
+   * one with no focus, or one whose focus ended, is `Available`. So is one
+   * when the list holds neither its status nor `rest`, as before it was loaded.
    *
    * @static
    * @param {object} state - What the agent set: whether it left, its status and when it ends
@@ -147,8 +148,11 @@ export class Status {
       return '\u{1F7E2} **Available**';
     }
     const status = Status.get(state.focusType) ?? Status.get('rest');
+    if (!status) {
+      return '\u{1F7E2} **Available**';
+    }
     const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', minute: '2-digit', timeZone: zone }).format(until);
-    return `${status?.emoji} **${status?.word}** \u25cb until ${time}`;
+    return `${status.emoji} **${status.word}** \u25cb until ${time}`;
   }
 
   /**

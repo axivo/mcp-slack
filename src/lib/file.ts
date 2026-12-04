@@ -47,14 +47,15 @@ export class Attachment {
    *
    * The bot token goes to a URL that passes this and to no other, so the host
    * must match whole: a name that only starts or ends like it, or a host that
-   * only appears in the credentials of the URL, does not pass.
+   * only appears in the credentials of the URL, does not pass, and nor does
+   * the same host on a port other than the one of `https`.
    *
    * @static
    * @param {URL} target - URL about to receive the bot token
    * @param {string} host - The one host allowed, like `files.slack.com`
-   * @returns {boolean} True for `https` and exactly that host
+   * @returns {boolean} True for `https`, exactly that host and the port of `https`
    */
   static isHost(target: URL, host: string): boolean {
-    return target.protocol === 'https:' && target.hostname === host;
+    return target.protocol === 'https:' && target.hostname === host && target.port === '';
   }
 }
