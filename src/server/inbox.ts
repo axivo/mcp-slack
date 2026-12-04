@@ -21,7 +21,6 @@ import type { Client } from './client.js';
  * What an agent follows and has read, keys are `channel` or `channel:thread_ts`
  */
 type AgentState = {
-  focusOpen?: boolean;
   focusType?: string;
   focusUntil?: number;
   interval?: number;
@@ -275,7 +274,7 @@ export class Inbox {
     const until = row.until ? Date.parse(row.until) : 0;
     const status = until > Date.now() ? Status.get(row.status) : undefined;
     return {
-      ...(status && status.name !== 'available' ? { focusOpen: status.timed === false, focusType: status.name, focusUntil: until } : {}),
+      ...(status && status.name !== 'available' ? { focusType: status.name, focusUntil: until } : {}),
       ...(row.interval ? { interval: row.interval } : {}),
       ...(row.left ? { left: row.left } : {}),
       ...(row.quiet ? { quietFrom: Date.parse(row.quiet) } : {}),
@@ -320,7 +319,7 @@ export class Inbox {
     }
     const status = Status.get(state.focusType) ?? Status.get('rest');
     const head = `${status?.emoji} **${status?.word}**`;
-    return state.focusOpen ? head : `${head} \u25cb until ${new Date(state.focusUntil ?? 0).toTimeString().slice(0, 5)}`;
+    return `${head} \u25cb until ${new Date(state.focusUntil ?? 0).toTimeString().slice(0, 5)}`;
   }
 
   /**
@@ -740,11 +739,11 @@ export class Inbox {
    * @param {string} agent - First 8 characters of the session UUID
    * @param {'add' | 'focus' | 'interval' | 'leave' | 'list' | 'next' | 'remove' | 'resume'} action - What to do
    * @param {object} options - Channel and thread to add or remove, or the interval in milliseconds
-   * @returns {Promise<object>} Everything followed and watched, the interval and the read marks
+   * @returns {Promise<object>} The status and the interval, and what the action asks for: the read marks and the threads on a `list`, what is watched on a `list`, an `add` and a `remove`
    * @throws {TypeError} When the action lacks what it needs
    * @throws {Error} When the database cannot be reached
    */
-  async setWatch(agent: string, action: 'add' | 'focus' | 'interval' | 'leave' | 'list' | 'next' | 'remove' | 'resume', options: { at?: string; channelId?: string; interval?: number; threadTs?: string; type?: string; until?: string }): Promise<{ interval: number; read: Record<string, string>; status: string; threads: string[]; type?: string; until?: string; watched: string[] }> {
+  async setWatch(agent: string, action: 'add' | 'focus' | 'interval' | 'leave' | 'list' | 'next' | 'remove' | 'resume', options: { at?: string; channelId?: string; interval?: number; threadTs?: string; type?: string; until?: string }): Promise<{ holds?: string; interval: number; read?: Record<string, string>; status: string; threads?: string[]; type?: string; until?: string; watched?: string[] }> {
     const { channelId, interval, threadTs, type, until } = options;
     const status = Status.get(type);
     if (action === 'focus' && (!status || status.name === 'available')) {
@@ -781,7 +780,8 @@ export class Inbox {
     }
     const state = await this.getState(agent);
     const focused = (state.focusUntil ?? 0) > Date.now();
-    return { interval: state.interval ?? this.intervalMs, read: state.read, threads: state.threads, ...(focused ? { holds: this.getHolds(state.focusType ?? 'rest'), type: state.focusType ?? 'rest', ...(state.focusOpen ? {} : { until: this.store.getTime(state.focusUntil ?? 0) }) } : {}), status: this.getLine(state, agent), watched: state.watched };
+    const listed = action === 'list';
+    return { interval: state.interval ?? this.intervalMs, ...(listed ? { read: state.read, threads: state.threads } : {}), ...(focused ? { holds: this.getHolds(state.focusType ?? 'rest'), type: state.focusType ?? 'rest', until: this.store.getTime(state.focusUntil ?? 0) } : {}), status: this.getLine(state, agent), ...(listed || action === 'add' || action === 'remove' ? { watched: state.watched } : {}) };
   }
 
   /**

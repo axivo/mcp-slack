@@ -167,6 +167,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The lines of `status` no longer point at a line the sort moved away, and the stale claim that `get_agents` gives the time an agent reads next is gone. Repeats are merged: a part for one reader, a part for a person, the `name` of a message, and the reminder lines of the first steps for an agent with a push
 - The `Read` lines of `status` are shorter: how a name and `via` are made moved to the notes, the lines about a person's own account and the age of a `status` are one each, and a lost mark is one line
 - A read gives the divider that the Slack composer makes, a `rich_text_divider` inside a rich text block, as `---`, as it already did for the divider block, so the Markdown that was written is what is read
+- `watch` gives the `read` marks and the `threads` only to a `list`, and `watched` to a `list`, an `add` and a `remove`: a status change returned about 3,000 characters of marks to say one thing. A status always shows the end it has, also a `standby`, `hold` or `review` that was given an `until`, which the answer and the lamp used to leave out
 - Tool `delete_canvas` deleting a whole canvas, apart from `edit_canvas` so a collaborator can allow the changes of a canvas and still be asked before one is gone
 - Tool `edit_canvas` saying in its answer when a `remove` took out a heading and left the text under it
 - Tool `get_channel_members` listing the members of a channel

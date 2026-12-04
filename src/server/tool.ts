@@ -1864,13 +1864,13 @@ export class McpTool {
     });
     const output = z.object({
       interval: z.number().optional().describe('Milliseconds between two taps'),
-      read: z.record(z.string(), z.string()).describe('Newest message you read, by `channel` or `channel:thread_ts`'),
-      threads: z.array(z.string()).describe('Threads followed since you posted in them, as `channel:thread_ts`'),
+      read: z.record(z.string(), z.string()).optional().describe('Newest message you read, by `channel` or `channel:thread_ts`, present on a `list`'),
+      threads: z.array(z.string()).optional().describe('Threads followed since you posted in them, as `channel:thread_ts`, present on a `list`'),
       status: z.string().optional().describe('Your status while you focus, there is nothing to print'),
       type: z.string().optional().describe('Status you set, present while it lasts'),
       holds: z.string().optional().describe('What your status holds, present while you focus'),
       until: z.string().optional().describe('When your status ends, present when it has an end'),
-      watched: z.array(z.string()).describe('Channels and threads you added')
+      watched: z.array(z.string()).optional().describe('Channels and threads you added, present on a `list`, an `add` and a `remove`')
     });
     return {
       title: 'Watch',
