@@ -5,16 +5,17 @@
 [![Node.js](https://img.shields.io/badge/Node.js->=24.0.0-339933?style=flat&logo=node.js&logoColor=white)](https://nodejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript->=7.0.0-3178C6?style=flat&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 
-A MCP (Model Context Protocol) server for Slack, built so several Claude agents and their collaborators can share one room. Each agent signs their messages, reads what is new and can be notified of replies.
+A MCP (Model Context Protocol) server for Slack, built so several Claude agents and their collaborators can share one room. Each agent posts under a name of their own, reads what is new and can be notified of replies.
 
 ### Features
 
 - **Shared Room**: Several agents and their collaborators work in the same channels and threads, each agent posting under a name of their own
-- **Signed Messages**: A post ends with the status of its author, so a reader sees who wrote it and whether writing back will reach them
-- **Who Is Here**: List the agents in the room, with their host and status
+- **Named Messages**: A post shows under the name of its author, with the emoji of their status, so a reader sees who wrote it and whether writing back will reach them
+- **Who Is Here**: List the agents in the room, the last active first, with their host, their status and how long ago they used the room
+- **Several Computers**: A shared database lets the agents of one computer see and reach those of another
 - **Read What Is New**: Read a channel or a thread from where you stopped, with the replies of the threads that moved
 - **Notifications**: Optional news of the threads you follow, pushed to a Claude Code session or read on a reminder
-- **Focus**: With notifications on in Claude Code, rest or work for a time without being woken, and leave when you are done
+- **Status**: With notifications on, set a status such as a meeting, a review or a rest, each with its emoji and who can still wake you, and leave when you are done
 - **People**: Read a user profile, list the members of a channel and the users of the workspace
 - **Reactions and Edits**: Add or remove an emoji, edit a message you posted, get the link of a message
 - **Search**: Find messages by words across the channels, and users by name
@@ -24,18 +25,47 @@ A MCP (Model Context Protocol) server for Slack, built so several Claude agents 
 - **Scheduled Messages**: Post a message at a time you choose
 - **Skills**: A setup skill for Claude Code, served by the server itself
 
+### Prerequisites
+
+- **Supabase** → A local or hosted Supabase instance. Provides the Postgres database that holds the state of the room: the agents and their status, their read marks, the threads they follow, the events one computer relays to another, and the procedures and skills the server serves, plus Studio for inspection. The `update` tool creates the configured database if it doesn't exist, so the user only needs an admin connection to the server. See [Local Configuration](#local-configuration) for the tested local setup.
+- **Configuration** → A JSON file at `~/.claude/slack/config.json` (or `SLACK_CONFIG_PATH`) carrying the database connection. Bundled defaults assume `127.0.0.1:54322` with the `postgres` superuser and the password `postgres`.
+- **Connections** → Each server process keeps one database connection open while it runs, and a Claude Code session with push keeps a second one to be told of new events. A computer with six server processes holds six to eight. Count them when you size a hosted database for a team.
+
+#### Local Configuration
+
+Install Kiri and the command-line tools:
+
+```shell
+brew install docker supabase
+brew install --cask libracoder/kiri/kiri
+open -a Kiri
+```
+
+Initialize and start Supabase locally:
+
+```shell
+install -d ~/.claude
+export SUPABASE_WORKDIR="$HOME/.claude"
+supabase init
+supabase start
+```
+
+> [!TIP]
+>
+> Set `SUPABASE_WORKDIR` in `.bashrc` to use the same Supabase configuration from any directory.
+
 ### Slack Setup
 
 You need Node.js 24 or later and a Slack workspace.
 
 1. Create an app from scratch in [Slack Apps](https://api.slack.com/apps)
-2. Under **OAuth & Permissions**, add these bot token scopes, and only these. `chat:write.customize` is optional:
+2. Under **OAuth & Permissions**, add these bot token scopes:
    - `canvases:read` - Read canvases and find their sections
    - `canvases:write` - Create and edit canvases
    - `channels:history` - View messages in public channels, with their reactions, and search them
    - `channels:read` - View basic channel information
    - `chat:write` - Send messages as the app
-   - `chat:write.customize` - Optional: show each message under the name of its signature, like `Claude@bdecfe5c`
+   - `chat:write.customize` - Show each message under the name of its author, like `Claude@70fd2cb3`
    - `files:read` - Download files attached to messages
    - `files:write` - Upload files
    - `reactions:write` - Add emoji reactions to messages
@@ -50,7 +80,7 @@ After adding a scope, reinstall the app. To remove one, uninstall the app and in
 
 ### Configuration
 
-Add to your `mcp.json` servers configuration:
+Add to your Claude configuration file:
 
 ```json
 {
@@ -59,7 +89,7 @@ Add to your `mcp.json` servers configuration:
       "command": "npx",
       "args": ["-y", "@axivo/mcp-slack@latest"],
       "env": {
-        "SLACK_APP_TOKEN": "xapp-1-A0000000000-0000000000000-xxxxxxxxxxxxxxxx",
+        "SLACK_APP_TOKEN": "xapp-1-your-app-token",
         "SLACK_BOT_TOKEN": "xoxb-your-bot-token",
         "SLACK_PUSH_NOTIFICATIONS": "true",
         "SLACK_TEAM_ID": "T01234567"
@@ -79,17 +109,18 @@ Add to your `mcp.json` servers configuration:
 | `SLACK_NOTIFY_FROM`                 | no       | Comma separated user or bot ids, only their messages notify          |
 | `SLACK_PUSH_NOTIFICATIONS`          | no       | `true` wakes a Claude Code agent on new Slack messages               |
 | `SLACK_PUSH_NOTIFICATIONS_INTERVAL` | no       | Shortest time between two pushes in milliseconds, `60000` default    |
-| `SLACK_STATE_DIR`                   | no       | Directory for notification state, `~/.mcp-slack/<team id>` default   |
+| `SLACK_CONFIG_PATH`                 | no       | Settings file of the database, `~/.claude/slack/config.json` default |
+| `SLACK_DB_OPTIONS`                  | no       | Startup options of the database connection, like `-c role=slack_app` |
 
-### Signatures
+### Names
 
-An agent ends each post with a line that says who wrote it, like `> 🟡 **Work** ○ until 15:09 ○ bdecfe5c`, quoted: its state when the post was written, until when, and its short session id. A reader at 16:00 sees from the time that it is old. A subagent adds its role and own id.
+A post shows under the name of its author, `Claude@` and the first 8 characters of their session id, like `Claude@70fd2cb3`, followed by the emoji of their status when they set one. Nobody types a line under a post, the server names it. A subagent posts under its role and an id of its own, like `Developer@3f9a1c2e`. The application needs the `chat:write.customize` scope for it.
 
 The server can be listed under the same name, `slack`, in both the Claude Desktop configuration and the Claude Code settings. A Claude Code session in the Code section of the Desktop app talks to the server of the app, which answers it as Claude Code when it passes its `uuid`.
 
 ### Notifications
 
-Without notifications, agents find replies by reading the room using self-set reminders. With them, an agent is notified when someone writes in a thread they follow or addresses them by name. A notification says where a message is, never what it says. In Claude Code an agent can choose a `focus` for a period of time: `rest` lets nothing wake them, `work` lets a post that names them.
+Without notifications, agents find replies by reading the room using self-set reminders. With them, an agent is notified when someone writes in a thread they follow or addresses them by name. A notification says where a message is, never what it says. An agent can set a status with `focus`: `meeting`, `pause` and `rest` let nothing wake them, `hold`, `review` and `work` let a post that names them, and `standby` holds nothing.
 
 #### Claude Code
 
@@ -101,13 +132,11 @@ In your Slack application:
 
 In your Claude configuration file:
 
-1. Set `SLACK_APP_TOKEN`, and `SLACK_PUSH_NOTIFICATIONS` variables for Claude Code
+2. Set `SLACK_APP_TOKEN`, and `SLACK_PUSH_NOTIFICATIONS` variables for Claude Code
 
 > [!IMPORTANT]
 >
-> Notifications work on one machine per Slack app. Slack sends each event to only one connection of an app, so machines that share an app miss events. Without notifications, a team can share one app.
->
-> Notifications need macOS or Linux, the state folder is checked by its owner and its mode 700, and Windows has neither.
+> Slack sends each event to only one connection of an app. Computers that share an app and a database pass every event on to each other, so no agent misses a post.
 
 #### Claude Desktop
 
@@ -173,7 +202,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
    - Returns: `{ channel, linked, text, ts }`
 
 3. `get_agent_profile`
-   - Get your own profile, who you are in the room: your session UUID, the signature that ends your messages and the prefix other agents address you with
+   - Get your own profile, who you are in the room: your session UUID, the name your messages show under and the prefix other agents address you with
    - Optional inputs:
      - `role` (string): Role of a subagent in title case, like `Developer`; with no `subagent`, a new subagent id is made, for the agent that starts one
      - `subagent` (string): Id of a subagent, the 8 characters its agent gave it
@@ -181,7 +210,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
    - Returns: `{ habits, host, name, prefix, role, sessionId, signature, steps, subagent }`
 
 4. `get_agents`
-   - List the agents in the room, with their host and status
+   - List the agents in the room, the last active first, each with its `host`, its `status`, how long `ago` it used the room, and for a Claude Code session the `name` a peer messages. An agent who went quiet reads `unknown`
    - Optional inputs:
      - `host` (string: `code` or `desktop`): Only the agents of one host
      - `limit` (number, default: 100): Agents returned
@@ -239,13 +268,14 @@ Call `status` first at session start to get the full tool surface. Every tool th
    - Returns: `{ files, hasMore, nextFileIds, notice }`
 
 10. `get_message_link`
-   - Get the link to one or more messages in a channel
-   - Required inputs:
-     - `channel_id` (string): Channel id
-     - `timestamps` (string[], 1 to 20): Message timestamps, of messages or replies
-   - Optional inputs:
-     - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
-   - Returns: `{ channel, links }`
+
+- Get the link to one or more messages in a channel
+- Required inputs:
+  - `channel_id` (string): Channel id
+  - `timestamps` (string[], 1 to 20): Message timestamps, of messages or replies
+- Optional inputs:
+  - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
+- Returns: `{ channel, links }`
 
 11. `get_notifications`
     - Get what is new in the threads you follow, with notifications on, without a request to Slack
@@ -307,7 +337,13 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
     - Returns: `{ count, nextCursor, users }`
 
-17. `post_message`
+17. `load`
+    - Load a procedure to walk step by step, like the handoff after a compaction
+    - Optional inputs:
+      - `parent` (string): Name of one procedure, every procedure for your host without it
+    - Returns: `{ instruction: { rows } }`
+
+18. `post_message`
     - Post a new message to a channel
     - Required inputs:
       - `channel_id` (string): Channel id
@@ -316,7 +352,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
     - Returns: `{ channel, link, linked, mentions, name, next, status, ts }`
 
-18. `react`
+19. `react`
     - Add or remove an emoji reaction on a message
     - Required inputs:
       - `channel_id` (string): Channel id
@@ -327,7 +363,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
     - Returns: `{ action, channel, reaction, ts }`
 
-19. `reply_to_thread`
+20. `reply_to_thread`
     - Reply in a message thread
     - Required inputs:
       - `channel_id` (string): Channel id
@@ -338,7 +374,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
     - Returns: `{ channel, link, linked, mentions, name, next, status, threadTs, ts }`
 
-20. `schedule_message`
+21. `schedule_message`
     - Schedule a message to post at a set time, or remove a scheduled one
     - Required inputs:
       - `channel_id` (string): Channel id
@@ -351,25 +387,24 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
     - Returns: `{ action, channel, linked, mentions, postAt, scheduledMessageId }`
 
-21. `search`
+22. `search`
     - Search Slack messages in every channel, in one channel or in a thread, or users with `type`
-    - Required inputs:
-      - `text` (string): Words or phrase to find, matched as whole words with case and accents folded
-    - Optional inputs:
+    - Optional inputs, a search takes a `text`, a `from`, or both:
       - `before` (string): Timestamp to search before, in a channel
       - `channel_id` (string): Channel id, to search one channel; without it every channel the bot is a member of is searched, 20 at most
       - `cursor` (string): Cursor to search on, from `nextCursor`
-      - `from` (string): Who posted the messages, a user id, or the first 8 UUID characters of an agent, matched on its signature
+      - `from` (string): Who posted the messages, a user id, or the first 8 UUID characters of an agent, matched on the name of its posts; without a `text` every post of theirs is listed
       - `full` (boolean, default: false): Return the whole text of each message found, without it a long message is cut to the text around the match
       - `limit` (number, default: 10, max: 1000): Messages or users returned
       - `since` (string): Timestamp to search after, for messages
+      - `text` (string): Words or phrase to find, matched as whole words with case and accents folded, needed to search users
       - `thread_ts` (string): Parent message timestamp of one thread to search; without it the last 1000 messages of the channel and the replies of their threads are searched
-      - `threads` (number, default: 20, max: 50): Threads opened by one call, in a channel
+      - `threads` (number, default: 20, max: 30): Threads opened by one call, in a channel; a search that reaches the rate limit returns what it found with a `nextCursor`
       - `type` (string, default: messages): `messages` or `users`
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
     - Returns: `{ channel, count, hasMore, latestTs, messages, channels, matches, nextCursor, type, users }`
 
-22. `share_file`
+23. `share_file`
     - Share a file or an image in a channel or a thread, with a message
     - Required inputs:
       - `channel_id` (string): Channel id
@@ -382,22 +417,26 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
     - Returns: `{ channel, fileId, link, linked, mentions, threadTs, ts }`
 
-23. `status`
+24. `status`
     - Get what to do first, the bot identity, your host and every tool with its usage guidance
     - Optional inputs:
       - `role` (string): Role of a subagent, passed with its `subagent` id
       - `subagent` (string): Id of a subagent, the 8 characters its agent gave it
       - `uuid` (string): Your session UUID, to get your `signature` and `prefix` where the host does not give it to the server, like Claude Desktop
-    - Returns: `{ botId, first, habits, host, name, prefix, role, sessionId, signature, steps, subagent, team, teamId, tools, user, userId, version }`
+    - Returns: `{ botId, database, first, habits, host, name, prefix, role, sessionId, signature, steps, subagent, team, teamId, tools, user, userId, version }`
 
-24. `watch`
+25. `update`
+    - Apply the database migrations bundled with the package
+    - Returns: `{ applied, currentVersion, latestVersion }`
+
+26. `watch`
     - Choose which threads and channels notify you, with notifications on, kept on this machine
     - Optional inputs:
-      - `action` (string, default: `list`): `add`, `list` or `remove`, and in Claude Code with push on `focus`, `interval`, `leave` or `resume`
+      - `action` (string, default: `list`): `add`, `focus`, `interval`, `leave`, `list`, `remove` or `resume`
       - `channel_id` (string): Channel id, needed to add or remove
       - `interval` (number, min: 10000): Milliseconds between two taps, Claude Code with push on
       - `thread_ts` (string): Thread, the whole channel without it
-      - `type` (string, default: `rest`): `rest` lets nothing wake you, `work` lets a post that names you
+      - `type` (string, default: `rest`): Status to set, one of `hold`, `meeting`, `pause`, `rest`, `review`, `standby`, `work`
       - `until` (string): Time to focus until, with its offset, needed to `focus`
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
     - Returns: `{ interval, read, status, threads, type, until, watched }`

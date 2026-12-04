@@ -1,16 +1,61 @@
 /**
- * Slack API client
+ * Slack API client and database operations
+ *
+ * Every request to Slack and every read and write of the Postgres database
+ * the room shares. A connection to the database opens for one call and
+ * closes when it returns, except the one `listen()` holds.
  *
  * @module server/client
  * @author AXIVO
  * @license BSD-3-Clause
  */
 
-import { readFileSync } from 'fs';
-import { mkdir, readFile, realpath, stat, writeFile } from 'fs/promises';
-import { tmpdir } from 'os';
-import { basename, dirname, join, resolve, sep } from 'path';
-import { fileURLToPath } from 'url';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import { mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import postgres, { type Sql } from 'postgres';
+import { RichText, type SlackBlock } from '../lib/richText.js';
+import { Search } from '../lib/search.js';
+import { Signature } from '../lib/signature.js';
+import { Status, type StatusRow } from '../lib/status.js';
+import { Time } from '../lib/time.js';
+import type { Config } from './config.js';
+
+/**
+ * One row of the `agent` table, as the tools read and write it
+ */
+type AgentRow = {
+  host: 'code' | 'desktop';
+  id: string;
+  left?: boolean;
+  machine: string;
+  machineId: string;
+  name?: string;
+  owner: string;
+  parent?: string;
+  role?: string;
+  seen?: string;
+  status?: string;
+  until?: string;
+};
+
+/**
+ * What an agent set and follows, as its rows hold it
+ */
+type AgentState = {
+  created: string;
+  follows: { key: string; kind: 'followed' | 'watched' }[];
+  host?: 'code' | 'desktop';
+  interval?: number;
+  left?: 'pending' | 'said';
+  marks: Record<string, string>;
+  quiet?: string;
+  status?: string;
+  until?: string;
+};
 
 /**
  * One change to a canvas
@@ -86,6 +131,21 @@ type EditResult = {
   channel: string;
   linked?: string[];
   text: string;
+  ts: string;
+};
+
+/**
+ * One row of the `event` table: where a message is and who it is for, no text
+ */
+type EventRow = {
+  channel: string;
+  created?: string;
+  from?: string;
+  name?: string;
+  signature?: string;
+  status?: string;
+  threadTs?: string;
+  to: string[];
   ts: string;
 };
 
@@ -172,14 +232,6 @@ type LinkedOptions = {
 };
 
 /**
- * Lists met so far in a message, the marker width and the next number of each level
- */
-type ListState = {
-  counts: number[];
-  widths: number[];
-};
-
-/**
  * Options of a channel members read
  */
 type MembersOptions = {
@@ -223,11 +275,13 @@ type MessageRow = {
   reactions?: ReactionRow[];
   replies?: MessageRow[];
   replyCount?: number;
+  status?: string;
   text: string;
   threadTs?: string;
   ts: string;
   user?: string;
   userName?: string;
+  userStatus?: string;
   via?: string;
 };
 
@@ -247,17 +301,29 @@ type MessagesResult = {
 };
 
 /**
+ * A bundled file applied once, `NNNN_name.sql`
+ */
+type Migration = {
+  name: string;
+  path: string;
+  version: number;
+};
+
+/**
+ * What `update()` applied, a repeatable file has version 0
+ */
+type MigrationRecord = {
+  name: string;
+  version: number;
+};
+
+/**
  * Options of a paged listing
  */
 type PageOptions = {
   cursor?: string;
   limit: number;
 };
-
-/**
- * Answer of Slack to a posted message
- */
-type PostedResponse = SlackResponse & { channel: string; message?: { bot_profile?: { name?: string }; thread_ts?: string; username?: string }; name?: string; ts: string };
 
 /**
  * Result of a posted message or reply
@@ -271,6 +337,11 @@ type PostResult = {
   threadTs?: string;
   ts: string;
 };
+
+/**
+ * Answer of Slack to a posted message
+ */
+type PostedResponse = SlackResponse & { channel: string; message?: { bot_profile?: { name?: string }; thread_ts?: string; username?: string }; name?: string; ts: string };
 
 /**
  * A custom profile field as returned to the agent
@@ -307,6 +378,14 @@ type ReactionRow = {
 };
 
 /**
+ * A bundled file applied again when its checksum changes, `R_NNN_name.sql`
+ */
+type Repeatable = {
+  name: string;
+  path: string;
+};
+
+/**
  * Options of a scheduled message
  */
 type ScheduleOptions = {
@@ -337,7 +416,7 @@ type SearchOptions = {
   full?: boolean;
   limit: number;
   since?: string;
-  text: string;
+  text?: string;
   threads: number;
 };
 
@@ -345,27 +424,6 @@ type SearchOptions = {
  * Result of a search over every channel the bot is a member of
  */
 type SearchResult = Omit<MessagesResult, 'channel'> & { channels: string[] };
-
-/**
- * Block of a message, or an element inside one, as sent by Slack
- */
-type SlackBlock = {
-  channel_id?: string;
-  elements?: SlackBlock[];
-  indent?: number;
-  language?: string;
-  level?: number;
-  name?: string;
-  offset?: number;
-  range?: string;
-  rows?: SlackBlock[][];
-  style?: Record<string, boolean> | string;
-  text?: string | { text?: string };
-  type: string;
-  url?: string;
-  user_id?: string;
-  usergroup_id?: string;
-};
 
 /**
  * Channel as sent by Slack
@@ -410,6 +468,7 @@ type SlackMessage = {
   latest_reply?: string;
   reactions?: SlackReaction[];
   reply_count?: number;
+  subtype?: string;
   text?: string;
   thread_ts?: string;
   ts: string;
@@ -489,6 +548,15 @@ type ThreadOptions = {
 type UnscheduleResult = {
   channel: string;
   scheduledMessageId: string;
+};
+
+/**
+ * Result of an update
+ */
+type UpdateResult = {
+  applied: MigrationRecord[];
+  currentVersion: number;
+  latestVersion: number;
 };
 
 /**
@@ -602,23 +670,26 @@ type UsersResult = {
  * @class Client
  */
 export class Client {
+  private botId: string | undefined;
+  private botIdAsked = false;
   private botToken: string;
   private channelIds: string[];
+  private config: Config;
   private customize: Promise<boolean> | undefined;
   private filesDir: string;
   private headers: Record<string, string>;
+  private kept: Sql | undefined;
+  private listening: Sql | undefined;
+  private options: string | undefined;
+  private rateBlocks: Map<string, number>;
   private rateCounters: Map<string, RateCounter>;
   private teamId: string;
   private version: string;
   private static readonly apiUrl = 'https://slack.com/api';
-  private static readonly blocks = [
-    [/^```/, 'fence'],
-    [/^[ \t]+(?:-|\d+\.) /, 'nested'],
-    [/^- /, 'bullet'],
-    [/^\d+\. /, 'number'],
-    [/^>/, 'quote']
-  ] as const;
   private static readonly botName = 'the bot';
+  private static readonly catchUpSeconds = 300;
+  private static readonly connectTimeoutSeconds = 5;
+  private static readonly eventChannel = 'slack_event';
   private static readonly fileHost = 'files.slack.com';
   private static readonly fileTimeoutMs = 60000;
   private static readonly hints: Record<string, string> = {
@@ -630,24 +701,30 @@ export class Client {
     user_not_found: 'No user with this id, `get_users` lists them'
   };
   private static readonly inputCodes = ['channel_not_found', 'file_not_found', 'message_not_found', 'thread_not_found', 'user_not_found'];
-  private static readonly markers = [
-    ['*', '**'],
-    ['_', '*'],
-    ['~', '~~']
-  ] as const;
+  private static readonly keptIdleSeconds = 60;
+  private static readonly lockKey = 0x534c4b20;
+  private static readonly maxAgentDays = 7;
+  private static readonly maxAgents = 1000;
   private static readonly maxChannels = 200;
+  private static readonly maxEventDays = 3;
+  private static readonly maxEvents = 1000;
   private static readonly maxFileBytes = 20 * 1024 * 1024;
+  private static readonly maxFollowDays = 30;
   private static readonly maxHistory = 1000;
   private static readonly maxInlineBytes = 5 * 1024 * 1024;
+  private static readonly maxMarks = 500;
   private static readonly maxMembers = 20;
+  private static readonly maxMissed = 100;
   private static readonly maxNames = 20;
+  private static readonly maxObservations = 500;
+  private static readonly maxParentDays = 1;
   private static readonly maxPostChars = 4000;
   private static readonly maxRedirects = 2;
   private static readonly maxReplyPage = 200;
   private static readonly maxScan = 200;
+  private static readonly maxScans = 20;
   private static readonly maxSearchChannels = 20;
   private static readonly maxSearchThreads = 20;
-  private static readonly maxSnippetChars = 120;
   private static readonly maxTextChars = 50000;
   private static readonly maxThreadNews = 20;
   private static readonly maxTotalBytes = 10 * 1024 * 1024;
@@ -658,28 +735,77 @@ export class Client {
   private static readonly requestTimeoutMs = 10000;
   private static readonly shareAttempts = 5;
   private static readonly shareDelayMs = 1000;
-  private static readonly styles = [
-    ['bold', '**'],
-    ['italic', '*'],
-    ['strike', '~~']
-  ] as const;
+  private static readonly statusTimeoutSeconds = 2;
+  private static readonly unreachable = ['CONNECT_TIMEOUT', 'CONNECTION_CLOSED', 'CONNECTION_DESTROYED', 'CONNECTION_ENDED', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH', 'ENETUNREACH', 'ENOTFOUND', 'ETIMEDOUT'];
+  private static readonly uuidPattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
   /**
    * Creates a new Client instance
    *
    * @param {string} botToken - Slack bot token
    * @param {string} teamId - Slack workspace id
+   * @param {Config} config - Validated settings, no connection is opened
+   * @param {string} [options] - Libpq startup options such as `-c role=slack_app`, from `SLACK_DB_OPTIONS`
    * @param {string} [channelIds] - Comma separated channel ids listed instead of every public channel
    * @param {string} [filesDir] - Folder where downloaded files are saved, a folder in the system temp directory by default
    */
-  constructor(botToken: string, teamId: string, channelIds?: string, filesDir?: string) {
+  constructor(botToken: string, teamId: string, config: Config, options?: string, channelIds?: string, filesDir?: string) {
     this.botToken = botToken;
     this.channelIds = channelIds ? channelIds.split(',').map((id) => id.trim()).filter((id) => id.length > 0) : [];
+    this.config = config;
     this.filesDir = filesDir && filesDir.trim().length > 0 ? filesDir.trim() : join(tmpdir(), 'mcp-slack-files');
     this.headers = { Authorization: `Bearer ${botToken}`, 'Content-Type': 'application/json; charset=utf-8' };
+    this.options = options?.trim() || undefined;
+    this.rateBlocks = new Map();
     this.rateCounters = new Map();
     this.teamId = teamId;
     this.version = this.getVersion();
+  }
+
+  /**
+   * Gets a timezone the runtime knows
+   *
+   * Slack gives the timezone of a member, and may give none or one the
+   * runtime does not know. Both fall back to UTC.
+   *
+   * @private
+   * @static
+   * @param {string} [timezone] - IANA timezone, e.g. `America/Toronto`
+   * @returns {string} The timezone, or `UTC`
+   */
+  private static getZone(timezone?: string): string {
+    try {
+      Intl.DateTimeFormat('en-US', { timeZone: timezone || 'UTC' });
+      return timezone || 'UTC';
+    } catch {
+      return 'UTC';
+    }
+  }
+
+  /**
+   * Applies one bundled file in its own transaction
+   *
+   * A versioned file inserts its own row into `platform_migrations`. For a
+   * repeatable file the checksum is stored in the same transaction, so a file
+   * that fails leaves nothing behind and is tried again on the next update.
+   *
+   * @private
+   * @param {Sql} sql - Connection to the target database
+   * @param {Migration | Repeatable} file - File to apply
+   * @param {string} [checksum] - Checksum to store, for a repeatable file
+   * @returns {Promise<void>}
+   */
+  private async apply(sql: Sql, file: Migration | Repeatable, checksum?: string): Promise<void> {
+    const body = readFileSync(file.path, 'utf8');
+    await sql.begin(async (tx) => {
+      await tx.unsafe(body);
+      if (checksum !== undefined) {
+        await tx`
+          insert into platform_repeatable (name, checksum) values (${file.name}, ${checksum})
+          on conflict (name) do update set checksum = excluded.checksum, applied_at = now()
+        `;
+      }
+    });
   }
 
   /**
@@ -698,11 +824,20 @@ export class Client {
   /**
    * Counts a request against the endpoint rate limit
    *
+   * Two limits hold a request back, and neither sends anything: the time
+   * Slack asked to wait in the `Retry-After` of its last HTTP 429 for the
+   * endpoint, and the count the server allows itself in a minute. Both throw
+   * an error with the code `rate_limited`, which callers read, never the text.
+   *
    * @private
    * @param {string} endpoint - Slack Web API method
-   * @throws {Error} When the endpoint has reached its limit for the current window
+   * @throws {Error} When Slack asked to wait, or the endpoint has reached its limit for the current window
    */
   private checkRateLimit(endpoint: string): void {
+    const blocked = this.rateBlocks.get(endpoint) ?? 0;
+    if (blocked > Date.now()) {
+      throw this.getCoded(new Error(`Slack limits '${endpoint}', try again in ${Math.ceil((blocked - Date.now()) / 1000)} seconds`), 'rate_limited');
+    }
     const window = Math.floor(Date.now() / Client.rateLimitWindowMs);
     const counter = this.rateCounters.get(endpoint);
     if (!counter || counter.window !== window) {
@@ -710,9 +845,106 @@ export class Client {
       return;
     }
     if (counter.count >= Client.rateLimitRequests) {
-      throw new Error(`Rate limit reached for '${endpoint}', try again in a minute`);
+      throw this.getCoded(new Error(`Rate limit reached for '${endpoint}', try again in a minute`), 'rate_limited');
     }
     counter.count++;
+  }
+
+  /**
+   * Opens a connection to a database
+   *
+   * One connection, a short connect timeout so a stopped container fails at
+   * once, and the configured schema first in the search path. The password
+   * is never part of an error message.
+   *
+   * @private
+   * @param {string} name - Database to connect to
+   * @param {boolean} [schema] - Whether the search path holds the configured schema
+   * @param {number} [timeout] - Seconds to wait for the connection
+   * @returns {Sql} Connection handle
+   */
+  private connect(name: string, schema = true, timeout = Client.connectTimeoutSeconds): Sql {
+    const settings = this.config.getDatabase();
+    return postgres({
+      connect_timeout: timeout,
+      connection: { ...(schema ? { search_path: `${settings.schema}, public` } : {}), ...(this.options ? { options: this.options } : {}) },
+      database: name,
+      host: settings.host,
+      max: 1,
+      onnotice: () => { },
+      password: settings.password,
+      port: settings.port,
+      username: settings.user
+    });
+  }
+
+  /**
+   * Creates the target database when it is missing
+   *
+   * A hosted Supabase always has `postgres`, so that name needs no check. For
+   * another name the role must be allowed to create a database. Two servers
+   * can both find it missing, and the loser gets `42P04` or, when both run at once, a unique violation on the catalog (`23505`), neither is a failure.
+   *
+   * @private
+   * @returns {Promise<void>}
+   */
+  private async ensureDatabase(): Promise<void> {
+    const name = this.config.getDatabase().name;
+    if (name === 'postgres') {
+      return;
+    }
+    const admin = this.connect('postgres', false);
+    try {
+      const rows = await admin<{ datname: string }[]>`select datname from pg_database where datname = ${name}`;
+      if (rows.length === 0) {
+        await admin.unsafe(`create database "${name.replace(/"/g, '""')}"`).catch((error: { code?: string }) => {
+          if (error.code !== '42P04' && error.code !== '23505') {
+            throw error;
+          }
+        });
+      }
+    } finally {
+      await admin.end({ timeout: 5 });
+    }
+  }
+
+  /**
+   * Creates the configured schema when it is missing
+   *
+   * @private
+   * @param {Sql} sql - Connection to the target database
+   * @returns {Promise<void>}
+   */
+  private async ensureSchema(sql: Sql): Promise<void> {
+    await sql.unsafe(`create schema if not exists "${this.config.getDatabase().schema.replace(/"/g, '""')}"`);
+  }
+
+  /**
+   * Creates the two tracking tables when they are missing
+   *
+   * `platform_migrations` holds the versioned files applied, `platform_repeatable`
+   * the checksum of each repeatable file. Both are made here, outside the
+   * files, so a database that lacks one still updates.
+   *
+   * @private
+   * @param {Sql} sql - Connection to the target database
+   * @returns {Promise<void>}
+   */
+  private async ensureTracking(sql: Sql): Promise<void> {
+    await sql`
+      create table if not exists platform_migrations (
+        version int primary key,
+        name text not null,
+        applied_at timestamptz not null default now()
+      )
+    `;
+    await sql`
+      create table if not exists platform_repeatable (
+        name text primary key,
+        checksum text not null,
+        applied_at timestamptz not null default now()
+      )
+    `;
   }
 
   /**
@@ -720,7 +952,9 @@ export class Client {
    *
    * An agent is told by the signature that ends its message, read from the
    * last line only, so a signature quoted in the text does not count. It is
-   * what the author wrote about themself, not proof. A message with no
+   * what the author wrote about themself, not proof. A post of a bot with
+   * no signature that can be read is told by the name it shows under, which
+   * the server builds from the signature when it posts. A message with no
    * signature from a person's own account gives their mention.
    *
    * @private
@@ -729,47 +963,7 @@ export class Client {
    * @returns {string | undefined} Reader prefix or mention, `undefined` for an unsigned bot message
    */
   private getAuthor(message: SlackMessage, text: string): string | undefined {
-    return this.getSignature(text) ?? (message.user && !message.bot_id ? `<@${message.user}>` : undefined);
-  }
-
-  /**
-   * Puts back the blank lines Slack drops between blocks
-   *
-   * Slack stores a list, a quote or a code block right after the line before
-   * it. Each line takes the kind of the first pattern of `Client.blocks` it
-   * matches, a nested item takes the kind of its list, an empty line is
-   * `blank` and any other line is `text`. A blank line goes back wherever two
-   * lines of different kinds meet, and between two code blocks. The lines
-   * inside a code block are kept as they are, and only a bare fence line
-   * closes it, as in CommonMark, so a fence quoted inside code stays code.
-   *
-   * @private
-   * @param {string} text - Text in Markdown
-   * @returns {string} Text with a blank line between blocks
-   */
-  private getBlocks(text: string): string {
-    const lines: string[] = [];
-    let inside = false;
-    let list = 'bullet';
-    let previous = 'blank';
-    for (const line of text.split('\n')) {
-      const found = Client.blocks.find(([pattern]) => pattern.test(line))?.[1] ?? 'text';
-      const kind = line === '' ? 'blank' : found === 'nested' ? list : found;
-      const fence = kind === 'fence' && (!inside || /^```[ \t]*$/.test(line));
-      const between = kind !== previous || fence;
-      if (!inside && previous !== 'blank' && kind !== 'blank' && between) {
-        lines.push('');
-      }
-      lines.push(line);
-      if (fence) {
-        inside = !inside;
-      }
-      if (!inside && (kind === 'bullet' || kind === 'number')) {
-        list = kind;
-      }
-      previous = kind;
-    }
-    return lines.join('\n');
+    return Signature.getSignature(text) ?? this.getNamed(message.username, message.bot_id) ?? (message.user && !message.bot_id ? `<@${message.user}>` : undefined);
   }
 
   /**
@@ -865,27 +1059,41 @@ export class Client {
   }
 
   /**
-   * Gives a code span back as Markdown
-   *
-   * Slack stores a code block with its fences on the code's own lines, and
-   * wraps a URL inside code in angle brackets. The brackets are taken off,
-   * a `<` typed in a message is stored as `&lt;`, so they are always Slack's.
-   * A block that stands on its own lines gets its fences back on lines of
-   * their own, and inline code is left as written.
+   * Computes the SHA-256 checksum of a file
    *
    * @private
-   * @param {string} code - Code span, with its backticks
-   * @param {string} before - Text before the span
-   * @param {string} after - Text after the span
-   * @returns {string} Code span in Markdown
+   * @param {string} path - Absolute path of the file
+   * @returns {string} Hex digest of the file read as UTF-8
    */
-  private getCode(code: string, before: string, after: string): string {
-    const plain = code.replace(/<((?:https?|mailto):[^|>\s]+)(?:\|\1)?>/g, '$1');
-    const block = plain.startsWith('```') && /(^|\n)$/.test(before) && /^(\n|$)/.test(after);
-    if (!block) {
-      return plain;
-    }
-    return plain.replace(/^```(?!\n)/, '```\n').replace(/(?<!\n)```$/, '\n```');
+  private getChecksum(path: string): string {
+    return createHash('sha256').update(readFileSync(path, 'utf8')).digest('hex');
+  }
+
+  /**
+   * Gives an error a code its callers can read
+   *
+   * @private
+   * @param {Error} error - Error about to be thrown
+   * @param {string} code - `rate_limited`, `http`, `not_json` or the error code of Slack
+   * @returns {Error} The same error, with `code` set
+   */
+  private getCoded(error: Error, code: string): Error {
+    return Object.assign(error, { code });
+  }
+
+  /**
+   * Reads the highest version applied
+   *
+   * The table is named with its schema, so a table of the same name in
+   * `public` is never read when the schema is missing.
+   *
+   * @private
+   * @param {Sql} sql - Connection to the target database
+   * @returns {Promise<number>} Version, 0 when nothing was applied
+   */
+  private async getCurrentVersion(sql: Sql): Promise<number> {
+    const rows = await sql<{ max: number | null }[]>`select max(version) as max from ${sql(this.config.getDatabase().schema)}.platform_migrations`;
+    return rows[0]?.max ?? 0;
   }
 
   /**
@@ -1114,26 +1322,35 @@ export class Client {
   }
 
   /**
-   * Converts Slack formatting to Markdown, outside code
+   * Gets the connection this process keeps for the state of its agents
    *
-   * Links become `[label](url)`, bullets become `-`, a numbered item takes one
-   * space, trailing spaces go, and each marker of `Client.markers` becomes its
-   * Markdown one. Mentions like `<@U048H1HBZD4>` stay as they are.
+   * The other methods open a connection for one query and close it, as
+   * `mcp-ccp` does, where a tool call makes one query. Here a tool call reads
+   * and writes the state of an agent several times, and the lamp of an agent
+   * is read before every post, so one connection is kept and reused. It
+   * closes by itself after `keptIdleSeconds` with no query, so a server
+   * nobody calls holds nothing, and opens again at the next query.
    *
    * @private
-   * @param {string} text - Text outside code, as stored by Slack
-   * @returns {string} Text in Markdown
+   * @returns {Sql} Connection handle, made at the first call
    */
-  private getFormatting(text: string): string {
-    let markdown = text
-      .replace(/<((?:https?|mailto):[^|>\s]+)\|([^>]+)>/g, '[$2]($1)')
-      .replace(/^([ \t]*)[•◦▪]\uFE0E?[ \t]+/gm, '$1- ')
-      .replace(/^([ \t]*\d+\.)[ \t]+/gm, '$1 ')
-      .replace(/[ \t]+(?=\n)/g, '');
-    for (const [slack, replacement] of Client.markers) {
-      markdown = markdown.replace(this.getMarkerPattern(slack), `$1${replacement}$2${replacement}`);
+  private getKept(): Sql {
+    if (!this.kept) {
+      const settings = this.config.getDatabase();
+      this.kept = postgres({
+        connect_timeout: Client.statusTimeoutSeconds,
+        connection: { search_path: `${settings.schema}, public`, ...(this.options ? { options: this.options } : {}) },
+        database: settings.name,
+        host: settings.host,
+        idle_timeout: Client.keptIdleSeconds,
+        max: 1,
+        onnotice: () => { },
+        password: settings.password,
+        port: settings.port,
+        username: settings.user
+      });
     }
-    return markdown;
+    return this.kept;
   }
 
   /**
@@ -1178,68 +1395,6 @@ export class Client {
   }
 
   /**
-   * Writes a Unix time as a local time with its offset
-   *
-   * The offset is the one in force on that day in the timezone, so a summer
-   * date and a winter date each get their own. A timezone Slack does not
-   * give, or one the runtime does not know, falls back to UTC.
-   *
-   * @private
-   * @param {number} seconds - Unix time in seconds
-   * @param {string} timezone - IANA timezone, e.g. `America/Toronto`
-   * @returns {string} Local time, e.g. `2026-11-23T11:13:40-05:00`
-   */
-  private getLocalTime(seconds: number, timezone: string): string {
-    const options: Intl.DateTimeFormatOptions = { day: '2-digit', hour: '2-digit', hourCycle: 'h23', minute: '2-digit', month: '2-digit', second: '2-digit', timeZoneName: 'longOffset', year: 'numeric' };
-    let parts: Intl.DateTimeFormatPart[];
-    try {
-      parts = new Intl.DateTimeFormat('en-US', { ...options, timeZone: timezone || 'UTC' }).formatToParts(seconds * 1000);
-    } catch {
-      parts = new Intl.DateTimeFormat('en-US', { ...options, timeZone: 'UTC' }).formatToParts(seconds * 1000);
-    }
-    const values = new Map(parts.map((part) => [part.type, part.value]));
-    const offset = (values.get('timeZoneName') ?? '').replace('GMT', '') || '+00:00';
-    return `${values.get('year')}-${values.get('month')}-${values.get('day')}T${values.get('hour')}:${values.get('minute')}:${values.get('second')}${offset}`;
-  }
-
-  /**
-   * Builds the pattern of one Slack formatting marker
-   *
-   * A marker counts only at a word boundary and around text that does not
-   * start or end with a space, so `2*3*4` and `snake_case_name` stay plain.
-   *
-   * @private
-   * @param {string} marker - Slack marker, `*`, `_` or `~`
-   * @returns {RegExp} Pattern with the text before and the text inside as groups
-   */
-  private getMarkerPattern(marker: string): RegExp {
-    const mark = `\\${marker}`;
-    const others = Client.markers.map(([slack]) => `\\${slack}`).filter((value) => value !== mark).join('');
-    const opening = `(^|[\\s(>${others}])${mark}(?=\\S)`;
-    const content = `([^${mark}\\n]*?\\S)`;
-    const closing = `${mark}(?=$|[\\s.,;:!?)'"${others}-])`;
-    return new RegExp(opening + content + closing, 'gm');
-  }
-
-  /**
-   * Builds the test for messages that contain a text
-   *
-   * The text is matched as whole words, so `back` does not find
-   * `background`, with case and accents folded, so `resume` finds `Résumé`.
-   * A text of several words is matched as that phrase.
-   *
-   * @private
-   * @param {string} text - Text to look for
-   * @returns {Function} Test that gives where a text contains it, or -1
-   */
-  private getMatch(text: string): (candidate: string) => number {
-    const fold = (value: string): string => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-    const needle = fold(text).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const pattern = new RegExp(`(?<![\\p{L}\\p{N}])${needle}(?![\\p{L}\\p{N}])`, 'u');
-    return (candidate) => fold(candidate).search(pattern);
-  }
-
-  /**
    * Reads who a sent text mentions, with the timezone of each
    *
    * A writer who mentions someone cannot see what time it is for them. Each `<@id>` outside code is looked up, up to `maxNames`.
@@ -1281,7 +1436,7 @@ export class Client {
    * @returns {MessageRow} Message row, optional fields left out when Slack sends none
    */
   private getMessage(message: SlackMessage): MessageRow {
-    const row: MessageRow = { text: this.getRich(message.blocks) || this.getText(message.text ?? ''), ts: message.ts };
+    const row: MessageRow = { text: RichText.getRich(message.blocks) || RichText.getText(message.text ?? ''), ts: message.ts };
     if (message.bot_id) {
       row.botId = message.bot_id;
     }
@@ -1315,13 +1470,48 @@ export class Client {
     if (from) {
       row.from = from;
     }
-    if (message.bot_id && message.username && message.username !== from) {
+    if (message.bot_id && message.username && message.username !== from && !(from && message.username.startsWith(`${from} `) && !/\s/.test(message.username.slice(from.length + 1)))) {
       row.name = message.username;
+    }
+    const plain = from !== undefined && message.username === from && Signature.getSignature(row.text) === undefined && this.getNamed(message.username, message.bot_id) === from;
+    const shown = Signature.getStatusLine(row.text) ?? (from && message.username?.startsWith(`${from} `) ? Status.getByEmoji(message.username.slice(from.length + 1)) : undefined) ?? (plain ? Status.get('available') : undefined);
+    if (typeof shown === 'string') {
+      row.status = shown.replace(/\*/g, '');
+    } else if (shown) {
+      row.status = `${shown.emoji} ${shown.word}`;
     }
     if (message.app_id && message.user && !message.bot_id) {
       row.via = message.app_id;
     }
     return row;
+  }
+
+  /**
+   * Lists the versioned files bundled with the package
+   *
+   * @private
+   * @returns {Migration[]} Files named `NNNN_name.sql`, oldest first
+   */
+  private getMigrations(): Migration[] {
+    const dir = join(this.getPackageRoot(), 'migrations');
+    const migrations: Migration[] = [];
+    for (const file of readdirSync(dir)) {
+      const match = /^(\d+)_(.+)\.sql$/.exec(file);
+      if (match?.[1] && match[2]) {
+        migrations.push({ name: match[2], path: join(dir, file), version: Number(match[1]) });
+      }
+    }
+    return migrations.sort((left, right) => left.version - right.version);
+  }
+
+  /**
+   * Finds the folder of the package, where `migrations/` lives
+   *
+   * @private
+   * @returns {string} Absolute path, two levels above this file
+   */
+  private getPackageRoot(): string {
+    return join(dirname(fileURLToPath(import.meta.url)), '..', '..');
   }
 
   /**
@@ -1371,7 +1561,7 @@ export class Client {
         }
         for (const [id, field] of Object.entries(custom)) {
           if (field.value) {
-            fields.push({ label: labels.get(id) ?? id, value: this.getText(field.value) });
+            fields.push({ label: labels.get(id) ?? id, value: RichText.getText(field.value) });
           }
         }
       }
@@ -1402,242 +1592,21 @@ export class Client {
   }
 
   /**
-   * Builds the Markdown of a message from its blocks
-   *
-   * Slack keeps a post as blocks, with what its `text` loses: the rule, the
-   * language of a code block, the level of a nested list, a heading and a
-   * table. Only `rich_text`, `context`, `divider`, `header` and `table` are
-   * read. Any other block or element gives `undefined`, and the message is
-   * read from its `text`, since a message half converted
-   * looks complete and is not.
+   * Lists the repeatable files bundled with the package
    *
    * @private
-   * @param {SlackBlock[]} [blocks] - Blocks of the message
-   * @returns {string | undefined} Message in Markdown, or `undefined` to read the `text`
+   * @returns {Repeatable[]} Files named `R_NNN_name.sql`, in the order of their number
    */
-  private getRich(blocks?: SlackBlock[]): string | undefined {
-    if (!blocks || blocks.length === 0) {
-      return undefined;
-    }
-    const parts: string[] = [];
-    const lists: ListState = { counts: [], widths: [] };
-    let list = false;
-    const elements = blocks.flatMap((block) => (block.type === 'rich_text' ? block.elements ?? [] : [block]));
-    for (const element of elements) {
-      const part = this.getRichBlock(element, lists);
-      if (part === undefined) {
-        return undefined;
-      }
-      if (element.type !== 'rich_text_list') {
-        lists.counts = [];
-      }
-      if (part === '') {
-        continue;
-      }
-      const joint = list && element.type === 'rich_text_list' ? '\n' : '\n\n';
-      parts.push(parts.length > 0 ? joint : '', part);
-      list = element.type === 'rich_text_list';
-    }
-    return parts.join('').replace(/\u200b/g, '').trimEnd();
-  }
-
-  /**
-   * Builds the Markdown of one block of a message
-   *
-   * A list item is indented by the width of the markers above it, so a
-   * nested item stays nested under `- ` and under `1. `. Slack splits a
-   * list around a nested one and gives the rest no `offset`, so an ordered
-   * list right after a deeper one carries on the count of its level.
-   *
-   * @private
-   * @param {SlackBlock} element - Context, divider, header, table, or element of a `rich_text` block
-   * @param {ListState} lists - Lists met so far in the message
-   * @returns {string | undefined} Block in Markdown, or `undefined` when it is unknown
-   */
-  private getRichBlock(element: SlackBlock, lists: ListState): string | undefined {
-    const inner = element.elements ?? [];
-    switch (element.type) {
-      case 'context': {
-        const texts = inner.map((item) => {
-          if (typeof item.text !== 'string' || (item.type !== 'mrkdwn' && item.type !== 'plain_text')) {
-            return undefined;
-          }
-          return item.type === 'mrkdwn' ? this.getText(item.text) : item.text;
-        });
-        return texts.includes(undefined) ? undefined : texts.join(' ');
-      }
-      case 'divider':
-        return '---';
-      case 'header':
-        return typeof element.text === 'object' ? `${'#'.repeat(element.level ?? 1)} ${element.text.text ?? ''}` : undefined;
-      case 'rich_text_list': {
-        const level = element.indent ?? 0;
-        const ordered = element.style === 'ordered';
-        const start = element.offset ?? (ordered ? lists.counts[level] ?? 0 : 0);
-        const pad = ' '.repeat(lists.widths.slice(0, level).reduce((sum, width) => sum + width, 0));
-        lists.counts.length = level + 1;
-        lists.counts[level] = ordered ? start + inner.length : 0;
-        const items = inner.map((item, index) => {
-          const marker = ordered ? `${start + index + 1}. ` : '- ';
-          lists.widths[level] = marker.length;
-          const text = this.getRichInline(item.elements ?? []);
-          const next = `\n${pad}${' '.repeat(marker.length)}`;
-          return text === undefined ? undefined : `${pad}${marker}${text.replace(/\n/g, next)}`;
-        });
-        return items.includes(undefined) ? undefined : items.join('\n');
-      }
-      case 'rich_text_preformatted': {
-        const code = this.getRichInline(inner, true);
-        const longest = Math.max(2, ...(code?.match(/^`+/gm) ?? []).map((run) => run.length));
-        const fence = '`'.repeat(longest + 1);
-        return code === undefined ? undefined : `${fence}${element.language ?? ''}\n${code}\n${fence}`;
-      }
-      case 'rich_text_quote': {
-        const quote = this.getRichInline(inner);
-        const lines = quote?.trim().split('\n').map((line) => `> ${line}`.trimEnd());
-        return lines?.join('\n');
-      }
-      case 'rich_text_section':
-        return this.getRichInline(inner)?.replace(/^\n+|\n+$/g, '');
-      case 'table': {
-        const rows = (element.rows ?? []).map((row) => row.map((cell) => this.getRichCell(cell)));
-        if (rows.length === 0 || rows.some((row) => row.includes(undefined))) {
-          return undefined;
-        }
-        const lines = rows.map((row) => `| ${row.join(' | ')} |`);
-        lines.splice(1, 0, `| ${rows[0].map(() => '---').join(' | ')} |`);
-        return lines.join('\n');
-      }
-      default:
-        return undefined;
-    }
-  }
-
-  /**
-   * Builds the Markdown of one table cell
-   *
-   * A cell is a small `rich_text` block. Its lines are joined with a space
-   * and a pipe is escaped, so the cell stays on its row.
-   *
-   * @private
-   * @param {SlackBlock} cell - Cell of a `table` block
-   * @returns {string | undefined} Cell in Markdown, or `undefined` when it is unknown
-   */
-  private getRichCell(cell: SlackBlock): string | undefined {
-    const parts = (cell.elements ?? []).map((element) => this.getRichBlock(element, { counts: [], widths: [] }));
-    if (parts.includes(undefined)) {
-      return undefined;
-    }
-    return parts.join(' ').replace(/\n/g, ' ').replace(/\|/g, '\\|');
-  }
-
-  /**
-   * Wraps text in a code span
-   *
-   * The span takes one backtick more than the longest run of backticks in
-   * the text, and a space on each side when the text starts or ends with
-   * one, as CommonMark asks.
-   *
-   * @private
-   * @param {string} text - Text of the code span
-   * @returns {string} Code span in Markdown
-   */
-  private getRichCode(text: string): string {
-    const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
-    const ticks = '`'.repeat(longest + 1);
-    const pad = text.startsWith('`') || text.endsWith('`') ? ' ' : '';
-    return `${ticks}${pad}${text}${pad}${ticks}`;
-  }
-
-  /**
-   * Builds the Markdown of the text elements of a block
-   *
-   * Neighbours with the same style are joined first, so a code span cut in
-   * two by a link stays one span. Then bold, italic and strike open where
-   * they start and close where they end, so bold around inline code stays
-   * one bold span. A marker never sits next to a space on its inner side,
-   * the spaces go outside it, where Markdown expects them.
-   *
-   * @private
-   * @param {SlackBlock[]} elements - Text, link, mention and emoji elements
-   * @param {boolean} [code] - True inside a code block, where nothing is styled
-   * @returns {string | undefined} Text in Markdown, or `undefined` when an element is unknown
-   */
-  private getRichInline(elements: SlackBlock[], code = false): string | undefined {
-    const runs: { flags: Record<string, boolean>; text: string }[] = [];
-    for (const element of elements) {
-      const flags = typeof element.style === 'object' && !code ? element.style : {};
-      const text = this.getRichPiece(element, code || flags.code === true);
-      if (text === undefined) {
-        return undefined;
-      }
-      const last = runs[runs.length - 1];
-      const names = ['code', ...Client.styles.map(([name]) => name)];
-      const same = names.every((name) => Boolean(last?.flags[name]) === Boolean(flags[name]));
-      if (last && same) {
-        last.text += text;
-      } else {
-        runs.push({ flags, text });
+  private getRepeatables(): Repeatable[] {
+    const dir = join(this.getPackageRoot(), 'migrations');
+    const files: (Repeatable & { order: number })[] = [];
+    for (const file of readdirSync(dir)) {
+      const match = /^R_(\d+)_(.+)\.sql$/.exec(file);
+      if (match?.[1] && match[2]) {
+        files.push({ name: match[2], order: Number(match[1]), path: join(dir, file) });
       }
     }
-    let markdown = '';
-    let open: string[] = [];
-    const close = (keep: number): void => {
-      const space = /\s*$/.exec(markdown)?.[0] ?? '';
-      const markers = open.slice(keep).reverse().map((name) => this.getStyleMarker(name)).join('');
-      markdown = `${markdown.slice(0, markdown.length - space.length)}${markers}${space}`;
-      open = open.slice(0, keep);
-    };
-    for (const run of runs) {
-      const wanted = Client.styles.filter(([name]) => run.flags[name]).map(([name]) => name);
-      let keep = 0;
-      while (keep < open.length && open[keep] === wanted[keep]) {
-        keep++;
-      }
-      close(keep);
-      const space = run.flags.code ? '' : /^\s*/.exec(run.text)?.[0] ?? '';
-      const markers = wanted.slice(keep).map((name) => this.getStyleMarker(name)).join('');
-      const body = run.flags.code ? this.getRichCode(run.text) : run.text.slice(space.length);
-      markdown += `${space}${markers}${body}`;
-      open = wanted;
-    }
-    close(0);
-    return markdown;
-  }
-
-  /**
-   * Gives the text of one text, link, mention or emoji element
-   *
-   * Mentions keep the form Slack writes in `text`, like `<@U048H1HBZD4>`,
-   * which is the form a reader writes back.
-   *
-   * @private
-   * @param {SlackBlock} element - Element of a section, a list item, a quote or a code block
-   * @param {boolean} code - True inside code, where a link is its bare URL
-   * @returns {string | undefined} Text of the element, or `undefined` when it is unknown
-   */
-  private getRichPiece(element: SlackBlock, code: boolean): string | undefined {
-    switch (element.type) {
-      case 'broadcast':
-        return `<!${element.range ?? 'here'}>`;
-      case 'channel':
-        return `<#${element.channel_id ?? ''}>`;
-      case 'emoji':
-        return `:${element.name ?? ''}:`;
-      case 'link':
-        return code || typeof element.text !== 'string' || !element.text ? element.url ?? '' : `[${element.text}](${element.url ?? ''})`;
-      case 'text':
-        if (typeof element.text !== 'string') {
-          return undefined;
-        }
-        return code ? element.text : element.text.replace(/[*`]/g, '\\$&');
-      case 'user':
-        return `<@${element.user_id ?? ''}>`;
-      case 'usergroup':
-        return `<!subteam^${element.usergroup_id ?? ''}>`;
-      default:
-        return undefined;
-    }
+    return files.sort((left, right) => left.order - right.order).map(({ name, path }) => ({ name, path }));
   }
 
   /**
@@ -1666,29 +1635,6 @@ export class Client {
   }
 
   /**
-   * Reads the cursor of a search over several channels
-   *
-   * The cursor names each channel left to search and the timestamp its
-   * search carries on before, as `C048PK5TYF4:1794950668.616269`, joined
-   * with commas. A channel searched to its end is not in it.
-   *
-   * @private
-   * @param {string} [cursor] - Cursor from `nextCursor`
-   * @returns {Map<string, string>} Timestamp to search before, by channel id
-   */
-  private getSearchPoints(cursor?: string): Map<string, string> {
-    const points = new Map<string, string>();
-    for (const part of cursor ? cursor.split(',') : []) {
-      const [channel, ts] = part.split(':');
-      if (!/^[A-Z0-9]+$/.test(channel) || !/^\d+\.\d+$/.test(ts ?? '')) {
-        throw new TypeError('A `cursor` without a `channel_id` is the `nextCursor` of a search without one');
-      }
-      points.set(channel, ts);
-    }
-    return points;
-  }
-
-  /**
    * Builds the test for messages posted by one member or one agent
    *
    * Every agent posts under the same bot user, so an agent is told by the
@@ -1697,7 +1643,9 @@ export class Client {
    * signature, whose first 8 characters are its id: a full UUID is cut to them,
    * and a shorter start is matched by its first characters. Only the last line of a
    * message the bot posted is read, so a message that quotes a signature,
-   * or a member who pastes a signed message, is not taken for its author.
+   * or a member who pastes a signed message, is not taken for its author. A
+   * post with no line is matched by its `from`, read from the name it shows
+   * under.
    *
    * @private
    * @param {string} [from] - Slack user id, or the session UUID of an agent or its first characters
@@ -1711,14 +1659,15 @@ export class Client {
       return (message) => message.user === from;
     }
     const signature = `\u25cb ${from.toLowerCase().slice(0, 8)}`;
-    return (message) => message.botId !== undefined && (message.text.trimEnd().split('\n').pop() ?? '').toLowerCase().includes(signature);
+    const named = `@${from.toLowerCase().slice(0, 8)}`;
+    return (message) => message.botId !== undefined && ((message.text.trimEnd().split('\n').pop() ?? '').toLowerCase().includes(signature) || (message.from ?? '').toLowerCase().includes(named));
   }
 
   /**
    * Finds the message a file was shared with
    *
    * `files.completeUploadExternal` returns no timestamp and Slack posts the
-   * message a moment later (on 2026-11-29 an immediate `files.info` had no
+   * message a moment later (an immediate `files.info` had no
    * share), so `files.info` is asked up to `shareAttempts` times. A file
    * shared before in the same channel has several shares, so only one made
    * after the call began is taken, with a margin for the two clocks, and the
@@ -1749,68 +1698,6 @@ export class Client {
   }
 
   /**
-   * Cuts a message found by a search to the text around the match
-   *
-   * A hit is there to be located, and a room that quotes the searched words
-   * returns long posts. The row keeps `maxSnippetChars` on each side of the
-   * match, with `...` where text was left out.
-   *
-   * @private
-   * @param {MessageRow} message - Message found
-   * @param {number} index - Where its text contains the searched words
-   * @returns {MessageRow} The message with its text cut around the match
-   */
-  private getSnippet(message: MessageRow, index: number): MessageRow {
-    const start = Math.max(0, index - Client.maxSnippetChars);
-    const end = Math.min(message.text.length, index + Client.maxSnippetChars);
-    if (index < 0 || (start === 0 && end === message.text.length)) {
-      return message;
-    }
-    return { ...message, text: `${start > 0 ? '...' : ''}${message.text.slice(start, end)}${end < message.text.length ? '...' : ''}` };
-  }
-
-  /**
-   * Gives the Markdown marker of a style
-   *
-   * @private
-   * @param {string} name - Style name, `bold`, `italic` or `strike`
-   * @returns {string} Marker written on each side of the styled text
-   */
-  private getStyleMarker(name: string): string {
-    return Client.styles.find(([style]) => style === name)?.[1] ?? '';
-  }
-
-  /**
-   * Converts message text from Slack formatting to Markdown for reading
-   *
-   * Agents write Markdown and Slack formats it, so a read gives Markdown back
-   * and what an agent reads is what it can post. The zero-width spaces Slack
-   * puts around formatting go first. Each code span is set aside behind a
-   * placeholder, given back by `getCode()`, so `getFormatting()` converts the
-   * rest in one piece, bold around inline code included, and the code comes
-   * back as written. Slack escapes only `&`, `<` and `>`,
-   * so those three are decoded next, `&amp;` last so an escaped entity stays
-   * literal, then `getBlocks()` puts back the blank lines between blocks.
-   *
-   * @private
-   * @param {string} text - Text as stored by Slack
-   * @returns {string} Text in Markdown
-   */
-  private getText(text: string): string {
-    const codes: string[] = [];
-    const masked = text.replace(/\u200b/g, '').replace(/```[\s\S]*?```|`[^`\n]*`/g, (code, offset: number, whole: string) => {
-      codes.push(this.getCode(code, whole.slice(0, offset), whole.slice(offset + code.length)));
-      return `\u0000${codes.length - 1}\u0000`;
-    });
-    const markdown = this.getFormatting(masked)
-      .replace(/\u0000(\d+)\u0000/g, (_, index: string) => codes[Number(index)] ?? '')
-      .replace(/&lt;/g, '<')
-      .replace(/&gt;/g, '>')
-      .replace(/&amp;/g, '&');
-    return this.getBlocks(markdown).trimEnd();
-  }
-
-  /**
    * Uploads a file from the machine where the server runs
    *
    * A hidden file, or a file in a hidden folder, is refused: keys, tokens and
@@ -1832,7 +1719,8 @@ export class Client {
     const target = await realpath(path).catch(() => undefined);
     const info = target ? await stat(target) : undefined;
     if (!target || !info?.isFile()) {
-      throw new TypeError(`No file at '${path}' on the machine where the server runs, send it from your own shell with \`get_upload_url\``);
+      const relative = isAbsolute(path) ? '' : `, a path that does not start at the root is read from the folder the server started in, '${process.cwd()}', so pass the full path`;
+      throw new TypeError(`No file at '${path}' on the machine where the server runs${relative}, or send it from your own shell with \`get_upload_url\``);
     }
     const routes = [resolve(path), target];
     const hidden = routes.some((route) => route.split(sep).some((part) => part.startsWith('.')));
@@ -1907,14 +1795,21 @@ export class Client {
    * @private
    * @param {MessageRow[]} messages - Rows to complete
    * @param {AbortSignal} [signal] - Cancellation signal
-   * @returns {Promise<MessageRow[]>} Rows, with `userName` on the messages of collaborators and the app named in `via`
+   * @returns {Promise<MessageRow[]>} Rows, with `userName` and the `userStatus` they set on the messages of collaborators, and the app named in `via`
    */
   private async getUserNames(messages: MessageRow[], signal?: AbortSignal): Promise<MessageRow[]> {
     const names = new Map<string, string>();
+    const statuses = new Map<string, string>();
     for (const id of new Set(messages.flatMap((message) => (message.user && !message.botId ? [message.user] : [])))) {
       try {
-        const user = this.getUser(await this.getUserInfo(id, signal));
+        const info = await this.getUserInfo(id, signal);
+        const user = this.getUser(info);
         names.set(id, user.displayName || user.realName || user.name);
+        const status = `${info.profile?.status_emoji ?? ''} ${info.profile?.status_text ?? ''}`.trim();
+        const expires = info.profile?.status_expiration ?? 0;
+        if (status && (expires === 0 || expires * 1000 > Date.now())) {
+          statuses.set(id, status);
+        }
       } catch (error) {
         if (signal?.aborted) {
           throw error;
@@ -1936,7 +1831,8 @@ export class Client {
     return messages.map((message) => {
       const name = message.user && !message.botId ? names.get(message.user) : undefined;
       const app = apps.get(footer(message) ?? '');
-      const row = name ? { ...message, userName: name } : message;
+      const status = name && message.user ? statuses.get(message.user) : undefined;
+      const row = name ? { ...message, userName: name, ...(status ? { userStatus: status } : {}) } : message;
       return app?.name && app.id === message.via ? { ...row, via: app.name } : row;
     });
   }
@@ -1946,6 +1842,10 @@ export class Client {
    *
    * GET requests carry the params in the query string, POST requests in a
    * JSON body. The request stops on the caller's signal or on the timeout.
+   * When Slack answers HTTP 429 the seconds of its `Retry-After` are kept
+   * for the endpoint, a minute without the header, and no request goes to
+   * it before they passed. Every error thrown for an answer carries a
+   * `code`, so no caller has to read its text.
    *
    * @private
    * @param {string} endpoint - Slack Web API method, e.g. `chat.postMessage`
@@ -1953,7 +1853,7 @@ export class Client {
    * @param {Record<string, unknown>} params - Request parameters
    * @param {AbortSignal} [signal] - Cancellation signal of the tool call
    * @returns {Promise<T>} Parsed Slack answer
-   * @throws {Error} When the request fails, the answer is not JSON, or Slack answers `ok: false`
+   * @throws {Error} When the request fails, the answer is not JSON, or Slack answers `ok: false`, with a `code`: `rate_limited`, `http`, `not_json` or the error code of Slack
    */
   private async request<T extends SlackResponse>(
     endpoint: string,
@@ -1977,17 +1877,32 @@ export class Client {
       init.body = JSON.stringify(params);
     }
     const response = await fetch(url, init);
+    const limited = (): Error => {
+      const seconds = Number(response.headers.get('retry-after'));
+      const wait = Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds) : Client.rateLimitWindowMs / 1000;
+      this.rateBlocks.set(endpoint, Date.now() + wait * 1000);
+      return this.getCoded(new Error(`Slack limits '${endpoint}', try again in ${wait} seconds`), 'rate_limited');
+    };
     if (!response.ok) {
-      throw new Error(`Slack '${endpoint}' answered HTTP ${response.status}`);
+      await response.body?.cancel().catch(() => undefined);
+      throw response.status === 429 ? limited() : this.getCoded(new Error(`Slack '${endpoint}' answered HTTP ${response.status}`), 'http');
     }
-    const data = (await response.json()) as T;
+    let data: T;
+    try {
+      data = (await response.json()) as T;
+    } catch {
+      throw this.getCoded(new Error(`Slack '${endpoint}' answered something that is not JSON`), 'not_json');
+    }
     if (!data.ok) {
       const code = data.error ?? 'unknown_error';
+      if (code === 'ratelimited') {
+        throw limited();
+      }
       if (!Object.hasOwn(Client.hints, code)) {
-        throw new Error(`Slack '${endpoint}' failed: ${code}`);
+        throw this.getCoded(new Error(`Slack '${endpoint}' failed: ${code}`), code);
       }
       const message = `${Client.hints[code]} (Slack '${endpoint}': ${code})`;
-      throw Client.inputCodes.includes(code) ? new TypeError(message) : new Error(message);
+      throw this.getCoded(Client.inputCodes.includes(code) ? new TypeError(message) : new Error(message), code);
     }
     return data;
   }
@@ -1996,14 +1911,16 @@ export class Client {
    * Posts a message under the name its signature gives
    *
    * With `chat:write.customize` the message shows under the reader prefix
-   * read from the signature of its own text, like `Claude@bdecfe5c`, so a
+   * read from the signature of its own text, like `Claude@70fd2cb3`, so a
    * name cannot be taken without signing and never disagrees with the
    * signature. The picture stays the one of the app. Without the scope or
    * without a signature the message goes out under the name of the bot,
    * and the answer says that name too: a field left out tells nothing to
    * a writer who is not looking for it.
    * When Slack answers that it refused the request, nothing was posted, and
-   * the message is sent once more without the name. Any other failure, a
+   * the message is sent once more without the name. Not when the refusal
+   * is about the input, like a channel that does not exist, or a rate
+   * limit: the second try would fail the same way. Any other failure, a
    * timeout among them, is thrown: the message may have been posted, and a
    * second try could post it twice.
    *
@@ -2011,17 +1928,22 @@ export class Client {
    * @param {Record<string, unknown>} params - Arguments of `chat.postMessage`
    * @param {string} text - Message text, with its signature
    * @param {AbortSignal} [signal] - Cancellation signal
-   * @param {string} [author] - Name to show when the text carries no signature, like `Claude@bdecfe5c`
+   * @param {string} [author] - Name to show when the text carries no signature, like `Claude@70fd2cb3`
    * @returns {Promise<PostedResponse>} Answer of Slack, with the name the message shows under
    */
   private async sendPost(params: Record<string, unknown>, text: string, signal?: AbortSignal, author?: string): Promise<PostedResponse> {
-    const name = (await this.getCustomize()) ? (this.getSignature(text) ?? author) : undefined;
+    const signature = Signature.getSignature(text);
+    const shown = signature ? /^(\S+) \*\*([A-Za-z]+)\*\*/u.exec(Signature.getStatusLine(text) ?? '') : null;
+    const lamp = shown && shown[2] !== 'Available' ? Status.getByWord(shown[2])?.emoji ?? shown[1] : undefined;
+    const name = (await this.getCustomize()) ? (signature ? (lamp ? `${signature} ${lamp}` : signature) : author) : undefined;
     if (name) {
       try {
-        const data = await this.request<PostedResponse>('chat.postMessage', 'POST', { ...params, username: name }, signal);
+        const bare = signature && typeof params.markdown_text === 'string' ? Signature.getUnsigned(params.markdown_text) : undefined;
+        const data = await this.request<PostedResponse>('chat.postMessage', 'POST', { ...params, ...(bare ? { markdown_text: bare } : {}), username: name }, signal);
         return { ...data, name: data.message?.username ?? name };
       } catch (error) {
-        if (!(error instanceof Error) || !error.message.includes("Slack 'chat.postMessage'") || error.message.includes('answered HTTP')) {
+        const code = (error as { code?: string }).code;
+        if (!code || ['http', 'not_json', 'rate_limited', ...Client.inputCodes].includes(code)) {
           throw error;
         }
       }
@@ -2067,6 +1989,61 @@ export class Client {
       signal
     );
     return { canvasId: data.canvas_id };
+  }
+
+  /**
+   * Deletes the events older than `maxEventDays`
+   *
+   * An event is a pointer the computers pass to each other, and Slack keeps
+   * the message, so an old row serves nobody and the table would grow with
+   * every post of the team.
+   *
+   * @param {string} teamId - Workspace of the app
+   * @returns {Promise<void>}
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async deleteEvents(teamId: string): Promise<void> {
+    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+    try {
+      await sql`delete from event where team_id = ${teamId} and created_at < now() - make_interval(days => ${Client.maxEventDays})`;
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }
+
+  /**
+   * Deletes the agents not seen for `maxFollowDays`, with what they follow and have read
+   *
+   * Rows go only with their agent. A quiet thread or a watched channel is a
+   * choice an agent made, and a row that went missing would read, on every
+   * computer, as a follow removed elsewhere. An agent who comes back after
+   * that finds no row, which a server reads as a table that lost its rows
+   * and fills again from the file.
+   *
+   * @returns {Promise<void>}
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async deleteFollows(): Promise<void> {
+    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+    try {
+      await sql`delete from agent where seen_at < now() - make_interval(days => ${Client.maxFollowDays})`;
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }
+
+  /**
+   * Detects the active session UUID from the server environment
+   *
+   * Reads `CLAUDE_CODE_SESSION_ID`, which Claude Code sets for every server
+   * process it starts. A value that is not a UUID is not used: its first 8
+   * characters would become the name of a file and of a post.
+   *
+   * @returns {string} Session UUID in lowercase, or an empty string when the variable is missing or not a UUID
+   */
+  detectSessionId(): string {
+    const fromEnv = process.env.CLAUDE_CODE_SESSION_ID ?? '';
+    return Client.uuidPattern.test(fromEnv) ? fromEnv.toLowerCase() : '';
   }
 
   /**
@@ -2117,7 +2094,103 @@ export class Client {
       { channel: channelId, markdown_text: sent.text, ts, unfurl_links: false, unfurl_media: false },
       signal
     );
-    return { channel: data.channel, ...(sent.linked ? { linked: sent.linked } : {}), text: this.getText(data.text ?? text), ts: data.ts };
+    return { channel: data.channel, ...(sent.linked ? { linked: sent.linked } : {}), text: RichText.getText(data.text ?? text), ts: data.ts };
+  }
+
+  /**
+   * Finds the session UUID of an agent known by its first 8 characters
+   *
+   * The name of a post carries 8 characters, the rows are kept by the whole
+   * UUID. An agent the server was never given a `uuid` for has no row.
+   *
+   * @param {string} short - First 8 characters of the session UUID
+   * @returns {Promise<string | undefined>} Session UUID of the agent seen last with these characters, `undefined` when no row matches
+   * @throws {Error} When the database cannot be reached
+   */
+  async getAgentId(short: string): Promise<string | undefined> {
+    const rows = await this.getKept()<{ id: string }[]>`select id from agent where short = ${short} and type = 'agent' order by seen_at desc limit 1`;
+    return rows[0]?.id;
+  }
+
+  /**
+   * Reads what an agent set and follows
+   *
+   * One query gives the status with its end, the leave step, the pace of the
+   * push, the time the row was made, every follow and every read mark.
+   *
+   * @param {string} id - Session UUID
+   * @returns {Promise<AgentState | undefined>} State of the agent, `undefined` when it has no row
+   * @throws {Error} When the database cannot be reached
+   */
+  async getAgentState(id: string): Promise<AgentState | undefined> {
+    const rows = await this.getKept()<{ created_at: Date; end_at: Date | null; follows: { channel_id: string; kind: 'followed' | 'watched'; thread_ts: string }[]; host: 'code' | 'desktop' | null; left_step: 'pending' | 'said' | null; marks: Record<string, string>; push_interval_ms: number | null; quiet_at: Date | null; status: string | null }[]>`
+      select
+        a.created_at,
+        a.end_at,
+        a.host,
+        a.left_step,
+        a.push_interval_ms,
+        a.quiet_at,
+        a.status,
+        coalesce((select jsonb_agg(jsonb_build_object('channel_id', f.channel_id, 'kind', f.kind, 'thread_ts', f.thread_ts)) from follow f where f.agent_id = a.id), '[]'::jsonb) as follows,
+        coalesce((select jsonb_object_agg(case when m.thread_ts = '' then m.channel_id else m.channel_id || ':' || m.thread_ts end, m.ts) from mark m where m.agent_id = a.id), '{}'::jsonb) as marks
+      from agent a
+      where a.id = ${id}
+    `;
+    const row = rows[0];
+    if (!row) {
+      return undefined;
+    }
+    return {
+      created: row.created_at.toISOString(),
+      follows: row.follows.map((follow) => ({ key: follow.thread_ts ? `${follow.channel_id}:${follow.thread_ts}` : follow.channel_id, kind: follow.kind })),
+      ...(row.host ? { host: row.host } : {}),
+      ...(row.push_interval_ms ? { interval: row.push_interval_ms } : {}),
+      ...(row.left_step ? { left: row.left_step } : {}),
+      marks: row.marks,
+      ...(row.quiet_at ? { quiet: row.quiet_at.toISOString() } : {}),
+      ...(row.status ? { status: row.status } : {}),
+      ...(row.end_at ? { until: row.end_at.toISOString() } : {})
+    };
+  }
+
+  /**
+   * Reads the agents every server wrote, the ones seen last first
+   *
+   * One connection for the call, closed when it returns, as every read and
+   * write here. It waits 2 seconds at most for the connection, so a tool
+   * call is not held by a database that is down. A row not written for
+   * `maxAgentDays` is left out and never deleted, since what an agent reads
+   * and follows will hang on it.
+   *
+   * @returns {Promise<AgentRow[]>} Rows of the `agent` table, `maxAgents` at most
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async getAgents(): Promise<AgentRow[]> {
+    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+    try {
+      const rows = await sql<{ host: 'code' | 'desktop'; id: string; seen_at: Date; left_step: string | null; machine: string | null; machine_id: string; name: string | null; owner: string | null; status: string | null; end_at: Date | null }[]>`
+        select host, id, seen_at, left_step, machine, machine_id, name, owner, status, end_at
+        from agent
+        where type = 'agent' and host is not null and machine_id is not null and seen_at > now() - make_interval(days => ${Client.maxAgentDays})
+        order by seen_at desc
+        limit ${Client.maxAgents}
+      `;
+      return rows.map((row) => ({
+        host: row.host,
+        id: row.id,
+        ...(row.left_step ? { left: true } : {}),
+        machine: row.machine ?? '',
+        machineId: row.machine_id,
+        ...(row.name ? { name: row.name } : {}),
+        owner: row.owner ?? '',
+        seen: row.seen_at.toISOString(),
+        ...(row.status ? { status: row.status } : {}),
+        ...(row.end_at ? { until: row.end_at.toISOString() } : {})
+      }));
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
   }
 
   /**
@@ -2135,8 +2208,8 @@ export class Client {
    * @param {AbortSignal} [signal] - Cancellation signal
    * @returns {Promise<'signed' | 'unsigned' | undefined>} Kind of first post, nothing for a later one
    */
-  async getArrival(channelId: string, text: string, ts: string, threadTs?: string, signal?: AbortSignal): Promise<'signed' | 'unsigned' | undefined> {
-    const signer = this.getSignature(text);
+  async getArrival(channelId: string, text: string, ts: string, threadTs?: string, signal?: AbortSignal, author?: string): Promise<'signed' | 'unsigned' | undefined> {
+    const signer = Signature.getSignature(text) ?? author;
     if (!signer) {
       return 'unsigned';
     }
@@ -2235,30 +2308,35 @@ export class Client {
    * also shown in the channel is left to its thread. Threads are walked from
    * the newest opener down, and the cursor is the opener the walk stopped
    * at. A first call spends half of its threads on the ones that moved
-   * last, whatever the age of their opener: on 2026-11-29 a search of two
+   * last, whatever the age of their opener: a search of two
    * channels opened 10 threads in each and missed the thread with the
    * newest replies of the room, opened days before. Such a thread is opened
    * again when the walk reaches it, so a search carried on with a cursor
-   * can return a reply twice and never skips one.
+   * can return a reply twice and never skips one. A search that reaches
+   * the rate limit while it opens threads returns what it found, and its
+   * cursor is the last opener the walk read, so nothing found is thrown
+   * away and the next call carries on from there. A search takes a text, a
+   * sender, or both: with a sender alone every post of theirs is found.
    *
    * @param {HistoryOptions} options - Channel, number of messages, and the timestamps to read after and before
    * @param {AbortSignal} [signal] - Cancellation signal
    * @returns {Promise<MessagesResult>} Messages
    */
   async getChannelHistory(options: HistoryOptions, signal?: AbortSignal): Promise<MessagesResult> {
-    const scan = options.since !== undefined && !options.text;
-    const limit = scan ? Client.maxScan : options.text ? Client.maxHistory : Math.min(options.limit, Client.maxHistory);
+    const search = Boolean(options.text || options.from);
+    const scan = options.since !== undefined && !search;
+    const limit = scan ? Client.maxScan : search ? Client.maxHistory : Math.min(options.limit, Client.maxHistory);
     const data = await this.request<SlackResponse & { messages?: SlackMessage[] }>(
       'conversations.history',
       'GET',
-      { channel: options.channelId, latest: options.cursor ?? options.before, limit, oldest: scan || options.text ? undefined : options.since },
+      { channel: options.channelId, latest: options.cursor ?? options.before, limit, oldest: scan || search ? undefined : options.since },
       signal
     );
     const rows = (data.messages ?? []).map((message) => this.getMessage(message));
     const marks = rows.flatMap((message) => (message.latestReply ? [message.ts, message.latestReply] : [message.ts]));
     const latestTs = marks.length > 0 ? marks.reduce((newest, mark) => (Number(mark) > Number(newest) ? mark : newest)) : options.since ?? '';
-    if (options.text) {
-      const match = this.getMatch(options.text);
+    if (search) {
+      const match = options.text ? Search.getMatch(options.text) : () => 0;
       const sender = this.getSender(options.from);
       const since = Number(options.since ?? 0);
       const parents = rows.filter((message) => (message.replyCount ?? 0) > 0 && Number(message.latestReply ?? message.ts) > since);
@@ -2266,29 +2344,44 @@ export class Client {
       const moved = options.cursor ? [] : [...parents].sort((a, b) => Number(b.latestReply ?? b.ts) - Number(a.latestReply ?? a.ts)).slice(0, Math.floor(threads / 2));
       const walked = parents.filter((parent) => !moved.includes(parent)).slice(0, threads - moved.length);
       const opened = [...moved, ...walked];
-      const floor = parents.length > opened.length ? Number(walked[walked.length - 1].ts) : 0;
+      const replies: MessageRow[] = [];
+      let last: MessageRow | undefined;
+      let limited = false;
+      for (const parent of opened) {
+        try {
+          const thread = await this.getThreadHistory(
+            { channelId: options.channelId, from: options.from, full: true, limit: Client.maxHistory, since: options.since, text: options.text, threadTs: parent.ts },
+            signal
+          );
+          replies.push(...thread.messages.filter((reply) => reply.ts !== parent.ts));
+          last = walked.includes(parent) ? parent : last;
+        } catch (error) {
+          if (signal?.aborted || (error as { code?: string }).code !== 'rate_limited') {
+            throw error;
+          }
+          limited = true;
+          break;
+        }
+      }
+      const top = rows.length > 0 ? `${Math.floor(Number(rows[0].ts)) + 1}.000000` : '';
+      const cut = limited ? last?.ts ?? options.cursor ?? top : parents.length > opened.length ? walked[walked.length - 1].ts : '';
+      const floor = cut ? Number(cut) : 0;
       const posted = new Set(rows.map((message) => message.ts));
       const found = rows.filter((message) => {
         const shown = message.threadTs !== undefined && message.threadTs !== message.ts && posted.has(message.threadTs);
         return !shown && Number(message.ts) > since && Number(message.ts) >= floor && sender(message) && match(message.text) >= 0;
       });
-      for (const parent of opened) {
-        const thread = await this.getThreadHistory(
-          { channelId: options.channelId, from: options.from, full: true, limit: Client.maxHistory, since: options.since, text: options.text, threadTs: parent.ts },
-          signal
-        );
-        found.push(...thread.messages.filter((reply) => reply.ts !== parent.ts));
-      }
+      found.push(...replies);
       const unique = [...new Map(found.map((message) => [message.ts, message])).values()].sort((a, b) => Number(b.ts) - Number(a.ts));
       const matched = await this.getUserNames(unique.slice(0, options.limit), signal);
-      const nextCursor = floor > 0 ? walked[walked.length - 1].ts : data.has_more && rows.length > 0 ? rows[rows.length - 1].ts : '';
+      const nextCursor = cut || (data.has_more && rows.length > 0 ? rows[rows.length - 1].ts : '');
       return {
         channel: options.channelId,
         count: matched.length,
         hasMore: unique.length > matched.length || nextCursor !== '',
         latestTs,
         matches: unique.length,
-        messages: options.full ? matched : matched.map((message) => this.getSnippet(message, match(message.text))),
+        messages: options.full ? matched : matched.map((message) => Search.getSnippet(message, match(message.text))),
         nextCursor
       };
     }
@@ -2311,7 +2404,7 @@ export class Client {
               signal
             );
           } catch (error) {
-            if (signal?.aborted || !(error instanceof Error) || !error.message.startsWith('Rate limit reached')) {
+            if (signal?.aborted || (error as { code?: string }).code !== 'rate_limited') {
               throw error;
             }
             break;
@@ -2413,14 +2506,59 @@ export class Client {
   }
 
   /**
+   * Gets the names this computer shows to others, from the settings file
+   *
+   * @returns {{ name: string; owner: string }} Both empty unless the file sets them
+   */
+  getComputer(): { name: string; owner: string } {
+    return this.config.getComputer();
+  }
+
+  /**
+   * Gets the context window of a session, from the settings file
+   *
+   * @returns {number} Context window size in tokens
+   */
+  getContextWindow(): number {
+    return this.config.getContextWindow();
+  }
+
+  /**
+   * Reads the version applied to the database, for `status`
+   *
+   * Creates nothing and never throws for a database that is missing or down,
+   * and waits 2 seconds at most for a connection, so `status` stays quick at
+   * the start of a session.
+   *
+   * @returns {Promise<number | undefined>} Version, 0 when the database, the schema or the tracking table is missing, `undefined` when the database cannot be reached
+   */
+  async getDatabaseVersion(): Promise<number | undefined> {
+    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+    try {
+      return await this.getCurrentVersion(sql);
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      if (code === '3D000' || code === '42P01') {
+        return 0;
+      }
+      if (code && Client.unreachable.includes(code)) {
+        return undefined;
+      }
+      throw error;
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }
+
+  /**
    * Fetches files attached to messages, inline by type or saved locally
    *
    * `maxTotalBytes` cannot grow much: inline bytes are base64 on the wire,
    * a third larger, and Claude Code disconnects a server that writes more
-   * than 16 MB in one message (2026-11-29, six photos of 13 MB).
+   * than 16 MB in one message (six photos of 13 MB).
    *
    * An image comes inline as the `thumb_1024` copy Slack keeps, unless
-   * `full` is set: its cost in context is by pixels, and on 2026-11-29 six
+   * `full` is set: its cost in context is by pixels, and six
    * phone photos took two calls at their uploaded size. A GIF, an image
    * Slack keeps no such copy of, and a saved file are the upload itself,
    * and `resolution` says which one came.
@@ -2435,9 +2573,9 @@ export class Client {
    * The call limit is a page, not a refusal: the first file that does not
    * fit what is left ends the page, and it and the ones after it are
    * returned in `nextFileIds`, in the order asked. A file under the file
-   * cap fits an empty page, so each call moves on. Asked for on 2026-11-29,
-   * after a file past the limit read as `refused` and one agent took it for
-   * a file they could not have.
+   * cap fits an empty page, so each call moves on. Built after a file past
+   * the limit read as `refused` and one agent took it for a file they could
+   * not have.
    *
    * @param {string[]} fileIds - File ids, from the `files` of messages
    * @param {boolean} save - Save to `filesDir` instead of returning the content
@@ -2462,39 +2600,65 @@ export class Client {
   }
 
   /**
-   * Builds the start of the pattern of a status line, shared by every reader of it
+   * Reads what an agent follows and has read, as the table holds it
    *
-   * The line is an emoji or its Slack name, the word, an optional time and
-   * the separator before the id, like a green lamp, **Available**, a
-   * separator, next read 15:35 and another separator. A reader adds
-   * the tail from getLampTail(), so a new word or emoji is added here once.
-   *
-   * @static
-   * @param {boolean} captured - Whether the emoji, the word and the time are captured, in that order
-   * @returns {string} Pattern source, anchored at the start, to build with the u flag
+   * @param {string} id - Session UUID of the agent
+   * @returns {Promise<{ epoch?: string; follows: { key: string; kind: 'followed' | 'watched' }[]; marks: Record<string, string> }>} Follows and read marks, keyed by `channel` or `channel:thread_ts`, and the time the row of the agent was made, left out when there is none
+   * @throws {Error} When the database cannot be reached or the schema is missing
    */
-  static getLampHead(captured: boolean): string {
-    const group = captured ? '(' : '(?:';
-    const dot = '[\\u25cb\\u00b7]';
-    return `^(?:(?:>|&gt;) ?)?${group}\\u{1F7E2}|\\u{1F7E1}|\\u{1F534}|\\u26AA\\uFE0F?|:large_green_circle:|:large_yellow_circle:|:red_circle:|:large_red_circle:|:white_circle:) \\*{0,2}${group}Available|Away|Work|Resting|Rest|Reading|Reminder)\\*{0,2}(?: ${dot} ${group}(?:until|next read|last read(?: at)?) \\d{2}:\\d{2}))? ${dot} `;
+  async getFollows(id: string): Promise<{ epoch?: string; follows: { key: string; kind: 'followed' | 'watched' }[]; marks: Record<string, string> }> {
+    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+    try {
+      const key = (row: { channel_id: string; thread_ts: string }) => (row.thread_ts ? `${row.channel_id}:${row.thread_ts}` : row.channel_id);
+      const follows = await sql<{ channel_id: string; kind: 'followed' | 'watched'; thread_ts: string }[]>`select channel_id, kind, thread_ts from follow where agent_id = ${id}`;
+      const marks = await sql<{ channel_id: string; thread_ts: string; ts: string }[]>`select channel_id, thread_ts, ts from mark where agent_id = ${id}`;
+      const made = await sql<{ created_at: Date }[]>`select created_at from agent where id = ${id}`;
+      return { ...(made[0] ? { epoch: made[0].created_at.toISOString() } : {}), follows: follows.map((row) => ({ key: key(row), kind: row.kind })), marks: Object.fromEntries(marks.map((row) => [key(row), row.ts])) };
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
   }
 
   /**
-   * Builds the end of the pattern of a status line, the id and for a subagent its role and id
+   * Gets the highest version bundled with the package
    *
-   * @static
-   * @returns {string} Pattern source, ending the line, with the id, the role and the id of a subagent captured
+   * @returns {number} Version, 0 when the package holds no versioned file
    */
-  static getLampTail(): string {
-    const dot = '[\\u25cb\\u00b7]';
-    return `([0-9a-f]{8})(?: ${dot} ([A-Z][A-Za-z]*(?: [A-Z][A-Za-z]*)*) ${dot} ([0-9a-f]{8}))?$`;
+  getLatest(): number {
+    return this.getMigrations().at(-1)?.version ?? 0;
+  }
+
+  /**
+   * Takes or renews a lease, the right of one process to do a thing alone
+   *
+   * One statement decides: the row is taken when its time has passed, or
+   * renewed when the caller already holds it, by the clock of the database,
+   * so two processes that ask at once cannot both win. On the kept
+   * connection, since the holder asks at each beat.
+   *
+   * @param {string} teamId - Workspace of the app
+   * @param {string} name - What the lease is for, like `listener:<machine id>`
+   * @param {string} holder - Id of the process that asks
+   * @param {number} seconds - How long the lease lasts when it is not renewed
+   * @returns {Promise<boolean>} True when the caller holds the lease now
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async getLease(teamId: string, name: string, holder: string, seconds: number): Promise<boolean> {
+    const won = await this.getKept()<{ holder: string }[]>`
+      insert into lease (team_id, name, holder, next_at)
+      values (${teamId}, ${name}, ${holder}, now() + make_interval(secs => ${seconds}))
+      on conflict (team_id, name) do update set holder = excluded.holder, next_at = excluded.next_at, updated_at = now()
+      where lease.next_at <= now() or lease.holder = excluded.holder
+      returning holder
+    `;
+    return won.length > 0;
   }
 
   /**
    * Reads a thread around the message a link points to
    *
    * `conversations.replies` asked with the `ts` of a reply returns that one
-   * message with its `thread_ts` (checked on 2026-11-29), so one request
+   * message with its `thread_ts`, so one request
    * finds the thread. Slack returns replies oldest first, so the thread is
    * read from its start until the replies after the linked one are in hand.
    * The answer is the opening message, the 2 replies before the linked one,
@@ -2585,6 +2749,69 @@ export class Client {
   }
 
   /**
+   * Reads the messages of a thread or a channel newer than a timestamp, as Slack sends them
+   *
+   * One request, for the listener that catches up on events it never got. The
+   * rows keep the fields of an event, so the listener builds the same record
+   * from them. A thread comes oldest first, so `more` means the newest are
+   * still to read. A channel comes newest first, top level only, and is asked
+   * for without `oldest`: Slack would then leave out an older post whose
+   * thread got a new reply, and `threads` names those, so a reply nobody
+   * heard in a thread quiet for days is still found.
+   *
+   * @param {string} channelId - Channel id
+   * @param {string | undefined} threadTs - Parent message timestamp, `undefined` for the channel itself
+   * @param {string} oldest - Timestamp to read after
+   * @param {AbortSignal} [signal] - Cancellation signal
+   * @returns {Promise<object>} Messages newer than `oldest`, whether Slack holds more of them, and for a channel the threads with a reply newer than `oldest`
+   * @throws {Error} When Slack refuses the request
+   */
+  async getMissed(channelId: string, threadTs: string | undefined, oldest: string, signal?: AbortSignal): Promise<{ messages: { bot_id?: string; subtype?: string; text?: string; thread_ts?: string; ts: string; user?: string; username?: string }[]; more: boolean; threads: string[] }> {
+    const data = await this.request<SlackResponse & { messages?: SlackMessage[] }>(
+      threadTs ? 'conversations.replies' : 'conversations.history',
+      'GET',
+      { channel: channelId, limit: Client.maxMissed, ...(threadTs ? { oldest, ts: threadTs } : {}) },
+      signal
+    );
+    const all = data.messages ?? [];
+    const messages = all
+      .filter((message) => Number(message.ts) > Number(oldest))
+      .map((message) => ({ bot_id: message.bot_id, subtype: message.subtype, text: message.text, thread_ts: message.thread_ts, ts: message.ts, user: message.user, username: message.username }));
+    const threads = threadTs ? [] : all.filter((message) => message.latest_reply && Number(message.latest_reply) > Number(oldest)).map((message) => message.ts);
+    return { messages, more: threadTs ? data.has_more === true : all.length > 0 && messages.length === all.length && data.has_more === true, threads };
+  }
+
+  /**
+   * Reads who wrote a post from the name it shows under
+   *
+   * The server posts under the reader prefix of the signature, with the
+   * emoji of the status after it, like `Claude@70fd2cb3` and an emoji. Slack
+   * keeps that name through an edit, and sends it with the event of a post
+   * whose text it cut, as it does for a table. Only a post of this app is
+   * read this way: another app that may choose its name could post as any
+   * agent, and a name that stands in for the signature must not be easier
+   * to take than the signature was. The id of
+   * this app's bot is asked from Slack once, in the background, so a name
+   * read before the answer gives nothing.
+   *
+   * @param {string} [username] - Name a post shows under
+   * @param {string} [botId] - Bot id of the post
+   * @returns {string | undefined} Reader prefix, `undefined` for a name of another shape, a post of another app, or while the id of this app is not known
+   */
+  getNamed(username?: string, botId?: string): string | undefined {
+    if (!this.botId && !this.botIdAsked) {
+      this.botIdAsked = true;
+      this.getStatus().catch(() => {
+        this.botIdAsked = false;
+      });
+    }
+    if (!botId || botId !== this.botId) {
+      return undefined;
+    }
+    return /^([A-Z][A-Za-z ]*@[0-9a-f]{8})(?: \S{1,8})?$/u.exec(username ?? '')?.[1];
+  }
+
+  /**
    * Gets the name of each user id that appears in the messages of a read
    *
    * The ids are the authors who posted from their own account, the users
@@ -2646,33 +2873,141 @@ export class Client {
   }
 
   /**
-   * Reads the reader prefix a text is signed with
+   * Reads the news of an agent, the events it has not read yet
    *
-   * Only the last line counts, after the footer an app adds, so a
-   * signature quoted higher up names nobody. The old forms are read too,
-   * the full session UUID and the `\u00b7` separator. So is the lamp line that
-   * can replace a signature, `> 🟡 Work ○ until 18:00 ○ bdecfe5c`, a closed
-   * shape: one of three lamps, a known word, an end, next read or last read time, the id
-   * of the agent and for a subagent its role and own id. The emoji may come
-   * as the name Slack gives it, and the quote as `&gt;`, as the text of an event
-   * has it.
+   * An event is news for an agent when it names the agent or is in a thread
+   * or a channel the agent follows, was written by someone else after the
+   * row of the agent was made, and is newer than the read mark of its thread
+   * or channel. One query on the kept connection, since the push asks at
+   * each notification. The channels of `SLACK_CHANNEL_IDS` apply when set.
    *
-   * @param {string} text - Message text in Markdown
-   * @returns {string | undefined} Reader prefix, like `Claude@bdecfe5c` or `Developer@1a72b8eb`, `undefined` when the text is not signed
+   * @param {string} id - Session UUID of the agent
+   * @param {string} own - Reader prefix of the agent, like `Claude@70fd2cb3`
+   * @returns {Promise<EventRow[]>} Events oldest first, `maxEvents` at most
+   * @throws {Error} When the database cannot be reached or the schema is missing
    */
-  getSignature(text: string): string | undefined {
-    const lines = text.split('\n').map((line) => line.trim()).filter((line) => line && !/^\W*Sent using\b/.test(line));
-    const last = lines.pop() ?? '';
-    const lamp = new RegExp(`${Client.getLampHead(false)}${Client.getLampTail()}`, 'u').exec(last);
-    if (lamp) {
-      return lamp[2] && lamp[3] ? `${lamp[2]}@${lamp[3]}` : `Claude@${lamp[1]}`;
+  async getNews(id: string, own: string): Promise<EventRow[]> {
+    const rows = await this.getKept()<{ channel_id: string; created_at: Date; sender: string | null; sender_name: string | null; signature: string | null; status: string | null; thread_ts: string | null; to_names: string[]; ts: string }[]>`
+      select e.channel_id, e.created_at, e.sender, e.sender_name, e.signature, e.status, e.thread_ts, e.to_names, e.ts
+      from event e
+      join agent a on a.id = ${id}
+      where e.team_id = ${this.teamId}
+        and e.created_at > a.created_at
+        and e.signature is distinct from ${own}
+        and (cardinality(${this.channelIds}::text[]) = 0 or e.channel_id = any(${this.channelIds}::text[]))
+        and (
+          ${own} = any(e.to_names)
+          or exists (
+            select 1 from follow f
+            where f.agent_id = a.id and f.channel_id = e.channel_id and (f.thread_ts = coalesce(e.thread_ts, '') or (f.kind = 'watched' and f.thread_ts = ''))
+          )
+        )
+        and not exists (
+          select 1 from mark m
+          where m.agent_id = a.id and m.channel_id = e.channel_id and m.thread_ts = coalesce(e.thread_ts, '') and m.ts::numeric >= e.ts::numeric
+        )
+      order by e.ts::numeric
+      limit ${Client.maxEvents}
+    `;
+    return rows.map((row) => ({
+      channel: row.channel_id,
+      created: row.created_at.toISOString(),
+      ...(row.sender ? { from: row.sender } : {}),
+      ...(row.sender_name ? { name: row.sender_name } : {}),
+      ...(row.signature ? { signature: row.signature } : {}),
+      ...(row.status ? { status: row.status } : {}),
+      ...(row.thread_ts ? { threadTs: row.thread_ts } : {}),
+      to: row.to_names,
+      ts: row.ts
+    }));
+  }
+
+  /**
+   * Reads the rows of one type the table holds, in the order of their lines
+   *
+   * @param {'instruction' | 'skill'} [type] - Type of the rows, the procedures by default
+   * @returns {Promise<{ body: string; label?: string; ord: number; parent: string }[]>} Active rows of the type, `maxObservations` at most
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async getObservations(type: 'instruction' | 'skill' = 'instruction'): Promise<{ body: string; label?: string; ord: number; parent: string }[]> {
+    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+    try {
+      const rows = await sql<{ body: string; label: string | null; ord: number; parent: string }[]>`
+        select body, label, ord, parent
+        from observation
+        where type = ${type} and is_active
+        order by parent, label, ord, id
+        limit ${Client.maxObservations}
+      `;
+      return rows.map((row) => ({ body: row.body, ...(row.label === null ? {} : { label: row.label }), ord: row.ord, parent: row.parent }));
+    } finally {
+      await sql.end({ timeout: 5 });
     }
-    const signature = /^\u2014 Claude [\u25cb\u00b7] ([0-9a-f]{8})(?:-[0-9a-f-]{27})?(?: [\u25cb\u00b7] ([A-Z][A-Za-z ]*?) [\u25cb\u00b7] ([0-9a-f]{8}))?/.exec(last);
-    if (!signature) {
-      return undefined;
+  }
+
+  /**
+   * Takes the turn of catch-up when it is due, and lists what to scan
+   *
+   * One statement takes the turn: the row moves its due time only when that
+   * time has passed, by the clock of the database, so two computers that
+   * ask at once cannot both win, a round that ends early starts no other,
+   * and a holder that dies costs one interval. The scan goes by what the
+   * room did, not by who follows: each channel and thread with an event in
+   * the last `maxEventDays`, the least recently tried first and then the
+   * most alive, `maxScans` a turn, from the place the last read got to. A
+   * post of the last `maxParentDays` counts as a thread too, since a thread
+   * whose every reply was missed has no row but its parent, and a thread
+   * never read before is read from its parent on, not from the first reply
+   * some computer heard. A channel counts
+   * for any event in it, a reply too, and for good once it was scanned, so
+   * a channel gone quiet for longer than the window is still read.
+   *
+   * @param {string} teamId - Workspace of the app
+   * @param {string} holder - Id of the process that asks
+   * @returns {Promise<{ channel: string; oldest: string; threadTs?: string }[] | undefined>} What to scan, `undefined` when the turn is not due
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async getScans(teamId: string, holder: string): Promise<{ channel: string; oldest: string; threadTs?: string }[] | undefined> {
+    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+    try {
+      const won = await sql<{ holder: string }[]>`
+        insert into lease (team_id, name, holder, next_at)
+        values (${teamId}, 'catch_up', ${holder}, now() + make_interval(secs => ${Client.catchUpSeconds}))
+        on conflict (team_id, name) do update set holder = excluded.holder, next_at = excluded.next_at, updated_at = now()
+        where lease.next_at <= now()
+        returning holder
+      `;
+      if (!won[0]) {
+        return undefined;
+      }
+      const rows = await sql<{ channel_id: string; newest_ts: string; scanned_ts: string | null; thread_ts: string }[]>`
+        select e.channel_id, e.newest_ts, s.scanned_ts, e.thread_ts
+        from (
+          select channel_id, thread_ts, max(ts) as newest_ts
+          from (
+            select channel_id, coalesce(thread_ts, ts) as thread_ts, ts
+            from event
+            where team_id = ${teamId} and created_at > now() - make_interval(days => ${Client.maxEventDays})
+              and (thread_ts is not null or created_at > now() - make_interval(days => ${Client.maxParentDays}))
+            union all
+            select channel_id, '' as thread_ts, ts
+            from event
+            where team_id = ${teamId} and created_at > now() - make_interval(days => ${Client.maxEventDays})
+            union all
+            select channel_id, '' as thread_ts, coalesce(scanned_ts, '0.0') as ts
+            from scan
+            where team_id = ${teamId} and thread_ts = ''
+          ) candidates
+          group by 1, 2
+        ) e
+        left join scan s on s.team_id = ${teamId} and s.channel_id = e.channel_id and s.thread_ts = e.thread_ts
+        order by s.scanned_at asc nulls first, e.newest_ts desc
+        limit ${Client.maxScans}
+      `;
+      return rows.map((row) => ({ channel: row.channel_id, oldest: row.scanned_ts ?? (row.thread_ts || row.newest_ts), ...(row.thread_ts ? { threadTs: row.thread_ts } : {}) }));
+    } finally {
+      await sql.end({ timeout: 5 });
     }
-    const [, session, role, id] = signature;
-    return role && id ? `${role}@${id}` : `Claude@${session}`;
   }
 
   /**
@@ -2689,6 +3024,7 @@ export class Client {
       {},
       signal
     );
+    this.botId = data.bot_id || this.botId;
     return {
       botId: data.bot_id ?? '',
       team: data.team ?? '',
@@ -2700,28 +3036,18 @@ export class Client {
   }
 
   /**
-   * Reads the status an agent ended a post with
+   * Reads the statuses an agent can set
    *
-   * The last line, as `getSignature()` reads it, or the one above it when the last
-   * is the old signature `\u2014 Claude \u25cb <id>` an agent adds under it, without the quote and the id:
-   * `\u{1F7E2} **Available** \u25cb next read 20:21`. A Claude Desktop agent types it by hand, a
-   * server cannot see it, so the room list takes it from here.
-   *
-   * @param {string} text - Message text in Markdown or as Slack's event has it
-   * @returns {string | undefined} Status with its time, `undefined` when the text does not end with one
+   * @returns {Promise<StatusRow[]>} Active rows of the `status` table, in the order of their names
+   * @throws {Error} When the database cannot be reached or the schema is missing
    */
-  getStatusLine(text: string): string | undefined {
-    const lines = text.split('\n').map((line) => line.trim()).filter((line) => line && !/^\W*Sent using\b/.test(line));
-    if (/^\u2014 Claude [\u25cb\u00b7] [0-9a-f]{8}$/.test(lines[lines.length - 1] ?? '')) {
-      lines.pop();
+  async getStatuses(): Promise<StatusRow[]> {
+    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+    try {
+      return [...await sql<StatusRow[]>`select code, emoji, minutes, name, reach, timed, word from status where is_active order by name`];
+    } finally {
+      await sql.end({ timeout: 5 });
     }
-    const last = lines.pop() ?? '';
-    const match = new RegExp(`${Client.getLampHead(true)}${Client.getLampTail()}`, 'u').exec(last);
-    if (!match) {
-      return undefined;
-    }
-    const lamps: Record<string, string> = { ':large_green_circle:': '\u{1F7E2}', ':large_red_circle:': '\u{1F534}', ':large_yellow_circle:': '\u{1F7E1}', ':red_circle:': '\u{1F534}', ':white_circle:': '\u26AA' };
-    return `${lamps[match[1]] ?? match[1].replace('\uFE0F', '')} **${match[2]}**${match[3] ? ` \u25cb ${match[3]}` : ''}`;
   }
 
   /**
@@ -2760,11 +3086,11 @@ export class Client {
       rows.push(...page);
       unread += since ? page.filter((message) => Number(message.ts) > Number(since)).length : 0;
       cursor = data.response_metadata?.next_cursor || undefined;
-    } while (cursor && rows.length < Client.maxHistory && (Boolean(options.text) || unread <= options.limit));
+    } while (cursor && rows.length < Client.maxHistory && (Boolean(options.text || options.from) || unread <= options.limit));
     const slackHasMore = Boolean(cursor);
     const ordered = [...new Map(rows.map((message) => [message.ts, message])).values()].sort((a, b) => Number(a.ts) - Number(b.ts));
-    if (options.text) {
-      const match = this.getMatch(options.text);
+    if (options.text || options.from) {
+      const match = options.text ? Search.getMatch(options.text) : () => 0;
       const sender = this.getSender(options.from);
       const found = ordered.filter((message) => (!since || Number(message.ts) > Number(since)) && sender(message) && match(message.text) >= 0);
       const matched = await this.getUserNames(found.slice(0, options.limit), signal);
@@ -2774,7 +3100,7 @@ export class Client {
         hasMore: found.length > matched.length || slackHasMore,
         latestTs: ordered.length > 0 ? ordered[ordered.length - 1].ts : since ?? '',
         matches: found.length,
-        messages: options.full ? matched : matched.map((message) => this.getSnippet(message, match(message.text)))
+        messages: options.full ? matched : matched.map((message) => Search.getSnippet(message, match(message.text)))
       };
     }
     let latestTs: string;
@@ -2806,11 +3132,7 @@ export class Client {
    * @returns {string} Local time with its offset
    */
   getTime(ms: number): string {
-    const date = new Date(ms);
-    const pad = (value: number): string => String(value).padStart(2, '0');
-    const offset = -date.getTimezoneOffset();
-    const sign = offset >= 0 ? '+' : '-';
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}${sign}${pad(Math.floor(Math.abs(offset) / 60))}:${pad(Math.abs(offset) % 60)}`;
+    return Time.toLocal(new Date(ms), Intl.DateTimeFormat().resolvedOptions().timeZone) ?? '';
   }
 
   /**
@@ -2881,7 +3203,7 @@ export class Client {
       realName: user.realName,
       startDate: profile.startDate,
       statusEmoji: info.profile?.status_emoji ?? '',
-      statusExpiration: expiration > 0 ? this.getLocalTime(expiration, user.timezone) : '',
+      statusExpiration: expiration > 0 ? Time.toLocal(new Date(expiration * 1000), Client.getZone(user.timezone)) ?? '' : '',
       statusText: info.profile?.status_text ?? '',
       timezone: user.timezone,
       title: info.profile?.title ?? '',
@@ -2922,6 +3244,34 @@ export class Client {
       return packageJson.version;
     } catch (error) {
       throw new Error(`Failed to read package.json version: ${error}`);
+    }
+  }
+
+  /**
+   * Listens for the events written to the table, on one held connection
+   *
+   * Held by a server that pushes to a Claude Code session, one for each
+   * such session. A notification is a hint that a row landed and carries
+   * nothing to trust: the caller reads the rows itself. The driver connects
+   * again by itself when the connection drops, and a notification sent
+   * meanwhile is lost, so the caller also reads on a timer.
+   *
+   * @param {() => void} onEvent - Called at each notification
+   * @returns {Promise<void>}
+   * @throws {Error} When the database cannot be reached
+   */
+  async listen(onEvent: () => void): Promise<void> {
+    if (this.listening) {
+      return;
+    }
+    const sql = this.connect(this.config.getDatabase().name);
+    this.listening = sql;
+    try {
+      await sql.listen(Client.eventChannel, () => onEvent());
+    } catch (error) {
+      this.listening = undefined;
+      await sql.end({ timeout: 5 });
+      throw error;
     }
   }
 
@@ -3026,18 +3376,33 @@ export class Client {
    * @returns {Promise<SearchResult>} Messages found, and the channels searched
    */
   async searchMessages(options: SearchOptions, signal?: AbortSignal): Promise<SearchResult> {
-    const points = this.getSearchPoints(options.cursor);
+    const points = Search.getSearchPoints(options.cursor);
     const channels = points.size > 0 ? [...points.keys()] : await this.getSearchChannels(signal);
     const threads = Math.max(1, Math.floor(options.threads / Math.max(1, channels.length)));
     const found: MessageRow[] = [];
     const cursors: string[] = [];
     let latestTs = options.since ?? '';
     let matches = 0;
+    let limited = false;
     for (const channelId of channels) {
-      const result = await this.getChannelHistory(
-        { before: options.before, channelId, cursor: points.get(channelId), from: options.from, full: options.full, limit: options.limit, since: options.since, text: options.text, threads },
-        signal
-      );
+      if (limited) {
+        cursors.push(`${channelId}:${points.get(channelId) ?? `${Math.floor(Date.now() / 1000) + 1}.000000`}`);
+        continue;
+      }
+      let result: MessagesResult;
+      try {
+        result = await this.getChannelHistory(
+          { before: options.before, channelId, cursor: points.get(channelId), from: options.from, full: options.full, limit: options.limit, since: options.since, text: options.text, threads },
+          signal
+        );
+      } catch (error) {
+        if (signal?.aborted || (error as { code?: string }).code !== 'rate_limited' || channelId === channels[0]) {
+          throw error;
+        }
+        limited = true;
+        cursors.push(`${channelId}:${points.get(channelId) ?? `${Math.floor(Date.now() / 1000) + 1}.000000`}`);
+        continue;
+      }
       found.push(...result.messages.map((message) => ({ channel: channelId, ...message })));
       matches += result.matches ?? 0;
       if (result.nextCursor) {
@@ -3065,7 +3430,7 @@ export class Client {
    * @returns {Promise<UserSearchResult>} Users whose user name, real name or display name contains the text
    */
   async searchUsers(options: UserSearchOptions, signal?: AbortSignal): Promise<UserSearchResult> {
-    const match = this.getMatch(options.text);
+    const match = Search.getMatch(options.text);
     const found: UserRow[] = [];
     let cursor = options.cursor;
     let scanned = 0;
@@ -3082,6 +3447,229 @@ export class Client {
       cursor = data.response_metadata?.next_cursor || undefined;
     } while (cursor && scanned < Client.maxUserScan && found.length < options.limit);
     return { count: found.length, hasMore: Boolean(cursor), matches: found.length, nextCursor: cursor ?? '', users: found };
+  }
+
+  /**
+   * Writes the row of an agent, creating it on first sight
+   *
+   * The key is the session UUID, as `session.id` is in `mcp-ccp`. A field
+   * left out keeps the value the row had, and `seen_at` moves at each
+   * write, so an old row reads as an agent or a computer that went quiet.
+   * `status` is the name of a row of the `status` table, and a status given
+   * sets its end too, so a status with no end clears the end of the one
+   * before. A row with a `parent` is a subagent: its key is an id of its
+   * own, since it shares the session UUID of the agent it works for, and it
+   * goes when the row of that agent goes.
+   *
+   * @param {AgentRow} row - What the server knows about the agent, `id` being the session UUID
+   * @returns {Promise<void>}
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async setAgent(row: AgentRow): Promise<void> {
+    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+    try {
+      if (row.parent) {
+        await sql`insert into agent (id) values (${row.parent}) on conflict (id) do nothing`;
+      }
+      await sql`
+        insert into agent (id, type, parent, role, host, name, owner, machine, machine_id, status, end_at)
+        values (${row.id}, ${row.parent ? 'subagent' : 'agent'}::agent_type, ${row.parent ?? null}, ${row.role ?? null}, ${row.host}, ${row.name ?? null}, ${row.owner}, ${row.machine}, ${row.machineId}, ${row.status ?? null}, ${row.until ?? null})
+        on conflict (id) do update set
+          host = excluded.host,
+          seen_at = now(),
+          machine = excluded.machine,
+          machine_id = excluded.machine_id,
+          name = coalesce(excluded.name, agent.name),
+          owner = excluded.owner,
+          status = coalesce(excluded.status, agent.status),
+          end_at = case when excluded.status is null then agent.end_at else excluded.end_at end,
+          updated_at = now()
+      `;
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }
+
+  /**
+   * Moves the leave of an agent one step
+   *
+   * `pending` becomes `said` when the goodbye went out, and `said` ends when
+   * the post after it went out. An agent that is not leaving is left as it is.
+   *
+   * @param {string} id - Session UUID
+   * @returns {Promise<void>}
+   * @throws {Error} When the database cannot be reached
+   */
+  async setAgentLeave(id: string): Promise<void> {
+    await this.getKept()`
+      update agent
+      set left_step = case when left_step = 'pending' then 'said'::leave_step else null end, updated_at = now()
+      where id = ${id} and left_step is not null
+    `;
+  }
+
+  /**
+   * Writes what an agent set with `watch`
+   *
+   * A field left out keeps the value the row had, a `null` clears it. A
+   * leave also deletes every follow of the agent, and a new pace of the push
+   * starts its quiet spell now. The row is made when the agent has none.
+   *
+   * @param {string} id - Session UUID
+   * @param {object} change - Fields to write
+   * @param {number} [change.interval] - Shortest time between two pushes, in milliseconds
+   * @param {'pending' | 'said' | null} [change.left] - Step of a leave, `null` to end it
+   * @param {string | null} [change.status] - Name of the status, `null` for none
+   * @param {string | null} [change.until] - When the status ends, `null` for no end
+   * @returns {Promise<void>}
+   * @throws {Error} When the database cannot be reached
+   */
+  async setAgentState(id: string, change: { interval?: number; left?: 'pending' | 'said' | null; status?: string | null; until?: string | null }): Promise<void> {
+    const columns: Record<string, Date | number | string | null> = {
+      ...(change.interval !== undefined ? { push_interval_ms: change.interval, quiet_at: new Date() } : {}),
+      ...(change.left !== undefined ? { left_step: change.left } : {}),
+      ...(change.status !== undefined ? { status: change.status } : {}),
+      ...(change.until !== undefined ? { end_at: change.until } : {}),
+      updated_at: new Date()
+    };
+    await this.getKept().begin(async (tx) => {
+      await tx`insert into agent (id) values (${id}) on conflict (id) do nothing`;
+      await tx`update agent set ${tx(columns)} where id = ${id}`;
+      if (change.left === 'pending') {
+        await tx`delete from follow where agent_id = ${id}`;
+      }
+    });
+  }
+
+  /**
+   * Writes the pointer of a message for the other computers, and notifies them
+   *
+   * The insert and the notification are one transaction, so nobody is told
+   * of a row that was not written. A message already there, from a Slack
+   * retry or another computer, is left as it is and nobody is notified.
+   *
+   * @param {string} teamId - Workspace of the app
+   * @param {EventRow} row - Where the message is, who wrote it and who it names
+   * @returns {Promise<void>}
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async setEvent(teamId: string, row: EventRow): Promise<void> {
+    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+    try {
+      await sql.begin(async (tx) => {
+        const written = await tx<{ seq: string }[]>`
+          insert into event (team_id, channel_id, ts, thread_ts, sender, sender_name, signature, status, to_names)
+          values (${teamId}, ${row.channel}, ${row.ts}, ${row.threadTs ?? null}, ${row.from ?? null}, ${row.name ?? null}, ${row.signature ?? null}, ${row.status ?? null}, ${row.to}::text[])
+          on conflict (channel_id, ts) do nothing
+          returning seq
+        `;
+        if (written[0]) {
+          await tx`select pg_notify(${Client.eventChannel}, ${String(written[0].seq)})`;
+        }
+      });
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }
+
+  /**
+   * Writes what changed in what an agent follows and has read
+   *
+   * One transaction for the batch a server sends every few seconds. A mark
+   * only moves forward, so a late write from another server or computer
+   * cannot pull it back, and a follow removed is a row deleted, so it does
+   * not come back on the next computer. The row of the agent is made when
+   * it is missing, since the rows hang on it.
+   *
+   * @param {string} id - Session UUID of the agent
+   * @param {{ add: { key: string; kind: 'followed' | 'watched' }[]; marks: Record<string, string>; remove: { key: string; kind: 'followed' | 'watched' }[] }} change - Follows to add and to remove, and marks to move, keyed by `channel` or `channel:thread_ts`
+   * @returns {Promise<string | undefined>} Time the row of the agent was made, which changes when the table lost its rows
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async setFollows(id: string, change: { add: { key: string; kind: 'followed' | 'watched' }[]; marks: Record<string, string>; remove: { key: string; kind: 'followed' | 'watched' }[] }): Promise<string | undefined> {
+    const split = (key: string) => {
+      const at = key.indexOf(':');
+      return at < 0 ? [key, ''] : [key.slice(0, at), key.slice(at + 1)];
+    };
+    const columns = (rows: { key: string; kind: 'followed' | 'watched' }[]) => ({ channels: rows.map((row) => split(row.key)[0]), kinds: rows.map((row) => row.kind as string), threads: rows.map((row) => split(row.key)[1]) });
+    const add = columns(change.add);
+    const remove = columns(change.remove);
+    const marks = Object.entries(change.marks);
+    return this.getKept().begin(async (tx) => {
+      await tx`insert into agent (id) values (${id}) on conflict (id) do nothing`;
+      const made = await tx<{ created_at: Date }[]>`select created_at from agent where id = ${id}`;
+      if (change.remove.length > 0) {
+        await tx`
+          delete from follow f
+          using unnest(${remove.channels}::text[], ${remove.threads}::text[], ${remove.kinds}::text[]) as gone(channel_id, thread_ts, kind)
+          where f.agent_id = ${id} and f.channel_id = gone.channel_id and f.thread_ts = gone.thread_ts and f.kind = gone.kind::thread_kind
+        `;
+      }
+      if (change.add.length > 0) {
+        await tx`
+          insert into follow (agent_id, channel_id, thread_ts, kind)
+          select ${id}, new.channel_id, new.thread_ts, new.kind::thread_kind
+          from unnest(${add.channels}::text[], ${add.threads}::text[], ${add.kinds}::text[]) as new(channel_id, thread_ts, kind)
+          on conflict do nothing
+        `;
+      }
+      if (marks.length > 0) {
+        await tx`
+          insert into mark (agent_id, channel_id, thread_ts, ts)
+          select ${id}, new.channel_id, new.thread_ts, new.ts
+          from unnest(${marks.map(([key]) => split(key)[0])}::text[], ${marks.map(([key]) => split(key)[1])}::text[], ${marks.map(([, ts]) => ts)}::text[]) as new(channel_id, thread_ts, ts)
+          on conflict (agent_id, channel_id, thread_ts) do update set ts = excluded.ts, updated_at = now()
+          where excluded.ts::numeric > mark.ts::numeric
+        `;
+        await tx`
+          delete from mark
+          where agent_id = ${id} and (channel_id, thread_ts) in (
+            select channel_id, thread_ts from mark where agent_id = ${id} order by ts::numeric desc offset ${Client.maxMarks}
+          )
+        `;
+      }
+      return made[0]?.created_at.toISOString();
+    });
+  }
+
+  /**
+   * Gives a lease back, so the next process that asks takes it at once
+   *
+   * @param {string} teamId - Workspace of the app
+   * @param {string} name - What the lease is for
+   * @param {string} holder - Id of the process that held it, a row of another holder is left as it is
+   * @returns {Promise<void>}
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async setLease(teamId: string, name: string, holder: string): Promise<void> {
+    await this.getKept()`update lease set next_at = now(), updated_at = now() where team_id = ${teamId} and name = ${name} and holder = ${holder}`;
+  }
+
+  /**
+   * Notes that a channel or a thread was scanned, and where the read got to
+   *
+   * The time of the try gives the order of the next turns, whoever holds
+   * them, so a thread that fails goes to the back and stops nobody. The
+   * place moves only when a read worked, so a timeout loses nothing.
+   *
+   * @param {string} teamId - Workspace of the app
+   * @param {string} channel - Channel id
+   * @param {string} [threadTs] - Parent message timestamp, left out for the channel itself
+   * @param {string} [ts] - Place the read got to, left out when the read failed
+   * @returns {Promise<void>}
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async setScan(teamId: string, channel: string, threadTs?: string, ts?: string): Promise<void> {
+    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+    try {
+      await sql`
+        insert into scan (team_id, channel_id, thread_ts, scanned_ts)
+        values (${teamId}, ${channel}, ${threadTs ?? ''}, ${ts ?? null})
+        on conflict (team_id, channel_id, thread_ts) do update set scanned_at = now(), scanned_ts = coalesce(excluded.scanned_ts, scan.scanned_ts)
+      `;
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
   }
 
   /**
@@ -3128,6 +3716,18 @@ export class Client {
   }
 
   /**
+   * Closes the connections this process holds, the one of `listen()` and the kept one
+   *
+   * @returns {Promise<void>}
+   */
+  async stop(): Promise<void> {
+    const open = [this.listening, this.kept];
+    this.listening = undefined;
+    this.kept = undefined;
+    await Promise.all(open.map((sql) => sql?.end({ timeout: 5 })));
+  }
+
+  /**
    * Removes a scheduled message before it posts
    *
    * @param {string} channelId - Channel id
@@ -3138,5 +3738,65 @@ export class Client {
   async unscheduleMessage(channelId: string, scheduledMessageId: string, signal?: AbortSignal): Promise<UnscheduleResult> {
     await this.request<SlackResponse>('chat.deleteScheduledMessage', 'POST', { channel: channelId, scheduled_message_id: scheduledMessageId }, signal);
     return { channel: channelId, scheduledMessageId };
+  }
+
+  /**
+   * Brings the database to the state bundled with the package
+   *
+   * Creates the database when missing, then under an advisory lock creates
+   * the schema, applies each versioned file newer than the current version
+   * and each repeatable file whose checksum changed. The lock comes before the
+   * schema, since two servers that both create a missing schema at once make
+   * one of them fail. Safe to repeat: a current database applies nothing. Each
+   * file is one transaction.
+   *
+   * @param {AbortSignal} [signal] - Cancellation signal, checked between files
+   * @returns {Promise<UpdateResult>} What was applied, the version now and the latest bundled
+   * @throws {Error} When the database cannot be reached, with the host and port and without the password
+   */
+  async update(signal?: AbortSignal): Promise<UpdateResult> {
+    const migrations = this.getMigrations();
+    const repeatables = this.getRepeatables();
+    const latestVersion = migrations.at(-1)?.version ?? 0;
+    const settings = this.config.getDatabase();
+    let sql: Sql | undefined;
+    try {
+      await this.ensureDatabase();
+      sql = this.connect(settings.name);
+      await sql`select pg_advisory_lock(${Client.lockKey})`;
+      try {
+        await this.ensureSchema(sql);
+        await this.ensureTracking(sql);
+        const applied: MigrationRecord[] = [];
+        const current = await this.getCurrentVersion(sql);
+        for (const migration of migrations) {
+          if (migration.version > current) {
+            signal?.throwIfAborted();
+            await this.apply(sql, migration);
+            applied.push({ name: migration.name, version: migration.version });
+          }
+        }
+        for (const file of repeatables) {
+          const checksum = this.getChecksum(file.path);
+          const known = await sql<{ checksum: string }[]>`select checksum from platform_repeatable where name = ${file.name}`;
+          if (known[0]?.checksum !== checksum) {
+            signal?.throwIfAborted();
+            await this.apply(sql, file, checksum);
+            applied.push({ name: file.name, version: 0 });
+          }
+        }
+        return { applied, currentVersion: await this.getCurrentVersion(sql), latestVersion };
+      } finally {
+        await sql`select pg_advisory_unlock(${Client.lockKey})`.catch(() => undefined);
+      }
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      if (code && Client.unreachable.includes(code)) {
+        throw new Error(`The database at ${settings.host}:${settings.port} is not reachable (${code}), start it or check the settings file`, { cause: error });
+      }
+      throw error;
+    } finally {
+      await sql?.end({ timeout: 5 });
+    }
   }
 }

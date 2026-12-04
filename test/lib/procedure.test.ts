@@ -1,0 +1,52 @@
+/**
+ * Tests of the procedure helpers
+ *
+ * @module test/procedure
+ * @author AXIVO
+ * @license BSD-3-Clause
+ */
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Procedure, type ProcedureRow } from '../../dist/lib/procedure.js';
+
+const rows: ProcedureRow[] = [
+  { body: 'Second step', ord: 2, parent: 'handoff' },
+  { body: 'First step', ord: 1, parent: 'handoff' },
+  { body: 'What is true', ord: 0, parent: 'handoff' },
+  { body: 'Desktop step', label: 'desktop', ord: 1, parent: 'handoff' },
+  { body: 'Code only', label: 'code', ord: 1, parent: 'wake' },
+  { body: 'Read it whole', ord: 1, parent: 'inspect' }
+];
+
+test('a procedure has its preamble and its steps in order', () => {
+  const [handoff] = Procedure.get('code', rows, 'handoff');
+  assert.deepEqual(handoff, { name: 'handoff', preamble: ['What is true'], steps: { '1': 'First step', '2': 'Second step' } });
+});
+
+test('the procedure written for a host comes before the one written for both', () => {
+  const [handoff] = Procedure.get('desktop', rows, 'handoff');
+  assert.deepEqual(handoff, { host: 'desktop', name: 'handoff', steps: { '1': 'Desktop step' } });
+});
+
+test('a host gets no procedure written for the other one', () => {
+  assert.deepEqual(Procedure.get('code', rows).map((entry) => entry.name), ['handoff', 'inspect', 'wake']);
+  assert.deepEqual(Procedure.get('desktop', rows).map((entry) => entry.name), ['handoff', 'inspect']);
+});
+
+test('a name that no procedure has gives nothing', () => {
+  assert.deepEqual(Procedure.get('code', rows, 'nope'), []);
+  assert.deepEqual(Procedure.get('code', []), []);
+});
+
+test('a row that cannot be used is left out', () => {
+  const bad = [
+    { body: 'x', ord: 1, parent: 'Bad Name' },
+    { body: '', ord: 1, parent: 'empty' },
+    { body: 'x', ord: -1, parent: 'negative' },
+    { body: 'x', ord: 1.5, parent: 'half' },
+    { body: 'x'.repeat(1001), ord: 1, parent: 'long' },
+    { body: 'x', label: 'phone', ord: 1, parent: 'host' }
+  ];
+  assert.deepEqual(Procedure.get('code', bad as ProcedureRow[]), []);
+});

@@ -15,6 +15,7 @@
   "files": [
     "dist/**/*",
     "LICENSE",
+    "migrations/**/*",
     "README.md"
   ],
   "bin": {
@@ -26,10 +27,12 @@
   },
   "scripts": {
     "build": "tsc",
-    "clean": "rm -rf dist"
+    "clean": "rm -rf dist",
+    "test": "tsc && node --test test/"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",
+    "postgres": "^4.2.0",
     "slackify-markdown": "^5.0.0",
     "zod": "^4.6.0"
   },
@@ -43,7 +46,6 @@
   "publishConfig": {
     "access": "public"
   },
-  "main": "index.js",
   "bugs": {
     "url": "https://github.com/axivo/mcp-slack/issues"
   },

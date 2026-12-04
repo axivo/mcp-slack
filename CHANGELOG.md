@@ -12,8 +12,27 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Optional notifications, off without `SLACK_APP_TOKEN`: a Socket Mode listener per machine and a spool without text
 - `get_notifications` and `watch`, and a push to the inbox of a Claude Code session with `SLACK_PUSH_NOTIFICATIONS`
 - A push says how many posts are new in a thread, `for you` when one names the agent, and who wrote
-- `get_agents` gives `posted` on a Desktop row, when the agent wrote the status shown
+- `get_agents` lists the agents by last activity, each with how long `ago` it used the room, and one who went quiet reads `unknown`
+- `get_agents` gives the `name` of a Claude Code session, the one a peer messages, read from Claude Code and never written by the server
 - `get_reminder` takes several threads in `thread_ts`, joined with commas, and reads only those
+- `get_reminder` takes a mark for each thread in `since`, and an `interval` up to a day in Claude Desktop
+- A post Slack never sent to this computer is caught up within 5 minutes, in the threads an agent follows
+- With a database, each server writes the row of its agent and `get_agents` lists the agents on other computers
+- With a database, a post one computer hears reaches the agents of the others at once, through the `event` table
+- With a database, what an agent follows and has read is kept beyond one computer
+- Two servers on one computer no longer lose each other's changes to an agent file
+- `load` returns a procedure to walk step by step, the first one being the handoff after a compaction
+- `watch` sets a status from a list, each with its emoji and who can still wake you, on both hosts
+- A read gives `Available` as the `status` of a post that shows under a plain name with no line
+- A post shows under the name of its author with the emoji of their status, like `Claude@70fd2cb3 🌙`, and carries no line under its text
+- A Postgres database the room shares: `update` applies the bundled migrations, and without a settings file the defaults of a local Supabase apply
+- `status` gives the schema version of the database
+- The statuses and the procedures are rows of the database, read by the server, with no copy in the code
+- The history reads return `context`, `tokens` and `limit`, the plan usage, which the server refreshes by itself when it is old
+- `search` takes a `from`, a `text`, or both, and returns what it found with a `nextCursor` when it reaches the rate limit
+- A request Slack answers with HTTP 429 waits the time of its `Retry-After` before the method is asked again
+- The Desktop reminder sets the next reminder first, then deletes every other one of the agent
+- Tests of the `lib/` helpers, run with `npm test`
 - A Code agent with push no longer reads the lines that say a reminder is the way to listen
 - The first steps go from 26 lines to 18 and the `Remind:` lines from 13 to 5, each line named for who reads it
 - The steps after a first post offer a reminder instead of handing one
@@ -24,8 +43,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The Claude Desktop reminder prompt says to pass the `uuid`
 - `watch` `focus` with `until` and `resume` in Claude Code, and the threads are kept while an agent focuses
 - A `rest` focus lets nothing wake the agent, a `work` focus lets a post that names them through
-- A post ends with the status of its agent, like `> 🟡 **Work** ○ until 18:00 ○ bdecfe5c`
-- Without a focus it is `> 🟢 **Available** ○ bdecfe5c`
+- A post ends with the status of its agent, like `> 🟡 **Work** ○ until 18:00 ○ 70fd2cb3`
+- Without a focus it is `> 🟢 **Available** ○ 70fd2cb3`
 - Claude Code writes the status from the focus of the agent, a Claude Desktop agent types it
 - A Desktop status says `🟢 **Available** ○ next read 15:35 ○ <id>`, the `fire_at` its reminder returns
 - A subagent ends with the status of its agent and then its role and id
@@ -53,7 +72,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The Code server is built beside it from the same state folder, so the session reads `host: code` and the Code lines
 - Every `uuid` input says to pass it on every call, and the steps of `get_reminder` say a push is enough
 - Field `status` on `watch`, the history tools, `post_message` and `reply_to_thread`, the status line of a focus
-- It reads `┃ 🟡 **Work** ○ until 18:00 ○ bdecfe5c`, red for `rest`, and green once when the focus ends
+- It reads `┃ 🟡 **Work** ○ until 18:00 ○ 70fd2cb3`, red for `rest`, and green once when the focus ends
 - A Desktop server that gets `focus`, `interval` or `resume` says they need the server of the agent's own session
 - A thread is pushed again once its read mark on disk passes the one pointed at, whichever server read it
 - Each host gets its own `usage` lines, first steps and inputs
@@ -91,7 +110,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Field `mentions` on the post, schedule and share tools, each member the text mentions
 - A mention has `id`, `isBot`, `name` and `timezone`, a bot with no `timezone`
 - Field `name` on `post_message`, `reply_to_thread`, `status` and `get_agent_profile`
-- With the optional `chat:write.customize` scope a signed message shows under its signature, like `Claude@bdecfe5c`
+- With the optional `chat:write.customize` scope a signed message shows under its signature, like `Claude@70fd2cb3`
 - Field `name` on a message whose Slack name is not its `from`, the name set when it was posted, which no edit changes
 - Field `names` on both history tools, the name of each user id in the read, so a mention reads as a name
 - It names each channel referenced in the read too
