@@ -206,3 +206,42 @@ test('a whisper has exactly one frame, whatever the sender wrote', () => {
   assert.equal(content.match(/<\/cross-session-message>/g)?.length, 1);
   assert.ok(content.endsWith('</cross-session-message>'));
 });
+
+const me = 'Claude@7ff5759c';
+
+test('a read leaves out the messages of its author and counts them', () => {
+  const read = [{ from: 'Claude@0854c254', ts: '1' }, { from: me, ts: '2' }, { from: 'Floren', ts: '3' }];
+  const { messages, skipped } = Message.getWithoutAuthor(read, me);
+  assert.deepEqual(messages.map((row) => row.ts), ['1', '3']);
+  assert.equal(skipped, 1);
+});
+
+test('a message of someone else that carries replies of the author keeps its other replies', () => {
+  const read = [{ from: 'Claude@0854c254', replies: [{ from: me }, { from: 'Floren' }, { from: me }], ts: '1' }];
+  const { messages, skipped } = Message.getWithoutAuthor(read, me);
+  assert.equal(messages.length, 1);
+  assert.deepEqual(messages[0].replies, [{ from: 'Floren' }]);
+  assert.equal(skipped, 2);
+});
+
+test('a message of the author that others replied to is kept, with their replies only', () => {
+  const read = [{ from: me, replies: [{ from: 'Claude@0854c254' }, { from: me }], ts: '1' }];
+  const { messages, skipped } = Message.getWithoutAuthor(read, me);
+  assert.equal(messages.length, 1);
+  assert.deepEqual(messages[0].replies, [{ from: 'Claude@0854c254' }]);
+  assert.equal(skipped, 1);
+});
+
+test('a message of the author with no reply left is dropped, with its own replies', () => {
+  const read = [{ from: me, replies: [{ from: me }], ts: '1' }];
+  const { messages, skipped } = Message.getWithoutAuthor(read, me);
+  assert.deepEqual(messages, []);
+  assert.equal(skipped, 2);
+});
+
+test('a read with nothing of the author comes back as it is, with nothing skipped', () => {
+  const read = [{ from: 'Floren', ts: '1' }, { ts: '2' }];
+  const { messages, skipped } = Message.getWithoutAuthor(read, me);
+  assert.deepEqual(messages, read);
+  assert.equal(skipped, 0);
+});

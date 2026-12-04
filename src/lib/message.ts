@@ -178,4 +178,31 @@ export class Message {
     const named = sender.hostname && Message.hostnamePattern.test(sender.hostname) ? `${label} on ${sender.hostname}` : label;
     return named.length <= Message.nameMaxChars ? named : label;
   }
+
+  /**
+   * Leaves the messages of one author out of a read
+   *
+   * A message that opens a thread others replied to is kept, with those
+   * replies and without the author's own. A message of the author with no
+   * reply left is dropped, and so are its replies of the author.
+   *
+   * @static
+   * @template T
+   * @param {T[]} messages - Messages read, each with its author in `from` and the replies of its thread
+   * @param {string} label - Reader prefix of the author to leave out, like `Claude@7ff5759c`
+   * @returns {{ messages: T[]; skipped: number }} What stays, and how many messages were left out
+   */
+  static getWithoutAuthor<T extends { from?: string; replies?: { from?: string }[] }>(messages: T[], label: string): { messages: T[]; skipped: number } {
+    let skipped = 0;
+    const kept = messages.flatMap((row) => {
+      const replies = (row.replies ?? []).filter((reply) => reply.from !== label);
+      skipped += (row.replies ?? []).length - replies.length;
+      if (row.from === label && replies.length === 0) {
+        skipped += 1;
+        return [];
+      }
+      return [row.replies ? { ...row, replies } : row];
+    });
+    return { messages: kept, skipped };
+  }
 }

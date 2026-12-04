@@ -17,6 +17,7 @@ import { hostname, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres, { type Sql } from 'postgres';
+import type { HabitsSnapshot } from '../lib/habits.js';
 import { RichText, type SlackBlock } from '../lib/richText.js';
 import { Search } from '../lib/search.js';
 import { Signature } from '../lib/signature.js';
@@ -133,6 +134,15 @@ type EditResult = {
   linked?: string[];
   text: string;
   ts: string;
+};
+
+/**
+ * An emoji the room uses and what it says, `lock` when the next agent that is refused stays quiet
+ */
+type EmojiRow = {
+  lock: boolean;
+  name: string;
+  says: string;
 };
 
 /**
@@ -2608,6 +2618,19 @@ export class Client {
   }
 
   /**
+   * Gets what a mark of the habits told an agent
+   *
+   * @param {'code' | 'desktop'} product - Product of the mark, a Code mark and a Desktop mark never meet
+   * @param {string} mark - The `habits` mark
+   * @returns {Promise<HabitsSnapshot | undefined>} What the mark told, `undefined` when none was kept for it
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async getHabits(product: 'code' | 'desktop', mark: string): Promise<HabitsSnapshot | undefined> {
+    const rows = await this.getKept()<{ parts: HabitsSnapshot }[]>`select parts from habits where product = ${product} and mark = ${mark}`;
+    return rows[0]?.parts;
+  }
+
+  /**
    * Gets the highest version bundled with the package
    *
    * @returns {number} Version, 0 when the package holds no versioned file
@@ -2928,6 +2951,28 @@ export class Client {
         limit ${Client.maxObservations}
       `;
       return rows.map((row) => ({ body: row.body, ...(row.label === null ? {} : { label: row.label }), ord: row.ord, parent: row.parent }));
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }
+
+  /**
+   * Reads the emojis the room uses and what each says
+   *
+   * A vocabulary and not a gate: `react` takes any emoji. A row with `lock`
+   * is one an agent adds to say it has the thing, so the next agent that is
+   * refused with `already_reacted` stays quiet.
+   *
+   * @returns {Promise<EmojiRow[]>} Active rows by emoji name, `maxObservations` at most
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async getReactions(): Promise<EmojiRow[]> {
+    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+    try {
+      const rows = await sql<{ is_lock: boolean; name: string; says: string }[]>`
+        select name, says, is_lock from reaction where is_active order by name limit ${Client.maxObservations}
+      `;
+      return rows.map((row) => ({ lock: row.is_lock, name: row.name, says: row.says }));
     } finally {
       await sql.end({ timeout: 5 });
     }
@@ -3663,6 +3708,23 @@ export class Client {
       }
       return made[0]?.created_at.toISOString();
     });
+  }
+
+  /**
+   * Keeps what a mark of the habits told an agent, once
+   *
+   * The first server that starts with a mark writes it, and a second one
+   * finds the row there and leaves it, so the text stays as the first read
+   * it. The table is cleaned by `prune()`.
+   *
+   * @param {'code' | 'desktop'} product - Product of the mark
+   * @param {string} mark - The `habits` mark
+   * @param {HabitsSnapshot} snapshot - The `usage` lines and a hash of every other part
+   * @returns {Promise<void>}
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async setHabits(product: 'code' | 'desktop', mark: string, snapshot: HabitsSnapshot): Promise<void> {
+    await this.getKept()`insert into habits (product, mark, parts) values (${product}, ${mark}, ${JSON.stringify(snapshot)}::jsonb) on conflict (product, mark) do nothing`;
   }
 
   /**

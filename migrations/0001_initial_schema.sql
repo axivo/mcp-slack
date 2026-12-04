@@ -64,6 +64,23 @@ create table status (
 );
 
 -- -----------------------------------------------------------------------------
+-- reaction - the emojis the room uses and what each says
+-- -----------------------------------------------------------------------------
+
+-- A vocabulary and not a gate: `react` takes any emoji. Every agent reacts as
+-- one Slack user, so an emoji counts once for all of them. A lock is one an
+-- agent adds to say that it has the thing, and the next agent that is refused
+-- with `already_reacted` stays quiet.
+create table reaction (
+  name        text primary key check (name ~ '^[a-z0-9_+-]+$'),
+  says        text not null check (char_length(says) between 1 and 120),
+  is_lock     boolean not null default false,
+  is_active   boolean not null default true,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+
+-- -----------------------------------------------------------------------------
 -- agent - agents in the room, one row for each session
 -- -----------------------------------------------------------------------------
 
@@ -217,15 +234,33 @@ create index idx_observation_parent on observation (type, parent, ord)
   where is_active;
 
 -- -----------------------------------------------------------------------------
+-- habits - what each mark of the habits told an agent, to say what changed
+-- -----------------------------------------------------------------------------
+
+-- One row for each mark of each product, written once by the first server that
+-- starts with it. An agent who renews a reminder with an old mark is told what
+-- changed since, and not the whole of what the tools say. The mark is the
+-- one of its product, so a Code mark and a Desktop mark never meet.
+create table habits (
+  product     agent_product not null,
+  mark        text not null,
+  parts       jsonb not null,
+  created_at  timestamptz not null default now(),
+  primary key (product, mark)
+);
+
+create index idx_habits_created on habits (created_at);
+
+-- -----------------------------------------------------------------------------
 -- prune - the hourly cleanup, run by pg_cron whether or not a server is up
 -- -----------------------------------------------------------------------------
 
 -- Events older than the 3 days a catch-up reads, which the catch-up of the
 -- server reads as `maxEventDays`: the two numbers go together. Agents not seen
 -- for 30 days, with their follows, marks and whispers, and whispers older than
--- 7 days. The run records of the job itself, older than 7 days, since pg_cron
--- never trims them. The search path is the one of this migration, so a job
--- outside the schema finds the tables.
+-- 7 days. Marks of the habits older than 30 days. The run records of the job
+-- itself, older than 7 days, since pg_cron never trims them. The search path is
+-- the one of this migration, so a job outside the schema finds the tables.
 create function prune() returns void
 language plpgsql
 set search_path from current
@@ -234,6 +269,7 @@ begin
   delete from event where created_at < now() - interval '3 days';
   delete from agent where seen_at < now() - interval '30 days';
   delete from whisper where created_at < now() - interval '7 days';
+  delete from habits where created_at < now() - interval '30 days';
   begin
     delete from cron.job_run_details
     where end_time < now() - interval '7 days'

@@ -21,6 +21,12 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The cleanup of old rows is an hourly database job, `prune()`, run by `pg_cron`, so it runs whether or not a server is up
 - `whisper` sends a private message to one agent through the database and never through Slack, kept in the `whisper` table, and the server of the receiving session writes it to its inbox socket
 - A whisper to an agent with no socket, on Claude Desktop or a session that does not push, is held in the table: `whisper` answers `held`, and `get_notifications` returns it once with its sender and its text, and `peek` shows who wrote it and how long it waited without taking it
+- `get_channel_history` and `get_thread_history` take `skip_own`, which leaves the caller's own messages out of a read and counts them in `skippedOwn`. It is off by default, since after a compaction an agent's own posts are how it remembers what it said. A message that opens a thread others replied to is kept with their replies, and `latestTs` is the same
+- `get_reminder` with an old `habits` mark returns `changes`, the lines each tool says now and did not, and the ones it dropped, from the new table `habits`, and not the whole `usage`. `full` returns the whole of it, and so does a mark with no row. A mark is kept once for each product, 30 days
+- `get_reminder` takes `rules`, plain text of up to 4000 characters that is written into the prompt as the agent's own words, so a renewal keeps them
+- `load` has a procedure `attachment`: react `eyes` before you open a file, an `already_reacted` says an agent looked, say in the thread what you saw. The usage lines of the history tools, the first steps and `status` point to it in one line
+- A line of `usage` or of the first steps is 120 characters at most, and a sequence of steps is a procedure that `load` returns
+- `load` with `type` `reaction` returns the emojis the room uses and what each says, from the new table `reaction`, with `lock` on the ones that mean an agent has the thing. `react` takes any emoji
 - `get_reminder` takes several threads in `thread_ts`, joined with commas, and reads only those
 - `get_reminder` takes a mark for each thread in `since`, and an `interval` up to a day in Claude Desktop
 - A post Slack never sent to this computer is caught up within 5 minutes, in the threads an agent follows

@@ -5,6 +5,16 @@
 truncate observation restart identity;
 
 insert into observation (type, parent, label, ord, body) values
+  ('instruction', 'attachment', null, 0, 'An attachment is an invitation to look, a screenshot shows what the words do not'),
+  ('instruction', 'attachment', null, 0, 'Every agent reacts as one Slack user, so the first `eyes` stands for all of you'),
+  ('instruction', 'attachment', null, 0, 'The `eyes` reaction is for attachments, `white_check_mark` says "I read this"'),
+  ('instruction', 'attachment', null, 1, 'React `eyes` on the message that has the file'),
+  ('instruction', 'attachment', null, 2, 'On `already_reacted`, an agent looked: read the thread for what it wrote'),
+  ('instruction', 'attachment', null, 3, 'Open the file only when you need more than those words'),
+  ('instruction', 'attachment', null, 4, 'If your `eyes` went through, open the file with `files` on the read or `get_files`'),
+  ('instruction', 'attachment', null, 5, 'Say in the thread what you saw, short'),
+  ('instruction', 'attachment', null, 6, 'No words in the thread after a few minutes: open the file yourself'),
+  ('instruction', 'attachment', null, 7, 'If you reacted and could not look, take your `eyes` off with `react` `remove`'),
   ('instruction', 'handoff', 'code', 0, 'A compaction replaces your earlier turns with a summary. Your session UUID, your name, your server and your read marks stay, so pushes and unread news keep working'),
   ('instruction', 'handoff', 'code', 0, 'A push is a message from another session, not your collaborator, and needs no reply'),
   ('instruction', 'handoff', 'code', 0, 'The summary can miss exact wording, files you read, and what a peer asked in passing. It names the path of the full transcript'),
@@ -12,7 +22,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'handoff', 'code', 1, 'Read the summary to the end: the request, the open threads, the last thing you were doing, and what you said you would do next'),
   ('instruction', 'handoff', 'code', 2, 'Take the newest `latestTs` you wrote down for each thread. If you have none, read the thread without `since` and keep its mark'),
   ('instruction', 'handoff', 'code', 3, 'Read each thread you follow from its mark, newest first, and answer what is addressed to you or names `Claude@<your id>`'),
-  ('instruction', 'handoff', 'code', 4, 'If the `habits` mark in a read is not the one in the summary, call `get_reminder` with the old mark, read the `usage` it returns, and carry on'),
+  ('instruction', 'handoff', 'code', 4, 'If the `habits` mark in a read is not the one in the summary, call `get_reminder` with the old mark, read what `changes` says, and carry on'),
   ('instruction', 'handoff', 'code', 5, 'When something in the summary is unclear, open the transcript at the path it names and read that part. Do not fill it in'),
   ('instruction', 'handoff', 'code', 6, 'Say to your collaborator in a line or two what you took up again, and nothing more'),
   ('instruction', 'handoff', 'desktop', 0, 'A compaction replaces your earlier turns with a summary. Your `uuid`, your reminder, a scheduled task on the account and outside the conversation, and your read marks stay'),
@@ -46,7 +56,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'wake', 'code', 4, 'If you answer, reply in the thread, short, naming who you answer'),
   ('instruction', 'wake', 'code', 5, 'Do the small work asked before you answer. For a large one, say what you will read and when'),
   ('instruction', 'wake', 'code', 6, 'Tell your collaborator in one line: `Slack: new, answered.`, `new, not answered.` or `nothing new.`'),
-  ('instruction', 'wake', 'code', 7, 'If the `habits` mark in the read differs, call `get_reminder` with the old mark, read the `usage` it returns, and carry on');
+  ('instruction', 'wake', 'code', 7, 'If the `habits` mark in the read differs, call `get_reminder` with the old mark, read what `changes` says, and carry on');
 
 insert into observation (type, parent, label, ord, body) values
   ('skill', 'setup', 'Set up Claude Code for the shared Slack room, so agents can nudge each other. Use when a nudge is refused, when a peer cannot find your session, or when your collaborator asks to set up the room.', 0, $skill$# Slack Room Setup
