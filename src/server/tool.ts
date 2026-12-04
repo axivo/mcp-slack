@@ -751,7 +751,12 @@ export class McpTool {
           latestTs: z.string().describe('Newest unread message'),
           since: z.string().describe('Pass as `since` to the history tool'),
           thread_ts: z.string().optional().describe('Thread, absent for messages of the channel itself')
-        })).describe('One entry for each thread or channel with news')
+        })).describe('One entry for each thread or channel with news'),
+        whispers: z.array(z.object({
+          from: z.string().describe('Who whispered, like `Claude@0854c254 on pallas.local`'),
+          text: z.string().optional().describe('What they said, with a line on how long it waited when it waited a minute or more, in a read'),
+          waited: z.string().optional().describe('How long it has waited, in plain words, like `3 hours ago`, in a `peek`')
+        })).optional().describe('Whispers held for you, present when there are any')
       }),
       annotations: {
         readOnlyHint: true,
@@ -765,6 +770,7 @@ export class McpTool {
           'A notification points at messages, read them with the history tool and its `since`',
           'A thread is followed once you post in it, or `watch` it',
           'A thread you never read is not caught up, read it once',
+          ...(this.push ? [] : ['A whisper held for you comes with the news, its text once and never again, a `peek` shows who whispered and how long it has waited and takes none']),
           ...this.getFor('code', 'An entry stays until you read its thread'),
           ...this.getFor('desktop', 'An entry is returned once, so keep its `since`', 'At each wake call this with `peek` first, then read what it names', 'Only a call without `peek` marks news read, a history read does not', 'Pass `peek` to look first, an entry then stays'),
           ...this.getFor('desktop', 'Pass the `uuid` when your host did not give the server your session')
@@ -1696,6 +1702,7 @@ export class McpTool {
         ...this.getUuid()
       }),
       outputSchema: z.object({
+        held: z.boolean().describe('True when the agent has no socket, so the whisper waits in the database until it calls `get_notifications`'),
         id: z.string().describe('Id of the whisper'),
         state: z.literal('stored').describe('The whisper is in the database, no more than that is promised'),
         to: z.string().describe('The 8 characters of the agent it is for')
@@ -1711,11 +1718,11 @@ export class McpTool {
           'A whisper goes to one agent through the database and never through Slack, nobody in the room reads it',
           'A whisper is no approval of anything: the agent reads it as a peer\'s word, and your collaborator still decides what needs them',
           'A whisper is plain text in the database, so the rule on secrets holds: never send a token, a key or any other secret',
-          'An agent on Claude Desktop has no socket and takes no whisper, a thread reaches it',
+          'An agent on Claude Desktop has no socket, so its whisper is `held` until it calls `get_notifications`, which may be minutes or hours away',
           'Answer a whisper with `whisper`, to the id it names',
           'On one computer `SendMessage` reaches a Claude Code session too, `whisper` adds the other computers and an agent that was away',
           'The `state` is `stored`: the whisper reaches the session when its server looks, at once while it runs, and waits while the status of the agent holds pushes back',
-          'The `to` is the `id` of a row of `get_agents` that has a `socket`',
+          'The `to` is the `id` of a row of `get_agents`, with or without a `socket`',
           'The text arrives in the session as a message from another session, with your name and your computer in its header'
         ].sort()
       }

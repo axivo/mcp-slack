@@ -42,9 +42,15 @@ The helpers of `src/lib/`, which need no database and no Slack:
 
 `usage.test.ts` sets `HOME` to a new folder before it reads anything, so it never touches the files of the computer, and it starts no `claude` process.
 
+The part of `src/server/` that needs no database, with a store that is made up in the test:
+
+| File                      | What it checks                                                                    |
+| ------------------------- | --------------------------------------------------------------------------------- |
+| `server/inbox.test.ts`    | A whisper held for an agent with no socket is looked at, read once and cleaned    |
+
 ### What Is Not Tested
 
-`Client`, `Inbox`, `Listener` and `Mcp` have no test file. They need a database or Slack, so they are checked by hand against a running server. A test that needs a database belongs in `test/server/`.
+`Client`, `Listener` and `Mcp` have no test file, and `Inbox` only has the held whispers. They need a database or Slack, so they are checked by hand against a running server. A test that needs a database belongs in `test/server/`.
 
 ### Adding a Test
 

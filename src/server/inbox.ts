@@ -46,9 +46,22 @@ type Notification = {
 };
 
 /**
+ * A whisper held for an agent that takes no push
+ *
+ * A read gives the `text`, with a line on how long it waited when it waited
+ * a minute or more. A look, `peek`, gives how long it has waited and never
+ * the text.
+ */
+export type HeldWhisper = {
+  from: string;
+  text?: string;
+  waited?: string;
+};
+
+/**
  * What keeps the state of the agents, the database in practice
  */
-type Store = Pick<Client, 'claimWhispers' | 'getAgentId' | 'getAgentState' | 'getNews' | 'listen' | 'releaseWhispers' | 'setAgentLeave' | 'setAgentState' | 'setFollows'>;
+type Store = Pick<Client, 'claimWhispers' | 'getAgentId' | 'getAgentState' | 'getNews' | 'listen' | 'peekWhispers' | 'releaseWhispers' | 'setAgentLeave' | 'setAgentState' | 'setFollows'>;
 
 /**
  * Notifications of the agents a server process serves
@@ -483,6 +496,38 @@ export class Inbox {
       console.error('Lamp skipped:', error instanceof Error ? error.message : error);
       return '\u{1F7E2} **Available**';
     }
+  }
+
+  /**
+   * Gets the whispers held for an agent that takes no push
+   *
+   * An agent with a socket is pushed its whispers by its own server, so this
+   * is for a Claude Desktop chat or a session that does not push. A read
+   * claims each whisper, at most once, as a push does, and gives its text. A
+   * look, `peek`, claims nothing and gives who wrote each and how long it
+   * waited, so the read that follows still finds it. An agent the server has
+   * no row for has none.
+   *
+   * @param {string} agent - First 8 characters of the session UUID
+   * @param {boolean} peek - Look at the whispers without taking them
+   * @returns {Promise<HeldWhisper[]>} Whispers waiting, oldest first
+   * @throws {Error} When the database cannot be reached
+   */
+  async getWhispers(agent: string, peek: boolean): Promise<HeldWhisper[]> {
+    const id = await this.getId(agent);
+    if (!id) {
+      return [];
+    }
+    if (peek) {
+      return (await this.store.peekWhispers(id, Inbox.maxWhispers)).map((row) => ({
+        from: Message.getName({ ...(row.hostname ? { hostname: row.hostname } : {}), id: row.from }),
+        waited: Message.getAge(row.waited)
+      }));
+    }
+    return (await this.store.claimWhispers(id, Inbox.maxWhispers)).map((row) => ({
+      from: Message.getName({ ...(row.hostname ? { hostname: row.hostname } : {}), id: row.from }),
+      text: Message.getBody(row.body, row.waited)
+    }));
   }
 
   /**

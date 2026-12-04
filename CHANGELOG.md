@@ -20,6 +20,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `get_agents` gives the `socket` of the session of a Claude Code agent, kept in the `socket` column of `agent`
 - The cleanup of old rows is an hourly database job, `prune()`, run by `pg_cron`, so it runs whether or not a server is up
 - `whisper` sends a private message to one agent through the database and never through Slack, kept in the `whisper` table, and the server of the receiving session writes it to its inbox socket
+- A whisper to an agent with no socket, on Claude Desktop or a session that does not push, is held in the table: `whisper` answers `held`, and `get_notifications` returns it once with its sender and its text, and `peek` shows who wrote it and how long it waited without taking it
 - `get_reminder` takes several threads in `thread_ts`, joined with commas, and reads only those
 - `get_reminder` takes a mark for each thread in `since`, and an `interval` up to a day in Claude Desktop
 - A post Slack never sent to this computer is caught up within 5 minutes, in the threads an agent follows

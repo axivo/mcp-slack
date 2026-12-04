@@ -1068,7 +1068,8 @@ export class Mcp {
         void inbox.setRead(entry.channel_id, entry.latestTs, entry.thread_ts, agent);
       }
     }
-    return this.structured({ notifications });
+    const whispers = this.push ? [] : await inbox.getWhispers(agent, args.peek);
+    return this.structured({ notifications, ...(whispers.length > 0 ? { whispers } : {}) });
   }
 
   /**
@@ -1387,7 +1388,7 @@ export class Mcp {
       throw new TypeError(`Your session UUID is not known, ${this.getIdentitySteps('whisper').join(', ')}`);
     }
     const result = await this.client.setWhisper(sessionId, args.to, args.text);
-    return this.structured({ id: result.id, state: 'stored' as const, to: result.to });
+    return this.structured({ held: result.held, id: result.id, state: 'stored' as const, to: result.to });
   }
 
   /**

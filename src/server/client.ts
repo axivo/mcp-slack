@@ -3264,6 +3264,30 @@ export class Client {
   }
 
   /**
+   * Looks at the whispers waiting for an agent, without taking any
+   *
+   * Nothing is marked delivered, so the whispers are still there for
+   * `claimWhispers()`. It gives who wrote each, from which computer and how
+   * long it waited, never the text, since a look is not a read.
+   *
+   * @param {string} id - Session UUID of the agent
+   * @param {number} limit - Whispers to look at, at most
+   * @returns {Promise<Omit<WhisperRow, 'body' | 'id'>[]>} Who wrote each whisper and how long it waited by the clock of the database, oldest first
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async peekWhispers(id: string, limit: number): Promise<Omit<WhisperRow, 'body' | 'id'>[]> {
+    const rows = await this.getKept()<{ from_short: string; hostname: string | null; waited_ms: number }[]>`
+      select a.short as from_short, a.hostname, round(extract(epoch from (now() - w.created_at)) * 1000)::int as waited_ms
+      from whisper w
+      join agent a on a.id = w.from_agent
+      where w.to_agent = ${id} and w.delivered_at is null
+      order by w.created_at
+      limit ${limit}
+    `;
+    return rows.map((row) => ({ from: row.from_short, ...(row.hostname ? { hostname: row.hostname } : {}), waited: row.waited_ms }));
+  }
+
+  /**
    * Posts a new message to a channel
    *
    * @param {string} channelId - Channel id
@@ -3685,23 +3709,24 @@ export class Client {
    * Writes a whisper for another agent, and notifies the servers
    *
    * The recipient is known by the 8 characters of its session UUID, as
-   * `get_agents` gives them, and has to be the one agent with them. It has
-   * to have a `socket` in its row, since a row without one is a Claude
-   * Desktop chat or a session that does not push, and a whisper to it would
-   * wait for ever. The row and the notification are one transaction, and
-   * the notification carries the id of the whisper and never its text. A
-   * whisper older than 7 days is removed by `prune()`, the hourly job. Like `setEvent()` it opens its own connection with a short
-   * timeout, so a database that is down holds a tool call for 2 seconds at
-   * most.
+   * `get_agents` gives them, and has to be the one agent with them. A
+   * recipient with a `socket` in its row is pushed the whisper by its server.
+   * One without, a Claude Desktop chat or a session that does not push, has
+   * it held in the table until it calls `get_notifications`, and the answer
+   * says so with `held`. The row and the notification are one transaction,
+   * and the notification carries the id of the whisper and never its text. A
+   * whisper older than 7 days is removed by `prune()`, the hourly job. Like
+   * `setEvent()` it opens its own connection with a short timeout, so a
+   * database that is down holds a tool call for 2 seconds at most.
    *
    * @param {string} from - Session UUID of the agent that whispers
    * @param {string} to - First 8 characters of the session UUID of the recipient
    * @param {string} text - What to say, up to the limit the table checks
-   * @returns {Promise<{ id: string; to: string }>} Id of the whisper and the 8 characters of the recipient
-   * @throws {TypeError} When no agent, or more than one, has those characters, when it is the caller, or when it has no socket
+   * @returns {Promise<{ held: boolean; id: string; to: string }>} Whether the whisper waits for the recipient to look, its id and the 8 characters of the recipient
+   * @throws {TypeError} When no agent, or more than one, has those characters, or when it is the caller
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
-  async setWhisper(from: string, to: string, text: string): Promise<{ id: string; to: string }> {
+  async setWhisper(from: string, to: string, text: string): Promise<{ held: boolean; id: string; to: string }> {
     if (from.startsWith(to)) {
       throw new TypeError('A whisper goes to another agent, not to yourself');
     }
@@ -3715,13 +3740,10 @@ export class Client {
         if (found.length > 1) {
           throw new TypeError(`More than one agent has the id ${to}, ask for another way to reach it`);
         }
-        if (!found[0].socket) {
-          throw new TypeError(`The agent ${to} has no inbox socket, so a whisper cannot reach it: it is on Claude Desktop, or its session does not take pushes. Say it in a thread instead`);
-        }
         await tx`insert into agent (id) values (${from}) on conflict (id) do nothing`;
         const written = await tx<{ id: string }[]>`insert into whisper (from_agent, to_agent, body) values (${from}, ${found[0].id}, ${text}) returning id`;
         await tx`select pg_notify(${Client.eventChannel}, ${`whisper:${written[0].id}`})`;
-        return { id: written[0].id, to };
+        return { held: !found[0].socket, id: written[0].id, to };
       });
     } finally {
       await sql.end({ timeout: 5 });
