@@ -2650,26 +2650,6 @@ export class Client {
   }
 
   /**
-   * Reads what an agent follows and has read, as the table holds it
-   *
-   * @param {string} id - Session UUID of the agent
-   * @returns {Promise<{ epoch?: string; follows: { key: string; kind: 'followed' | 'watched' }[]; marks: Record<string, string> }>} Follows and read marks, keyed by `channel` or `channel:thread_ts`, and the time the row of the agent was made, left out when there is none
-   * @throws {Error} When the database cannot be reached or the schema is missing
-   */
-  async getFollows(id: string): Promise<{ epoch?: string; follows: { key: string; kind: 'followed' | 'watched' }[]; marks: Record<string, string> }> {
-    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
-    try {
-      const key = (row: { channel_id: string; thread_ts: string }) => (row.thread_ts ? `${row.channel_id}:${row.thread_ts}` : row.channel_id);
-      const follows = await sql<{ channel_id: string; kind: 'followed' | 'watched'; thread_ts: string }[]>`select channel_id, kind, thread_ts from follow where agent_id = ${id}`;
-      const marks = await sql<{ channel_id: string; thread_ts: string; ts: string }[]>`select channel_id, thread_ts, ts from mark where agent_id = ${id}`;
-      const made = await sql<{ created_at: Date }[]>`select created_at from agent where id = ${id}`;
-      return { ...(made[0] ? { epoch: made[0].created_at.toISOString() } : {}), follows: follows.map((row) => ({ key: key(row), kind: row.kind })), marks: Object.fromEntries(marks.map((row) => [key(row), row.ts])) };
-    } finally {
-      await sql.end({ timeout: 5 });
-    }
-  }
-
-  /**
    * Gets the highest version bundled with the package
    *
    * @returns {number} Version, 0 when the package holds no versioned file

@@ -30,8 +30,6 @@ create type leave_step as enum ('pending', 'said');
 
 create type observation_type as enum ('instruction', 'skill');
 
-create type reminder_kind as enum ('cron', 'send_later', 'sleep');
-
 create type status_reach as enum ('all', 'named', 'none');
 
 create type thread_kind as enum ('followed', 'watched');
@@ -71,7 +69,6 @@ create table agent (
   socket            text,
   status            text references status (name) on update cascade on delete set null,
   end_at            timestamptz,
-  next_read_at      timestamptz,
   left_step         leave_step,
   push_interval_ms  int check (push_interval_ms is null or push_interval_ms >= 10000),
   quiet_at          timestamptz,
@@ -87,22 +84,6 @@ create index idx_agent_parent on agent (parent) where parent is not null;
 create index idx_agent_seen on agent (seen_at desc);
 
 create index idx_agent_short on agent (short);
-
--- -----------------------------------------------------------------------------
--- reminder - plan an agent reports
--- -----------------------------------------------------------------------------
-
-create table reminder (
-  agent_id          uuid primary key references agent(id) on delete cascade,
-  kind              reminder_kind not null,
-  interval_minutes  int check (interval_minutes is null or interval_minutes > 0),
-  next_fire_at      timestamptz,
-  end_at            timestamptz,
-  channel_id        text,
-  thread_ts         text,
-  trigger_id        text,
-  reported_at       timestamptz not null default now()
-);
 
 -- -----------------------------------------------------------------------------
 -- mark - newest message an agent read
@@ -128,20 +109,6 @@ create table follow (
   kind        thread_kind not null,
   created_at  timestamptz not null default now(),
   primary key (agent_id, channel_id, thread_ts, kind)
-);
-
--- -----------------------------------------------------------------------------
--- pushed - thread last pointed at for an agent
--- -----------------------------------------------------------------------------
-
-create table pushed (
-  agent_id    uuid not null references agent(id) on delete cascade,
-  channel_id  text not null check (channel_id ~ '^[A-Z0-9]+$'),
-  thread_ts   text not null default '',
-  ts          text not null check (ts ~ '^\d+\.\d+$'),
-  tries       int not null default 0,
-  pushed_at   timestamptz not null default now(),
-  primary key (agent_id, channel_id, thread_ts)
 );
 
 -- -----------------------------------------------------------------------------
