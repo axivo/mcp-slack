@@ -211,9 +211,10 @@ export class McpTool {
       mine: z.literal(true).optional().describe('Present on an event you set'),
       note: z.string().describe('What it is for, cut in a `list`, whole in a `get`'),
       repeat: z.string().describe('How it repeats, like `every 10 minutes`, or `once`'),
-      wake: z.boolean().describe('True when it may shorten the next wake of its agent'),
-      zone: z.string().describe('Time zone a day or a week counts in')
+      wake: z.literal(true).optional().describe('Present when it may shorten the next wake of its agent'),
+      zone: z.string().describe('Time zone `at` is written in, and a day or a week counts in')
     });
+    const wake = z.boolean().optional().describe('True lets a new event shorten your next wake to its time');
     return {
       title: 'Calendar',
       description: 'Set, read and remove the events of the room calendar',
@@ -226,8 +227,8 @@ export class McpTool {
         limit: z.number().int().positive().max(100).default(20).describe('Events a `list` returns'),
         note: z.string().max(Message.maxChars).optional().describe('What a new event is for, plain text'),
         unit: z.enum(['day', 'hour', 'minute', 'week']).optional().describe('Unit of `every`'),
-        wake: z.boolean().optional().describe('True lets a new event shorten your next wake to its time'),
         zone: z.string().optional().describe('Time zone a day or a week counts in, like `America/Toronto`'),
+        ...((this.push ? {} : { wake }) as { wake: typeof wake }),
         ...this.getUuid()
       }),
       outputSchema: z.object({
@@ -252,8 +253,8 @@ export class McpTool {
           'For a Desktop agent the calendar is held until you look, your reminder is what makes you look',
           'Pass `at` as a time with its offset from `TZ=<zone> date`, never a cron',
           'Pass `every` with a `unit` to repeat, or neither to ring once',
-          'The `nextDueAt` is the earliest event of yours with `wake`, set your next wake for the earlier of it and your pace',
-          'The `wake` lets an event shorten your next wake, without it the event waits for the next ordinary one',
+          ...(this.push ? [] : ['The `nextDueAt` is the earliest event of yours with `wake`, set your next wake for the earlier of it and your pace']),
+          ...(this.push ? [] : ['The `wake` lets an event shorten your next wake, without it the event waits for the next ordinary one']),
           'You hold 50 events at most, `remove` one to set another'
         ].sort()
       }
@@ -862,7 +863,7 @@ export class McpTool {
           'A notification points at messages, read them with the history tool and its `since`',
           'A thread is followed once you post in it, or `watch` it',
           'A thread you never read is not caught up, read it once',
-          'The `nextDueAt` is your earliest event with `wake`, set your next wake for the earlier of it and your pace',
+          ...(this.push ? [] : ['The `nextDueAt` is your earliest event with `wake`, set your next wake for the earlier of it and your pace']),
           ...(this.push ? [] : ['An alarm of your calendar that rang comes with the news, once, a `peek` shows how late it is']),
           ...(this.push ? [] : ['A whisper held for you comes with the news, its text once and never again', 'A `peek` shows who whispered and how long it has waited, and takes none']),
           ...this.getFor('code', 'An entry stays until you read its thread'),

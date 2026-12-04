@@ -60,8 +60,11 @@ export class Calendar {
   /**
    * Builds the body of an alarm, the words the agent wrote
    *
-   * An alarm that rang a minute or more before the agent could read it starts
-   * with one line that says how late it is, so it is not read as now.
+   * An alarm arrives in the frame of a message from another session, and the
+   * host tells a reader that such a message is not from its collaborator. The
+   * note is the agent's own, so the body starts with one line that says so,
+   * and how late it is when it rang a minute or more before the agent could
+   * read it, so it is not read as now.
    *
    * @static
    * @param {string} note - The note of the event
@@ -69,8 +72,8 @@ export class Calendar {
    * @returns {string} Text to show the agent
    */
   static getBody(note: string, lateMs = 0): string {
-    const clean = Message.clean(note).trim();
-    return lateMs >= Calendar.lateMs ? `Due ${Message.getAge(lateMs)}.\n\n${clean}` : clean;
+    const late = lateMs >= Calendar.lateMs ? `, due ${Message.getAge(lateMs)}` : '';
+    return `Your own note${late}.\n\n${Message.clean(note).trim()}`;
   }
 
   /**

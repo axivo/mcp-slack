@@ -845,13 +845,13 @@ export class Mcp {
       ...(row.agent === mine ? { mine: true as const } : {}),
       note: whole || row.note.length <= Mcp.calendarListChars ? row.note : `${row.note.slice(0, Mcp.calendarListChars)}...`,
       repeat: Calendar.getRepeat(row.every, row.unit),
-      wake: row.wake,
+      ...(row.wake ? { wake: true as const } : {}),
       zone: row.zone
     }));
     if (args.action === 'set') {
       const event = Calendar.getEvent({ at: args.at, every: args.every, note: args.note, unit: args.unit, wake: args.wake, zone: args.zone }, Intl.DateTimeFormat().resolvedOptions().timeZone);
       const made = await this.client.setCalendar(sessionId, event);
-      const nextDueAt = await this.client.getNextDue(sessionId);
+      const nextDueAt = this.push ? undefined : await this.client.getNextDue(sessionId);
       return this.structured({ events: shape(await this.client.getCalendar({ id: made.id, limit: 1 }), true), ...(nextDueAt ? { nextDueAt } : {}) });
     }
     if (args.action === 'list') {
@@ -870,7 +870,7 @@ export class Mcp {
     if (!(await this.client.deleteCalendar(sessionId, args.id))) {
       throw new TypeError('No event of yours has that id, `list` shows yours with `mine`');
     }
-    const nextDueAt = await this.client.getNextDue(sessionId);
+    const nextDueAt = this.push ? undefined : await this.client.getNextDue(sessionId);
     return this.structured({ removed: true as const, ...(nextDueAt ? { nextDueAt } : {}) });
   }
 
@@ -1166,7 +1166,7 @@ export class Mcp {
       }
     }
     const alarms = this.push ? [] : await inbox.getAlarms(agent, args.peek);
-    const nextDueAt = await inbox.getNextDue(agent);
+    const nextDueAt = this.push ? undefined : await inbox.getNextDue(agent);
     const whispers = this.push ? [] : await inbox.getWhispers(agent, args.peek);
     return this.structured({ ...(alarms.length > 0 ? { alarms } : {}), ...(nextDueAt ? { nextDueAt } : {}), notifications, ...(whispers.length > 0 ? { whispers } : {}) });
   }

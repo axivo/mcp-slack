@@ -122,13 +122,13 @@ test('a look at the alarms gives how late each is, never the note, and takes non
 
 test('a read of the alarms gives the note once, and a second read finds nothing', async () => {
   const { inbox } = buildAlarms([{ id: 'a', late: 1000, note: 'check the cluster' }]);
-  assert.deepEqual(await inbox.getAlarms(agent, false), [{ text: 'check the cluster' }]);
+  assert.deepEqual(await inbox.getAlarms(agent, false), [{ text: 'Your own note.\n\ncheck the cluster' }]);
   assert.deepEqual(await inbox.getAlarms(agent, false), []);
 });
 
 test('an alarm that is late says how late, as a whisper does', async () => {
   const { inbox } = buildAlarms([{ id: 'a', late: 2 * hour, note: 'check the cluster' }]);
-  assert.deepEqual(await inbox.getAlarms(agent, false), [{ text: 'Due 2 hours ago.\n\ncheck the cluster' }]);
+  assert.deepEqual(await inbox.getAlarms(agent, false), [{ text: 'Your own note, due 2 hours ago.\n\ncheck the cluster' }]);
 });
 
 test('the note of an alarm is cleaned, its frame made harmless', async () => {
