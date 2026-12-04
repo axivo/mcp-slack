@@ -586,7 +586,8 @@ export class McpTool {
           'Slack gives section ids by search, pass the `text` of the section, a `kind`, or both',
           'The `content` holds the title, the checklists, the tables and the code blocks as Markdown',
           'The `content` is the Markdown that `edit_canvas` takes',
-          'With `text` the answer is the `sectionIds` alone, read without it for the `content`'
+          'The ids of a `kind` follow the headings of the `content` in order, the title line has none',
+          'With a `text` or a `kind` the answer is the `sectionIds` alone, read with neither for the `content`'
         ]
       }
     };
