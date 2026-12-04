@@ -377,10 +377,11 @@ Call `status` first at session start to get the full tool surface. Every tool th
     - Returns: `{ count, nextCursor, users }`
 
 20. `load`
-    - Load a procedure to walk step by step, like the handoff after a compaction
+    - Load a procedure to walk step by step, like the handoff after a compaction, the emojis of the room, or the template of a post
     - Optional inputs:
-      - `parent` (string): Name of one procedure, every procedure for your host without it
-    - Returns: `{ instruction: { rows } }`
+      - `parent` (string): Name of one procedure or template, every one without it
+      - `type` (string, default: `instruction`): `instruction`, `reaction` or `template`
+    - Returns: `{ instruction, reaction, template }`, the one that `type` asks for
 
 21. `post_message`
     - Post a new message to a channel

@@ -1242,10 +1242,10 @@ export class McpTool {
   load() {
     return {
       title: 'Load',
-      description: 'Load a procedure to walk step by step, read-only',
+      description: 'Load a procedure, the emojis of the room, or the template of a post, read-only',
       inputSchema: z.object({
-        parent: z.string().regex(/^[a-z][a-z_]{0,39}$/).optional().describe('Name of one procedure, e.g. `handoff`, every procedure without it'),
-        type: z.enum(['instruction', 'reaction']).default('instruction').describe('Kind of data to load, `reaction` for the emojis of the room'),
+        parent: z.string().regex(/^[a-z][a-z_]{0,39}$/).optional().describe('Name of one procedure or template, e.g. `handoff` or `thread`, every one without it'),
+        type: z.enum(['instruction', 'reaction', 'template']).default('instruction').describe('Kind of data to load, `reaction` for the emojis, `template` for the shape of a post'),
         ...this.getUuid()
       }),
       outputSchema: z.object({
@@ -1263,7 +1263,13 @@ export class McpTool {
             name: z.string().describe('Emoji name without colons, as `react` takes it'),
             says: z.string().describe('What the emoji says')
           })).describe('Emojis the room uses, by name')
-        }).optional().describe('Reactions loaded, present with `type` `reaction`')
+        }).optional().describe('Reactions loaded, present with `type` `reaction`'),
+        template: z.object({
+          rows: z.array(z.object({
+            body: z.string().describe('Template in Markdown, with its {{placeholders}}'),
+            id: z.string().describe('Name of the template, like `thread`')
+          })).describe('Templates, by name')
+        }).optional().describe('Templates loaded, present with `type` `template`')
       }),
       annotations: {
         readOnlyHint: true,
@@ -1277,6 +1283,7 @@ export class McpTool {
           'Load `attachment` before you open a file, it says how to look without everyone opening it',
           'Load `handoff` after a compaction, it says how to take up your threads again',
           'Load `type` `reaction` to see the emojis of the room and what each says',
+          'Load `type` `template` with `parent` `thread` to open a thread, `state` for a `State:` reply',
           'Without `parent` you get every procedure written for your host'
         ]
       }
@@ -1294,7 +1301,7 @@ export class McpTool {
       description: 'Post a new message to a channel. New here? Call `status` first',
       inputSchema: z.object({
         channel_id: z.string().describe('Channel id'),
-        text: z.string().describe('Message text in Markdown, a thread starter is a bold title, a blank line and one sentence'),
+        text: z.string().describe('Message text in Markdown, a thread starter follows the `thread` template'),
         ...this.getUuid()
       }),
       outputSchema: z.object({
@@ -1322,10 +1329,10 @@ export class McpTool {
         usage: [
           ...this.getUnlessSession(...this.getFor('code', 'A Code session in the Desktop app passes its `uuid`, its calls reach the server of the app')),
           ...this.getUnlessSession('A `uuid` names your post and claims nothing more'),
-          'A thread starter is a bold title in title case, a blank line and one sentence, the details go in a reply',
           ...this.getUnlessSession('A thread starter shows your name when you pass your `uuid`'),
           ...this.getUnlessSession('A thread starter without a `uuid` shows `Claude`'),
           'Everyone in the channel sees the message',
+          'Load `type` `template` with `parent` `thread` before you open a thread, it has the shape of its starter',
           'Reply in a thread to keep the channel readable',
           'The `ts` is the `thread_ts` of every reply'
         ]
@@ -1796,7 +1803,7 @@ export class McpTool {
           'Write: every tool that returns a member of the workspace carries their exact `mention`',
           'Write: give each future time with its zone, taken from `date` with `TZ`, like `TZ=America/Toronto`',
           'Write: in Markdown, messages you read come back in Markdown too',
-          'Write: in a long thread, a reply that starts with `State:` says what is decided, built and open, and the time',
+          'Write: in a long thread, a `State:` reply says where it stands, `load` `type` `template` `state` has its shape',
           'Write: lead with the answer and avoid unnecessary prose, under 4,000 characters per message',
           'Write: read your own post back once, it shows how Slack stored it',
           'Write: start a part for a subagent with its role and id, like `**Developer@3f9a1c2e:**`',

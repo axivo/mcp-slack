@@ -62,6 +62,14 @@ type AgentState = {
 };
 
 /**
+ * The template of a post, its name and its body in Markdown
+ */
+type TemplateRow = {
+  body: string;
+  id: string;
+};
+
+/**
  * An alarm waiting for an agent, an event that rang, and how long ago it was due
  */
 type AlarmRow = {
@@ -3092,6 +3100,27 @@ export class Client {
         limit ${Client.maxObservations}
       `;
       return rows.map((row) => ({ body: row.body, ...(row.label === null ? {} : { label: row.label }), ord: row.ord, parent: row.parent }));
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }
+
+  /**
+   * Reads the templates of the posts that have a shape
+   *
+   * Read when an agent loads one, and never part of the `habits` mark, so a
+   * change of a template asks nothing of the agents.
+   *
+   * @returns {Promise<TemplateRow[]>} Active rows by name, `maxObservations` at most
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async getTemplates(): Promise<TemplateRow[]> {
+    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+    try {
+      const rows = await sql<{ body: string; id: string }[]>`
+        select id, body from template where is_active order by id limit ${Client.maxObservations}
+      `;
+      return rows.map((row) => ({ body: row.body, id: row.id }));
     } finally {
       await sql.end({ timeout: 5 });
     }

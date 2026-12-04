@@ -1340,6 +1340,14 @@ export class Mcp {
    * @throws {Error} When the database cannot be reached
    */
   private async handleLoad(args: Input<'load'>) {
+    if (args.type === 'template') {
+      const templates = await this.client.getTemplates();
+      const rows = args.parent === undefined ? templates : templates.filter((template) => template.id === args.parent);
+      if (args.parent !== undefined && rows.length === 0) {
+        throw new TypeError(`No template is named \`${args.parent}\`, call \`load\` with \`type\` \`template\` and no \`parent\` to list them`);
+      }
+      return this.structured({ template: { rows } });
+    }
     if (args.type === 'reaction') {
       if (args.parent !== undefined) {
         throw new TypeError('A `parent` names a procedure, leave it out to load the reactions');
