@@ -158,3 +158,11 @@ test('no next event is nothing', async () => {
   const { inbox } = buildAlarms([]);
   assert.equal(await inbox.getNextDue(agent), undefined);
 });
+
+test('a focus with no type is refused, so nobody is muted by a status they did not choose', async () => {
+  const inbox = new Inbox({} as never);
+  await assert.rejects(
+    inbox.setWatch(agent, 'focus', { until: '2099-01-01T10:00:00-05:00' }),
+    (error: Error) => error instanceof TypeError && /Pass the `type`/.test(error.message)
+  );
+});

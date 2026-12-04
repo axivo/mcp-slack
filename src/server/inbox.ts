@@ -287,6 +287,24 @@ export class Inbox {
   }
 
   /**
+   * Says what a status holds, so a wrong pick is seen when it is made
+   *
+   * @private
+   * @param {string} type - Name of the status
+   * @returns {string | undefined} What it lets through, `undefined` for a name that is no status
+   */
+  private getHolds(type: string): string | undefined {
+    const status = Status.get(type);
+    if (!status) {
+      return undefined;
+    }
+    if (status.reach === 'none') {
+      return `${status.word} holds every push, a post that names you too`;
+    }
+    return status.reach === 'named' ? `${status.word} lets a post that names you wake you, the rest of the room waits` : `${status.word} holds nothing`;
+  }
+
+  /**
    * Lamp of an agent without its id
    *
    * @private
@@ -728,7 +746,7 @@ export class Inbox {
    */
   async setWatch(agent: string, action: 'add' | 'focus' | 'interval' | 'leave' | 'list' | 'next' | 'remove' | 'resume', options: { at?: string; channelId?: string; interval?: number; threadTs?: string; type?: string; until?: string }): Promise<{ interval: number; read: Record<string, string>; status: string; threads: string[]; type?: string; until?: string; watched: string[] }> {
     const { channelId, interval, threadTs, type, until } = options;
-    const status = Status.get(type ?? 'rest');
+    const status = Status.get(type);
     if (action === 'focus' && (!status || status.name === 'available')) {
       throw new TypeError(`Pass the \`type\` as one of ${Status.getNames().join(', ')}, and \`resume\` to be available again`);
     }
@@ -763,7 +781,7 @@ export class Inbox {
     }
     const state = await this.getState(agent);
     const focused = (state.focusUntil ?? 0) > Date.now();
-    return { interval: state.interval ?? this.intervalMs, read: state.read, threads: state.threads, ...(focused ? { type: state.focusType ?? 'rest', ...(state.focusOpen ? {} : { until: new Date(state.focusUntil ?? 0).toISOString() }) } : {}), status: this.getLine(state, agent), watched: state.watched };
+    return { interval: state.interval ?? this.intervalMs, read: state.read, threads: state.threads, ...(focused ? { holds: this.getHolds(state.focusType ?? 'rest'), type: state.focusType ?? 'rest', ...(state.focusOpen ? {} : { until: new Date(state.focusUntil ?? 0).toISOString() }) } : {}), status: this.getLine(state, agent), watched: state.watched };
   }
 
   /**

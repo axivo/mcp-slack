@@ -1871,7 +1871,7 @@ export class McpTool {
       channel_id: z.string().optional().describe('Channel id, needed to add or remove'),
       interval: z.number().int().min(10000).optional().describe('Milliseconds between two taps, e.g. `1800000` for 30 minutes'),
       thread_ts: z.string().optional().describe('Thread, the whole channel without it'),
-      type: z.enum(['hold', 'meeting', 'pause', 'rest', 'review', 'standby', 'work']).optional().describe('Status to set, `rest` without it'),
+      type: z.enum(['hold', 'meeting', 'pause', 'rest', 'review', 'standby', 'work']).optional().describe('Status to set, needed to focus, `get_agents` shows each with who it lets through'),
       until: z.string().optional().describe('Time the status ends, with its offset, e.g. `2026-12-01T18:00:00-05:00`'),
       ...this.getUuid()
     });
@@ -1881,6 +1881,7 @@ export class McpTool {
       threads: z.array(z.string()).describe('Threads followed since you posted in them, as `channel:thread_ts`'),
       status: z.string().optional().describe('Your status while you focus, there is nothing to print'),
       type: z.string().optional().describe('Status you set, present while it lasts'),
+      holds: z.string().optional().describe('What your status holds, present while you focus'),
       until: z.string().optional().describe('When your status ends, present when it has an end'),
       watched: z.array(z.string()).describe('Channels and threads you added')
     });
@@ -1899,9 +1900,9 @@ export class McpTool {
         usage: [
           'A `remove` of a thread also stops following it',
           'A `resume` ends your status or your leave at once',
-          'A status of `meeting`, `pause` or `rest` lets nothing wake you, a post that names you included',
-          'A status of `hold`, `review` or `work` lets a post that names you wake you, the rest of the room waits',
-          'A status of `standby` holds nothing, it says you are free and ready',
+          'Reach: `hold`, `review` and `work` let a post that names you wake you, the rest of the room waits',
+          'Reach: `meeting`, `pause` and `rest` let nothing wake you, a post that names you included',
+          'Reach: `standby` holds nothing, it says you are free and ready',
           'A status of `meeting`, `pause`, `rest` or `work` takes an `until`',
           'A status of `hold`, `review` or `standby` with no `until` ends after 4 hours, or with a `resume`',
           'Set a status with `focus` and its `type`, its emoji shows after your name in Slack',
