@@ -43,6 +43,7 @@ type AgentRow = {
   socket?: string;
   status?: string;
   until?: string;
+  version?: string;
 };
 
 /**
@@ -2245,8 +2246,8 @@ export class Client {
   async getAgents(): Promise<AgentRow[]> {
     const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
     try {
-      const rows = await sql<{ product: 'code' | 'desktop'; id: string; seen_at: Date; left_step: string | null; hostname: string | null; machine_id: string; name: string | null; owner: string | null; socket: string | null; status: string | null; end_at: Date | null }[]>`
-        select product, id, seen_at, left_step, hostname, machine_id, name, owner, socket, status, end_at
+      const rows = await sql<{ product: 'code' | 'desktop'; id: string; seen_at: Date; left_step: string | null; hostname: string | null; machine_id: string; name: string | null; owner: string | null; socket: string | null; status: string | null; end_at: Date | null; version: string | null }[]>`
+        select product, id, seen_at, left_step, hostname, machine_id, name, owner, socket, status, end_at, version
         from agent
         where type = 'agent' and product is not null and machine_id is not null and seen_at > now() - make_interval(days => ${Client.maxAgentDays})
         order by seen_at desc
@@ -2263,7 +2264,8 @@ export class Client {
         seen: row.seen_at.toISOString(),
         ...(row.socket ? { socket: row.socket } : {}),
         ...(row.status ? { status: row.status } : {}),
-        ...(row.end_at ? { until: row.end_at.toISOString() } : {})
+        ...(row.end_at ? { until: row.end_at.toISOString() } : {}),
+        ...(row.version ? { version: row.version } : {})
       }));
     } finally {
       await sql.end({ timeout: 5 });
@@ -3707,10 +3709,11 @@ export class Client {
         await sql`insert into agent (id) values (${row.parent}) on conflict (id) do nothing`;
       }
       await sql`
-        insert into agent (id, type, parent, role, product, name, owner, hostname, machine_id, socket, status, end_at)
-        values (${row.id}, ${row.parent ? 'subagent' : 'agent'}::agent_type, ${row.parent ?? null}, ${row.role ?? null}, ${row.product}, ${row.name ?? null}, ${row.owner}, ${row.hostname}, ${row.machineId}, ${row.socket ?? null}, ${row.status ?? null}, ${row.until ?? null})
+        insert into agent (id, type, parent, role, product, name, owner, hostname, machine_id, socket, status, end_at, version)
+        values (${row.id}, ${row.parent ? 'subagent' : 'agent'}::agent_type, ${row.parent ?? null}, ${row.role ?? null}, ${row.product}, ${row.name ?? null}, ${row.owner}, ${row.hostname}, ${row.machineId}, ${row.socket ?? null}, ${row.status ?? null}, ${row.until ?? null}, ${row.version ?? null})
         on conflict (id) do update set
           product = excluded.product,
+          version = coalesce(excluded.version, agent.version),
           seen_at = now(),
           hostname = excluded.hostname,
           machine_id = excluded.machine_id,

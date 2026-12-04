@@ -974,7 +974,7 @@ export class Mcp {
     if (made && this.machineId && Mcp.uuidPattern.test(sessionId)) {
       const computer = this.client.getComputer();
       this.client
-        .setAgent({ hostname: computer.name, id: made, machineId: this.machineId, owner: computer.owner, parent: sessionId.toLowerCase(), product: this.host, role: args.role, status: 'available' })
+        .setAgent({ hostname: computer.name, id: made, machineId: this.machineId, owner: computer.owner, parent: sessionId.toLowerCase(), product: this.host, role: args.role, status: 'available', version: this.client.getVersion() })
         .catch((error) => console.error('Subagent row not written:', error instanceof Error ? error.message : error));
     }
     return this.structured({ habits: this.habits, product: this.host, ...this.getIdentity(sessionId, subagent, args.role) });
@@ -1042,7 +1042,8 @@ export class Mcp {
             ...(id === self ? { self: true } : {}),
             ...(session?.socket ?? row.socket ? { socket: session?.socket ?? row.socket } : {}),
             ...(session ? { started: this.client.getTime(session.started) } : {}),
-            status: lamp
+            status: lamp,
+            ...(row.version ? { version: row.version } : {})
           },
           running: session !== undefined
         });
@@ -1053,7 +1054,7 @@ export class Mcp {
     }
     for (const session of sessions.values()) {
       if (!listed.has(session.id) && session.entrypoint !== 'sdk-cli') {
-        rows.push({ agent: { activity: session.activity, ...(session.entrypoint ? { entrypoint: session.entrypoint } : {}), hostname, id: session.id, ...(session.name ? { name: session.name } : {}), pid: session.pid, product: 'code', ...(session.id === self ? { self: true } : {}), ...(session.socket ? { socket: session.socket } : {}), started: this.client.getTime(session.started), status: '\u{1F7E2} **Available**' }, running: true });
+        rows.push({ agent: { activity: session.activity, ...(session.entrypoint ? { entrypoint: session.entrypoint } : {}), hostname, id: session.id, ...(session.name ? { name: session.name } : {}), pid: session.pid, product: 'code', ...(session.id === self ? { self: true } : {}), ...(session.socket ? { socket: session.socket } : {}), started: this.client.getTime(session.started), status: '\u{1F7E2} **Available**', version: this.client.getVersion() }, running: true });
       }
     }
     const at = (seen?: string) => (seen ? Date.parse(seen) : 0);
@@ -1702,7 +1703,7 @@ export class Mcp {
     const session = this.getActive().find((entry) => entry.id === id.slice(0, 8));
     const computer = this.client.getComputer();
     this.client
-      .setAgent({ hostname: computer.name, id, machineId, ...(session?.name ? { name: session.name } : {}), owner: computer.owner, product: session ? 'code' : this.host, ...(this.push && session?.socket ? { socket: session.socket } : {}) })
+      .setAgent({ hostname: computer.name, id, machineId, ...(session?.name ? { name: session.name } : {}), owner: computer.owner, product: session ? 'code' : this.host, ...(this.push && session?.socket ? { socket: session.socket } : {}), version: this.client.getVersion() })
       .then(() => {
         if (this.rowFailed) {
           this.rowFailed = false;

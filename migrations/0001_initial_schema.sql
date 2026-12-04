@@ -95,6 +95,7 @@ create table agent (
   owner             text,
   hostname          text,
   machine_id        uuid,
+  version           text,
   socket            text,
   status            text references status (name) on update cascade on delete set null,
   end_at            timestamptz,
