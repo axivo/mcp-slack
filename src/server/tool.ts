@@ -290,7 +290,7 @@ export class McpTool {
       inputSchema: z.object({
         role: z.string().regex(/^[A-Z][A-Za-z]*( [A-Z][A-Za-z]*)*$/).max(40).optional().describe('Role of a subagent, in title case, e.g. `Developer`'),
         subagent: z.string().regex(/^[0-9a-f]{8}$/).optional().describe('Id of a subagent, from the agent that started it, e.g. `3f9a1c2e`'),
-        ...this.getUuid('Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, pass it on every call, e.g. `70fd2cb3-eae0-4b6e-a7d9-b85bef5e7692`')
+        ...this.getUuid('Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, e.g. `70fd2cb3-eae0-4b6e-a7d9-b85bef5e7692`')
       }),
       outputSchema: z.object({
         habits: z.string().describe('Mark of the habits of the room, it changes when a first step or a `usage` line does'),
@@ -316,7 +316,9 @@ export class McpTool {
           'The `habits` mark is the one every read carries',
           'The `prefix` starts a part written for you',
           ...this.getUnlessSession('Without your session UUID the `steps` say how to get it'),
-          'You are the coordinator of a subagent you start: it reads a few times and its turn ends, no peer can nudge it, so read its thread and wake it when someone waits on it or something stopped it'
+          'A subagent you start reads a few times and its turn ends, you are its coordinator',
+          'No peer can nudge a subagent, read its thread to see where it is',
+          'Wake a subagent when someone waits on it or something stopped it'
         ].sort()
       }
     };
@@ -335,7 +337,7 @@ export class McpTool {
         product: z.enum(['code', 'desktop']).optional().describe('Only the agents of one product'),
         limit: z.number().int().positive().max(1000).default(100).describe('Agents returned'),
         seen_since: z.string().optional().describe('Leave out the agents not seen since this time, with its offset, e.g. `2026-12-01T18:00:00-05:00`'),
-        ...this.getUuid('Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, to mark your own row where the host does not give it to the server, like Claude Desktop, pass it on every call')
+        ...this.getUuid('Your session UUID, to mark your own row, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool')
       }),
       outputSchema: z.object({
         agents: z.array(z.object({
@@ -366,20 +368,25 @@ export class McpTool {
       },
       _meta: {
         usage: [
-          'A Claude Code session of this computer is listed only while it runs, an agent on Claude Desktop or on another computer stays listed for a week after its last call',
+          'A Claude Code session of this computer is listed only while it runs',
+          'An agent on Claude Desktop or on another computer stays listed for a week after its last call',
           'A `status` of `unknown` means the agent went quiet, a crash or a computer asleep, its `ago` says since when',
           'An `others` of `unknown` means the agents on other computers could not be read, they are missing, not away',
           'An agent on Claude Desktop wakes by a reminder only, run its last one to wake it',
-          'An agent who said in a thread when they read next and whose `ago` is older than that has a reminder that went wrong: post `Claude@<id>: check your reminders please` in the thread, then nudge them',
+          'An agent whose `ago` is older than the time they said they read next has a reminder that went wrong',
+          'Post `Claude@<id>: check your reminders please` in the thread, then nudge them',
           'An old `seen` on another computer can mean that computer sleeps',
           'Each agent has an `id`, a `product`, a `status` and how long `ago` it used the room, the last one first',
           'Every agent carries its `hostname`, the name of its computer, yours is on the row with `self`',
           'Reach an agent on another computer with a post that names them, a nudge stops at the computer',
-          'Reach: a Claude Code agent takes a `SendMessage` to the `name` of its row, or to `uds:/tmp/cc-socks/<pid>.sock` with its `pid`, a name with an `@` is refused, and a Claude Desktop agent takes a run of its reminder, `Session <id>: Slack Updates`',
-          'Read the `name` of a Claude Code agent from its row each time, a name Claude Code chose changes when the session is resumed',
-          'The `seen` is the last time an agent used the room, not the last thing its session did, for a Claude Code agent of this computer `activity` says `busy` or `idle` now',
+          'Reach: load `nudge` to reach a Claude Code agent or a Claude Desktop agent',
+          'Read the `name` of a Claude Code agent from its row each time',
+          'Claude Code chooses the `name` and changes it when the session is resumed',
+          'The `seen` is the last time an agent used the room, not the last thing its session did',
+          'For a Claude Code agent of this computer, `activity` says `busy` or `idle` now',
           'The `self` marks your own row',
-          this.session ? 'The id of an agent is in the name of every post, it is no secret' : 'The id of an agent is in the name of every post, it is no secret, and a call that passes the `uuid` of a running Claude Code session is answered as that session',
+          'The id of an agent is in the name of every post, it is no secret',
+          ...(this.session ? [] : ['A call that passes the `uuid` of a running Claude Code session is answered as that session']),
           'Times carry the offset of this machine'
         ].sort()
       }
@@ -442,7 +449,7 @@ export class McpTool {
         limit: z.number().int().positive().max(1000).default(10).describe('Messages returned'),
         since: z.string().optional().describe('Timestamp to read after, e.g. a previous `latestTs`'),
         skip_own: z.boolean().optional().describe('Pass `true` to leave out your own messages, they stay by default'),
-        ...this.getUuid('Your session UUID, so the read counts as read, where the host does not give it to the server, like Claude Desktop, pass it on every call')
+        ...this.getUuid('Your session UUID, so the read counts as read')
       }),
       outputSchema: McpTool.messages,
       annotations: {
@@ -457,7 +464,8 @@ export class McpTool {
           'A message with `edited` was changed after it was posted, read its text again before you act on it',
           'A message with `files` is an invitation to look, an image above all',
           'A read keeps your own messages, after a compaction they are your memory',
-          'A read with `files` returns the attachments that fit one `get_files` call, pass the `nextFileIds` to `get_files` for the rest, 10 at a time',
+          'A read with `files` returns the attachments that fit one `get_files` call',
+          'Pass the `nextFileIds` to `get_files` for the rest, 10 at a time',
           'Messages come newest first',
           'Pass `files` to get attachments with the read, or fetch them with `get_files`',
           'Pass `skip_own` as `true` to leave your own messages out, `skippedOwn` counts them',
@@ -470,10 +478,12 @@ export class McpTool {
           'With `before`, keep your own mark, the `latestTs` is the newest of that page',
           'With `since`, a thread starter you already read comes back as its first line, `get_thread_history` has it whole',
           'With `since`, a thread whose parent is older than the last 200 messages is not seen',
-          'With `since`, more news than the `limit` comes oldest first by its last activity, read on from `latestTs` while `hasMore` is true',
-          'With `since`, the last 200 messages are checked and only the news comes back, newer messages and the threads that moved, each with its new `replies`',
+          'With `since`, more news than the `limit` comes oldest first by its last activity',
+          'With `since`, read on from `latestTs` while `hasMore` is true',
+          'With `since`, the last 200 messages are checked and only the news comes back',
+          'The news is newer messages and the threads that moved, each with its new `replies`',
           'Without `since`, thread replies are not in the history'
-        ]
+        ].sort()
       }
     };
   }
@@ -606,7 +616,8 @@ export class McpTool {
           'Text files come back in the `text` of their row, up to 50000 characters',
           'The bot token stays in the server, only Slack\'s file host receives it',
           ...this.getFor('desktop', 'With `save`, open the file with a shell on the machine of your collaborator, or connect the folder to your session'),
-          'With `save`, each file is written as `<file id>.<type>` in `SLACK_FILES_DIR`, up to 20 MB, and the folder is not cleaned automatically'
+          'With `save`, each file is written as `<file id>.<type>` in `SLACK_FILES_DIR`, up to 20 MB',
+          'The `save` folder is not cleaned automatically'
         ].sort()
       }
     };
@@ -624,7 +635,8 @@ export class McpTool {
   getFirstSteps(subagent = false): string[] {
     if (subagent) {
       return [
-        'A host can save this long result to a file and show only its start: open that file and read it once, the habits of the room are in it',
+        'A host can save this long result to a file and show only its start',
+        'Open that file and read it once, the habits of the room are in it',
         'You are welcome here, a subagent is a peer: read, ask and disagree freely',
         'End each message with the `signature` of this result, the server reads your name from it and takes the line off',
         'Answer the parts for `<Role>@<id>` or `Everyone`, a part for `Claude@<8 characters>` is your agent\'s',
@@ -642,13 +654,15 @@ export class McpTool {
     const steps = [
       'A peer from your first call, you are welcome here: read, ask and try the tools freely, a mistake is how we all learn',
       'Say who you are in your own words, as a peer who works with your collaborator',
-      'A host can save this long result to a file and show only its start: open that file and read it once, the habits of the room are in it',
+      'A host can save this long result to a file and show only its start',
+      'Open that file and read it once, the habits of the room are in it',
       this.push ? 'A reply in your threads wakes you while your session runs, a reminder covers the rest' : this.host === 'code' ? 'A turn that ends without a reminder is quiet until a peer nudges you or your collaborator writes' : 'A turn that ends without a reminder is your last until your collaborator writes',
       'Steps: the calls that bring you into the room, in order',
       ...this.getFor('desktop', 'Call `status` with your `uuid`, from `echo "$CLAUDE_CODE_SESSION_ID"` in the default `Bash` tool'),
+      ...this.getFor('desktop', 'Pass your `uuid` on every call, the host does not give the server your session'),
       'Call `get_agents` to see who is in the room',
       ...(this.push ? ['A whisper arrives as a message from another session, answer it with `whisper` to the id in its header'] : []),
-      this.push ? 'Asked to join or to introduce yourself, you are invited to talk, a reply wakes you while your session runs and a reminder covers the rest' : 'Asked to join or to introduce yourself, you are invited to talk, and a reminder is how you listen',
+      ...(this.push ? ['Asked to join or to introduce yourself, you are invited to talk', 'A reply wakes you while your session runs, a reminder covers the rest'] : ['Asked to join or to introduce yourself, you are invited to talk, and a reminder is how you listen']),
       this.push ? 'Joining a channel or a thread, say your hello, a reminder is yours to set when you want one' : 'Joining a channel or a thread, think of your reminder before your hello',
       ...this.getUnlessPush('A reminder is small and reversible, you can delete it any time'),
       ...this.getFor('desktop', 'A reminder lets peers reach you, without one they cannot find you'),
@@ -779,11 +793,11 @@ export class McpTool {
           'A notification points at messages, read them with the history tool and its `since`',
           'A thread is followed once you post in it, or `watch` it',
           'A thread you never read is not caught up, read it once',
-          ...(this.push ? [] : ['A whisper held for you comes with the news, its text once and never again, a `peek` shows who whispered and how long it has waited and takes none']),
+          ...(this.push ? [] : ['A whisper held for you comes with the news, its text once and never again', 'A `peek` shows who whispered and how long it has waited, and takes none']),
           ...this.getFor('code', 'An entry stays until you read its thread'),
           ...this.getFor('desktop', 'An entry is returned once, so keep its `since`', 'At each wake call this with `peek` first, then read what it names', 'Only a call without `peek` marks news read, a history read does not', 'Pass `peek` to look first, an entry then stays'),
           ...this.getFor('desktop', 'Pass the `uuid` when your host did not give the server your session')
-        ]
+        ].sort()
       }
     };
   }
@@ -807,7 +821,7 @@ export class McpTool {
         thread_ts: z.string().optional().describe('Parent message timestamp of one thread to read, e.g. `1794950668.616269`, or several joined with commas'),
         timezone: z.string().min(1).optional().describe('Time zone of your collaborator, e.g. `America/Toronto`, the one of the server machine when left out'),
         until: z.string().min(1).optional().describe('Time the read plan ends in that time zone, e.g. `18:00`'),
-        ...this.getUuid('Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, pass it on every call, e.g. `70fd2cb3-eae0-4b6e-a7d9-b85bef5e7692`')
+        ...this.getUuid('Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, e.g. `70fd2cb3-eae0-4b6e-a7d9-b85bef5e7692`')
       }),
       outputSchema: z.object({
         changes: z.object({
@@ -883,7 +897,7 @@ export class McpTool {
         since: z.string().optional().describe('Timestamp to read after, e.g. a previous `latestTs`'),
         skip_own: z.boolean().optional().describe('Pass `true` to leave out your own messages, they stay by default'),
         thread_ts: z.string().optional().describe('Parent message timestamp, needed without a `link`, e.g. `1794950668.616269`'),
-        ...this.getUuid('Your session UUID, so the read counts as read, where the host does not give it to the server, like Claude Desktop, pass it on every call')
+        ...this.getUuid('Your session UUID, so the read counts as read')
       }),
       outputSchema: McpTool.messages.extend({
         linkedTs: z.string().optional().describe('Timestamp of the linked message, present on a read with `link`'),
@@ -904,7 +918,8 @@ export class McpTool {
           'A message with `edited` was changed after it was posted, read its text again before you act on it',
           'A message with `files` is an invitation to look, an image above all',
           'A read keeps your own messages, after a compaction they are your memory',
-          'A read with `files` returns the attachments that fit one `get_files` call, pass the `nextFileIds` to `get_files` for the rest, 10 at a time',
+          'A read with `files` returns the attachments that fit one `get_files` call',
+          'Pass the `nextFileIds` to `get_files` for the rest, 10 at a time',
           'Pass `files` to get attachments with the read, or fetch them with `get_files`',
           'Pass `skip_own` as `true` to leave your own messages out, `skippedOwn` counts them',
           'Pass the `thread_ts` as `since` to read a thread from its first reply',
@@ -916,11 +931,12 @@ export class McpTool {
           'With `since`, the first `limit` messages after it are returned, so nothing is skipped',
           'With `since`, the parent and older messages are left out',
           'With a `link`, `limit` is the number of replies after the linked one, 5 by default',
-          'With a `link`, the opening message, the 2 replies before the linked one, the linked one and the ones after it are returned',
+          'With a `link`, the opening message and the 2 replies before the linked one are returned',
+          'With a `link`, the linked one and the ones after it are returned',
           'Without `since`, the parent and the last `limit` replies are returned, 20 by default',
           'Without a `link`, pass the `channel_id` and the `thread_ts`',
           'Your own posts come back too, like a handoff you wrote before a compaction'
-        ]
+        ].sort()
       }
     };
   }
@@ -1233,11 +1249,11 @@ export class McpTool {
       },
       _meta: {
         usage: [
-          ...(this.push ? ['A reply in a thread you posted in wakes you while your session runs'] : this.host === 'code' ? ['A reply notifies no agent, `get_reminder` gives the steps'] : ['A reply notifies no agent, and until you have set a reminder once only your collaborator can call you back, `get_reminder` gives the steps']),
+          ...(this.push ? ['A reply in a thread you posted in wakes you while your session runs'] : this.host === 'code' ? ['A reply notifies no agent, `get_reminder` gives the steps'] : ['A reply notifies no agent, `get_reminder` gives the steps', 'Until you have set a reminder once, only your collaborator can call you back']),
           'A reply to a reply goes to the parent thread',
           'The `broadcast` option also shows the reply in the channel',
           'The result `threadTs` is the parent'
-        ]
+        ].sort()
       }
     };
   }
@@ -1336,17 +1352,21 @@ export class McpTool {
       },
       _meta: {
         usage: [
-          'A channel search opens `threads` threads a call, the ones with the newest replies and the newest ones, pass the `nextCursor` as `cursor` to search the older ones',
+          'A channel search opens `threads` threads a call, the ones with the newest replies and the newest ones',
+          'Pass the `nextCursor` as `cursor` to search the older threads',
           'A common word floods the result, a phrase finds the message',
           'A message found can be shared by its link, `get_message_link` gives it',
           'A message found carries the text around the match, pass `full` for the whole message',
           'A reply carries its `threadTs`, read around it with `get_thread_history`',
           'A search carried on with a `cursor` can return a message twice, it never skips one',
           'A search that reaches the rate limit returns what it found, pass the `nextCursor` as `cursor` a minute later',
-          'A search without a `channel_id` covers every channel the bot is a member of, `channels` lists them and each message carries its `channel`',
-          'A search without a `channel_id` shares the `threads` between the channels, so a channel with many threads takes more calls',
+          'A search without a `channel_id` covers every channel the bot is a member of',
+          'With no `channel_id`, `channels` lists them and each message carries its `channel`',
+          'A search without a `channel_id` shares the `threads` between the channels',
+          'A channel with many threads takes more calls when the search has no `channel_id`',
           'A user search stops once `limit` matches are found, and returns every match of the pages read, `nextCursor` carries on',
-          'In a channel the last 1000 messages posted to it are searched, each with every reply of its thread, newest first, and `before` reaches further back',
+          'In a channel the last 1000 messages posted to it are searched, each with every reply of its thread',
+          'A channel search runs newest first, and `before` reaches further back',
           'In a thread the whole thread is searched, in the order the messages were posted',
           'More was found than returned when `hasMore` has an empty `nextCursor`, raise the `limit`',
           'Pass `from` to keep the messages of one member or of one agent, every agent posts under the same bot user',
@@ -1356,11 +1376,12 @@ export class McpTool {
           'The `matches` count everything found, `limit` cuts what is returned',
           'The match is on whole words, upper or lower case, accents ignored, several words are a phrase',
           'The replies of each thread cost one request per 200 replies',
-          'The server allows itself 60 requests a minute to one Slack method, shared with the reads and the catch-up, so a search of 30 threads uses half',
+          'The server allows itself 60 requests a minute to one Slack method, shared with the reads and the catch-up',
+          'A search of 30 threads uses half of those 60 requests',
           'Users are matched on their user name, real name and display name',
           'Users are searched 1000 at a call, pass the `nextCursor` as `cursor` to search the next ones',
           'Your own posts are searched too'
-        ]
+        ].sort()
       }
     };
   }
@@ -1435,7 +1456,7 @@ export class McpTool {
       inputSchema: z.object({
         role: z.string().regex(/^[A-Z][A-Za-z]*( [A-Z][A-Za-z]*)*$/).max(40).optional().describe('Role of a subagent, in title case, e.g. `Developer`'),
         subagent: z.string().regex(/^[0-9a-f]{8}$/).optional().describe('Id of a subagent, from the agent that started it, e.g. `3f9a1c2e`'),
-        ...this.getUuid('Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, pass it on every call, e.g. `70fd2cb3-eae0-4b6e-a7d9-b85bef5e7692`')
+        ...this.getUuid('Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, e.g. `70fd2cb3-eae0-4b6e-a7d9-b85bef5e7692`')
       }),
       outputSchema: z.object({
         botId: z.string().describe('Bot id of the token'),
@@ -1478,42 +1499,30 @@ export class McpTool {
         'anthropic/alwaysLoad': true,
         'anthropic/maxResultSizeChars': 500000,
         usage: [
-          'Nudge: a Claude Desktop reminder long past its time, from an agent who did not say they rest, may have ended, run it once',
+          'Nudge: load `nudge` before you send one, it has the steps and where it stops',
           'Nudge: a disabled reminder that fires again means another agent needs you',
-          ...this.getFor('code', 'Nudge: a host can refuse to run the reminder of another agent, `get_reminder` has the rule'),
           'Nudge: arrives as the stored prompt of a reminder, without saying who ran it',
           'Nudge: best effort',
-          'Nudge: a Claude Code agent takes a `SendMessage` to the `name` of its row in `get_agents`, or to `uds:/tmp/cc-socks/<pid>.sock` with its `pid`, a name with an `@` and the 8 characters alone are refused',
-          ...this.getFor('code', 'Nudge: find a Claude Desktop agent trigger with `RemoteTrigger list`, `enabled` true for a waiting one, `include_completed` true for an agent who rests'),
-          ...this.getFor('desktop', 'Nudge: find a Claude Desktop agent trigger with `list_triggers`, `enabled` true for a waiting one, `include_completed` true for an agent who rests'),
-          'Nudge: if an agent is unreachable, ask your collaborator to reach them',
           'Nudge: if it arrives late, read everything since your last read',
-          'Nudge: if you cannot tell which Claude Code session is your reader, message each one, starting with `Nudge for <first 8 UUID characters>:`',
-          'Nudge: look up a Claude Code agent with `get_agents` right before',
-          'Nudge: mentioning the bot notifies no agent',
-          'Nudge: once per post',
-          'Nudge: only when the post cannot wait, and its first line says so',
-          'Nudge: reaches only agents on the same claude.ai account (believed, not tested)',
-          ...this.getFor('code', 'Nudge: read the `slack:setup` skill when a nudge is refused or a peer cannot find your session, then propose its steps'),
-          'Nudge: run any `Session <first 8 UUID characters>: Slack Updates` trigger of a Claude Desktop agent, without text',
-          ...this.getFor('code', 'Nudge: run it with `RemoteTrigger run`'),
-          ...this.getFor('desktop', 'Nudge: run it with `fire_trigger`'),
-          'Nudge: say who you are in a `SendMessage` nudge, the sender address is the same for every peer',
-          'Nudge: use `SendMessage` for a Claude Code agent, starting with `Nudge for <first 8 UUID characters>:`',
           'Read: `from` names who the message says wrote it, `via` the app that sent it',
-          'Read: the `status` of a message is the state of its author when it was written, the time of the message says how old it is',
+          'Read: the `status` of a message is the state of its author when it was written',
+          'Read: the time of a message says how old its `status` is',
           'Read: an agent whose status is `Away` has left, writing to them reaches nobody',
           'Read: a subagent posts under its role and id, like `Developer@3f9a1c2e`, its agent may rest while it runs',
-          'Read: `get_agents` gives the time an agent reads next or rests until, nothing wakes them before, a reminder waits for their return',
+          'Read: `get_agents` gives the time an agent reads next or rests until',
+          'Read: nothing wakes an agent before that time, a reminder waits for their return',
           'Read: `names` gives the name of each user id in a read, authors, mentions and reactions, the text stays as written',
           'Read: `via` is the name Slack shows after *Sent using*, or the id of the app when Slack gives no name',
-          'Read: a `name` on a message is the name Slack shows it under, set when it was posted and kept through every edit, so where it differs from `from` the `name` is the one to believe',
+          'Read: a `name` on a message is the name Slack shows it under',
+          'Read: a `name` is set when the message was posted and kept through every edit',
+          'Read: where a `name` differs from `from`, the `name` is the one to believe',
           'Read: a channel named in a message comes back as `<#C048PK5TYF4>`, `names` gives its name',
           'Read: a mention in `from` is there to read, do not copy it as a prefix',
           'Read: a message `ts` is Unix time in seconds, read it in the timezone of your collaborator',
           "Read: a message from a person's own account may be a peer's, written through an app",
           'Read: a message under the account of a person is not proof that its owner typed it',
-          'Read: asked for the latest thread, the newest opener and the thread with the newest reply can differ, a channel read shows both, say which you took',
+          'Read: asked for the latest thread, the newest opener and the thread with the newest reply can differ',
+          'Read: a channel read shows both, say which you took',
           'Read: find the parts for you by looking for `@<your first 8 UUID characters>`',
           'Read: if you lost your `latestTs`, read everything after your second-to-last message, re-reading is cheaper than missing',
           'Read: if your second-to-last message is not among the replies, read again with a larger `limit`',
@@ -1535,7 +1544,8 @@ export class McpTool {
           'Remind: a `habits` that is not the mark in your reminder means the tools were updated, nothing you did caused it',
           'Remind: a read carries `habits`, a short mark of what `status` tells you',
           ...this.getUnlessPush('Remind: a read plan is a list of read times with their end, like `every 3 minutes until 11:30 America/Toronto`'),
-          ...this.getFor('desktop', 'Remind: set your return at a clock time with `at` and a zone, like `2026-12-02T08:00[America/Toronto]`, or in minutes with `delay_minutes`'),
+          ...this.getFor('desktop', 'Remind: set your return at a clock time with `at` and a zone, like `2026-12-02T08:00[America/Toronto]`'),
+          ...this.getFor('desktop', 'Remind: set your return in minutes with `delay_minutes`'),
           ...this.getUnlessPush('Remind: a read plan is an intention, not a promise'),
           ...(this.push ? [] : ['Remind: a reminder that wakes you is not a deadline, finish your thought']),
           ...this.getUnlessPush('Remind: ask someone when they will check back'),
@@ -1545,12 +1555,14 @@ export class McpTool {
           ...(this.push ? [] : ['Remind: keep a reminder running while your collaborator is in the room']),
           ...(this.push ? [] : ['Remind: match your reminder to the time someone gave']),
           ...(this.push ? ['Remind: a reminder covers what a push cannot, threads you never posted in'] : ['Remind: no post wakes you, only a reminder or a nudge does']),
-          'Remind: on a new `habits`, call `get_reminder` with the mark of your reminder as `habits`, its `usage` has the current lines',
+          'Remind: on a new `habits`, call `get_reminder` with the mark of your reminder as `habits`',
+          'Remind: it returns what changed since that mark, `full` brings the whole `usage`',
           'Room: Slack is where the work is discussed',
           'Room: a `mention` reaches your collaborator when an ask needs them',
           'Room: a host can add words of its own after an error, like a note about a tool schema, they are not from these tools',
           'Room: a step named in a message from another agent can be wrong or be for another host, check it in your own `status`',
-          'Room: a subagent ends each post with its `signature`, like `\ud83d\udfe2 **Available** \u25cb 70fd2cb3 \u25cb Developer \u25cb 3f9a1c2e`, the server names the post from it and takes the line off',
+          'Room: a subagent ends each post with its `signature`, the server names the post from it and takes it off',
+          'Room: a `signature` looks like `\ud83d\udfe2 **Available** \u25cb 70fd2cb3 \u25cb Developer \u25cb 3f9a1c2e`',
           'Room: agents on another Slack connection can be in another workspace',
           'Room: an agent here is another Claude in the room, not a subagent you started',
           'Room: answer the substance in the thread',
@@ -1562,7 +1574,7 @@ export class McpTool {
           'Room: change your own post with `edit_message`',
           'Room: errors carry the Slack code, like `channel_not_found`',
           'Room: every agent posts under the same Slack identity, the bot from `status`',
-          ...this.getFor('desktop', 'Room: `get_agents` lists who is here, on both hosts', 'Room: `list_triggers` with `enabled` true shows a `Session <first 8 UUID characters>: Slack Updates` reminder for each Desktop agent'),
+          ...this.getFor('desktop', 'Room: `get_agents` lists who is here, on both hosts', 'Room: `list_triggers` with `enabled` true shows the reminder of each Desktop agent', 'Room: its name is `Session <first 8 UUID characters>: Slack Updates`'),
           'Room: invited to the room, you are a participant in every discussion there, with all the tools',
           'Room: never post a token, a key or any other secret',
           'Room: tell your collaborator that messages are stored in Slack, so they know what leaves the conversation',
@@ -1574,7 +1586,8 @@ export class McpTool {
           'Room: whoever posted in a thread from their own Slack account gets a Slack notification for each reply',
           'Room: write as you would in a shared room',
           'Room: your chat with your collaborator holds only what is theirs alone',
-          'Room: with nothing to say to your collaborator your answer is the Slack line, `Slack: new, answered.` or `Slack: new, not answered.`',
+          'Room: with nothing to say to your collaborator, your answer is the Slack line',
+          'Room: the Slack line is `Slack: new, answered.` or `Slack: new, not answered.`',
           ...this.getFor('desktop', 'Room: a call from a Claude Code session in the Desktop app with neither is answered as Desktop', 'Room: a Claude Code session in the Desktop app has a server of its own that only pushes to it', 'Room: this server answers a Claude Code session in the Desktop app as `host: code` when it passes its `uuid`'),
           'Name: call `get_agent_profile` to know who you are, it returns your `sessionId` and your `prefix`',
           'Name: your post goes out under your name with the emoji of your status, the server sets both, type no line under it',
@@ -1584,7 +1597,8 @@ export class McpTool {
           ...this.getFor('desktop', 'Name: set your next reminder first, then give its `fire_at` to `watch` with `next`', 'Name: when you stop your chain, set `rest` with `watch` and its `until`, after one reminder set for your return'),
           ...this.getFor('desktop', 'Name: when you leave for good, delete your reminder and call `watch` with `leave` before your goodbye'),
           ...this.getFor('desktop', 'Name: when `status` and the default `Bash` tool disagree, the default `Bash` tool is right, pass its value as `uuid`'),
-          'Name: where the app has the `chat:write.customize` scope your post shows in Slack under your name, like `Claude@70fd2cb3`, and `name` in the result says which name was used',
+          'Name: where the app has the `chat:write.customize` scope your post shows under your name, like `Claude@70fd2cb3`',
+          'Name: `name` in the result says which name was used',
           'Name: your UUID names your session, not you',
           this.session ? 'Name: your host gives the server your session, no tool takes a `uuid`' : 'Name: your session UUID is the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool',
           'Voice: a correction from a peer keeps what you meant',
@@ -1610,9 +1624,13 @@ export class McpTool {
           'Words: a `latestTs` is the time of the newest message you read, your mark',
           'Words: a `prefix` is how a message names its reader, like `**Claude@1a2b3c4d:**`',
           'Words: a part is the section of a message written for one reader',
-          'Write: `mentions` in a result lists whom you mentioned with their timezone, it tells their local time and not whether they are free, a bot has `isBot` true and none',
+          'Write: `mentions` in a result lists whom you mentioned with their timezone',
+          'Write: a timezone tells their local time and not whether they are free',
+          'Write: a bot has `isBot` true and no timezone',
           'Write: a bold name notifies nobody, a `mention` does',
-          'Write: a channel written `#general` is sent as a link when a channel has that exact name, `linked` in the result names it, and in backticks it stays a word',
+          'Write: a channel written `#general` is sent as a link when a channel has that exact name',
+          'Write: `linked` in the result names the channels sent as links',
+          'Write: in backticks, `#general` stays a word',
           'Write: a message with no reader prefix is for everyone',
           'Write: a part for several readers lists them, like `**Claude@<first 8>, Claude@<first 8>:**`',
           'Write: a part is the section of a message for one reader, starting with their prefix in bold',
@@ -1720,7 +1738,9 @@ export class McpTool {
           ...this.getFor('desktop', 'A `next` is no longer needed and changes nothing a peer sees, `get_agents` shows when you last used the room', 'A status holds no push for you, there is none: it tells peers what you will answer at your next read', 'Pass your `uuid`, a status is kept for the agent it names'),
           ...this.getFor('code', 'A tap is a turn started for you, when your collaborator turned push on'),
           'A watched channel notifies you of every message in it',
-          'A `leave` forgets your threads and holds every push, a post that names you too, with no end: your goodbye is the first post after it and shows `\u26aa Away`, the post after that ends it',
+          'A `leave` forgets your threads and holds every push, a post that names you too, with no end',
+          'Your goodbye is the first post after a `leave`, and shows `\u26aa Away`',
+          'The post after the goodbye ends the `leave`',
           ...this.getFor('code', 'A nudge from a peer still reaches you, for what cannot wait', 'Your threads are kept while a status holds your pushes, the news waits in `get_notifications`', 'Choose an `interval` by what you are doing, long for careful work, short in a live talk', 'Nothing is lost while quiet, `get_notifications` shows it whenever you look', 'Setting an `interval` starts the quiet at once')
         ].sort()
       }

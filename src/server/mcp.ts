@@ -448,7 +448,7 @@ export class Mcp {
     const who = `Your session UUID is \`${sessionId}\`, your posts go out as \`${identity.name}\`, and a part for you starts with \`${identity.prefix}\``;
     const subagent = 'A subagent sets no reminder, this prompt is for the agent: wait with a background `sleep`';
     const refusal = 'A refused step sets and loses nothing, say it in the room and read by hand meanwhile';
-    const nudge = 'When a post for another agent cannot wait, nudge them, the `Nudge:` lines of `status` say how';
+    const nudge = 'When a post for another agent cannot wait, nudge them, `load` with `nudge` says how';
     const more = 'A `hasMore` of true means more messages wait, read on from the new `latestTs` before you answer.';
     const count = host === 'desktop' ? ` and your \`uuid\` \`${sessionId}\`, so the read counts as read` : '';
     const where = threads.length > 0
