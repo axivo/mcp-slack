@@ -88,3 +88,28 @@ test('the repeat is said in words', () => {
   assert.equal(Calendar.getRepeat(1, 'day'), 'every day');
   assert.equal(Calendar.getRepeat(10, 'minute'), 'every 10 minutes');
 });
+
+const rowOf = (over: object = {}) => ({ agent: '7ff5759c', at: '2026-12-05T05:00:00-05:00', id: 'a', note: 'x'.repeat(10), wake: false, zone: 'America/Toronto', ...over });
+
+test('a shaped event carries the repeat in words, and mine only on an event of the caller', () => {
+  const [own, other] = Calendar.getShape([rowOf({ every: 10, unit: 'minute' }), rowOf({ agent: '0854c254' })], '7ff5759c', true, 200);
+  assert.equal(own.mine, true);
+  assert.equal(own.repeat, 'every 10 minutes');
+  assert.equal(other.mine, undefined);
+  assert.equal(other.repeat, 'once');
+});
+
+test('a note over the list length is cut with three dots in a list and whole when asked for', () => {
+  const long = 'y'.repeat(250);
+  assert.equal(Calendar.getShape([rowOf({ note: long })], 'z', false, 200)[0].note, `${'y'.repeat(200)}...`);
+  assert.equal(Calendar.getShape([rowOf({ note: long })], 'z', true, 200)[0].note, long);
+  assert.equal(Calendar.getShape([rowOf({ note: 'y'.repeat(200) })], 'z', false, 200)[0].note, 'y'.repeat(200));
+});
+
+test('wake and hostname show only when the event has them', () => {
+  const [plain, full] = Calendar.getShape([rowOf(), rowOf({ hostname: 'perses.local', wake: true })], 'z', true, 200);
+  assert.equal('wake' in plain, false);
+  assert.equal('hostname' in plain, false);
+  assert.equal(full.wake, true);
+  assert.equal(full.hostname, 'perses.local');
+});

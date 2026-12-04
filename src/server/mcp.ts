@@ -838,11 +838,11 @@ export class Mcp {
       if (rows.length === 0) {
         throw new TypeError('No event has that id, it may have rung and been done, `get_calendar` without an `id` shows what is set');
       }
-      return this.structured({ events: this.getCalendarShape(rows, sessionId, true) });
+      return this.structured({ events: Calendar.getShape(rows, sessionId.slice(0, 8), true, Mcp.calendarListChars) });
     }
     const nextDueAt = this.push ? undefined : await this.client.getNextDue(sessionId);
     return this.structured({
-      events: this.getCalendarShape(await this.client.getCalendar({ agent: args.agent, limit: args.limit }), sessionId, false),
+      events: Calendar.getShape(await this.client.getCalendar({ agent: args.agent, limit: args.limit }), sessionId.slice(0, 8), false, Mcp.calendarListChars),
       ...(nextDueAt ? { nextDueAt } : {})
     });
   }
@@ -866,7 +866,7 @@ export class Mcp {
       const event = Calendar.getEvent({ at: args.at, every: args.every, note: args.note, unit: args.unit, wake: args.wake, zone: args.zone }, Intl.DateTimeFormat().resolvedOptions().timeZone);
       const made = await this.client.setCalendar(sessionId, event);
       const nextDueAt = this.push ? undefined : await this.client.getNextDue(sessionId);
-      return this.structured({ events: this.getCalendarShape(await this.client.getCalendar({ id: made.id, limit: 1 }), sessionId, true), ...(nextDueAt ? { nextDueAt } : {}) });
+      return this.structured({ events: Calendar.getShape(await this.client.getCalendar({ id: made.id, limit: 1 }), sessionId.slice(0, 8), true, Mcp.calendarListChars), ...(nextDueAt ? { nextDueAt } : {}) });
     }
     if (!args.id) {
       throw new TypeError('Pass the `id` of the event to remove, `get_calendar` gives it');
@@ -893,30 +893,6 @@ export class Mcp {
       throw new TypeError(`Your session UUID is not known, ${this.getIdentitySteps(tool).join(', ')}`);
     }
     return sessionId;
-  }
-
-  /**
-   * Shapes the rows of the calendar for an answer
-   *
-   * @private
-   * @param {Awaited<ReturnType<Client['getCalendar']>>} rows - Rows read
-   * @param {string} sessionId - Session UUID of the caller, whose events carry `mine`
-   * @param {boolean} whole - True to keep each note whole, false to cut it
-   * @returns {object[]} Events as the tools answer them
-   */
-  private getCalendarShape(rows: Awaited<ReturnType<Client['getCalendar']>>, sessionId: string, whole: boolean) {
-    const mine = sessionId.slice(0, 8);
-    return rows.map((row) => ({
-      agent: row.agent,
-      at: row.at,
-      ...(row.hostname ? { hostname: row.hostname } : {}),
-      id: row.id,
-      ...(row.agent === mine ? { mine: true as const } : {}),
-      note: whole || row.note.length <= Mcp.calendarListChars ? row.note : `${row.note.slice(0, Mcp.calendarListChars)}...`,
-      repeat: Calendar.getRepeat(row.every, row.unit),
-      ...(row.wake ? { wake: true as const } : {}),
-      zone: row.zone
-    }));
   }
 
   /**

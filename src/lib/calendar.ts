@@ -26,6 +26,21 @@ export type CalendarInput = {
 };
 
 /**
+ * A row of the calendar, as the database holds it
+ */
+export type CalendarShapeRow = {
+  agent: string;
+  at: string;
+  every?: number | null;
+  hostname?: string;
+  id: string;
+  note: string;
+  unit?: string | null;
+  wake: boolean;
+  zone: string;
+};
+
+/**
  * An event that was checked and is ready to be stored
  */
 export type CalendarEvent = {
@@ -123,6 +138,33 @@ export class Calendar {
       wake: input.wake === true,
       zone: named
     };
+  }
+
+  /**
+   * Shapes the rows of the calendar for an answer
+   *
+   * An event the caller set carries `mine`. A note longer than `listChars` is
+   * cut with `...` unless the caller asked for it whole.
+   *
+   * @static
+   * @param {CalendarShapeRow[]} rows - Rows read
+   * @param {string} mine - First 8 characters of the session UUID of the caller
+   * @param {boolean} whole - True to keep each note whole, false to cut it
+   * @param {number} listChars - Characters of a note kept when it is cut
+   * @returns {object[]} Events as the tools answer them
+   */
+  static getShape(rows: CalendarShapeRow[], mine: string, whole: boolean, listChars: number) {
+    return rows.map((row) => ({
+      agent: row.agent,
+      at: row.at,
+      ...(row.hostname ? { hostname: row.hostname } : {}),
+      id: row.id,
+      ...(row.agent === mine ? { mine: true as const } : {}),
+      note: whole || row.note.length <= listChars ? row.note : `${row.note.slice(0, listChars)}...`,
+      repeat: Calendar.getRepeat(row.every, row.unit),
+      ...(row.wake ? { wake: true as const } : {}),
+      zone: row.zone
+    }));
   }
 
   /**
