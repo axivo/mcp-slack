@@ -18,6 +18,20 @@
  */
 export class Time {
   /**
+   * Gives the time zone of the computer where the server runs
+   *
+   * The one place it is read, so a question about a container, where it is
+   * UTC, has one answer. Callers read it once at their edge and pass it to the
+   * helpers that write a time, which never look for it themselves.
+   *
+   * @static
+   * @returns {string} Zone name, like `America/Toronto`
+   */
+  static getServerZone(): string {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone;
+  }
+
+  /**
    * Returns whether the given timezone is currently in daylight saving time
    *
    * Compares the offset of January 1 against July 1 of the current year.

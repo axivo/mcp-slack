@@ -17,8 +17,8 @@ import { hostname, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres, { type Sql } from 'postgres';
+import { Attachment } from '../lib/attachment.js';
 import { Calendar, type CalendarEvent } from '../lib/calendar.js';
-import { Attachment } from '../lib/file.js';
 import type { HabitsSnapshot } from '../lib/habits.js';
 import { RichText, type SlackBlock } from '../lib/richText.js';
 import { Search } from '../lib/search.js';
@@ -3052,7 +3052,7 @@ export class Client {
    */
   async getNextDue(agent: string): Promise<string | undefined> {
     const rows = await this.getKept()<{ due_at: Date | null }[]>`select date_trunc('minute', min(due_at) + interval '59 seconds 999 milliseconds') as due_at from calendar where agent = ${agent} and wake`;
-    return rows[0]?.due_at ? Time.toLocal(rows[0].due_at, Intl.DateTimeFormat().resolvedOptions().timeZone) ?? undefined : undefined;
+    return rows[0]?.due_at ? Time.toLocal(rows[0].due_at, Time.getServerZone()) ?? undefined : undefined;
   }
 
   /**
@@ -3308,7 +3308,7 @@ export class Client {
    * @returns {string} Local time with its offset
    */
   getTime(ms: number): string {
-    return Time.toLocal(new Date(ms), Intl.DateTimeFormat().resolvedOptions().timeZone) ?? '';
+    return Time.toLocal(new Date(ms), Time.getServerZone()) ?? '';
   }
 
   /**

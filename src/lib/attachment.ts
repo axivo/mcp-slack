@@ -1,7 +1,7 @@
 /**
  * Attachment helpers
  *
- * @module lib/file
+ * @module lib/attachment
  * @author AXIVO
  * @license BSD-3-Clause
  */

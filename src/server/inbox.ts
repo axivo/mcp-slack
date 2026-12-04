@@ -168,7 +168,7 @@ export class Inbox {
    * @returns {string} Line with the lamp, the word and the id
    */
   private getLine(state: AgentState, agent: string): string {
-    return `\u2503 ${Status.getTag(state, Date.now(), this.getZone())} \u25cb ${agent}`;
+    return `\u2503 ${Status.getTag(state, Date.now(), Time.getServerZone())} \u25cb ${agent}`;
   }
 
   /**
@@ -254,19 +254,6 @@ export class Inbox {
       threads: row.follows.filter((follow) => follow.kind === 'followed').map((follow) => follow.key),
       watched: row.follows.filter((follow) => follow.kind === 'watched').map((follow) => follow.key)
     };
-  }
-
-  /**
-   * Gives the time zone of the computer where the server runs
-   *
-   * Read at the edge and passed to the helpers of `lib`, so what they write is
-   * in a zone the server chose and not one they looked for themselves.
-   *
-   * @private
-   * @returns {string} Zone name, like `America/Toronto`
-   */
-  private getZone(): string {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone;
   }
 
   /**
@@ -547,7 +534,7 @@ export class Inbox {
   async getTag(agent: string): Promise<string> {
     try {
       const state = await this.getState(agent);
-      return Status.getTag(state.left === 'said' ? { ...state, left: undefined } : state, Date.now(), this.getZone());
+      return Status.getTag(state.left === 'said' ? { ...state, left: undefined } : state, Date.now(), Time.getServerZone());
     } catch (error) {
       console.error('Lamp skipped:', error instanceof Error ? error.message : error);
       return '\u{1F7E2} **Available**';

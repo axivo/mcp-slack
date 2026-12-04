@@ -1,14 +1,14 @@
 /**
  * Tests of the attachment helpers
  *
- * @module test/file
+ * @module test/attachment
  * @author AXIVO
  * @license BSD-3-Clause
  */
 
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { Attachment } from '../../dist/lib/file.js';
+import { Attachment } from '../../dist/lib/attachment.js';
 
 const host = 'files.slack.com';
 

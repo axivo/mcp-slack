@@ -21,6 +21,7 @@ import { Procedure, type ProcedureRow } from '../lib/procedure.js';
 import { Signature } from '../lib/signature.js';
 import { Skill } from '../lib/skill.js';
 import { Status } from '../lib/status.js';
+import { Time } from '../lib/time.js';
 import { type ContextUsage, type PlanUsage, Usage } from '../lib/usage.js';
 import type { Client } from './client.js';
 import { Inbox } from './inbox.js';
@@ -446,7 +447,7 @@ export class Mcp {
     }
     const identity = this.getIdentity(sessionId);
     const short = sessionId.slice(0, 8);
-    const timezone = args.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const timezone = args.timezone ?? Time.getServerZone();
     const end = args.until ? `${args.until} ${timezone}` : '';
     const clock = host === 'desktop'
       ? `Your collaborator's local time is the \`${timezone}\` zone: convert the \`fire_at\` of your next reminder, which comes in UTC, with \`TZ=${timezone} date -d <fire_at> +%H:%M\` in Bash, not by hand and not from the clock of your shell.`
@@ -747,7 +748,7 @@ export class Mcp {
     const transcript = Usage.getTranscript(sessionId);
     const usage = transcript ? Usage.getContext(transcript, this.client.getContextWindow()) : undefined;
     await Usage.refresh();
-    const limit = Usage.getLimit(Intl.DateTimeFormat().resolvedOptions().timeZone);
+    const limit = Usage.getLimit(Time.getServerZone());
     return { ...(usage ? { context: usage.context } : {}), ...(limit.windows.length > 0 ? { limit } : {}), ...(usage ? { tokens: usage.tokens } : {}) };
   }
 
@@ -863,7 +864,7 @@ export class Mcp {
   private async handleEditCalendar(args: Input<'editCalendar'>) {
     const sessionId = this.getCalendarSession(args.uuid, 'edit_calendar');
     if (args.action === 'set') {
-      const event = Calendar.getEvent({ at: args.at, every: args.every, note: args.note, unit: args.unit, wake: args.wake, zone: args.zone }, Intl.DateTimeFormat().resolvedOptions().timeZone);
+      const event = Calendar.getEvent({ at: args.at, every: args.every, note: args.note, unit: args.unit, wake: args.wake, zone: args.zone }, Time.getServerZone());
       const made = await this.client.setCalendar(sessionId, event);
       const nextDueAt = this.push ? undefined : await this.client.getNextDue(sessionId);
       return this.structured({ events: Calendar.getShape(await this.client.getCalendar({ id: made.id, limit: 1 }), sessionId.slice(0, 8), true, Mcp.calendarListChars), ...(nextDueAt ? { nextDueAt } : {}) });

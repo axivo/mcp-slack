@@ -75,3 +75,11 @@ describe('Time.isNewer', () => {
     assert.equal(Time.isNewer('1796403308.000001', '1796403307.999999'), true);
   });
 });
+
+describe('Time.getServerZone', () => {
+  test('it gives a zone name that the runtime accepts', () => {
+    const zone = Time.getServerZone();
+    assert.ok(zone.length > 0);
+    assert.doesNotThrow(() => new Intl.DateTimeFormat('en-US', { timeZone: zone }));
+  });
+});
