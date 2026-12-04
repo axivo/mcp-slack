@@ -48,6 +48,7 @@ The part of `src/server/` that needs no database, with a store that is made up i
 | File                      | What it checks                                                                    |
 | ------------------------- | --------------------------------------------------------------------------------- |
 | `server/inbox.test.ts`    | A whisper held for an agent with no socket is looked at, read once and cleaned    |
+| `server/tool.test.ts`     | The lines an agent reads are 120 characters at most, in order, none opens with a backtick |
 
 ### What Is Not Tested
 
