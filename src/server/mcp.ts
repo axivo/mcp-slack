@@ -76,6 +76,7 @@ export class Mcp {
   private host: 'code' | 'desktop';
   private inbox: Inbox | undefined;
   private kept = '';
+  private loaded = false;
   private machineId: string | undefined;
   private procedures: ProcedureRow[] | undefined;
   private push: boolean;
@@ -122,22 +123,18 @@ export class Mcp {
     this.tool = new McpTool(host, push, sessionId !== undefined);
     if (!parent) {
       const read = () => {
-        client.getObservations().then((rows) => {
-          this.procedures = rows;
-          this.setHabits();
-          if (this.shadow) {
-            this.shadow.procedures = rows;
-            this.shadow.setHabits();
+        Promise.allSettled([client.getObservations(), client.getReactions()]).then(([procedures, reactions]) => {
+          for (const target of this.shadow ? [this, this.shadow] : [this]) {
+            if (procedures.status === 'fulfilled') {
+              target.procedures = procedures.value;
+            }
+            if (reactions.status === 'fulfilled') {
+              target.reactions = reactions.value;
+            }
+            target.loaded = true;
+            target.setHabits();
           }
-        }).catch(() => undefined);
-        client.getReactions().then((rows) => {
-          this.reactions = rows;
-          this.setHabits();
-          if (this.shadow) {
-            this.shadow.reactions = rows;
-            this.shadow.setHabits();
-          }
-        }).catch(() => undefined);
+        });
         client.getStatuses().then((rows) => Status.load(rows)).catch(() => undefined);
       };
       read();
@@ -1563,8 +1560,10 @@ export class Mcp {
    *
    * What the mark was made of is kept in the table `habits`, once for each
    * mark of a product, so a later `get_reminder` with this mark can say what
-   * changed since. A server that cannot write it logs and goes on: the mark
-   * works without it, and a mark with no row is answered with the whole text.
+   * changed since. Nothing is kept before the procedures and the reactions
+   * were read once, so a mark made of a half-loaded start leaves no row. A
+   * server that cannot write it logs and goes on: the mark works without
+   * it, and a mark with no row is answered with the whole text.
    *
    * @private
    */
@@ -1582,7 +1581,7 @@ export class Mcp {
     };
     this.habits = createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 8);
     this.snapshot = { hashes: Habits.getHashes(parts), usage: this.usage };
-    if (this.kept !== this.habits) {
+    if (this.loaded && this.kept !== this.habits) {
       this.kept = this.habits;
       this.client.setHabits(this.host, this.habits, this.snapshot).catch((error) => {
         this.kept = '';
