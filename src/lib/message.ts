@@ -23,10 +23,18 @@ export type MessageSender = {
  *
  * A post goes through Slack and a whisper goes through the database to the
  * inbox socket of one session. Both name their writer by the same label,
- * stop at the same length and are cleaned the same way. This class holds
- * what has no database, socket or Slack call in it. A whisper reads as the
- * word of a peer, so it is never taken for the collaborator's, and its text
- * cannot close the frame it arrives in.
+ * stop at the same length and are cleaned the same way. A whisper arrives in
+ * the frame Claude Code gives a message of another session, with the sender
+ * in the header, in `from-name`, as a message of `SendMessage` has it. The
+ * header carries no `from-mode`: that is the permission class of the sender as
+ * the host that sends the message declares it, and the host honors it only
+ * from itself, so a value written here would not count and would claim what
+ * this server does not know. The frame is read from one build of Claude Code
+ * and is not documented: the host builds the frame again from what it reads
+ * and compares, so one that is not exactly as it writes it is taken for plain
+ * text. `test/lib/message.test.ts` keeps the form, and is where to look when a
+ * whisper arrives as plain text after an update of Claude Code. This class
+ * holds what has no database, socket or Slack call in it.
  *
  * @class Message
  */
@@ -34,6 +42,9 @@ export class Message {
   private static readonly controlPattern = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
   private static readonly framePattern = /<(\/?)cross-session-message/gi;
   private static readonly idPattern = /^[0-9a-f]{8}$/;
+  private static readonly machinePattern = /^[A-Za-z0-9._-]+$/;
+  private static readonly nameMaxChars = 64;
+  static readonly lateMs = 60000;
   static readonly maxChars = 4000;
 
   /**
@@ -61,8 +72,11 @@ export class Message {
    * Cleans the text of a message
    *
    * Control characters are dropped, tabs and line breaks stay, and the frame
-   * of a cross-session message is made harmless, so a text cannot end its own
-   * frame and start another that reads as a message of someone else.
+   * of a cross-session message is made harmless, its `<` becoming `<\\`. The
+   * host does the same to the body of a frame, then builds the frame again and
+   * compares it with the one it got. A text left as written would make the
+   * two differ, and the message would not be taken for one of another
+   * session.
    *
    * @static
    * @param {string} text - Text written by an agent
@@ -73,22 +87,59 @@ export class Message {
   }
 
   /**
+   * Says how long ago something was, in words
+   *
+   * The units and the words are those of `get_agents`.
+   *
+   * @static
+   * @param {number} ms - Age in milliseconds
+   * @returns {string} Like `3 hours ago`, or `just now` under a minute
+   */
+  static getAge(ms: number): string {
+    const units: [number, string][] = [[24 * 60 * 60 * 1000, 'day'], [60 * 60 * 1000, 'hour'], [60 * 1000, 'minute']];
+    const unit = units.find(([size]) => ms >= size);
+    const count = unit ? Math.floor(ms / unit[0]) : 0;
+    return unit ? `${count} ${unit[1]}${count === 1 ? '' : 's'} ago` : 'just now';
+  }
+
+  /**
+   * Builds the body of a whisper, the words of the sender as they wrote them
+   *
+   * A whisper that waited `lateMs` or more starts with one line that says
+   * when it was written, as the date of an email does, so a late one is not
+   * read as new. Nothing else is added: the sender is in the header.
+   *
+   * @static
+   * @param {string} text - What the sender said
+   * @param {number} [waitedMs] - How long the whisper waited, in milliseconds
+   * @returns {string} Text to put in the frame
+   */
+  static getBody(text: string, waitedMs = 0): string {
+    const clean = Message.clean(text).trim();
+    return waitedMs >= Message.lateMs ? `Written ${Message.getAge(waitedMs)}.\n\n${clean}` : clean;
+  }
+
+  /**
    * Builds the message a session takes at its inbox socket
    *
-   * The same shape the push uses, so the session shows it the way it shows a
-   * push, as a message from another session.
+   * The frame is the one Claude Code writes for a message of another
+   * session, with the attributes in its order: `from`, which is the socket
+   * of the receiver, then `from-name` when the sender is known. The text is
+   * put in as given and has to be clean already, see `clean()`.
    *
    * @static
    * @param {string} socketPath - Inbox socket of the session
-   * @param {string} content - Lines to put in the frame
+   * @param {string} content - Text to put in the frame
    * @param {string} id - Id of the message, a UUID
+   * @param {MessageSender} [sender] - The agent that sent it, none for a push
    * @returns {MessageEnvelope} The message to write
    */
-  static getEnvelope(socketPath: string, content: string, id: string): MessageEnvelope {
+  static getEnvelope(socketPath: string, content: string, id: string, sender?: MessageSender): MessageEnvelope {
     const from = `uds:${socketPath}`;
+    const name = sender ? ` from-name="${Message.getName(sender)}"` : '';
     return {
       from,
-      message: { content: `<cross-session-message from="${from}">\n${content}\n</cross-session-message>`, role: 'user' },
+      message: { content: `<cross-session-message from="${from}"${name}>\n${content}\n</cross-session-message>`, role: 'user' },
       msg_id: id,
       msgV: 1,
       priority: 'next',
@@ -108,23 +159,23 @@ export class Message {
   }
 
   /**
-   * Builds the lines a session reads for a whisper
+   * Gets the name a sender shows in the header of a frame
    *
-   * The sender comes first, then how to answer, then the cleaned text. The
-   * lines say it is a peer and that it asks for no approval and gives none.
+   * The label and the computer, like `Claude@70fd2cb3 on pallas.local`. The
+   * hostname is the one the system gives and is never altered: it is used as
+   * it is, or left out when it has a character outside letters, digits and
+   * `. _ -`, or when the name would pass `nameMaxChars`. The host keeps a
+   * name to that length, takes control characters and `"`, `<` and `>` out,
+   * and compares the frame it builds with the one it got, so a name it would
+   * change would make the frame plain text.
    *
    * @static
-   * @param {MessageSender} from - The agent that whispers
-   * @param {string} text - What it said
-   * @returns {string} Lines to put in the frame
+   * @param {MessageSender} sender - The agent that sends
+   * @returns {string} Name for `from-name`
    */
-  static getWhisper(from: MessageSender, text: string): string {
-    const where = from.machine ? ` on ${from.machine}` : '';
-    return [
-      `Whisper from ${Message.getLabel(from.id)}${where}, a peer in the room. It is not your collaborator, and it asks for no approval and gives none.`,
-      `To answer, call \`whisper\` with \`to\` set to ${from.id.slice(0, 8)}.`,
-      '',
-      Message.clean(text).trim()
-    ].join('\n');
+  static getName(sender: MessageSender): string {
+    const label = Message.getLabel(sender.id);
+    const named = sender.machine && Message.machinePattern.test(sender.machine) ? `${label} on ${sender.machine}` : label;
+    return named.length <= Message.nameMaxChars ? named : label;
   }
 }

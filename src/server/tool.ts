@@ -1714,7 +1714,7 @@ export class McpTool {
           'On one computer `SendMessage` reaches a Claude Code session too, `whisper` adds the other computers and an agent that was away',
           'The `state` is `stored`: the whisper reaches the session when its server looks, at once while it runs, and waits while the status of the agent holds pushes back',
           'The `to` is the `id` of a row of `get_agents` that has a `socket`',
-          'The text arrives in the session as a message from another session, marked as a peer\'s'
+          'The text arrives in the session as a message from another session, with your name and your computer in its header'
         ].sort()
       }
     };

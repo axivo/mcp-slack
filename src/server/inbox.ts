@@ -397,7 +397,7 @@ export class Inbox {
   private async pushWhispers(socketPath: string, sessionId: string): Promise<void> {
     for (const row of await this.store.claimWhispers(sessionId, Inbox.maxWhispers)) {
       const key = `whisper:${row.id}`;
-      const envelope = Message.getEnvelope(socketPath, Message.getWhisper({ id: row.from, ...(row.machine ? { machine: row.machine } : {}) }, row.body), row.id);
+      const envelope = Message.getEnvelope(socketPath, Message.getBody(row.body, row.waited), row.id, { id: row.from, ...(row.machine ? { machine: row.machine } : {}) });
       let connected = false;
       const socket = createConnection(socketPath, () => {
         connected = true;

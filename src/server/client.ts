@@ -668,6 +668,7 @@ type WhisperRow = {
   from: string;
   id: string;
   machine?: string;
+  waited: number;
 };
 
 /**
@@ -1990,11 +1991,11 @@ export class Client {
    *
    * @param {string} id - Session UUID of the agent
    * @param {number} limit - Whispers to claim at most
-   * @returns {Promise<WhisperRow[]>} Whispers claimed, each with the 8 characters of who wrote it and its computer
+   * @returns {Promise<WhisperRow[]>} Whispers claimed, each with the 8 characters of who wrote it, its computer and how long it waited by the clock of the database
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async claimWhispers(id: string, limit: number): Promise<WhisperRow[]> {
-    const rows = await this.getKept()<{ body: string; from_short: string; id: string; machine: string | null }[]>`
+    const rows = await this.getKept()<{ body: string; from_short: string; id: string; machine: string | null; waited_ms: number }[]>`
       with claimed as (
         update whisper set delivered_at = now()
         where id in (
@@ -2002,12 +2003,12 @@ export class Client {
         )
         returning id, from_agent, body, created_at
       )
-      select c.id, c.body, a.short as from_short, a.machine
+      select c.id, c.body, a.short as from_short, a.machine, round(extract(epoch from (now() - c.created_at)) * 1000)::int as waited_ms
       from claimed c
       join agent a on a.id = c.from_agent
       order by c.created_at
     `;
-    return rows.map((row) => ({ body: row.body, from: row.from_short, id: row.id, ...(row.machine ? { machine: row.machine } : {}) }));
+    return rows.map((row) => ({ body: row.body, from: row.from_short, id: row.id, ...(row.machine ? { machine: row.machine } : {}), waited: row.waited_ms }));
   }
 
   /**
