@@ -197,7 +197,7 @@ export class Inbox {
    * @returns {string} Line with the lamp, the word and the id
    */
   private getLine(state: AgentState, agent: string): string {
-    return `\u2503 ${this.getTagOf(state)} \u25cb ${agent}`;
+    return `\u2503 ${Status.getTag(state, Date.now(), this.getZone())} \u25cb ${agent}`;
   }
 
   /**
@@ -286,40 +286,16 @@ export class Inbox {
   }
 
   /**
-   * Says what a status holds, so a wrong pick is seen when it is made
+   * Gives the time zone of the computer where the server runs
+   *
+   * Read at the edge and passed to the helpers of `lib`, so what they write is
+   * in a zone the server chose and not one they looked for themselves.
    *
    * @private
-   * @param {string} type - Name of the status
-   * @returns {string | undefined} What it lets through, `undefined` for a name that is no status
+   * @returns {string} Zone name, like `America/Toronto`
    */
-  private getHolds(type: string): string | undefined {
-    const status = Status.get(type);
-    if (!status) {
-      return undefined;
-    }
-    if (status.reach === 'none') {
-      return `${status.word} holds every push, a post that names you too`;
-    }
-    return status.reach === 'named' ? `${status.word} lets a post that names you wake you, the rest of the room waits` : `${status.word} holds nothing`;
-  }
-
-  /**
-   * Lamp of an agent without its id
-   *
-   * @private
-   * @param {AgentState} state - What the agent follows and has read
-   * @returns {string} Lamp, word and end time, `🟢 Available` without a focus
-   */
-  private getTagOf(state: AgentState): string {
-    if (state.left) {
-      return '\u26aa **Away**';
-    }
-    if ((state.focusUntil ?? 0) <= Date.now()) {
-      return '\u{1F7E2} **Available**';
-    }
-    const status = Status.get(state.focusType) ?? Status.get('rest');
-    const head = `${status?.emoji} **${status?.word}**`;
-    return `${head} \u25cb until ${new Date(state.focusUntil ?? 0).toTimeString().slice(0, 5)}`;
+  private getZone(): string {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone;
   }
 
   /**
@@ -600,7 +576,7 @@ export class Inbox {
   async getTag(agent: string): Promise<string> {
     try {
       const state = await this.getState(agent);
-      return this.getTagOf(state.left === 'said' ? { ...state, left: undefined } : state);
+      return Status.getTag(state.left === 'said' ? { ...state, left: undefined } : state, Date.now(), this.getZone());
     } catch (error) {
       console.error('Lamp skipped:', error instanceof Error ? error.message : error);
       return '\u{1F7E2} **Available**';
@@ -781,7 +757,7 @@ export class Inbox {
     const state = await this.getState(agent);
     const focused = (state.focusUntil ?? 0) > Date.now();
     const listed = action === 'list';
-    return { interval: state.interval ?? this.intervalMs, ...(listed ? { read: state.read, threads: state.threads } : {}), ...(focused ? { holds: this.getHolds(state.focusType ?? 'rest'), type: state.focusType ?? 'rest', until: this.store.getTime(state.focusUntil ?? 0) } : {}), status: this.getLine(state, agent), ...(listed || action === 'add' || action === 'remove' ? { watched: state.watched } : {}) };
+    return { interval: state.interval ?? this.intervalMs, ...(listed ? { read: state.read, threads: state.threads } : {}), ...(focused ? { holds: Status.getHolds(state.focusType ?? 'rest'), type: state.focusType ?? 'rest', until: this.store.getTime(state.focusUntil ?? 0) } : {}), status: this.getLine(state, agent), ...(listed || action === 'add' || action === 'remove' ? { watched: state.watched } : {}) };
   }
 
   /**

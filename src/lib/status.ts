@@ -98,6 +98,24 @@ export class Status {
   }
 
   /**
+   * Says what a status holds, so a wrong pick is seen when it is made
+   *
+   * @static
+   * @param {string} name - Name of the status, like `rest`
+   * @returns {string | undefined} What it lets through, `undefined` for a name not in the list
+   */
+  static getHolds(name: string): string | undefined {
+    const status = Status.get(name);
+    if (!status) {
+      return undefined;
+    }
+    if (status.reach === 'none') {
+      return `${status.word} holds every push, a post that names you too`;
+    }
+    return status.reach === 'named' ? `${status.word} lets a post that names you wake you, the rest of the room waits` : `${status.word} holds nothing`;
+  }
+
+  /**
    * Lists the names an agent can pick
    *
    * @static
@@ -105,6 +123,32 @@ export class Status {
    */
   static getNames(): string[] {
     return Status.rows.filter((row) => row.name !== 'available').map((row) => row.name);
+  }
+
+  /**
+   * Writes the lamp of an agent: its emoji, its word and when it ends
+   *
+   * The clock and the zone are inputs, so the end is written in the zone the
+   * caller chose and a test can set the time. An agent that left is `Away`,
+   * one with no focus, or one whose focus ended, is `Available`.
+   *
+   * @static
+   * @param {object} state - What the agent set: whether it left, its status and when it ends
+   * @param {number} now - The time now, in milliseconds
+   * @param {string} zone - Time zone the end is written in, like `America/Toronto`
+   * @returns {string} Lamp, word and end time, like `🌙 **Rest** ○ until 17:12`
+   */
+  static getTag(state: { focusType?: string; focusUntil?: number; left?: string }, now: number, zone: string): string {
+    if (state.left) {
+      return '\u26aa **Away**';
+    }
+    const until = state.focusUntil ?? 0;
+    if (until <= now) {
+      return '\u{1F7E2} **Available**';
+    }
+    const status = Status.get(state.focusType) ?? Status.get('rest');
+    const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', minute: '2-digit', timeZone: zone }).format(until);
+    return `${status?.emoji} **${status?.word}** \u25cb until ${time}`;
   }
 
   /**
