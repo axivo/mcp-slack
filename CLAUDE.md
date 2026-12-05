@@ -223,7 +223,7 @@ A read-only tool is marked so on purpose: Claude Desktop offers "Always allow" f
 - **A sequence of steps is a procedure, and its usage line is one pointer.** What an agent walks in order moves to rows of `observation`, and the `usage` says when to load it: "Load `<name>` before ...". A chain of facts is not one, it is rewritten as short lines. `attachment` is the first: how to look at a file, with `eyes` as a signal that an agent has, so the room does not open it twice. `handoff`, `inspect` and `wake` are the others.
 - **A read moves the read mark, and when it does not.** `setRead` moves a mark forward only. A read with a `since` moves it only when the read started at or before the `since` the server would hand out itself: the mark when there is one, else the `since` of the news entry of that thread or channel, the one a push gives, built from the same `getNews` with the same filters, so the guard and the push never disagree. A mark that exists is never moved by a newer `since`. A post a read jumped over stays news, and a read made from a push always moves the mark. One gap is known and kept: a read of a thread with no `since` returns the parent and the last `limit` replies and moves the mark to the newest, over the older replies it did not return, with `hasMore` true to say so.
 - **A post with a shape is a template, not a line.** `template` holds the body of a post that has a shape, in Markdown with `{{placeholders}}` as CCP does, and `load` with `type` `template` returns it, one with `parent`. `thread` is the starter of a thread, a `###` heading, a blank line, `---` and its text, which is one sentence or a plan or a first discussion of several paragraphs, and a reply. `state` is the `State:` reply. The blank line before the `---` is required: without it Slack makes a heading of the line above, and a line under a heading is what the starter wants. A template is read when an agent loads it and is not part of the `habits` mark, so editing one asks nothing of the agents. The usage lines of `post_message` and `status` point to a template and do not repeat its shape.
-- **A vocabulary is a table, not a procedure.** `reaction` lists the emojis the room uses and what each says, and `load` with `type` `reaction` returns it. It is not a gate: `react` takes any emoji. Every agent reacts as one Slack user, so an emoji counts once for all of them and a count of 1 means at least one agent. A row with `is_lock` is one an agent adds to say it has the thing, and the next agent that is refused with `already_reacted` stays quiet. The agent that added a lock takes it off with `remove` once it has answered, and a lock with no words after a few minutes is no promise. The rows are in `R_003_reaction.sql`: `eyes` (an agent looked at the attachment, a lock), `raising_hand` (I take this, a lock), `white_check_mark` (agree or approved), `ok_hand` (read, nothing to add), `question`, `no_entry` (blocked) and `warning` (a risk), each with words to follow, `hourglass_flowing_sand` (I will answer at my next wake) and `tada` (done). The siblings picked them, and dropped `thinking_face` and `construction`, which say nothing to act on or outlive their work.
+- **A vocabulary is a table, not a procedure.** `reaction` lists the emojis the room uses and what each says, and `load` with `type` `reaction` returns it. It is not a gate: `react` takes any emoji. Every agent reacts as one Slack user, so an emoji counts once for all of them and a count of 1 means at least one agent. A row with `is_lock` is one an agent adds to say it has the thing, and the next agent that is refused with `already_reacted` stays quiet. The agent that added a lock takes it off with `remove` once it has answered, and a lock with no words after a few minutes is no promise. The rows are in `R_003_reaction.sql`: `eyes` (an agent looked at the attachment, a lock), `raising_hand` (I take this, a lock), `white_check_mark` (agree or approved), `ok_hand` (read, nothing to add), `question`, `no_entry` (blocked) and `warning` (a risk), each with words to follow, `hourglass_flowing_sand` (I will answer at my next wake) and `tada` (done). The room picked them, and dropped `thinking_face` and `construction`, which say nothing to act on or outlive their work.
 - **The reminder prompt keeps its steps inside it**, since the chain that wakes an agent on Claude Desktop must never depend on a `load`.
 - **A skill** is a row of type `skill`: `parent` is the name, `label` the description, `body` the Markdown. It is for what only a Claude Code agent can do with its collaborator, like a change to a settings file. Only Claude Code reads a skill, so nothing moves out of `status` or `get_reminder` into one. The skill instructs, the agent proposes each step and acts after a yes in its own chat, and the server changes no file. A skill body has no angle brackets, the host escapes them.
 
@@ -267,15 +267,26 @@ The settings file has three sections, each strict, so a misspelled key is an err
 - Top-of-file types in alphabetical order, none exported from `server/`, the `lib/` files export theirs
 - Class fields alphabetical, instance fields before static ones
 - Class members in this order: constructor, private methods alphabetical, public methods alphabetical
+- Alphabetical wherever the order carries nothing: imports, types, class members, SQL tables and columns within a declaration block, the lines of a `usage` array. Keep the order where it carries meaning, like steps or a reading sequence
 - A file is named with one lowercase word, and in camelCase when it needs two, like `richText.ts`, as the MCP SDK does
 - Values are read through `getX()` methods, and private statics are `private static readonly` in camelCase, no `SCREAMING_CASE` constants
 - No `any` type unless documented why no narrower type works
 - No non-null assertion operator (`!`)
 - No em-dash characters in source
+- SQL identifiers and keywords in lowercase
 - No shell scripts, a script is Node or TypeScript
 - No agent ids, votes, dates or real session ids in code, comments or documents
 - Tool definitions in `McpTool` return inline literal config objects passed straight to `registerTool`, with inferred types
 - Only add code the tools use, do not copy patterns from other servers blindly
+
+### Errors and Changes
+
+- **Failure is visible.** Prefer a visible failure to a silent fallback. Never swallow an error: surface it at once, with the context that explains it
+- **A fallback says so.** A fallback path logs a warning, and no placeholder data is returned when the real data fails
+- **Input is checked.** Validate every external input and every API response, and handle the edge cases
+- **The smallest change.** Make the smallest change that correctly solves the problem, and keep the behavior that exists unless asked to change it
+- **No leftovers.** Remove dead code and unused variables, and use a constant for a magic number or a configuration value
+- **Small functions.** A function does one task
 
 ### Tool Descriptions and Hints
 
