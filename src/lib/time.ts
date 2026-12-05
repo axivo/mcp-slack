@@ -67,23 +67,6 @@ export class Time {
   }
 
   /**
-   * Tells whether a read left messages unread behind it
-   *
-   * A read that starts after the mark of its thread did not see what was
-   * posted between the two, so it must not move the mark: a mark only moves
-   * forward, and the posts in the gap would never be news again. A read with
-   * no `since`, or of a thread that has no mark yet, leaves no gap.
-   *
-   * @static
-   * @param {string} [since] - Timestamp the read started after
-   * @param {string} [mark] - Read mark of the thread or channel
-   * @returns {boolean} True when the read started after the mark
-   */
-  static isGap(since?: string, mark?: string): boolean {
-    return since !== undefined && mark !== undefined && Time.isNewer(since, mark);
-  }
-
-  /**
    * Tells whether a read mark can be kept
    *
    * A timestamp ahead of now would, once it is the mark of a thread, make

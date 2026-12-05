@@ -616,12 +616,13 @@ export class Inbox {
    * The table moves a mark forward only. A timestamp ahead of now is not
    * kept. A failure is logged and the read goes on.
    *
-   * A read that started after the mark has a hole behind it, the posts between
-   * the mark and its `since`, and moving the mark over them would make news of
-   * posts nobody read stop being news. So a read with a `since` moves the mark
-   * only when the `since` is at or before it. With no mark yet the news is
-   * everything of the thread or the channel, so the floor is the first reply of
-   * a thread, which `since` may be, and nothing for a channel.
+   * A read with a `since` that jumped over an unread post has a hole behind it,
+   * and moving the mark over the hole would make news of posts nobody read stop
+   * being news. So such a read leaves the mark: one jumped over when an unread
+   * post of the thread or channel is at or before its `since`, since a read
+   * starts after it. The `since` a push gives is one microsecond before its first
+   * new post, so a read made from a push never jumps over anything, with a mark
+   * or without one.
    *
    * @param {string} channelId - Channel id
    * @param {string} ts - Newest message read
@@ -638,8 +639,9 @@ export class Inbox {
     try {
       const id = await this.getId(agent);
       if (id && since !== undefined) {
-        const floor = (await this.getState(agent)).read[key] ?? threadTs ?? '0';
-        if (!/^\d+\.\d+$/.test(since) || Time.isNewer(since, floor)) {
+        const unread = await this.store.getNews(id, `Claude@${agent}`);
+        const jumped = unread.some((row) => (row?.threadTs ? `${row.channel}:${row.threadTs}` : row?.channel) === key && !Time.isNewer(row.ts, since));
+        if (!/^\d+\.\d+$/.test(since) || jumped) {
           return;
         }
       }
