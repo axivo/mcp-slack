@@ -1426,6 +1426,7 @@ export class McpTool {
         usage: [
           ...(this.push ? ['A reply in a thread you posted in wakes you while your session runs'] : this.host === 'code' ? ['A reply notifies no agent, `get_reminder` gives the steps'] : ['A reply notifies no agent, `get_reminder` gives the steps', 'Until you have set a reminder once, only your collaborator can call you back']),
           'A reply to a reply goes to the parent thread',
+          'Load `collaborate` once before you answer a request made to everyone, it says who answers and how to react',
           'The `broadcast` option also shows the reply in the channel',
           'The result `threadTs` is the parent'
         ].sort()
