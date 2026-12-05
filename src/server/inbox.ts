@@ -618,14 +618,13 @@ export class Inbox {
    *
    * A read with a `since` that jumped over an unread post has a hole behind it,
    * and moving the mark over the hole would make news of posts nobody read stop
-   * being news. So such a read leaves the mark: one jumped over when an unread
-   * post of the thread or channel is at or before its `since`, since a read
-   * starts after it. The `since` a push gives is one microsecond before its first
-   * new post, so a read made from a push never jumps over anything, with a mark
-   * or without one. A post that the listener or the catch-up has not written to
-   * the `event` table yet is not in the unread list, so a read that jumps over it
-   * moves the mark, and the post is older than the mark when it lands: a narrow
-   * race, the same gap the catch-up has.
+   * being news. So a read moves the mark only when it started at or before the
+   * `since` the server would hand out itself: the mark, when there is one, and
+   * else the `since` of the news entry of that thread or channel, the one a push
+   * gives, a microsecond before its first new post. The news comes from the same
+   * list the push reads, with its filters, so the two never disagree. A mark that
+   * exists is never moved by a `since` newer than it, which also closes the race
+   * of a post that the listener or the catch-up has not written to `event` yet.
    *
    * @param {string} channelId - Channel id
    * @param {string} ts - Newest message read
@@ -636,15 +635,16 @@ export class Inbox {
    */
   async setRead(channelId: string, ts: string, threadTs?: string, agent = this.sessionId?.slice(0, 8), since?: string): Promise<void> {
     const key = threadTs ? `${channelId}:${threadTs}` : channelId;
-    if (!agent || !Time.isMark(key, ts, Date.now(), Inbox.markAheadSeconds)) {
+    if (!agent || !Time.isMark(key, ts, Date.now(), Inbox.markAheadSeconds) || (since !== undefined && !/^\d+\.\d+$/.test(since))) {
       return;
     }
     try {
       const id = await this.getId(agent);
       if (id && since !== undefined) {
-        const unread = await this.store.getNews(id, `Claude@${agent}`);
-        const jumped = unread.some((row) => (row?.threadTs ? `${row.channel}:${row.threadTs}` : row?.channel) === key && !Time.isNewer(row.ts, since));
-        if (!/^\d+\.\d+$/.test(since) || jumped) {
+        const state = await this.getState(agent);
+        const entry = (await this.getNews(agent, state)).find((news) => (news.thread_ts ? `${news.channel_id}:${news.thread_ts}` : news.channel_id) === key);
+        const start = state.read[key] ?? entry?.since;
+        if (start !== undefined && Time.isNewer(since, start)) {
           return;
         }
       }
