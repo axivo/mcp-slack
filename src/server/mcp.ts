@@ -1127,7 +1127,7 @@ export class Mcp {
   private async handleGetChannelHistory(args: Input<'getChannelHistory'>, ctx: ServerContext) {
     const result = await this.client.getChannelHistory({ before: args.before, channelId: args.channel_id, limit: args.limit, since: args.since }, ctx.mcpReq.signal);
     if (!args.before) {
-      void this.inbox?.setRead(result.channel, result.latestTs, undefined, args.uuid?.slice(0, 8));
+      void this.inbox?.setRead(result.channel, result.latestTs, undefined, args.uuid?.slice(0, 8), args.since);
     }
     return this.getReadResult({ ...this.getWithoutOwn(result, args.skip_own, args.uuid), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
   }
@@ -1251,7 +1251,7 @@ export class Mcp {
       throw new TypeError('Pass the `channel_id` and the `thread_ts`, or a `link`: a channel read gives the `ts` of each thread, on the messages with a `replyCount`');
     }
     const result = await this.client.getThreadHistory({ channelId: args.channel_id, limit: args.limit ?? Mcp.threadReplies, since: args.since, threadTs: args.thread_ts }, ctx.mcpReq.signal);
-    void this.inbox?.setRead(result.channel, result.latestTs, args.thread_ts, args.uuid?.slice(0, 8));
+    void this.inbox?.setRead(result.channel, result.latestTs, args.thread_ts, args.uuid?.slice(0, 8), args.since);
     return this.getReadResult({ ...this.getWithoutOwn(result, args.skip_own, args.uuid), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
   }
 

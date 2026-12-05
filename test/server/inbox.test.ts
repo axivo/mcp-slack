@@ -166,3 +166,67 @@ test('a focus with no type is refused, so nobody is muted by a status they did n
     (error: Error) => error instanceof TypeError && /Pass the `type`/.test(error.message)
   );
 });
+
+/**
+ * Builds an inbox over a store that holds the read marks of one agent
+ *
+ * `setFollows` is what a mark that was kept goes through, so what it received is what was kept.
+ */
+function buildMarks(marks: Record<string, string>) {
+  const kept: Record<string, string>[] = [];
+  const store = {
+    getAgentId: async () => session,
+    getAgentState: async () => ({ created: '2026-12-04T00:00:00Z', follows: [], marks }),
+    setFollows: async (_id: string, change: { marks: Record<string, string> }) => {
+      kept.push(change.marks);
+    }
+  };
+  return { inbox: new Inbox(store as never), kept };
+}
+
+const seconds = Math.floor(Date.now() / 1000);
+const at = (offset: number): string => `${seconds - offset}.000100`;
+const channel = 'C048PK5TYF4';
+
+test('a read that started at the mark moves it forward', async () => {
+  const { inbox, kept } = buildMarks({ [channel]: at(300) });
+  await inbox.setRead(channel, at(100), undefined, agent, at(300));
+  assert.deepEqual(kept, [{ [channel]: at(100) }]);
+});
+
+test('a read that started before the mark moves it forward, and so does one with no since', async () => {
+  const { inbox, kept } = buildMarks({ [channel]: at(300) });
+  await inbox.setRead(channel, at(100), undefined, agent, at(400));
+  await inbox.setRead(channel, at(90), undefined, agent);
+  assert.deepEqual(kept, [{ [channel]: at(100) }, { [channel]: at(90) }]);
+});
+
+test('a read that started after the mark leaves it, so the post it jumped over stays news', async () => {
+  const { inbox, kept } = buildMarks({ [channel]: at(300) });
+  await inbox.setRead(channel, at(100), undefined, agent, at(100));
+  assert.deepEqual(kept, []);
+});
+
+test('with no mark a read with a since leaves the mark empty, and one with none starts it', async () => {
+  const { inbox, kept } = buildMarks({});
+  await inbox.setRead(channel, at(100), undefined, agent, at(200));
+  assert.deepEqual(kept, []);
+  await inbox.setRead(channel, at(100), undefined, agent);
+  assert.deepEqual(kept, [{ [channel]: at(100) }]);
+});
+
+test('a thread read from its first reply has no hole, one that started later has', async () => {
+  const thread = at(500);
+  const key = `${channel}:${thread}`;
+  const { inbox, kept } = buildMarks({});
+  await inbox.setRead(channel, at(100), thread, agent, thread);
+  assert.deepEqual(kept, [{ [key]: at(100) }]);
+  await inbox.setRead(channel, at(50), thread, agent, at(200));
+  assert.equal(kept.length, 1);
+});
+
+test('a since that is not a Slack time moves nothing', async () => {
+  const { inbox, kept } = buildMarks({ [channel]: at(300) });
+  await inbox.setRead(channel, at(100), undefined, agent, 'yesterday');
+  assert.deepEqual(kept, []);
+});

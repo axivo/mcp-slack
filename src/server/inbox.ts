@@ -616,19 +616,33 @@ export class Inbox {
    * The table moves a mark forward only. A timestamp ahead of now is not
    * kept. A failure is logged and the read goes on.
    *
+   * A read that started after the mark has a hole behind it, the posts between
+   * the mark and its `since`, and moving the mark over them would make news of
+   * posts nobody read stop being news. So a read with a `since` moves the mark
+   * only when the `since` is at or before it. With no mark yet the news is
+   * everything of the thread or the channel, so the floor is the first reply of
+   * a thread, which `since` may be, and nothing for a channel.
+   *
    * @param {string} channelId - Channel id
    * @param {string} ts - Newest message read
    * @param {string} [threadTs] - Thread read
    * @param {string} [agent] - First 8 characters of the session UUID, the agent of this process by default
+   * @param {string} [since] - Where the read started, left out for a read that started at the beginning
    * @returns {Promise<void>}
    */
-  async setRead(channelId: string, ts: string, threadTs?: string, agent = this.sessionId?.slice(0, 8)): Promise<void> {
+  async setRead(channelId: string, ts: string, threadTs?: string, agent = this.sessionId?.slice(0, 8), since?: string): Promise<void> {
     const key = threadTs ? `${channelId}:${threadTs}` : channelId;
     if (!agent || !Time.isMark(key, ts, Date.now(), Inbox.markAheadSeconds)) {
       return;
     }
     try {
       const id = await this.getId(agent);
+      if (id && since !== undefined) {
+        const floor = (await this.getState(agent)).read[key] ?? threadTs ?? '0';
+        if (!/^\d+\.\d+$/.test(since) || Time.isNewer(since, floor)) {
+          return;
+        }
+      }
       if (id) {
         await this.store.setFollows(id, { add: [], marks: { [key]: ts }, remove: [] });
         this.failures.delete(key);
