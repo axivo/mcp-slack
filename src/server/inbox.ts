@@ -626,6 +626,12 @@ export class Inbox {
    * exists is never moved by a `since` newer than it, which also closes the race
    * of a post that the listener or the catch-up has not written to `event` yet.
    *
+   * A read that leaves the mark also forgets what the push pointed at in that
+   * thread or channel. The push points at one again only once its mark reached
+   * what it pointed at, so without this a read with a wrong `since` would keep
+   * its news and never be told of it, nor of any post after. The next push
+   * points at it again, with the `since` to read from.
+   *
    * @param {string} channelId - Channel id
    * @param {string} ts - Newest message read
    * @param {string} [threadTs] - Thread read
@@ -645,6 +651,8 @@ export class Inbox {
         const entry = (await this.getNews(agent, state)).find((news) => (news.thread_ts ? `${news.channel_id}:${news.thread_ts}` : news.channel_id) === key);
         const start = state.read[key] ?? entry?.since;
         if (start !== undefined && Time.isNewer(since, start)) {
+          this.pushed.delete(key);
+          this.wake();
           return;
         }
       }

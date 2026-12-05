@@ -271,3 +271,21 @@ test('a since that is not a Slack time moves nothing and reads nothing', async (
   assert.deepEqual(kept, []);
   assert.equal(asked.news, 0);
 });
+
+test('a read that leaves the mark forgets what the push pointed at, so the thread is pointed at again', async () => {
+  const { inbox, kept } = buildMarks([], { [channel]: at(300) });
+  const pushed = (inbox as unknown as { pushed: Map<string, string> }).pushed;
+  pushed.set(channel, at(150));
+  await inbox.setRead(channel, at(100), undefined, agent, at(200));
+  assert.deepEqual(kept, []);
+  assert.equal(pushed.has(channel), false);
+});
+
+test('a read that moves the mark keeps what the push pointed at', async () => {
+  const { inbox, kept } = buildMarks([], { [channel]: at(300) });
+  const pushed = (inbox as unknown as { pushed: Map<string, string> }).pushed;
+  pushed.set(channel, at(150));
+  await inbox.setRead(channel, at(100), undefined, agent, at(300));
+  assert.deepEqual(kept, [{ [channel]: at(100) }]);
+  assert.equal(pushed.get(channel), at(150));
+});
