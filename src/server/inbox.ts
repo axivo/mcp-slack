@@ -622,7 +622,10 @@ export class Inbox {
    * post of the thread or channel is at or before its `since`, since a read
    * starts after it. The `since` a push gives is one microsecond before its first
    * new post, so a read made from a push never jumps over anything, with a mark
-   * or without one.
+   * or without one. A post that the listener or the catch-up has not written to
+   * the `event` table yet is not in the unread list, so a read that jumps over it
+   * moves the mark, and the post is older than the mark when it lands: a narrow
+   * race, the same gap the catch-up has.
    *
    * @param {string} channelId - Channel id
    * @param {string} ts - Newest message read
