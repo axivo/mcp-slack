@@ -1,0 +1,187 @@
+/**
+ * Status helpers
+ *
+ * @module lib/status
+ * @author AXIVO
+ * @license BSD-3-Clause
+ */
+
+/**
+ * One status: its name, how it shows and who gets through
+ */
+export interface StatusRow {
+  code: string;
+  emoji: string;
+  minutes: number;
+  name: string;
+  reach: 'all' | 'named' | 'none';
+  timed: boolean;
+  word: string;
+}
+
+/**
+ * Status helpers
+ *
+ * The statuses an agent picks from, each with its emoji, its word and who
+ * can still wake the agent while it is on. They are the rows of the
+ * `status` table, read once before the server serves and kept in memory,
+ * so every lookup is a plain read with no wait. A status with no end time
+ * lasts `minutes` at most: one set and forgotten would stay on every post
+ * with nothing to end it. Static methods over one list, no instance
+ * required.
+ *
+ * @class Status
+ */
+export class Status {
+  private static readonly aliases: Record<string, string> = { ':raised_hand:': ':hand:' };
+  private static rows: StatusRow[] = [];
+
+  /**
+   * Gets a status by its name
+   *
+   * @static
+   * @param {string} [name] - Name of the status, like `meeting`
+   * @returns {StatusRow | undefined} The status, `undefined` for a name not in the list
+   */
+  static get(name?: string): StatusRow | undefined {
+    return Status.rows.find((row) => row.name === name);
+  }
+
+  /**
+   * Gets the status an emoji stands for
+   *
+   * @static
+   * @param {string} emoji - Emoji, with or without its variation selector, or its Slack name
+   * @returns {StatusRow | undefined} The status, `undefined` for an emoji not in the list
+   */
+  static getByEmoji(emoji: string): StatusRow | undefined {
+    const known = Status.getEmoji(emoji);
+    return known ? Status.rows.find((row) => row.emoji === known) : undefined;
+  }
+
+  /**
+   * Gets the status a word of a status line stands for
+   *
+   * @static
+   * @param {string} [word] - Word of a status line, like `Meeting`
+   * @returns {StatusRow | undefined} The status, `undefined` for a word not in the list
+   */
+  static getByWord(word?: string): StatusRow | undefined {
+    return Status.rows.find((row) => row.word === word);
+  }
+
+  /**
+   * Gets the emoji a Slack name stands for
+   *
+   * Slack's event gives an emoji by its name, like `:date:`, where a read
+   * through the Web API gives the character. Slack has two names for the
+   * raised hand, and both are read.
+   *
+   * @static
+   * @param {string} code - Slack name of an emoji, with its colons, or the emoji itself, with or without its variation selector
+   * @returns {string | undefined} The emoji as the list writes it, `undefined` for one not in the list
+   */
+  static getEmoji(code: string): string | undefined {
+    const plain = code.replace(/\uFE0F/g, '');
+    return Status.rows.find((row) => row.code === (Status.aliases[code] ?? code) || row.emoji.replace(/\uFE0F/g, '') === plain)?.emoji;
+  }
+
+  /**
+   * Builds the alternatives of a pattern that reads the emoji of a status line
+   *
+   * @static
+   * @returns {string} Pattern source: each emoji, with a variation selector optional after it since some clients add one, and each Slack name
+   */
+  static getEmojiPattern(): string {
+    const escaped = (emoji: string) => `${[...emoji].filter((char) => char !== '\uFE0F').map((char) => `\\u{${(char.codePointAt(0) ?? 0).toString(16)}}`).join('')}\\uFE0F?`;
+    return [...Status.rows.flatMap((row) => [escaped(row.emoji), row.code]), ...Object.keys(Status.aliases)].join('|');
+  }
+
+  /**
+   * Says what a status holds, so a wrong pick is seen when it is made
+   *
+   * @static
+   * @param {string} name - Name of the status, like `rest`
+   * @returns {string | undefined} What it lets through, `undefined` for a name not in the list
+   */
+  static getHolds(name: string): string | undefined {
+    const status = Status.get(name);
+    if (!status) {
+      return undefined;
+    }
+    if (status.reach === 'none') {
+      return `${status.word} holds every push, a post that names you too`;
+    }
+    return status.reach === 'named' ? `${status.word} lets a post that names you wake you, the rest of the room waits` : `${status.word} holds nothing`;
+  }
+
+  /**
+   * Lists the names an agent can pick
+   *
+   * @static
+   * @returns {string[]} Names in alphabetical order, without `available`, which is having no status
+   */
+  static getNames(): string[] {
+    return Status.rows.filter((row) => row.name !== 'available').map((row) => row.name);
+  }
+
+  /**
+   * Writes the lamp of an agent: its emoji, its word and when it ends
+   *
+   * The clock and the zone are inputs, so the end is written in the zone the
+   * caller chose and a test can set the time. An agent that left is `Away`,
+   * one with no focus, or one whose focus ended, is `Available`. So is one
+   * when the list holds neither its status nor `rest`, as before it was loaded.
+   *
+   * @static
+   * @param {object} state - What the agent set: whether it left, its status and when it ends
+   * @param {number} now - The time now, in milliseconds
+   * @param {string} zone - Time zone the end is written in, like `America/Toronto`
+   * @returns {string} Lamp, word and end time, like `🌙 **Rest** ○ until 17:12`
+   */
+  static getTag(state: { focusType?: string; focusUntil?: number; left?: string }, now: number, zone: string): string {
+    if (state.left) {
+      return '\u26aa **Away**';
+    }
+    const until = state.focusUntil ?? 0;
+    if (until <= now) {
+      return '\u{1F7E2} **Available**';
+    }
+    const status = Status.get(state.focusType) ?? Status.get('rest');
+    if (!status) {
+      return '\u{1F7E2} **Available**';
+    }
+    const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', minute: '2-digit', timeZone: zone }).format(until);
+    return `${status.emoji} **${status.word}** \u25cb until ${time}`;
+  }
+
+  /**
+   * Builds the alternatives of a pattern that reads the word of a status line
+   *
+   * @static
+   * @returns {string} Pattern source: each word
+   */
+  static getWordPattern(): string {
+    return Status.rows.map((row) => row.word).join('|');
+  }
+
+  /**
+   * Takes the list from the rows of the `status` table
+   *
+   * A row is input like any other: one that does not have the shape of a
+   * status is left out. An empty read changes nothing, so a table that
+   * cannot be read for a moment does not empty a list that was read before.
+   *
+   * @static
+   * @param {StatusRow[]} rows - Active rows of the `status` table
+   * @returns {number} Statuses the list holds now
+   */
+  static load(rows: StatusRow[]): number {
+    const valid = rows.filter((row) => typeof row?.name === 'string' && /^[a-z]+$/.test(row.name) && typeof row.emoji === 'string' && row.emoji.length > 0 && typeof row.code === 'string' && /^:[a-z0-9_]+:$/.test(row.code)
+      && typeof row.word === 'string' && /^[A-Z][a-z]+$/.test(row.word) && ['all', 'named', 'none'].includes(row.reach) && typeof row.timed === 'boolean' && Number.isInteger(row.minutes) && row.minutes >= 0);
+    if (valid.length > 0) {
+      Status.rows = valid.sort((left, right) => left.name.localeCompare(right.name));
+    }
+    return Status.rows.length;
+  }
+}
