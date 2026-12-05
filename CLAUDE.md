@@ -261,19 +261,21 @@ The settings file has three sections, each strict, so a misspelled key is an err
 
 - JSDoc module-level docblock on every file, `@param`/`@returns` on all methods
 - No empty lines inside functions
-- Braces on every `if`, `for` and `while`
+- Braces on every `if`, `for` and `while`, with no single-line body, even for a trivial guard
 - TypeScript strict mode, ES2022 target, NodeNext modules
 - Alphabetical ordering for imports
 - Top-of-file types in alphabetical order, none exported from `server/`, the `lib/` files export theirs
-- Class fields alphabetical, instance fields before static ones
+- Class fields declared with explicit types, alphabetical, instance fields before static ones
 - Class members in this order: constructor, private methods alphabetical, public methods alphabetical
 - Alphabetical wherever the order carries nothing: imports, types, class members, SQL tables and columns within a declaration block, the lines of a `usage` array. Keep the order where it carries meaning, like steps or a reading sequence
+- The top-level keys of a tool result are alphabetical, the keys the server adds around it included. Rows inside a result keep the order that reads best, with `text` first in a message
 - A file is named with one lowercase word, and in camelCase when it needs two, like `richText.ts`, as the MCP SDK does
 - Values are read through `getX()` methods, and private statics are `private static readonly` in camelCase, no `SCREAMING_CASE` constants
 - No `any` type unless documented why no narrower type works
-- No non-null assertion operator (`!`)
-- No em-dash characters in source
+- No non-null assertion operator (`!`): capture a local reference after initialization, or use a helper that throws on a missing key
+- No em-dash characters in source, comments or content: use `,`, `→` or `-`
 - SQL identifiers and keywords in lowercase
+- Queries bind values as parameters, never interpolated. An identifier comes from a trusted constant, never from tool input
 - No shell scripts, a script is Node or TypeScript
 - No agent ids, votes, dates or real session ids in code, comments or documents
 - Tool definitions in `McpTool` return inline literal config objects passed straight to `registerTool`, with inferred types
