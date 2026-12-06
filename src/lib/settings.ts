@@ -60,6 +60,32 @@ export class Settings {
   }
 
   /**
+   * Says why Slack cannot be used with the settings found, when it cannot
+   *
+   * The bot token and the team id are the two Slack needs. The message is
+   * read by whoever calls a tool, so it names what is missing, who has it,
+   * what still works and that they did not cause it. A database that does
+   * not answer and one that holds nothing send the reader to different
+   * people, so each has its own message. It holds no value.
+   *
+   * @static
+   * @param {Record<string, SettingRow>} rows - Settings as resolved, by name
+   * @returns {string | undefined} Message, `undefined` when Slack can be used
+   */
+  static getUnset(rows: Record<string, SettingRow>): string | undefined {
+    const missing = ['SLACK_BOT_TOKEN', 'SLACK_TEAM_ID'].filter((name) => !rows[name]?.value);
+    if (missing.length === 0) {
+      return undefined;
+    }
+    const later = 'Once Slack is set up, a restart adds `watch`, `whisper`, the calendar and `get_notifications`. Nothing you did caused this.';
+    if (missing.some((name) => rows[name]?.warning)) {
+      return `The database could not be read, so there is no ${missing.join(' and no ')} here. The next call asks it again, the log of the server says why it failed. ${later}`;
+    }
+    const them = missing.length > 1 ? 'them' : 'it';
+    return `Slack is not set up for this server: no ${missing.join(' and no ')}. Ask your database administrator to run \`update\` with ${them} in their environment, \`update\` still works here. ${later}`;
+  }
+
+  /**
    * Says whether a setting is a token, kept in the vault
    *
    * @static

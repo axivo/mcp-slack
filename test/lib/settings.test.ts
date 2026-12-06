@@ -64,3 +64,13 @@ test('an import changes any other setting that differs and says what it was', ()
   assert.equal(Settings.getImport('SLACK_TEAM_ID', 'T1', { value: 'T1' }).write, false);
   assert.equal(Settings.getImport('SLACK_TEAM_ID', 'T1', { failed: 'no connection' }).write, false);
 });
+
+test('Slack is unset without a bot token or a team id, and the message names what is missing', () => {
+  assert.equal(Settings.getUnset({ SLACK_BOT_TOKEN: { value: 'xoxb-1' }, SLACK_TEAM_ID: { value: 'T1' } }), undefined);
+  const message = Settings.getUnset({ SLACK_BOT_TOKEN: { value: 'xoxb-1' }, SLACK_TEAM_ID: {} }) ?? '';
+  assert.match(message, /no SLACK_TEAM_ID\..*administrator.*restart.*Nothing you did caused this/);
+  assert.doesNotMatch(message, /xoxb|could not be read/);
+  const unread = Settings.getUnset({ SLACK_BOT_TOKEN: { warning: 'x' }, SLACK_TEAM_ID: {} }) ?? '';
+  assert.match(unread, /could not be read.*next call asks it again/);
+  assert.doesNotMatch(unread, /administrator/);
+});

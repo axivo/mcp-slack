@@ -12,6 +12,7 @@
 
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { randomUUID } from 'node:crypto';
+import { Settings } from './lib/settings.js';
 import { Signature } from './lib/signature.js';
 import { Status } from './lib/status.js';
 import { Client } from './server/client.js';
@@ -45,13 +46,14 @@ async function main(): Promise<void> {
     }
     console.error('Unhandled rejection at:', promise, 'reason:', reason);
   });
-  const botToken = process.env.SLACK_BOT_TOKEN;
-  const teamId = process.env.SLACK_TEAM_ID;
-  if (!botToken || !teamId) {
-    console.error('Please set SLACK_BOT_TOKEN and SLACK_TEAM_ID environment variables');
-    process.exit(1);
+  const environment = Object.fromEntries(Settings.getNames().map((name) => [name, process.env[name] ?? '']).filter(([, value]) => value));
+  const client = new Client(environment.SLACK_BOT_TOKEN ?? '', environment.SLACK_TEAM_ID ?? '', Config.load(process.env.SLACK_CONFIG_PATH), process.env.SLACK_DB_OPTIONS, environment.SLACK_CHANNEL_IDS, process.env.SLACK_FILES_DIR);
+  const settings = await client.loadSettings(environment);
+  const teamId = settings.SLACK_TEAM_ID.value ?? '';
+  const unset = Settings.getUnset(settings);
+  if (unset) {
+    console.error(unset);
   }
-  const client = new Client(botToken, teamId, Config.load(process.env.SLACK_CONFIG_PATH), process.env.SLACK_DB_OPTIONS, process.env.SLACK_CHANNEL_IDS, process.env.SLACK_FILES_DIR);
   try {
     Status.load(await client.getStatuses());
   } catch (error) {
@@ -59,20 +61,20 @@ async function main(): Promise<void> {
   }
   const holder = randomUUID();
   const sessionId = client.detectSessionId() || undefined;
-  const appToken = process.env.SLACK_APP_TOKEN;
+  const appToken = unset ? undefined : settings.SLACK_APP_TOKEN.value;
   let inbox: Inbox | undefined;
   let pushed = false;
   if (appToken) {
     const lease = `listener:${Mcp.getMachineId() ?? 'unknown'}`;
     const listener = new Listener({
       appToken,
-      channelIds: process.env.SLACK_CHANNEL_IDS,
+      channelIds: settings.SLACK_CHANNEL_IDS.value,
       getMissed: (channelId, threadTs, oldest) => client.getMissed(channelId, threadTs, oldest),
       getName: (userId) => client.getUserName(userId),
       getNamed: (username, botId) => client.getNamed(username, botId),
       getSignature: (text, botId) => client.getSigned(text, botId),
       getStatusLine: (text) => Signature.getStatusLine(text),
-      notifyFrom: process.env.SLACK_NOTIFY_FROM,
+      notifyFrom: settings.SLACK_NOTIFY_FROM.value,
       relay: {
         lease: () => client.getLease(teamId, lease, holder, 30),
         plan: () => client.getScans(teamId, holder),
@@ -86,7 +88,7 @@ async function main(): Promise<void> {
     client.getStatus().catch(() => undefined);
     try {
       listener.start();
-      inbox = new Inbox(client, process.env.SLACK_NOTIFY_FROM, sessionId, push, Number.isFinite(interval) ? interval : 60000);
+      inbox = new Inbox(client, settings.SLACK_NOTIFY_FROM.value, sessionId, push, Number.isFinite(interval) ? interval : 60000);
       inbox.start();
       pushed = push !== undefined && sessionId !== undefined;
       const stop = () => {

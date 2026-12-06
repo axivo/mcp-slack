@@ -22,7 +22,7 @@ import { Calendar, type CalendarEvent } from '../lib/calendar.js';
 import type { HabitsSnapshot } from '../lib/habits.js';
 import { RichText, type SlackBlock } from '../lib/richText.js';
 import { Search } from '../lib/search.js';
-import { type SettingAnswer, Settings } from '../lib/settings.js';
+import { type SettingAnswer, type SettingRow, Settings } from '../lib/settings.js';
 import { Signature } from '../lib/signature.js';
 import { Status, type StatusRow } from '../lib/status.js';
 import { Time } from '../lib/time.js';
@@ -736,6 +736,7 @@ export class Client {
   private channelIds: string[];
   private config: Config;
   private customize: Promise<boolean> | undefined;
+  private environment: Record<string, string> = {};
   private filesDir: string;
   private headers: Record<string, string>;
   private kept: Sql | undefined;
@@ -745,6 +746,7 @@ export class Client {
   private rateCounters: Map<string, RateCounter>;
   private settingMissing = false;
   private teamId: string;
+  private unset: string | undefined;
   private version: string;
   private static readonly apiUrl = 'https://slack.com/api';
   private static readonly botName = 'the bot';
@@ -901,6 +903,26 @@ export class Client {
       throw this.getCoded(new Error(`Rate limit reached for '${endpoint}', try again in a minute`), 'rate_limited');
     }
     counter.count++;
+  }
+
+  /**
+   * Refuses a call to Slack while the settings for it are missing
+   *
+   * The settings are read again first, so a server that started while the
+   * database did not answer, or before the administrator saved them, works
+   * from the next call with no restart.
+   *
+   * @private
+   * @returns {Promise<void>}
+   * @throws {Error} When there is no bot token or team id
+   */
+  private async checkSettings(): Promise<void> {
+    if (this.unset) {
+      await this.loadSettings(this.environment);
+    }
+    if (this.unset) {
+      throw new Error(this.unset);
+    }
   }
 
   /**
@@ -1251,6 +1273,7 @@ export class Client {
       if (!Attachment.isHost(target, Client.fileHost)) {
         throw new Error(`Refused to send the token to '${target.hostname}', only '${Client.fileHost}' is allowed`);
       }
+      await this.checkSettings();
       response = await fetch(target, { headers: { Authorization: `Bearer ${this.botToken}` }, redirect: 'manual', signal: combined });
       const location = response.headers.get('location');
       if (response.status < 300 || response.status >= 400 || !location) {
@@ -1922,6 +1945,7 @@ export class Client {
     this.checkRateLimit(endpoint);
     const timeout = AbortSignal.timeout(Client.requestTimeoutMs);
     const init: RequestInit = { headers: this.headers, method, signal: signal ? AbortSignal.any([signal, timeout]) : timeout };
+    await this.checkSettings();
     let url = `${Client.apiUrl}/${endpoint}`;
     if (method === 'GET') {
       const query = new URLSearchParams();
@@ -3556,6 +3580,35 @@ export class Client {
       await sql.end({ timeout: 5 });
       throw error;
     }
+  }
+
+  /**
+   * Reads the shared settings and takes up the ones Slack needs
+   *
+   * Called once, before anything is built on them. The database is asked
+   * for a name the environment lacks, and for a token in any case, since a
+   * token of the database wins. With no bot token or team id the server
+   * runs and every call to Slack says what is missing.
+   *
+   * @param {Record<string, string>} environment - Shared settings of the environment of this server, by name
+   * @returns {Promise<Record<string, SettingRow>>} Each setting as resolved, by name
+   */
+  async loadSettings(environment: Record<string, string>): Promise<Record<string, SettingRow>> {
+    this.environment = environment;
+    const rows: Record<string, SettingRow> = {};
+    for (const name of Settings.getNames()) {
+      const asked = !environment[name] || Settings.isSecret(name);
+      rows[name] = Settings.resolve(name, environment[name], asked ? await this.getSetting(name) : undefined);
+      if (rows[name].warning) {
+        console.error(rows[name].warning);
+      }
+    }
+    this.botToken = rows.SLACK_BOT_TOKEN.value ?? '';
+    this.channelIds = (rows.SLACK_CHANNEL_IDS.value ?? '').split(',').map((id) => id.trim()).filter((id) => id.length > 0);
+    this.headers = { ...this.headers, Authorization: `Bearer ${this.botToken}` };
+    this.teamId = rows.SLACK_TEAM_ID.value ?? '';
+    this.unset = Settings.getUnset(rows);
+    return rows;
   }
 
   /**
