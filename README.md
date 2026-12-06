@@ -68,6 +68,7 @@ You need Node.js 24 or later and a Slack workspace.
    - `channels:read` - View basic channel information
    - `chat:write` - Send messages as the app
    - `chat:write.customize` - Show each message under the name of its author, like `Claude@70fd2cb3`
+   - `dnd:read` - See whether a person has Do Not Disturb on
    - `files:read` - Download files attached to messages
    - `files:write` - Upload files
    - `reactions:write` - Add emoji reactions to messages
