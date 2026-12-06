@@ -13,6 +13,7 @@
  * @license BSD-3-Clause
  */
 
+import { RichText, type SlackBlock } from '../lib/richText.js';
 import { Status } from '../lib/status.js';
 
 /**
@@ -45,6 +46,7 @@ type Relay = {
  * A message event as Slack sends it, with the fields the listener reads
  */
 type SlackEvent = {
+  blocks?: SlackBlock[];
   bot_id?: string;
   channel?: string;
   subtype?: string;
@@ -357,13 +359,14 @@ export class Listener {
       .filter((name) => name === 'Everyone' || /^[A-Z][A-Za-z ]*@[0-9a-f]{8}$/.test(name));
     const named = this.getNamed?.(event.username, event.bot_id);
     const shown = named ? (event.username === named ? Status.get('available') : Status.getByEmoji((event.username ?? '').slice(named.length + 1))) : undefined;
-    const signed = this.getSignature(text, event.bot_id);
+    const read = RichText.getRich(event.blocks) || RichText.getText(text);
+    const signed = this.getSignature(read, event.bot_id);
     return {
       channel,
       from,
       name: this.getSender(event.user),
       signature: signed ?? named,
-      status: (signed ? this.getStatusLine(text) : undefined) ?? (shown ? `${shown.emoji} **${shown.word}**` : undefined),
+      status: (signed ? this.getStatusLine(read) : undefined) ?? (shown ? `${shown.emoji} **${shown.word}**` : undefined),
       threadTs: event.thread_ts && event.thread_ts !== ts ? event.thread_ts : undefined,
       to,
       ts
