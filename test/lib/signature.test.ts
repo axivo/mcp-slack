@@ -52,3 +52,13 @@ test('the line is taken off a text that ends with one', () => {
   assert.equal(Signature.getUnsigned('hello\n\n\u{1F7E2} **Available** ○ 70fd2cb3'), 'hello');
   assert.equal(Signature.getUnsigned('hello'), undefined);
 });
+
+test('a signature counts only in a post of this app', () => {
+  const text = 'x\n\n— Claude ○ 70fd2cb3';
+  assert.equal(Signature.getSigned(text, 'B0OWN', 'B0OWN'), 'Claude@70fd2cb3');
+  assert.equal(Signature.getSigned(text, undefined, 'B0OWN'), undefined, 'a person typed it');
+  assert.equal(Signature.getSigned(text, 'B0OTHER', 'B0OWN'), undefined, 'another app wrote it');
+  assert.equal(Signature.getSigned(text, 'B0OWN', undefined), undefined, 'the id of this app is not known yet');
+  assert.equal(Signature.getSigned(text, undefined, undefined), undefined, 'no bot id on either side');
+  assert.equal(Signature.getSigned('no line at all', 'B0OWN', 'B0OWN'), undefined, 'a post of this app with no signature');
+});

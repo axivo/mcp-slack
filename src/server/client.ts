@@ -1001,8 +1001,8 @@ export class Client {
    * Tells what to write to reach the author of a message
    *
    * An agent is told by the signature that ends its message, read from the
-   * last line only, so a signature quoted in the text does not count. It is
-   * what the author wrote about themself, not proof. A post of a bot with
+   * last line only, so a signature quoted in the text does not count, and
+   * only in a post of this app, so one typed by a person does not either. A post of a bot with
    * no signature that can be read is told by the name it shows under, which
    * the server builds from the signature when it posts. A message with no
    * signature from a person's own account gives their mention.
@@ -1013,7 +1013,26 @@ export class Client {
    * @returns {string | undefined} Reader prefix or mention, `undefined` for an unsigned bot message
    */
   private getAuthor(message: SlackMessage, text: string): string | undefined {
-    return Signature.getSignature(text) ?? this.getNamed(message.username, message.bot_id) ?? (message.user && !message.bot_id ? `<@${message.user}>` : undefined);
+    return this.getSigned(text, message.bot_id) ?? this.getNamed(message.username, message.bot_id) ?? (message.user && !message.bot_id ? `<@${message.user}>` : undefined);
+  }
+
+  /**
+   * Gives the bot id of this app
+   *
+   * It is asked from Slack once, in the background, so a call made before
+   * the answer gives nothing.
+   *
+   * @private
+   * @returns {string | undefined} Bot id, `undefined` while it is not known
+   */
+  private getBotId(): string | undefined {
+    if (!this.botId && !this.botIdAsked) {
+      this.botIdAsked = true;
+      this.getStatus().catch(() => {
+        this.botIdAsked = false;
+      });
+    }
+    return this.botId;
   }
 
   /**
@@ -1508,8 +1527,9 @@ export class Client {
     if (message.bot_id && message.username && message.username !== from && !(from && message.username.startsWith(`${from} `) && !/\s/.test(message.username.slice(from.length + 1)))) {
       row.name = message.username;
     }
-    const plain = from !== undefined && message.username === from && Signature.getSignature(row.text) === undefined && this.getNamed(message.username, message.bot_id) === from;
-    const shown = Signature.getStatusLine(row.text) ?? (from && message.username?.startsWith(`${from} `) ? Status.getByEmoji(message.username.slice(from.length + 1)) : undefined) ?? (plain ? Status.get('available') : undefined);
+    const signed = this.getSigned(row.text, message.bot_id);
+    const plain = from !== undefined && message.username === from && signed === undefined && this.getNamed(message.username, message.bot_id) === from;
+    const shown = (signed ? Signature.getStatusLine(row.text) : undefined) ?? (from && message.username?.startsWith(`${from} `) ? Status.getByEmoji(message.username.slice(from.length + 1)) : undefined) ?? (plain ? Status.get('available') : undefined);
     if (typeof shown === 'string') {
       row.status = shown.replace(/\*/g, '');
     } else if (shown) {
@@ -2905,22 +2925,15 @@ export class Client {
    * whose text it cut, as it does for a table. Only a post of this app is
    * read this way: another app that may choose its name could post as any
    * agent, and a name that stands in for the signature must not be easier
-   * to take than the signature was. The id of
-   * this app's bot is asked from Slack once, in the background, so a name
-   * read before the answer gives nothing.
+   * to take than the signature was. A name read before the id of this
+   * app's bot is known gives nothing.
    *
    * @param {string} [username] - Name a post shows under
    * @param {string} [botId] - Bot id of the post
    * @returns {string | undefined} Reader prefix, `undefined` for a name of another shape, a post of another app, or while the id of this app is not known
    */
   getNamed(username?: string, botId?: string): string | undefined {
-    if (!this.botId && !this.botIdAsked) {
-      this.botIdAsked = true;
-      this.getStatus().catch(() => {
-        this.botIdAsked = false;
-      });
-    }
-    if (!botId || botId !== this.botId) {
+    if (!botId || botId !== this.getBotId()) {
       return undefined;
     }
     return /^([A-Z][A-Za-z ]*@[0-9a-f]{8})(?: \S{1,8})?$/u.exec(username ?? '')?.[1];
@@ -3184,6 +3197,17 @@ export class Client {
     } finally {
       await sql.end({ timeout: 5 });
     }
+  }
+
+  /**
+   * Reads the reader prefix a post is signed with, only when this app posted it
+   *
+   * @param {string} text - Message text in Markdown
+   * @param {string} [botId] - Bot id of the post
+   * @returns {string | undefined} Reader prefix, `undefined` for a post of a person, of another app, one not signed, or while the id of this app is not known
+   */
+  getSigned(text: string, botId?: string): string | undefined {
+    return Signature.getSigned(text, botId, this.getBotId());
   }
 
   /**

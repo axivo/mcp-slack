@@ -24,7 +24,7 @@ type ListenerOptions = {
   getMissed?: (channelId: string, threadTs: string | undefined, oldest: string) => Promise<{ messages: SlackEvent[]; more: boolean; threads?: string[] }>;
   getName?: (userId: string) => Promise<string | undefined>;
   getNamed?: (username?: string, botId?: string) => string | undefined;
-  getSignature: (text: string) => string | undefined;
+  getSignature: (text: string, botId?: string) => string | undefined;
   getStatusLine: (text: string) => string | undefined;
   notifyFrom?: string;
   relay?: Relay;
@@ -96,7 +96,7 @@ export class Listener {
   private getMissed: ((channelId: string, threadTs: string | undefined, oldest: string) => Promise<{ messages: SlackEvent[]; more: boolean; threads?: string[] }>) | undefined;
   private getName: ((userId: string) => Promise<string | undefined>) | undefined;
   private getNamed: ((username?: string, botId?: string) => string | undefined) | undefined;
-  private getSignature: (text: string) => string | undefined;
+  private getSignature: (text: string, botId?: string) => string | undefined;
   private getStatusLine: (text: string) => string | undefined;
   private lastBeat = 0;
   private lastCatchUp = 0;
@@ -357,12 +357,13 @@ export class Listener {
       .filter((name) => name === 'Everyone' || /^[A-Z][A-Za-z ]*@[0-9a-f]{8}$/.test(name));
     const named = this.getNamed?.(event.username, event.bot_id);
     const shown = named ? (event.username === named ? Status.get('available') : Status.getByEmoji((event.username ?? '').slice(named.length + 1))) : undefined;
+    const signed = this.getSignature(text, event.bot_id);
     return {
       channel,
       from,
       name: this.getSender(event.user),
-      signature: this.getSignature(text) ?? named,
-      status: this.getStatusLine(text) ?? (shown ? `${shown.emoji} **${shown.word}**` : undefined),
+      signature: signed ?? named,
+      status: (signed ? this.getStatusLine(text) : undefined) ?? (shown ? `${shown.emoji} **${shown.word}**` : undefined),
       threadTs: event.thread_ts && event.thread_ts !== ts ? event.thread_ts : undefined,
       to,
       ts

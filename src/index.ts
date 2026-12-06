@@ -70,7 +70,7 @@ async function main(): Promise<void> {
       getMissed: (channelId, threadTs, oldest) => client.getMissed(channelId, threadTs, oldest),
       getName: (userId) => client.getUserName(userId),
       getNamed: (username, botId) => client.getNamed(username, botId),
-      getSignature: (text) => Signature.getSignature(text),
+      getSignature: (text, botId) => client.getSigned(text, botId),
       getStatusLine: (text) => Signature.getStatusLine(text),
       notifyFrom: process.env.SLACK_NOTIFY_FROM,
       relay: {

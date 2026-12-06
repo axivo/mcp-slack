@@ -84,6 +84,23 @@ export class Signature {
   }
 
   /**
+   * Reads the reader prefix of a post, only when this app posted it
+   *
+   * A signature is text, and anyone can type one. A person who ends a message
+   * of their own account with the line of an agent, or another app that does,
+   * is not that agent, so the line counts only under the bot id of this app.
+   *
+   * @static
+   * @param {string} text - Message text in Markdown
+   * @param {string} [botId] - Bot id of the post
+   * @param {string} [own] - Bot id of this app, `undefined` while it is not known
+   * @returns {string | undefined} Reader prefix, `undefined` for a post of a person, of another app, or one not signed
+   */
+  static getSigned(text: string, botId?: string, own?: string): string | undefined {
+    return botId && botId === own ? Signature.getSignature(text) : undefined;
+  }
+
+  /**
    * Reads the status an agent ended a post with
    *
    * The last line, as `getSignature()` reads it, or the one above it when the last
