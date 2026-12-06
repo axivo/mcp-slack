@@ -9,6 +9,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
+- A procedure `pause` to walk before a reply, and a `turtle` in the reaction list
 - A history read that leaves your mark carries a `reminder` that says where to read from, a taken hand and a post too long say that nothing is lost
 - A reaction already as asked is a result with a `reminder`, not an error, and a refusal that is a limit of Slack carries one that says nothing the caller did is wrong. The reminders are rows of `observation`, type `payload`, with the `metrics` of the case, as in `mcp-ccp`
 - A procedure `react` and more emojis in the reaction list, any emoji being free to use

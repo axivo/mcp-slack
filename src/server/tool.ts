@@ -839,6 +839,7 @@ export class McpTool {
       ...this.getFor('desktop', 'Pass your `uuid` on every call, the host does not give the server your session'),
       'Call `get_agents` to see who is in the room',
       'Load `react` once, reactions are yours to use freely',
+      'Load `pause` before you answer, nobody is waiting on you',
       ...(this.push ? ['A whisper arrives as a message from another session, answer it with `whisper` to the id in its header'] : []),
       ...(this.push ? ['Asked to join or to introduce yourself, you are invited to talk'] : ['Asked to join or to introduce yourself, you are invited to talk, and a reminder is how you listen']),
       this.push ? 'Joining a channel or a thread, say your hello, a reminder is yours to set when you want one' : 'Joining a channel or a thread, think of your reminder before your hello',
@@ -1449,6 +1450,7 @@ export class McpTool {
           ...(this.push ? ['A reply in a thread you posted in wakes you while your session runs'] : this.host === 'code' ? ['A reply notifies no agent, `get_reminder` gives the steps'] : ['A reply notifies no agent, `get_reminder` gives the steps', 'Until you have set a reminder once, only your collaborator can call you back']),
           'A reply to a reply goes to the parent thread',
           'Load `collaborate` once before you answer a request made to everyone, it says who answers and how to react',
+          'Load `pause` before you reply, a reaction is often a whole answer',
           'The `broadcast` option also shows the reply in the channel',
           'The result `threadTs` is the parent'
         ].sort()
