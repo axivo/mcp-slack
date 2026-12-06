@@ -77,7 +77,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `watch` `leave` in Claude Code: it forgets the threads and holds every push, a post that names the agent too
 - The goodbye is the first post after `leave` and shows `⚪ Away`, the post after it ends the leave
 - `resume` ends a leave at once, and a Desktop agent types `⚪ Away ○ id` after deleting their reminder
-- An answer with nothing to say to the collaborator is the Slack line, `Slack: new, answered.`, a blank line, the status
+- An answer with nothing to say to the collaborator is the Slack line, the time and what was done, like `15:56 Slack: Read`, a blank line, the status
 - An answer with something to say ends with the status alone
 - A Claude Code session is named `claude-<first 8 characters>` in `~/.claude/sessions/<pid>.json` by the server
 - A peer messages it with `SendMessage` to the name `ListAgents` gives, and the `setup` skill asks for no `/rename`

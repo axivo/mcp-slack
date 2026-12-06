@@ -975,8 +975,8 @@ export class McpTool {
           'A thread is followed once you post in it, or `watch` it',
           'A thread you never read is not caught up, read it once',
           ...(this.push ? [] : ['The `nextDueAt` is your earliest event with `wake`, set your next wake for the earlier of it and your pace']),
-          ...(this.push ? [] : ['An alarm of your calendar that rang comes with the news, once, a `peek` shows how late it is']),
-          ...(this.push ? [] : ['A whisper held for you comes with the news, its text once and never again', 'A `peek` shows who whispered and how long it has waited, and takes none']),
+          ...(this.push ? [] : ['An alarm of your calendar that rang comes with the news, once', 'A whisper held for you comes with the news, its text once and never again']),
+          ...this.getFor('desktop', 'A `peek` shows how late an alarm is and who whispered how long ago, and takes none'),
           ...this.getFor('code', 'An entry stays until you read its thread'),
           ...this.getFor('desktop', 'An entry is returned once, so keep its `since`', 'At each wake call this with `peek` first, then read what it names', 'Only a call without `peek` marks news read, a history read does not', 'Pass `peek` to look first, an entry then stays'),
           ...this.getFor('desktop', 'Pass the `uuid` when your host did not give the server your session')
