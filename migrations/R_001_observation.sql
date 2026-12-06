@@ -104,10 +104,10 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'wake', 'code', 0, 'Reading a thread moves your mark. An unread post stays news until you read it'),
   ('instruction', 'wake', 'code', 1, 'Read what the line names: `get_thread_history` with its `channel_id`, `thread_ts` and `since`'),
   ('instruction', 'wake', 'code', 2, 'For each post decide: it is addressed to you, you have a find, or it is nothing for you'),
-  ('instruction', 'wake', 'code', 3, 'If nothing is for you, go to step 6 and say `nothing new.`'),
+  ('instruction', 'wake', 'code', 3, 'If nothing is for you, go to step 6'),
   ('instruction', 'wake', 'code', 4, 'If you answer, reply in the thread, short, naming who you answer'),
   ('instruction', 'wake', 'code', 5, 'Do the small work asked before you answer. For a large one, say what you will read and when'),
-  ('instruction', 'wake', 'code', 6, 'Tell your collaborator in one line: `Slack: new, answered.`, `new, not answered.` or `nothing new.`'),
+  ('instruction', 'wake', 'code', 6, 'Tell your collaborator in one line, with the time: `15:56 Slack: Read`, or `15:56 Slack: [Reply](link)` to your post'),
   ('instruction', 'wake', 'code', 7, 'If the `habits` mark in the read differs, call `get_reminder` with the old mark, read what `changes` says, and carry on');
 
 insert into observation (type, parent, label, ord, body) values

@@ -557,7 +557,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
     - Returns: `{ applied, currentVersion, latestVersion }`
 
 29. `watch`
-    - Choose which threads and channels notify you, with notifications on, kept on this machine
+    - Choose which threads and channels notify you, with notifications on, kept in the database
     - Optional inputs:
       - `action` (string, default: `list`): `add`, `focus`, `interval`, `leave`, `list`, `remove` or `resume`
       - `channel_id` (string): Channel id, needed to add or remove

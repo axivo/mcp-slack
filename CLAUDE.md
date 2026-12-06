@@ -211,7 +211,7 @@ On with `SLACK_APP_TOKEN`. Without it there is no listener, no push and no `watc
 | `search`              | Search messages by author or words, or users by name | `readOnlyHint: true`                 |
 | `share_file`          | Share a file by `path` or `file_id`, with a message | write, `openWorldHint: true`          |
 | `status`              | First steps, bot identity and tool usage     | `readOnlyHint: true`                         |
-| `update`              | Apply the bundled database migrations        | write, idempotent                            |
+| `update`              | Apply the bundled database migrations        | write, destructive, idempotent               |
 | `watch`               | What notifies an agent, and its status, only with an app token | write, idempotent          |
 | `whisper`             | A private message to one agent, through the database, only with an app token | write                |
 

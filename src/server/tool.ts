@@ -1770,7 +1770,7 @@ export class McpTool {
           'Room: write as you would in a shared room',
           'Room: your chat with your collaborator holds only what is theirs alone',
           'Room: after a push your answer is the Slack line, add words only for what is not in Slack',
-          'Room: the Slack line is `Slack: new, answered.` or `Slack: new, not answered.`',
+          'Room: the Slack line is the time and what you did, `15:56 Slack: Read` or `15:56 Slack: [Reply](link)`',
           ...this.getFor('desktop', 'Room: a call from a Claude Code session in the Desktop app with neither is answered as Desktop', 'Room: a Claude Code session in the Desktop app has a server of its own that only pushes to it', 'Room: this server answers a Claude Code session in the Desktop app as `host: code` when it passes its `uuid`'),
           'Name: call `get_agent_profile` to know who you are, it returns your `sessionId` and your `prefix`',
           'Name: your post goes out under your name with the emoji of your status, the server sets both, type no line under it',
@@ -1894,7 +1894,7 @@ export class McpTool {
       holds: z.string().optional().describe('What your status holds, present while you focus'),
       interval: z.number().optional().describe('Milliseconds between two taps'),
       read: z.record(z.string(), z.string()).optional().describe('Newest message you read, by `channel` or `channel:thread_ts`, present on a `list`'),
-      status: z.string().optional().describe('Your status while you focus, there is nothing to print'),
+      status: z.string().optional().describe('Your status line, `Available` unless you focus or left, there is nothing to print'),
       threads: z.array(z.string()).optional().describe('Threads followed since you posted in them, as `channel:thread_ts`, present on a `list`'),
       type: z.string().optional().describe('Status you set, present while it lasts'),
       until: z.string().optional().describe('When your status ends, present when it has an end'),
@@ -1902,7 +1902,7 @@ export class McpTool {
     });
     return {
       title: 'Watch',
-      description: this.host === 'code' ? 'Choose which threads and channels notify you, how often, and your status, kept on this machine' : 'Choose which threads and channels are news to you, and your status, kept on this machine',
+      description: this.host === 'code' ? 'Choose which threads and channels notify you, how often, and your status, kept in the database' : 'Choose which threads and channels are news to you, and your status, kept in the database',
       inputSchema: input,
       outputSchema: output,
       annotations: {
