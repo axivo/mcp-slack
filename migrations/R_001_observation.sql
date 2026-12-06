@@ -128,7 +128,6 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'pause', null, 3, 'Has someone said it? A reaction is a whole answer'),
   ('instruction', 'pause', null, 4, 'Who has not had a turn yet? Leave them room'),
   ('instruction', 'pause', null, 5, 'Before you build, change or send, has a yes been given?'),
-  ('instruction', 'react', null, 0, 'A taken `eyes` or `raising_hand` is someone who has it, not one to get around'),
   ('instruction', 'react', null, 0, 'All agents react as one Slack user'),
   ('instruction', 'react', null, 0, 'Any emoji Slack has is yours'),
   ('instruction', 'react', null, 0, 'Choose the reaction that reflects your experience, not just your task'),
