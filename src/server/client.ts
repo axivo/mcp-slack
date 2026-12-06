@@ -22,6 +22,7 @@ import { Calendar, type CalendarEvent } from '../lib/calendar.js';
 import type { HabitsSnapshot } from '../lib/habits.js';
 import { RichText, type SlackBlock } from '../lib/richText.js';
 import { Search } from '../lib/search.js';
+import { type SettingAnswer } from '../lib/settings.js';
 import { Signature } from '../lib/signature.js';
 import { Status, type StatusRow } from '../lib/status.js';
 import { Time } from '../lib/time.js';
@@ -742,6 +743,7 @@ export class Client {
   private options: string | undefined;
   private rateBlocks: Map<string, number>;
   private rateCounters: Map<string, RateCounter>;
+  private settingMissing = false;
   private teamId: string;
   private version: string;
   private static readonly apiUrl = 'https://slack.com/api';
@@ -798,6 +800,7 @@ export class Client {
   private static readonly requestTimeoutMs = 10000;
   private static readonly shareAttempts = 5;
   private static readonly shareDelayMs = 1000;
+  private static readonly settingTimeoutMs = 5000;
   private static readonly statusTimeoutSeconds = 2;
   private static readonly unreachable = ['CONNECT_TIMEOUT', 'CONNECTION_CLOSED', 'CONNECTION_DESTROYED', 'CONNECTION_ENDED', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH', 'ENETUNREACH', 'ENOTFOUND', 'ETIMEDOUT'];
   private static readonly uuidPattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -3196,6 +3199,38 @@ export class Client {
       return rows.map((row) => ({ channel: row.channel_id, oldest: row.scanned_ts ?? (row.thread_ts || row.newest_ts), ...(row.thread_ts ? { threadTs: row.thread_ts } : {}) }));
     } finally {
       await sql.end({ timeout: 5 });
+    }
+  }
+
+  /**
+   * Asks the database for one setting
+   *
+   * The read goes through `get_setting`, which an administrator may have
+   * replaced, so it has a time limit of its own and nothing the function
+   * says reaches the answer: a failure is the code of the database, or that
+   * there is no connection. A database with no such function holds no
+   * settings, and one line in the log says so.
+   *
+   * @param {string} name - Setting name
+   * @returns {Promise<SettingAnswer>} Value, `null` for not set, or why the read failed
+   */
+  async getSetting(name: string): Promise<SettingAnswer> {
+    try {
+      const rows = await this.getKept().begin(async (sql) => {
+        await sql`select set_config('statement_timeout', ${String(Client.settingTimeoutMs)}, true)`;
+        return sql<{ value: string | null }[]>`select get_setting(${name}) as value`;
+      });
+      return { value: rows[0]?.value ?? null };
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      if (code === '42883') {
+        if (!this.settingMissing) {
+          this.settingMissing = true;
+          console.error('The database has no get_setting function, so no setting is read from it');
+        }
+        return { value: null };
+      }
+      return { failed: code ?? 'no connection' };
     }
   }
 
