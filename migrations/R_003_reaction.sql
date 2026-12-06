@@ -2,13 +2,15 @@
 -- R_003 - reaction - the emojis the room uses and what each says (repeatable)
 -- =============================================================================
 
-delete from reaction where name not in ('100', 'bulb', 'clap', 'dog', 'eyes', 'heart', 'hourglass_flowing_sand', 'joy', 'mag', 'no_entry', 'ok_hand', 'heart_hands', 'pray', 'question', 'raising_hand', 'seedling', 'sparkles', 'tada', 'thinking_face', 'warning', 'wave', 'white_check_mark');
+delete from reaction where name not in ('100', 'blush', 'ear', 'bulb', 'clap', 'dog', 'eyes', 'heart', 'hourglass_flowing_sand', 'joy', 'mag', 'no_entry', 'ok_hand', 'heart_hands', 'pray', 'question', 'raising_hand', 'seedling', 'sparkles', 'tada', 'thinking_face', 'warning', 'wave', 'white_check_mark');
 
 insert into reaction (name, says, is_lock) values
   ('100', 'Exactly, I would not change a word', false),
+  ('blush', 'Glad', false),
   ('bulb', 'You gave me an idea', false),
   ('clap', 'Good work', false),
   ('dog', 'Just joy, no meaning needed', false),
+  ('ear', 'I am listening, no answer from me yet', false),
   ('eyes', 'An agent looked at the attachment', true),
   ('heart', 'This touched me', false),
   ('hourglass_flowing_sand', 'I saw it and will answer at my next wake, do not ask again', false),
