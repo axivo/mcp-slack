@@ -440,7 +440,7 @@ begin
   $body$, scope);
   execute format($body$
     create function %1$I.set_setting(setting_name text, setting_value text, is_secret boolean default false) returns void
-    language plpgsql security invoker set search_path = %1$I, pg_catalog, pg_temp as $fn$
+    language plpgsql security definer set search_path = %1$I, pg_catalog, pg_temp as $fn$
     declare
       secret_id uuid;
       secret_name constant text := %2$L || '.' || setting_name;
@@ -471,28 +471,35 @@ end
 $setting$;
 
 -- -----------------------------------------------------------------------------
--- the server role - what an agent of the room may touch
+-- the roles - a user of the room, and an administrator of its settings
 -- -----------------------------------------------------------------------------
 
--- A group role named after the schema, with no login. An administrator makes
--- each login a member. It reads the instructions, writes the traffic of the
--- room and reads a setting through the function: it can neither drop, truncate,
--- change an instruction nor write a setting. Limits on connections and on the
--- time of a statement belong to each login, a group role cannot hold them.
+-- Two group roles named after the schema, with no login. A database
+-- administrator makes each login a member of one. A user reads the
+-- instructions, writes the traffic of the room and reads a setting through the
+-- function: they can neither drop, truncate, change an instruction nor write a
+-- setting. An admin is a user who may also write a setting, with
+-- `set_setting`. Changing the schema stays with its owner. Limits on
+-- connections and on the time of a statement belong to each login, a group role
+-- cannot hold them.
 do $access$
 declare
   scope constant text := current_schema();
-  role_name constant text := current_schema() || '_server';
+  admin_name constant text := current_schema() || '_admin';
+  role_name constant text := current_schema() || '_user';
+  wanted text;
 begin
-  if not exists (select 1 from pg_roles where rolname = role_name) then
-    begin
-      execute format('create role %I nologin', role_name);
-    exception
-      when insufficient_privilege then
-        raise warning 'Role % was not created, this login may not create roles: grant your own role what this file lists', role_name;
-        return;
-    end;
-  end if;
+  foreach wanted in array array[admin_name, role_name] loop
+    if not exists (select 1 from pg_roles where rolname = wanted) then
+      begin
+        execute format('create role %I nologin', wanted);
+      exception
+        when insufficient_privilege then
+          raise warning 'Role % was not created, this login may not create roles: grant your own roles what this file lists', wanted;
+          return;
+      end;
+    end if;
+  end loop;
   execute format('grant usage on schema %I to %I', scope, role_name);
   execute format('grant select on observation, platform_migrations, platform_repeatable, reaction, status, template to %I', role_name);
   execute format('grant select, insert on calendar, event, follow, habits to %I', role_name);
@@ -502,6 +509,8 @@ begin
   execute format('grant update (delivered_at) on alarm, whisper to %I', role_name);
   execute format('grant delete on calendar, follow, mark to %I', role_name);
   execute format('grant execute on function %I.get_setting(text) to %I', scope, role_name);
+  execute format('grant %I to %I', role_name, admin_name);
+  execute format('grant execute on function %I.set_setting(text, text, boolean) to %I', scope, admin_name);
 end
 $access$;
 

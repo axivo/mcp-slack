@@ -51,16 +51,17 @@ test('only the two tokens are secrets, and the list holds the shared names', () 
   assert.equal(Settings.isSecret('constructor'), false);
 });
 
-test('an import writes a token only when the database has none', () => {
+test('an import writes a token only when the database has none, and never prints one', () => {
   assert.deepEqual(Settings.getImport('SLACK_BOT_TOKEN', 'xoxb-new', { value: null }), { line: 'SLACK_BOT_TOKEN: saved', write: true });
   const kept = Settings.getImport('SLACK_BOT_TOKEN', 'xoxb-new', { value: 'xoxb-old' });
   assert.equal(kept.write, false);
   assert.doesNotMatch(kept.line, /xox/);
 });
 
-test('an import changes any other setting that differs and says what it was', () => {
-  const changed = Settings.getImport('SLACK_NOTIFY_FROM', 'U2', { value: 'U1' });
-  assert.deepEqual(changed, { line: 'SLACK_NOTIFY_FROM: changed for the whole room, was U1, now U2', write: true });
+test('an import keeps any other setting that differs and says both values', () => {
+  const kept = Settings.getImport('SLACK_NOTIFY_FROM', 'U2', { value: 'U1' });
+  assert.deepEqual(kept, { line: 'SLACK_NOTIFY_FROM: kept, the database has U1 and yours is U2', write: false });
+  assert.equal(Settings.getImport('SLACK_NOTIFY_FROM', 'U2', { value: null }).write, true);
   assert.equal(Settings.getImport('SLACK_TEAM_ID', 'T1', { value: 'T1' }).write, false);
   assert.equal(Settings.getImport('SLACK_TEAM_ID', 'T1', { failed: 'no connection' }).write, false);
 });

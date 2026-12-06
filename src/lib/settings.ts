@@ -19,11 +19,11 @@ export class Settings {
   /**
    * Decides what an import does with a value found in the environment
    *
-   * A token is written only when the database has none: changing one is the
-   * act of the database administrator. Every other setting is written when it
-   * differs, and the line says what it was, since it changes for the whole
-   * room. A line never holds a token. A setting that could not be read is
-   * left alone, as nothing says what it would replace.
+   * A setting is written only when the database has none: it is shared by the
+   * whole room, so changing one is a deliberate act of a database
+   * administrator and never a side effect of an environment. The line of a
+   * setting that differs says both values, and never holds a token. A setting
+   * that could not be read is left alone, as nothing says what it holds.
    *
    * @static
    * @param {string} name - Setting name
@@ -44,7 +44,7 @@ export class Settings {
     if (Settings.isSecret(name)) {
       return { line: `${name}: kept, the database already has one and yours differs`, write: false };
     }
-    return { line: `${name}: changed for the whole room, was ${answer.value}, now ${found}`, write: true };
+    return { line: `${name}: kept, the database has ${answer.value} and yours is ${found}`, write: false };
   }
 
   /**

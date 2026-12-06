@@ -25,7 +25,7 @@ test('the initial schema closes every quoted string on its line', () => {
   assert.deepEqual(open, []);
 });
 
-test('every table is named in a grant of the server role, or left out on purpose', () => {
+test('every table is named in a grant of a role, or left out on purpose', () => {
   const tables = [...text.matchAll(/^create table (?:if not exists )?(\w+)/gm)].map((match) => match[1]);
   const granted = [...text.matchAll(/grant [a-z ,()_]+ on ([a-z_, ]+) to %I/g)].flatMap((match) => match[1].split(', '));
   const onPurpose = ['setting'];

@@ -1847,10 +1847,10 @@ export class McpTool {
       _meta: {
         usage: [
           'A current database applies nothing, the call is safe to repeat',
-          'A setting that `settings` reports as changed is changed for the whole room',
+          'A setting the database has is kept, only a database administrator changes one, with `set_setting`',
           'Call it after an upgrade of the package, and once on a new database',
           'The schema and its tracking tables are created when missing',
-          'The shared settings in your environment are saved, a token only when the database has none'
+          'The shared settings in your environment are saved when the database has none'
         ]
       }
     };
