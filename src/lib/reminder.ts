@@ -1,0 +1,65 @@
+/**
+ * @fileoverview The words said to an agent when a call is refused, built from
+ * rows of `observation`, with no database and no Slack.
+ */
+
+/** A reminder, in the shape of a procedure: what is true, then what to do */
+export type Reminder = { preamble: string[]; steps: Record<string, string> };
+
+export class Reminders {
+  private static readonly labels: Record<string, string> = {
+    cant_update_message: 'not_yours',
+    free_teams_cannot_create_standalone_canvases: 'free_plan',
+    not_in_channel: 'not_in_channel',
+    not_supported_free_team: 'free_plan',
+    restricted_action: 'restricted',
+    team_tier_cannot_create_channel_canvases: 'free_plan'
+  };
+
+  /**
+   * Builds the reminder of one label from its rows
+   *
+   * A row with `ord` 0 is a line of the preamble, any other is a step. A
+   * `{{name}}` is filled from the values, and a row that names a value not
+   * given is left out.
+   *
+   * @static
+   * @param {Array<{ body: string; ord: number }>} rows - Rows of the label, in order
+   * @param {Record<string, string>} [values] - Values of the placeholders
+   * @returns {Reminder | undefined} Reminder, `undefined` when there are no rows
+   */
+  static build(rows: { body: string; ord: number }[], values: Record<string, string> = {}): Reminder | undefined {
+    const filled = rows
+      .map((row) => ({ body: row.body.replace(/\{\{(\w+)\}\}/g, (whole, name) => (Object.hasOwn(values, name) ? values[name] : whole)), ord: row.ord }))
+      .filter((row) => !/\{\{\w+\}\}/.test(row.body));
+    if (filled.length === 0) {
+      return undefined;
+    }
+    return {
+      preamble: filled.filter((row) => row.ord === 0).map((row) => row.body),
+      steps: Object.fromEntries(filled.filter((row) => row.ord > 0).map((row) => [String(row.ord), row.body]))
+    };
+  }
+
+  /**
+   * Gives the label of the reminder for a refusal of Slack
+   *
+   * @static
+   * @param {string} code - Error code of a Slack answer
+   * @returns {string | undefined} Label, `undefined` for a code with no reminder
+   */
+  static getLabel(code: string): string | undefined {
+    return Object.hasOwn(Reminders.labels, code) ? Reminders.labels[code] : undefined;
+  }
+
+  /**
+   * Writes a reminder as text, for the message of an error
+   *
+   * @static
+   * @param {Reminder} reminder - Reminder to write
+   * @returns {string} The preamble lines, then the numbered steps
+   */
+  static getText(reminder: Reminder): string {
+    return [...reminder.preamble, ...Object.entries(reminder.steps).map(([ord, body]) => `${ord}. ${body}`)].join('\n');
+  }
+}

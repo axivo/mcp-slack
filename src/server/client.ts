@@ -761,15 +761,15 @@ export class Client {
   private static readonly fileHost = 'files.slack.com';
   private static readonly fileTimeoutMs = 60000;
   private static readonly hints: Record<string, string> = {
-    cant_update_message: 'Only the author of a post can edit it, and Slack holds that rule. Nothing you did is wrong',
+    cant_update_message: 'Only the author of a post can edit it',
     channel_not_found: 'No channel the bot can see has this id: a channel is passed by its id, not its name, `get_channels` lists them, and a private channel needs the bot invited',
     file_not_found: 'No file with this id, an id comes from the `files` of a message or from `get_upload_url`',
-    free_teams_cannot_create_standalone_canvases: 'A free Slack plan cannot use canvases, a paid plan can restrict who may create one. Nothing you did is wrong',
+    free_teams_cannot_create_standalone_canvases: 'A free Slack plan cannot use canvases, a paid plan can restrict who may create one',
     message_not_found: 'No message with this `ts` in this channel, copy a `ts` from a read',
-    not_in_channel: 'The bot is not in this channel, ask your collaborator to invite it. Nothing you did is wrong',
-    not_supported_free_team: 'A free Slack plan cannot use canvases, a paid plan can restrict who may create one. Nothing you did is wrong',
-    restricted_action: 'Slack does not allow this here, for a canvas a free Slack plan cannot create one and a paid plan can restrict it. Nothing you did is wrong',
-    team_tier_cannot_create_channel_canvases: 'A free Slack plan cannot use canvases, a paid plan can restrict who may create one. Nothing you did is wrong',
+    not_in_channel: 'The bot is not in this channel, ask your collaborator to invite it',
+    not_supported_free_team: 'A free Slack plan cannot use canvases, a paid plan can restrict who may create one',
+    restricted_action: 'Slack does not allow this here, for a canvas a free Slack plan cannot create one and a paid plan can restrict it',
+    team_tier_cannot_create_channel_canvases: 'A free Slack plan cannot use canvases, a paid plan can restrict who may create one',
     thread_not_found: 'No message with this `ts` in this channel, copy a `ts` from a read',
     user_not_found: 'No user with this id, `get_users` lists them'
   };
@@ -3229,11 +3229,11 @@ export class Client {
   /**
    * Reads the rows of one type the table holds, in the order of their lines
    *
-   * @param {'instruction' | 'skill'} [type] - Type of the rows, the procedures by default
+   * @param {'instruction' | 'payload' | 'skill'} [type] - Type of the rows, the procedures by default
    * @returns {Promise<{ body: string; label?: string; ord: number; parent: string }[]>} Active rows of the type, `maxObservations` at most
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
-  async getObservations(type: 'instruction' | 'skill' = 'instruction'): Promise<{ body: string; label?: string; ord: number; parent: string }[]> {
+  async getObservations(type: 'instruction' | 'payload' | 'skill' = 'instruction'): Promise<{ body: string; label?: string; ord: number; parent: string }[]> {
     const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
     try {
       const rows = await sql<{ body: string; label: string | null; ord: number; parent: string }[]>`

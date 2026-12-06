@@ -100,8 +100,8 @@ export class McpTool {
     })).describe('Messages'),
     names: z.record(z.string(), z.string()).optional().describe('Name of each user id and each channel id in the read, by id'),
     nextFileIds: z.array(z.string()).optional().describe('File ids still to fetch with `get_files`, present on a read with `files`'),
-    note: z.string().optional().describe('Present when the read left your mark where it was, it says where to read from'),
     notice: z.string().optional().describe('What the content of a file is, present with the files'),
+    reminder: z.object({ preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('Present when the read left your mark where it was, it says where to read from'),
     skippedOwn: z.number().optional().describe('Your own messages left out of the read, present when there were any'),
     status: McpTool.status,
     tokens: z.object({
@@ -1380,8 +1380,8 @@ export class McpTool {
       outputSchema: z.object({
         action: z.enum(['add', 'remove']).describe('Action done'),
         channel: z.string().describe('Channel id'),
-        note: z.string().optional().describe('What it means that it was already as asked, present only then'),
         reaction: z.string().describe('Emoji name as sent to Slack'),
+        reminder: z.object({ preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('What it means that it was already as asked, present only then'),
         ts: z.string().describe('Message timestamp')
       }),
       annotations: {
@@ -1392,7 +1392,7 @@ export class McpTool {
       },
       _meta: {
         usage: [
-          'A `note` in the result says it was already as you asked, nothing went wrong',
+          'A `reminder` in the result says it was already as you asked, nothing went wrong',
           'A lock reaction says an agent has it, take yours off with `remove` once you have answered',
           'A reaction shows that an agent added it, not which one',
           'A skin tone goes after the name, like `+1::skin-tone-2`',
@@ -1534,7 +1534,7 @@ export class McpTool {
         type: z.enum(['messages', 'users']).default('messages').describe('What to search'),
         ...this.getUuid()
       }),
-      outputSchema: McpTool.getSorted(McpTool.messages.omit({ attachments: true, habits: true, names: true, note: true, notice: true, nextFileIds: true, status: true }).partial({ channel: true, latestTs: true, messages: true }).extend({
+      outputSchema: McpTool.getSorted(McpTool.messages.omit({ attachments: true, habits: true, names: true, notice: true, reminder: true, nextFileIds: true, status: true }).partial({ channel: true, latestTs: true, messages: true }).extend({
         channels: z.array(z.string()).optional().describe('Channel ids searched, present in a search without a `channel_id`'),
         count: z.number().describe('Messages or users returned'),
         hasMore: z.boolean().describe('True when more was found than returned, or when messages or users are left to search'),

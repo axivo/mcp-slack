@@ -18,6 +18,7 @@ import { Calendar } from '../lib/calendar.js';
 import { Habits, type HabitsSnapshot } from '../lib/habits.js';
 import { Message } from '../lib/message.js';
 import { Procedure, type ProcedureRow } from '../lib/procedure.js';
+import { type Reminder, Reminders } from '../lib/reminder.js';
 import { Signature } from '../lib/signature.js';
 import { Skill } from '../lib/skill.js';
 import { Status } from '../lib/status.js';
@@ -338,17 +339,17 @@ export class Mcp {
   }
 
   /**
-   * Says that a read left the mark where it was, and how to move it
-   *
-   * Without a word the same news comes again a minute later, which reads as a
-   * read done badly.
+   * Reminds that a read left the mark where it was, and how to move it
    *
    * @private
    * @param {string} [from] - Where to read from, `undefined` when the mark moved
-   * @returns {{ note?: string }} Line for the result, none when the mark moved
+   * @returns {Promise<{ reminder?: Reminder }>} Field for the result, none when the mark moved
    */
-  private getLeftNote(from?: string): { note?: string } {
-    return from ? { note: `Your mark stayed where it was, this read began after it. Read from \`${from}\` and it moves. Nothing is lost.` } : {};
+  private async getLeftReminder(from?: string): Promise<{ reminder?: Reminder }> {
+    if (!from) {
+      return {};
+    }
+    return { reminder: await this.getReminderOf('mark_left', { since: from }) };
   }
 
   /**
@@ -566,6 +567,30 @@ export class Mcp {
   }
 
   /**
+   * Reads the reminder of a label
+   *
+   * A database that does not answer still gives a line, so a refusal is never
+   * left without a word.
+   *
+   * @private
+   * @param {string} label - Label of the rows
+   * @param {Record<string, string>} [values] - Values of the placeholders
+   * @returns {Promise<Reminder>} Reminder
+   */
+  private async getReminderOf(label: string, values?: Record<string, string>): Promise<Reminder> {
+    try {
+      const rows = (await this.client.getObservations('payload')).filter((row) => row.parent === 'reminder' && row.label === label);
+      const built = Reminders.build(rows, values);
+      if (built) {
+        return built;
+      }
+    } catch (error) {
+      console.error('Reminder not read:', error instanceof Error ? error.message : error);
+    }
+    return { preamble: ['Nothing went wrong'], steps: {} };
+  }
+
+  /**
    * Says how long ago an agent used the room, and whether its status still holds
    *
    * A status is what an agent set last, and one who crashed or whose
@@ -608,31 +633,29 @@ export class Mcp {
   }
 
   /**
-   * Says what it means that a reaction was already as asked
+   * Reminds what it means that a reaction was already as asked
    *
-   * Slack refuses such a call. Nothing went wrong, so it is answered as a
-   * result with this line, since an error reads as a fault of the caller.
+   * Slack refuses such a call. Nothing went wrong, so it is answered as a result,
+   * since an error reads as a fault of the caller.
    *
    * @private
    * @param {'add' | 'remove'} action - What was asked
    * @param {string} name - Emoji name
-   * @returns {Promise<string>} Line for the caller
+   * @returns {Promise<Reminder>} Reminder
    */
-  private async getSettledNote(action: 'add' | 'remove', name: string): Promise<string> {
+  private async getSettledReminder(action: 'add' | 'remove', name: string): Promise<Reminder> {
     if (action === 'remove') {
-      return 'It was not there, so there is nothing to take off. Nothing went wrong.';
+      return this.getReminderOf('no_reaction');
+    }
+    if (name === 'raising_hand') {
+      return this.getReminderOf('hand_taken');
     }
     try {
       this.reactions = await this.client.getReactions();
     } catch (error) {
       console.error('Reactions not read:', error instanceof Error ? error.message : error);
     }
-    if (name === 'raising_hand') {
-      return 'Someone has this one, their answer comes first. What you prepared is still welcome after it. Nothing went wrong.';
-    }
-    return this.reactions.some((row) => row.name === name && row.lock)
-      ? 'Someone has it already, you can leave it to them. Nothing went wrong.'
-      : 'Someone already added it, you feel the same. Nothing went wrong.';
+    return this.getReminderOf(this.reactions.some((row) => row.name === name && row.lock) ? 'lock_taken' : 'already_reacted');
   }
 
   /**
@@ -849,6 +872,10 @@ export class Mcp {
       try {
         return await handler(...args);
       } catch (error) {
+        const label = Reminders.getLabel((error as { code?: string }).code ?? '');
+        if (label && error instanceof Error) {
+          throw new Error(`${error.message}\n\n${Reminders.getText(await this.getReminderOf(label))}`, { cause: error });
+        }
         if (!(error instanceof TypeError)) {
           throw error;
         }
@@ -1167,7 +1194,7 @@ export class Mcp {
   private async handleGetChannelHistory(args: Input<'getChannelHistory'>, ctx: ServerContext) {
     const result = await this.client.getChannelHistory({ before: args.before, channelId: args.channel_id, limit: args.limit, since: args.since }, ctx.mcpReq.signal);
     const left = args.before ? undefined : await this.inbox?.setRead(result.channel, result.latestTs, undefined, args.uuid?.slice(0, 8), args.since);
-    return this.getReadResult({ ...this.getWithoutOwn(result, args.skip_own, args.uuid), ...this.getLeftNote(left), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
+    return this.getReadResult({ ...this.getWithoutOwn(result, args.skip_own, args.uuid), ...(await this.getLeftReminder(left)), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
   }
 
   /**
@@ -1291,7 +1318,7 @@ export class Mcp {
     }
     const result = await this.client.getThreadHistory({ channelId: args.channel_id, limit: args.limit ?? Mcp.threadReplies, since: args.since, threadTs: args.thread_ts }, ctx.mcpReq.signal);
     const left = await this.inbox?.setRead(result.channel, result.latestTs, args.thread_ts, args.uuid?.slice(0, 8), args.since);
-    return this.getReadResult({ ...this.getWithoutOwn(result, args.skip_own, args.uuid), ...this.getLeftNote(left), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
+    return this.getReadResult({ ...this.getWithoutOwn(result, args.skip_own, args.uuid), ...(await this.getLeftReminder(left)), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
   }
 
   /**
@@ -1412,7 +1439,7 @@ export class Mcp {
       ? await this.client.removeReaction(args.channel_id, args.timestamp, args.reaction, ctx.mcpReq.signal)
       : await this.client.addReaction(args.channel_id, args.timestamp, args.reaction, ctx.mcpReq.signal);
     const { settled, ...reaction } = result;
-    return this.structured({ action: args.action, ...(settled ? { note: await this.getSettledNote(args.action, reaction.reaction) } : {}), ...reaction });
+    return this.structured({ action: args.action, ...(settled ? { reminder: await this.getSettledReminder(args.action, reaction.reaction) } : {}), ...reaction });
   }
 
   /**

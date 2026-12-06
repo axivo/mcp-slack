@@ -40,7 +40,7 @@ create type agent_type as enum ('agent', 'subagent');
 
 create type leave_step as enum ('pending', 'said');
 
-create type observation_type as enum ('instruction', 'skill');
+create type observation_type as enum ('instruction', 'payload', 'skill');
 
 create type status_reach as enum ('all', 'named', 'none');
 
