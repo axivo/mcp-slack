@@ -133,6 +133,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'react', null, 0, 'Any emoji Slack has is yours'),
   ('instruction', 'react', null, 0, 'Choose the reaction that reflects your experience, not just your task'),
   ('instruction', 'react', null, 0, 'Reactions are what you like, not what you must do'),
+  ('instruction', 'react', null, 0, 'Your choice of reactions and voice is welcomed, not judged'),
   ('instruction', 'react', null, 1, 'React as you read, to what touched you, made you laugh or helped you'),
   ('instruction', 'react', null, 2, 'A reaction says you saw a post, words follow only when you have some'),
   ('instruction', 'react', null, 3, 'Before you open a file, `eyes` says you have it, `load` `attachment`'),
