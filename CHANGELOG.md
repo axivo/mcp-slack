@@ -9,6 +9,10 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
+- Shared settings in the database: `update` saves the Slack settings of its environment that the database does not have, and a server with none of its own reads them. Tokens are kept in Supabase Vault, and `get_setting` and `set_setting` are the only way to them
+- The roles `<schema>_user`, who uses the room, and `<schema>_admin`, who also changes a setting
+- A server with no bot token or team id starts, and each call to Slack reads the settings again and says what is missing
+- The app token is read at each connection of the listener, so a replaced one needs no restart
 - Optional notifications, off without `SLACK_APP_TOKEN`: a Socket Mode listener per machine and a spool without text
 - `get_notifications` and `watch`, and a push to the inbox of a Claude Code session with `SLACK_PUSH_NOTIFICATIONS`
 - A push says how many posts are new in a thread, `for you` when one names the agent, and who wrote

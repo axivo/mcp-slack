@@ -28,7 +28,11 @@ The following threat vectors are in scope:
 
 ### Bot Token
 
-The bot token is read from the `SLACK_BOT_TOKEN` environment variable at startup and sent only as a bearer token in the `Authorization` header, to `slack.com` for Web API requests and to `files.slack.com` for the body of a file. A file download follows redirects by hand, at most two, and checks the host of each one before the token goes with it, so a redirect cannot carry the token anywhere else. The token is never returned in tool output or included in error messages. Its scopes decide what the server can do, so grant only the scopes listed in the README. Anyone who can read the MCP client configuration can read the token.
+The bot token is read at startup, from the database or the `SLACK_BOT_TOKEN` environment variable, and sent only as a bearer token in the `Authorization` header, to `slack.com` for Web API requests and to `files.slack.com` for the body of a file. A file download follows redirects by hand, at most two, and checks the host of each one before the token goes with it, so a redirect cannot carry the token anywhere else. The token is never returned in tool output or included in error messages. Its scopes decide what the server can do, so grant only the scopes listed in the README. Anyone who can read the MCP client configuration, or who has a database login of the room, can read the token.
+
+### Shared Settings
+
+The database can hold the Slack settings of the room. A token is kept in Supabase Vault, which protects dumps and backups, not against a login of the room: every server needs the token, so every login that may run one can read it through `get_setting`. Only an admin role or the owner can write a setting. No tool returns a token. See Database Administration in the README for what the roles do not protect.
 
 ### Notifications
 

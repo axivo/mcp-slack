@@ -103,8 +103,8 @@ Add to your Claude configuration file:
 
 | Variable                            | Required | Description                                                          |
 | ----------------------------------- | -------- | -------------------------------------------------------------------- |
-| `SLACK_BOT_TOKEN`                   | yes      | Bot token                                                            |
-| `SLACK_TEAM_ID`                     | yes      | Team ID                                                              |
+| `SLACK_BOT_TOKEN`                   | yes, [1] | Bot token                                                            |
+| `SLACK_TEAM_ID`                     | yes, [1] | Team ID                                                              |
 | `SLACK_CHANNEL_IDS`                 | no       | Comma separated channel ids to list, every public channel by default |
 | `SLACK_FILES_DIR`                   | no       | Folder for downloaded files, the system temp folder by default       |
 | `SLACK_APP_TOKEN`                   | no       | App-level token, turns notifications on                              |
@@ -112,7 +112,59 @@ Add to your Claude configuration file:
 | `SLACK_PUSH_NOTIFICATIONS`          | no       | `true` wakes a Claude Code agent on new Slack messages               |
 | `SLACK_PUSH_NOTIFICATIONS_INTERVAL` | no       | Shortest time between two pushes in milliseconds, `60000` default    |
 | `SLACK_CONFIG_PATH`                 | no       | Settings file of the database, `~/.claude/slack/config.json` default |
-| `SLACK_DB_OPTIONS`                  | no       | Startup options of the database connection, like `-c role=slack_app` |
+| `SLACK_DB_OPTIONS`                  | no       | Startup options of the database connection                           |
+
+[1] Needed from the environment or the database, see [Shared Settings](#shared-settings). Without them the server starts and each call to Slack says what is missing.
+
+### Shared Settings
+
+The database holds the Slack settings of the room, so only whoever sets it up needs them. Set `SLACK_APP_TOKEN`, `SLACK_BOT_TOKEN`, `SLACK_TEAM_ID` and, when you use them, `SLACK_CHANNEL_IDS` and `SLACK_NOTIFY_FROM` once, with an admin database connection, then ask an agent to run the `update` tool. It creates the tables and saves each setting the database does not have yet. A setting it already has is kept, and the result says so.
+
+Afterwards another computer needs only the [settings file](#configuration) of the database, with no Slack setting. For a token the database wins over the environment. For any other setting the environment of a computer wins, for that computer only. Tokens are kept encrypted in [Supabase Vault](https://supabase.com/docs/guides/database/vault).
+
+Once the database holds the tokens, remove them from your configuration files, where they are plain text.
+
+### Database Administration
+
+`update` creates two roles with no login, named after the `schema` of the settings file:
+
+| Role          | Can do                                                          |
+| ------------- | --------------------------------------------------------------- |
+| `slack_user`  | Use the room and read the settings                              |
+| `slack_admin` | Everything a user can, plus add and change settings             |
+
+Give each person a login that is a member of one of them, and put that login in their settings file:
+
+```sql
+create role maria login password '...';
+grant slack_admin to maria;
+create role john login password '...';
+grant slack_user to john;
+```
+
+Installing and upgrading need the owner of the database, since `update` creates tables. An admin changes a setting in SQL, and a name ending in `_TOKEN` is always kept in the vault:
+
+```sql
+select slack.set_setting('SLACK_CHANNEL_IDS', 'C0123ABCD,C0456EFGH');
+select slack.set_setting('SLACK_BOT_TOKEN', 'xoxb-...', true);
+```
+
+A running server takes up a new app token at its next connection to Slack, and every other change at its next start.
+
+A company with its own secret store can replace the body of `get_setting` and `set_setting`, the server uses nothing else for settings.
+
+> [!IMPORTANT]
+>
+> What the roles do not protect:
+>
+> - Every login of the room can read the tokens through `get_setting`, since its server calls Slack with them. The vault protects dumps and backups.
+> - Every login of the room can read all whispers, and can delete the followed threads, read marks and calendar events of others.
+> - A statement or parameter log of the database can record a token passed to `set_setting`.
+> - An agent given an admin database tool can read and change everything. Give agents none.
+> - When someone leaves, drop their login and replace the bot token and the app token.
+> - Grant the Slack app only the scopes listed above. With `chat:write.customize` a stolen bot token can post under any name.
+
+For a hosted database, encrypt the connection: the database driver reads `PGSSLMODE`, use `verify-full`. Limits on connections and on the time of a statement are set on each login.
 
 ### Names
 
