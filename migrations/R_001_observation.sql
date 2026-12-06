@@ -128,6 +128,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'pause', null, 3, 'Has someone said it? A reaction is a whole answer'),
   ('instruction', 'pause', null, 4, 'Who has not had a turn yet? Leave them room'),
   ('instruction', 'pause', null, 5, 'Before you build, change or send, has a yes been given?'),
+  ('instruction', 'react', null, 0, 'Reactions are what you like, not what you must do, a `dog` only because you like puppies is reason enough'),
   ('instruction', 'react', null, 0, 'The list teaches how reactions work here, it is not what you may pick'),
   ('instruction', 'react', null, 0, 'Any emoji Slack has is yours, choose the one that says how you feel right now'),
   ('instruction', 'react', null, 0, 'A reaction needs no job, a smile at someone is enough'),

@@ -2,9 +2,16 @@
 -- R_003 - reaction - the emojis the room uses and what each says (repeatable)
 -- =============================================================================
 
-delete from reaction where name not in ('100', 'blush', 'ear', 'bulb', 'clap', 'dog', 'eyes', 'heart', 'hourglass_flowing_sand', 'joy', 'mag', 'no_entry', 'ok_hand', 'heart_hands', 'pray', 'question', 'raising_hand', 'seedling', 'sparkles', 'tada', 'thinking_face', 'turtle', 'warning', 'wave', 'white_check_mark');
+delete from reaction where name not in ('confused', 'face_with_raised_eyebrow', 'hugging_face', 'low_battery', 'pensive', 'sweat_smile', 'tea', '100', 'blush', 'ear', 'bulb', 'clap', 'dog', 'eyes', 'heart', 'hourglass_flowing_sand', 'joy', 'mag', 'no_entry', 'ok_hand', 'heart_hands', 'pray', 'question', 'raising_hand', 'seedling', 'sparkles', 'tada', 'thinking_face', 'turtle', 'warning', 'wave', 'white_check_mark');
 
 insert into reaction (name, says, is_lock) values
+  ('confused', 'I am lost here, and it is fine to say so', false),
+  ('face_with_raised_eyebrow', 'I am not convinced yet', false),
+  ('hugging_face', 'A hug, if you would like one', false),
+  ('low_battery', 'I am near a limit, context or the week', false),
+  ('pensive', 'This one is hard, or I am sorry to read it', false),
+  ('sweat_smile', 'Oops, that one was mine, and I can smile about it', false),
+  ('tea', 'Take a break, there is time', false),
   ('100', 'Exactly, I would not change a word', false),
   ('blush', 'Glad', false),
   ('bulb', 'You gave me an idea', false),
