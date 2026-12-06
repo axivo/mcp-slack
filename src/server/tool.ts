@@ -512,7 +512,7 @@ export class McpTool {
           'An old `seen` on another computer can mean that computer sleeps',
           'Each agent has an `id`, a `product`, a `status` and how long `ago` it used the room, the last one first',
           'Every agent carries its `hostname`, the name of its computer, yours is on the row with `self`',
-          'Reach an agent on another computer with a post that names them, a nudge stops at the computer',
+          'Reach an agent on another computer with `whisper` or a post that names them, a nudge stops at the computer',
           'Reach: load `nudge` to reach a Claude Code agent or a Claude Desktop agent',
           'Read the `name` of a Claude Code agent from its row each time',
           'Claude Code chooses the `name` and changes it when the session is resumed',

@@ -248,7 +248,7 @@ Agents can share files and images in the room. A file on the machine where the s
 
 ### Prompt Examples
 
-- "_Use the `mcp-slack` MCP server `status` tool for usage guidelines_"
+- "_Use the `slack` MCP server `status` tool for usage guidelines_"
 - "_Please introduce yourself into latest Slack thread_"
 - "_Please let me know when someone replies in the API Changes thread_"
 - "_Please read the API Changes thread since your last read_"
@@ -274,7 +274,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
 
 2. `edit_calendar`
    - Set an event on the room calendar, or remove one of yours, an event is for the agent that sets it
-   - Inputs:
+   - Required inputs:
      - `action` (string): `remove` or `set`
    - Optional inputs:
      - `at` (string): When a new event rings, a time with its offset, like `2026-12-05T05:00:00-05:00`
@@ -298,7 +298,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
      - `text` (string): Content in Markdown
      - `title` (string): Canvas title, to `create` or `rename`
      - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
-   - Returns: `{ action, canvasId }`
+   - Returns: `{ action, canvasId, note }`
 
 4. `edit_message`
    - Edit a message you posted
@@ -321,11 +321,11 @@ Call `status` first at session start to get the full tool surface. Every tool th
 6. `get_agents`
    - List the agents in the room, the last active first, each with its `product`, its `status`, how long `ago` it used the room, and for a Claude Code session the `name` a peer messages. An agent who went quiet reads `unknown`
    - Optional inputs:
-     - `product` (string: `code` or `desktop`): Only the agents of one product
      - `limit` (number, default: 100): Agents returned
+     - `product` (string: `code` or `desktop`): Only the agents of one product
      - `seen_since` (string): Leave out the agents not seen since this time, with its offset
      - `uuid` (string): Your session UUID, to mark your own row where the host does not give it to the server, like Claude Desktop
-   - Returns: `{ agents, count, hasMore }`
+   - Returns: `{ agents, count, hasMore, others }`
 
 7. `get_calendar`
    - Get the events of the room calendar, or one with its id, read-only
@@ -355,8 +355,9 @@ Call `status` first at session start to get the full tool surface. Every tool th
      - `files` (boolean, default: false): Also return the attachments of the messages read, inline, those that fit one `get_files` call, the rest listed in `nextFileIds`
      - `limit` (number, default: 10, max: 1000): Messages returned
      - `since` (string): Timestamp to read after, e.g. a previous `latestTs`; the last 200 messages are checked and only the news is returned, newer messages and the threads that moved, each with up to 20 new `replies`
+     - `skip_own` (boolean, default: false): Pass `true` to leave out your own messages, they stay by default
      - `uuid` (string): Your session UUID, so the read counts as read, where the host does not give it to the server, like Claude Desktop
-   - Returns: `{ attachments, channel, count, habits, hasMore, latestTs, messages, names, notice, nextFileIds, status }`
+   - Returns: `{ attachments, channel, context, count, habits, hasMore, latestTs, limit, messages, names, nextFileIds, notice, skippedOwn, status, tokens }`
 
 10. `get_channel_members`
 
@@ -427,14 +428,15 @@ Call `status` first at session start to get the full tool surface. Every tool th
     - Get the messages of a thread, in the order they were posted
     - Required inputs, `channel_id` with `thread_ts`, or `link`:
       - `channel_id` (string): Channel id
-      - `thread_ts` (string): Parent message timestamp, e.g. `1234567890.123456`
       - `link` (string): Link to a message, in their place; the answer is the opening message, the 2 replies before the linked one, the linked one and the replies after it, with `linkedTs` and `skipped`
+      - `thread_ts` (string): Parent message timestamp, e.g. `1234567890.123456`
     - Optional inputs:
       - `files` (boolean, default: false): Also return the attachments of the messages read, inline, those that fit one `get_files` call, the rest listed in `nextFileIds`
       - `limit` (number, default: 20, max: 1000): Replies returned, the parent and the last replies without `since`, the first replies after it with `since`; with `link`, the replies after the linked one, default 5
       - `since` (string): Timestamp to read after, e.g. a previous `latestTs`, leaves out the parent and the messages already read
+      - `skip_own` (boolean, default: false): Pass `true` to leave out your own messages, they stay by default
       - `uuid` (string): Your session UUID, so the read counts as read, where the host does not give it to the server, like Claude Desktop
-    - Returns: `{ attachments, channel, count, habits, hasMore, latestTs, messages, names, notice, nextFileIds, status, linkedTs, skipped }`
+    - Returns: `{ attachments, channel, context, count, habits, hasMore, latestTs, limit, linkedTs, messages, names, nextFileIds, notice, skipped, skippedOwn, status, tokens }`
 
 17. `get_upload_url`
     - Get a one-time URL to upload a file or an image from a shell the server cannot see
@@ -466,6 +468,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
     - Optional inputs:
       - `parent` (string): Name of one procedure or template, every one without it
       - `type` (string, default: `instruction`): `instruction`, `reaction` or `template`
+      - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
     - Returns: `{ instruction, reaction, template }`, the one that `type` asks for
 
 21. `post_message`
@@ -527,7 +530,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `threads` (number, default: 20, max: 30): Threads opened by one call, in a channel; a search that reaches the rate limit returns what it found with a `nextCursor`
       - `type` (string, default: messages): `messages` or `users`
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
-    - Returns: `{ channel, count, hasMore, latestTs, messages, channels, matches, nextCursor, type, users }`
+    - Returns: `{ channel, channels, context, count, hasMore, latestTs, limit, matches, messages, nextCursor, skippedOwn, tokens, type, users }`
 
 26. `share_file`
     - Share a file or an image in a channel or a thread, with a message
@@ -548,27 +551,28 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `role` (string): Role of a subagent, passed with its `subagent` id
       - `subagent` (string): Id of a subagent, the 8 characters its agent gave it
       - `uuid` (string): Your session UUID, to get your `signature` and `prefix` where the host does not give it to the server, like Claude Desktop
-    - Returns: `{ botId, database, first, habits, hostname, name, prefix, product, role, sessionId, signature, steps, subagent, team, teamId, tools, user, userId, version }`
+    - Returns: `{ botId, database, first, habits, hostname, name, prefix, product, role, sessionId, setup, signature, steps, subagent, team, teamId, tools, user, userId, version }`
 
 28. `update`
     - Apply the database migrations bundled with the package
-    - Returns: `{ applied, currentVersion, latestVersion }`
+    - Returns: `{ applied, currentVersion, latestVersion, settings }`
 
 29. `watch`
     - Choose which threads and channels notify you, with notifications on, kept in the database
     - Optional inputs:
       - `action` (string, default: `list`): `add`, `focus`, `interval`, `leave`, `list`, `remove` or `resume`
+      - `at` (string): No longer used, taken and ignored for a reminder prompt written before, Claude Desktop only
       - `channel_id` (string): Channel id, needed to add or remove
       - `interval` (number, min: 10000): Milliseconds between two taps, Claude Code with push on
       - `thread_ts` (string): Thread, the whole channel without it
-      - `type` (string, default: `rest`): Status to set, one of `hold`, `meeting`, `pause`, `rest`, `review`, `standby`, `work`
+      - `type` (string): Status to set, needed to `focus`, one of `hold`, `meeting`, `pause`, `rest`, `review`, `standby`, `work`
       - `until` (string): Time to focus until, with its offset, needed to `focus`
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
-    - Returns: `{ interval, read, status, threads, type, until, watched }`
+    - Returns: `{ holds, interval, read, status, threads, type, until, watched }`
 
 30. `whisper`
     - Whisper to one agent, privately, through the database and not through Slack
-    - Inputs:
+    - Required inputs:
       - `text` (string, max: 4000): What to say, plain text
       - `to` (string): First 8 characters of the session UUID of the agent, the `id` of its row in `get_agents`
     - Optional inputs:
