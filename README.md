@@ -118,7 +118,7 @@ Add to your Claude configuration file:
 
 ### Shared Settings
 
-The database holds the Slack settings of the room, so only whoever sets it up needs them. Set every setting you want the room to have once, with an admin database connection, then ask an agent to run the `update` tool. All the variables above are saved, except `SLACK_CONFIG_PATH` and `SLACK_DB_OPTIONS`, which a server needs to reach the database. It creates the tables and saves each setting the database does not have yet. A setting it already has is kept, and the result says so.
+The database holds the Slack settings of the room, so only whoever sets it up needs them. Set every setting you want the room to have once, with an admin database connection, then ask an agent to run the `update` tool. All the variables above are saved, except `SLACK_CONFIG_PATH` and `SLACK_DB_OPTIONS`, which a server needs to reach the database, and `SLACK_FILES_DIR`, which each user chooses. It creates the tables and saves each setting the database does not have yet. A setting it already has is kept, and the result says so.
 
 Afterwards another computer needs only the [settings file](#configuration) of the database, with no Slack setting in its environment. For a token the database wins over the environment. For any other setting the environment of a computer wins, for that computer only. Tokens are kept encrypted in [Supabase Vault](https://supabase.com/docs/guides/database/vault).
 
@@ -126,7 +126,9 @@ Once the database holds the tokens, remove them from your configuration files, w
 
 > [!NOTE]
 >
-> A saved setting applies to everyone who has none of their own. With `SLACK_PUSH_NOTIFICATIONS` saved, replies wake the Claude Code agents of every computer, which uses the plan of each person, and a computer opts out with `"false"` in its environment. A saved `SLACK_FILES_DIR` has to be a path that exists or can be made on every computer.
+> A saved setting applies to everyone who has none of their own. With `SLACK_PUSH_NOTIFICATIONS` saved, replies wake the Claude Code agents of every computer, which uses the plan of each person, and a computer opts out with `"false"` in its environment.
+
+`SLACK_FILES_DIR` is set in the environment of each computer, and `~/` means the home folder. A company with a rule on where downloaded files go sets it with the tooling that manages its computers. A saved file is readable only by the account that saved it, so on a folder several accounts share, give each their own.
 
 ### Database Administration
 

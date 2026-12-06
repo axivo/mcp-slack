@@ -822,7 +822,7 @@ export class Client {
     this.botToken = botToken;
     this.channelIds = channelIds ? channelIds.split(',').map((id) => id.trim()).filter((id) => id.length > 0) : [];
     this.config = config;
-    this.filesDir = filesDir && filesDir.trim().length > 0 ? filesDir.trim() : join(tmpdir(), 'mcp-slack-files');
+    this.filesDir = Settings.getFolder(filesDir) ?? join(tmpdir(), 'mcp-slack-files');
     this.headers = { Authorization: `Bearer ${botToken}`, 'Content-Type': 'application/json; charset=utf-8' };
     this.options = options?.trim() || undefined;
     this.rateBlocks = new Map();
@@ -3660,7 +3660,6 @@ export class Client {
     this.appToken = rows.SLACK_APP_TOKEN.value;
     this.botToken = rows.SLACK_BOT_TOKEN.value ?? '';
     this.channelIds = (rows.SLACK_CHANNEL_IDS.value ?? '').split(',').map((id) => id.trim()).filter((id) => id.length > 0);
-    this.filesDir = rows.SLACK_FILES_DIR.value?.trim() || join(tmpdir(), 'mcp-slack-files');
     this.headers = { ...this.headers, Authorization: `Bearer ${this.botToken}` };
     this.teamId = rows.SLACK_TEAM_ID.value ?? '';
     this.unset = Settings.getUnset(rows);

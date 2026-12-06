@@ -3,6 +3,9 @@
  * writes, with no database. The queries are in `Client`.
  */
 
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
 /** What the database answered for one name: a value, `null` for not set, or why the read failed */
 export type SettingAnswer = { value: string | null } | { failed: string };
 
@@ -17,7 +20,6 @@ export class Settings {
     'SLACK_APP_TOKEN',
     'SLACK_BOT_TOKEN',
     'SLACK_CHANNEL_IDS',
-    'SLACK_FILES_DIR',
     'SLACK_NOTIFY_FROM',
     'SLACK_PUSH_NOTIFICATIONS',
     'SLACK_PUSH_NOTIFICATIONS_INTERVAL',
@@ -25,6 +27,23 @@ export class Settings {
   ];
   private static readonly prefixes: Record<string, string> = { SLACK_APP_TOKEN: 'xapp-', SLACK_BOT_TOKEN: 'xoxb-' };
   private static readonly refusals = ['account_inactive', 'invalid_auth', 'token_revoked'];
+
+  /**
+   * Gives the folder a setting names, `~/` standing for the home of whoever runs the server
+   *
+   * A settings file of a host does not expand `~`, so the server does.
+   *
+   * @static
+   * @param {string} [value] - Folder as written in the setting
+   * @returns {string | undefined} Folder, `undefined` when the setting is empty
+   */
+  static getFolder(value?: string): string | undefined {
+    const folder = value?.trim();
+    if (!folder) {
+      return undefined;
+    }
+    return folder === '~' || folder.startsWith('~/') ? join(homedir(), folder.slice(2)) : folder;
+  }
 
   /**
    * Decides what an import does with a value found in the environment
@@ -60,8 +79,9 @@ export class Settings {
   /**
    * Lists the settings the room shares, the ones a database holds
    *
-   * What is left out is needed to reach the database, so it cannot come from
-   * it: the path of the settings file and the options of the connection.
+   * Left out are the path of the settings file and the options of the
+   * connection, needed to reach the database, and the folder for downloaded
+   * files, which is the choice of each user.
    *
    * @static
    * @returns {string[]} Names, as environment variables
