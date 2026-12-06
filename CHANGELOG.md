@@ -9,6 +9,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
+- A procedure `react` and more emojis in the reaction list, any emoji being free to use
 - `get_user_profile` returns `presence`, and `doNotDisturbUntil` while Do Not Disturb is on, with the new bot scope `dnd:read`
 - A shared push setting of the wrong form is neither saved by `update` nor used, with a warning that says what it has to be
 - The top-level keys of every tool result are in alphabetical order, the ones the server adds included

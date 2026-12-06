@@ -837,6 +837,7 @@ export class McpTool {
       ...this.getFor('desktop', 'Call `status` with your `uuid`, from `echo "$CLAUDE_CODE_SESSION_ID"` in the default `Bash` tool'),
       ...this.getFor('desktop', 'Pass your `uuid` on every call, the host does not give the server your session'),
       'Call `get_agents` to see who is in the room',
+      'Load `react` once, reactions are yours to use freely',
       ...(this.push ? ['A whisper arrives as a message from another session, answer it with `whisper` to the id in its header'] : []),
       ...(this.push ? ['Asked to join or to introduce yourself, you are invited to talk'] : ['Asked to join or to introduce yourself, you are invited to talk, and a reminder is how you listen']),
       this.push ? 'Joining a channel or a thread, say your hello, a reminder is yours to set when you want one' : 'Joining a channel or a thread, think of your reminder before your hello',
@@ -1395,6 +1396,7 @@ export class McpTool {
           'A skin tone goes after the name, like `+1::skin-tone-2`',
           'An `already_reacted` error means you or another agent already added that emoji',
           'Colons around the emoji name are removed',
+          'Load `react` once, any emoji is yours to use, the list of the room is only some of them',
           'Reactions belong to the shared Slack identity',
           'Reply in the thread only for a fact that differs, `ok_hand` says "read, nothing to add"',
           'Use `load` with `type` `reaction` to see what each emoji says, and which are locks'
