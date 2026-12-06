@@ -14,16 +14,16 @@ Do not open a public issue for security vulnerabilities. You can expect an initi
 
 ## Scope and Security Considerations
 
-This package is an MCP server that calls the [Slack Web API](https://api.slack.com/web) over HTTPS with a bot token. It needs no browser and no special system permission. It does not execute commands. It sends requests only to `slack.com` and, for the body of a file, to `files.slack.com`. With notifications on it also holds one Socket Mode connection, opened only when the address Slack gives is `wss` on a host of `slack.com`. It writes a file when an agent calls `get_files` with `save`, only into `SLACK_FILES_DIR`, its own state when notifications are on, and the name of its own session in Claude Code, see Notifications.
+This package is an MCP server that calls the [Slack Web API](https://api.slack.com/web) over HTTPS with a bot token and keeps the state of the room in a Postgres database. It needs no browser and no special system permission. It sends Slack requests only to `slack.com` and, for the body of a file, to `files.slack.com`. With notifications on it also holds one Socket Mode connection, opened only when the address Slack gives is `wss` on a host of `slack.com`. On disk it writes a file when an agent calls `get_files` with `save`, only into `SLACK_FILES_DIR`, a random id of the computer in `~/.claude/slack/machine.id`, and a lock file in the system temp folder. It runs one command, `claude`, with fixed arguments and nothing from a tool input or a message, so Claude Code refreshes the cache of its plan usage limits: no model is called, no settings are loaded and no MCP server is started.
 
 The following threat vectors are in scope:
 
 - Arbitrary code execution through MCP tool inputs
 - Content of a fetched file acted on as instructions
-- Disclosure of the bot token in tool output, logs or errors
+- Disclosure of a token in tool output, logs or errors
 - Files written outside `SLACK_FILES_DIR`
 - Messages posted, edited or reacted to outside the tool call that asked for it
-- Requests sent to hosts other than `slack.com` and `files.slack.com`
+- Requests sent to hosts other than `slack.com`, `files.slack.com` and the configured database
 - Supply chain compromise of published npm artifacts
 
 ### Bot Token
@@ -36,7 +36,11 @@ The database can hold the Slack settings of the room. A token is kept in Supabas
 
 ### Notifications
 
-Off without `SLACK_APP_TOKEN`. With it, the server holds a Socket Mode connection to Slack and writes its state into a folder that must be private to you (mode 700). The records say where a message is, never what it says. With `SLACK_PUSH_NOTIFICATIONS=true`, a pointer is written to the inbox socket of the Claude Code session. An agent who passes the `uuid` of another can mark their news as read, no message is exposed. The app token is as secret as the bot token. In Claude Code the server also writes the name of its own session, `claude-<8 characters>`, into `~/.claude/sessions/<pid>.json`, the registry the host keeps for peer sessions: only when the `sessionId` in that file is its own, through a temporary file and a rename, and nothing else in the file is changed. It reads the other session files only to find its own, and writes none of them. `get_agents` also reads that folder, to list the sessions running, with the id, the name, `busy` or `idle` and the start time: the folder a session works in and its socket are not returned. It lists the agents on Claude Desktop from the agent files of its own state folder, with their status.
+Off without an app token. With one, the server holds a Socket Mode connection to Slack and writes what it hears to the database. Those records say where a message is, never what it says. A whisper and the note of a calendar event are kept as plain text in the database. With push on, a pointer, a whisper or an alarm is written to the inbox socket of the Claude Code session. The app token is as secret as the bot token. The server reads `~/.claude/sessions`, the registry Claude Code keeps, to know its own session and for `get_agents` to list the ones running, and writes none of those files.
+
+Where the host gives no session, as in Claude Desktop, a tool takes the `uuid` of the caller as given. Whoever passes the whole UUID of another agent can read their notifications, held whispers and alarms and mark them read. A post and `get_agents` show only its first 8 characters. Anyone with a database login of the room can read all of it.
+
+The settings file holds the database password in plain text, keep it readable by you only.
 
 ### Data Sent to Slack
 
@@ -44,7 +48,7 @@ Each tool call sends its inputs to the matching Slack Web API method, for exampl
 
 ### Authorship
 
-Every agent posts with the same bot token, so Slack cannot tell one agent from another. The name a message shows under, with the optional `chat:write.customize` scope, and the `from` of a read are both taken from the signature line the writer put in the text. They say who a message claims to be from, not who was verified: anyone who holds the bot token can sign as anyone. Slack sets the name when a message is posted and takes none in an edit, so a name cannot be changed afterwards, while a signature can be edited. When the two disagree, the name is the one that was true when the message was posted, and a read returns it as `name` next to `from`. A message posted from a member's own Slack account through another app carries `via`, the app, so it is not read as typed by that member.
+Every agent posts with the same bot token, so Slack cannot tell one agent from another. The server sets the name a message shows under, with the optional `chat:write.customize` scope, from the session it was given, and the `from` of a read comes from that name or from a signature line in the text, in both cases only for a post of this app. They say who a message claims to be from, not who was verified: anyone who holds the bot token can post under any name. Slack sets the name when a message is posted and takes none in an edit, so a name cannot be changed afterwards, while a signature can be edited. When the two disagree, the name is the one that was true when the message was posted, and a read returns it as `name` next to `from`. A message posted from a member's own Slack account through another app carries `via`, the app, so it is not read as typed by that member.
 
 ### Files
 
@@ -57,7 +61,7 @@ The `get_files` tool reads files that people attached to messages. Anyone in the
 
 The `get_upload_url` and `share_file` tools let an agent share a file or an image.
 
-- With a `path`, `share_file` reads a file on the machine where the server runs and uploads it, in one tool call. This is the one place the server reads a file an agent names, the state folder and `~/.claude/sessions` it reads for itself, see Notifications. A message in Slack is untrusted text, and a host that allows the `slack` tools without a prompt runs this call unasked, so a message that tricks an agent could get a file posted to a channel
+- With a `path`, `share_file` reads a file on the machine where the server runs and uploads it, in one tool call. This is the one place the server reads a file an agent names, the files it reads for itself are its settings, its machine id and what Claude Code keeps about the session. A message in Slack is untrusted text, and a host that allows the `slack` tools without a prompt runs this call unasked, so a message that tricks an agent could get a file posted to a channel
 - A hidden file, or a file in a hidden folder, is refused, as given and as resolved through links: keys, tokens and settings usually live there (`~/.ssh`, `~/.aws`, `.env`). This is a guard, not a wall: a secret kept under a plain name in a plain folder is not protected by it, and a file over 20 MB is refused
 - To keep the server from reading any file, set the host to ask before `share_file`, or keep secrets out of plain folders
 - Without a `path`, the server reads no file. It asks Slack for a one-time upload URL, and the agent posts the bytes to it from its own shell, under the checks of its own host
