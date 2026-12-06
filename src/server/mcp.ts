@@ -720,9 +720,6 @@ export class Mcp {
       if (tool.inputSchema) {
         definition.inputSchema = tool.inputSchema['~standard'].jsonSchema.input({ target: 'draft-2020-12' });
       }
-      if (tool.outputSchema) {
-        definition.outputSchema = tool.outputSchema['~standard'].jsonSchema.output({ target: 'draft-2020-12' });
-      }
       if (tool.annotations) {
         definition.annotations = tool.annotations;
       }
