@@ -13,8 +13,18 @@ export type SettingImport = { line: string; write: boolean };
 export type SettingRow = { source?: 'database' | 'environment' | 'kept'; value?: string; warning?: string };
 
 export class Settings {
-  private static readonly names = ['SLACK_APP_TOKEN', 'SLACK_BOT_TOKEN', 'SLACK_CHANNEL_IDS', 'SLACK_NOTIFY_FROM', 'SLACK_TEAM_ID'];
+  private static readonly names = [
+    'SLACK_APP_TOKEN',
+    'SLACK_BOT_TOKEN',
+    'SLACK_CHANNEL_IDS',
+    'SLACK_FILES_DIR',
+    'SLACK_NOTIFY_FROM',
+    'SLACK_PUSH_NOTIFICATIONS',
+    'SLACK_PUSH_NOTIFICATIONS_INTERVAL',
+    'SLACK_TEAM_ID'
+  ];
   private static readonly prefixes: Record<string, string> = { SLACK_APP_TOKEN: 'xapp-', SLACK_BOT_TOKEN: 'xoxb-' };
+  private static readonly refusals = ['account_inactive', 'invalid_auth', 'token_revoked'];
 
   /**
    * Decides what an import does with a value found in the environment
@@ -50,7 +60,8 @@ export class Settings {
   /**
    * Lists the settings the room shares, the ones a database holds
    *
-   * Every other setting belongs to one computer and stays in its environment.
+   * What is left out is needed to reach the database, so it cannot come from
+   * it: the path of the settings file and the options of the connection.
    *
    * @static
    * @returns {string[]} Names, as environment variables
@@ -83,6 +94,17 @@ export class Settings {
     }
     const them = missing.length > 1 ? 'them' : 'it';
     return `Slack is not set up for this server: no ${missing.join(' and no ')}. Ask your database administrator to run \`update\` with ${them} in their environment, \`update\` still works here. ${later}`;
+  }
+
+  /**
+   * Says whether Slack refused the token itself, so it may have been replaced
+   *
+   * @static
+   * @param {string} code - Error code of a Slack answer
+   * @returns {boolean} `true` when the token is worth reading again
+   */
+  static isRefused(code: string): boolean {
+    return Settings.refusals.includes(code);
   }
 
   /**

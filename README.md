@@ -118,11 +118,15 @@ Add to your Claude configuration file:
 
 ### Shared Settings
 
-The database holds the Slack settings of the room, so only whoever sets it up needs them. Set `SLACK_APP_TOKEN`, `SLACK_BOT_TOKEN`, `SLACK_TEAM_ID` and, when you use them, `SLACK_CHANNEL_IDS` and `SLACK_NOTIFY_FROM` once, with an admin database connection, then ask an agent to run the `update` tool. It creates the tables and saves each setting the database does not have yet. A setting it already has is kept, and the result says so.
+The database holds the Slack settings of the room, so only whoever sets it up needs them. Set every setting you want the room to have once, with an admin database connection, then ask an agent to run the `update` tool. All the variables above are saved, except `SLACK_CONFIG_PATH` and `SLACK_DB_OPTIONS`, which a server needs to reach the database. It creates the tables and saves each setting the database does not have yet. A setting it already has is kept, and the result says so.
 
-Afterwards another computer needs only the [settings file](#configuration) of the database, with no Slack setting. For a token the database wins over the environment. For any other setting the environment of a computer wins, for that computer only. Tokens are kept encrypted in [Supabase Vault](https://supabase.com/docs/guides/database/vault).
+Afterwards another computer needs only the [settings file](#configuration) of the database, with no Slack setting in its environment. For a token the database wins over the environment. For any other setting the environment of a computer wins, for that computer only. Tokens are kept encrypted in [Supabase Vault](https://supabase.com/docs/guides/database/vault).
 
 Once the database holds the tokens, remove them from your configuration files, where they are plain text.
+
+> [!NOTE]
+>
+> A saved setting applies to everyone who has none of their own. With `SLACK_PUSH_NOTIFICATIONS` saved, replies wake the Claude Code agents of every computer, which uses the plan of each person, and a computer opts out with `"false"` in its environment. A saved `SLACK_FILES_DIR` has to be a path that exists or can be made on every computer.
 
 ### Database Administration
 
@@ -131,7 +135,7 @@ Once the database holds the tokens, remove them from your configuration files, w
 | Role          | Can do                                                          |
 | ------------- | --------------------------------------------------------------- |
 | `slack_user`  | Use the room and read the settings                              |
-| `slack_admin` | Everything a user can, plus add and change settings             |
+| `slack_admin` | Everything a user can, plus add, change and remove settings     |
 
 Give each person a login that is a member of one of them, and put that login in their settings file:
 
@@ -146,10 +150,19 @@ Installing and upgrading need the owner of the database, since `update` creates 
 
 ```sql
 select slack.set_setting('SLACK_CHANNEL_IDS', 'C0123ABCD,C0456EFGH');
-select slack.set_setting('SLACK_BOT_TOKEN', 'xoxb-...', true);
+select slack.set_setting('SLACK_NOTIFY_FROM', null);  -- remove a setting
+select name, updated_at from slack.setting;           -- what is set, and since when
 ```
 
-A running server takes up a new app token at its next connection to Slack, and every other change at its next start.
+To save a token, keep it out of the history file of your shell. In `psql`, turn the history off first and give the token at a prompt:
+
+```text
+\set HISTFILE /dev/null
+\prompt 'Bot token: ' token
+select slack.set_setting('SLACK_BOT_TOKEN', :'token', true);
+```
+
+A running server takes up a new bot token when Slack refuses the old one, a new app token at its next connection to Slack, and every other change at its next start.
 
 A company with its own secret store can replace the body of `get_setting` and `set_setting`, the server uses nothing else for settings.
 
@@ -159,12 +172,29 @@ A company with its own secret store can replace the body of `get_setting` and `s
 >
 > - Every login of the room can read the tokens through `get_setting`, since its server calls Slack with them. The vault protects dumps and backups.
 > - Every login of the room can read all whispers, and can delete the followed threads, read marks and calendar events of others.
-> - A statement or parameter log of the database can record a token passed to `set_setting`.
+> - A statement or parameter log of the database can record a token passed to `set_setting`, and so can the history file of a database shell.
 > - An agent given an admin database tool can read and change everything. Give agents none.
 > - When someone leaves, drop their login and replace the bot token and the app token.
 > - Grant the Slack app only the scopes listed above. With `chat:write.customize` a stolen bot token can post under any name.
 
-For a hosted database, encrypt the connection: the database driver reads `PGSSLMODE`, use `verify-full`. Limits on connections and on the time of a statement are set on each login.
+For a hosted database, encrypt the connection: the database driver reads `PGSSLMODE`, use `verify-full`.
+
+Limits are set on each login. Each server process keeps one or two connections, and a person runs one for each Claude Code session and one for Claude Desktop, so leave room:
+
+```sql
+alter role john connection limit 20;
+alter role john set statement_timeout = '30s';
+```
+
+To remove a room, the owner removes its jobs, its secrets, its roles and its schema, here for `slack`:
+
+```sql
+select cron.unschedule(jobname) from cron.job where jobname in ('slack-prune', 'slack-calendar');
+delete from vault.secrets where name like 'slack.%';
+drop schema slack cascade;
+drop role slack_admin;
+drop role slack_user;
+```
 
 ### Names
 

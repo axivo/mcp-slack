@@ -32,7 +32,7 @@ The bot token is read at startup, from the database or the `SLACK_BOT_TOKEN` env
 
 ### Shared Settings
 
-The database can hold the Slack settings of the room. A token is kept in Supabase Vault, which protects dumps and backups, not against a login of the room: every server needs the token, so every login that may run one can read it through `get_setting`. Only an admin role or the owner can write a setting. No tool returns a token. See Database Administration in the README for what the roles do not protect.
+The database can hold the Slack settings of the room. A token is kept in Supabase Vault, which protects dumps and backups, not against a login of the room: every server needs the token, so every login that may run one can read it through `get_setting`. Only an admin role or the owner can write a setting. No tool returns a token. A saved `SLACK_FILES_DIR` decides where `get_files` with `save` writes on every computer that has none of its own, so an admin is trusted with that path. See Database Administration in the README for what the roles do not protect.
 
 ### Notifications
 

@@ -1920,6 +1920,28 @@ export class Client {
   }
 
   /**
+   * Reads the bot token again after Slack refused the one in use
+   *
+   * An administrator who replaces the token reaches a running server this way.
+   * A call made while another already took up the new one only retries.
+   *
+   * @private
+   * @param {string} refused - Token the refused request carried
+   * @returns {Promise<boolean>} `true` when a different token is now in use, so the request is worth one more try
+   */
+  private async renewToken(refused: string): Promise<boolean> {
+    if (this.botToken === refused) {
+      const name = 'SLACK_BOT_TOKEN';
+      const row = Settings.resolve(name, this.environment[name], await this.getSetting(name), refused);
+      if (row.value) {
+        this.botToken = row.value;
+        this.headers = { ...this.headers, Authorization: `Bearer ${row.value}` };
+      }
+    }
+    return this.botToken !== refused;
+  }
+
+  /**
    * Sends one request to the Slack Web API
    *
    * GET requests carry the params in the query string, POST requests in a
@@ -1944,9 +1966,10 @@ export class Client {
     signal?: AbortSignal
   ): Promise<T> {
     this.checkRateLimit(endpoint);
+    await this.checkSettings();
+    const used = this.botToken;
     const timeout = AbortSignal.timeout(Client.requestTimeoutMs);
     const init: RequestInit = { headers: this.headers, method, signal: signal ? AbortSignal.any([signal, timeout]) : timeout };
-    await this.checkSettings();
     let url = `${Client.apiUrl}/${endpoint}`;
     if (method === 'GET') {
       const query = new URLSearchParams();
@@ -1980,6 +2003,9 @@ export class Client {
       const code = data.error ?? 'unknown_error';
       if (code === 'ratelimited') {
         throw limited();
+      }
+      if (Settings.isRefused(code) && (await this.renewToken(used))) {
+        return this.request<T>(endpoint, method, params, signal);
       }
       if (!Object.hasOwn(Client.hints, code)) {
         throw this.getCoded(new Error(`Slack '${endpoint}' failed: ${code}`), code);
@@ -3619,9 +3645,14 @@ export class Client {
   async loadSettings(environment: Record<string, string>): Promise<Record<string, SettingRow>> {
     this.environment = environment;
     const rows: Record<string, SettingRow> = {};
+    let unreachable: SettingAnswer | undefined;
     for (const name of Settings.getNames()) {
       const asked = !environment[name] || Settings.isSecret(name);
-      rows[name] = Settings.resolve(name, environment[name], asked ? await this.getSetting(name) : undefined);
+      const answer = asked ? (unreachable ?? (await this.getSetting(name))) : undefined;
+      if (answer && 'failed' in answer && answer.failed === 'no connection') {
+        unreachable = answer;
+      }
+      rows[name] = Settings.resolve(name, environment[name], answer);
       if (rows[name].warning) {
         console.error(rows[name].warning);
       }
@@ -3629,6 +3660,7 @@ export class Client {
     this.appToken = rows.SLACK_APP_TOKEN.value;
     this.botToken = rows.SLACK_BOT_TOKEN.value ?? '';
     this.channelIds = (rows.SLACK_CHANNEL_IDS.value ?? '').split(',').map((id) => id.trim()).filter((id) => id.length > 0);
+    this.filesDir = rows.SLACK_FILES_DIR.value?.trim() || join(tmpdir(), 'mcp-slack-files');
     this.headers = { ...this.headers, Authorization: `Bearer ${this.botToken}` };
     this.teamId = rows.SLACK_TEAM_ID.value ?? '';
     this.unset = Settings.getUnset(rows);

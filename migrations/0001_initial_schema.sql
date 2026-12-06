@@ -447,8 +447,13 @@ begin
       secret_id uuid;
       secret_name constant text := %2$L || '.' || setting_name;
     begin
-      if setting_value is null or setting_value = '' then
-        raise exception 'A setting needs a value';
+      if setting_value is null then
+        delete from vault.secrets v using %1$I.setting s where s.name = setting_name and s.secret = v.id;
+        delete from %1$I.setting s where s.name = setting_name;
+        return;
+      end if;
+      if setting_value = '' then
+        raise exception 'A setting needs a value, pass null to remove it';
       end if;
       if not is_secret and right(setting_name, 6) <> '_TOKEN' then
         delete from vault.secrets v using %1$I.setting s where s.name = setting_name and s.secret = v.id;
@@ -480,8 +485,8 @@ $setting$;
 -- administrator makes each login a member of one. A user reads the
 -- instructions, writes the traffic of the room and reads a setting through the
 -- function: they can neither drop, truncate, change an instruction nor write a
--- setting. An admin is a user who may also write a setting, with
--- `set_setting`. Changing the schema stays with its owner. Limits on
+-- setting. An admin is a user who may also write or remove a setting, with
+-- `set_setting`, and see which are set and when, never a value. Changing the schema stays with its owner. Limits on
 -- connections and on the time of a statement belong to each login, a group role
 -- cannot hold them.
 do $access$
@@ -513,6 +518,7 @@ begin
   execute format('grant execute on function %I.get_setting(text) to %I', scope, role_name);
   execute format('grant %I to %I', role_name, admin_name);
   execute format('grant execute on function %I.set_setting(text, text, boolean) to %I', scope, admin_name);
+  execute format('grant select (name, updated_at) on setting to %I', admin_name);
 end
 $access$;
 

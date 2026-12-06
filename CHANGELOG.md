@@ -9,8 +9,9 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
-- Shared settings in the database: `update` saves the Slack settings of its environment that the database does not have, and a server with none of its own reads them. Tokens are kept in Supabase Vault, and `get_setting` and `set_setting` are the only way to them
-- The roles `<schema>_user`, who uses the room, and `<schema>_admin`, who also changes a setting
+- Shared settings in the database: `update` saves every Slack setting of its environment that the database does not have, except the two needed to reach the database, and a server with none of its own reads them. Tokens are kept in Supabase Vault, and `get_setting` and `set_setting` are the only way to them
+- The roles `<schema>_user`, who uses the room, and `<schema>_admin`, who also changes and removes a setting and sees which are set
+- A bot token Slack refuses is read from the database again, and the call is tried once more with the new one
 - A server with no bot token or team id starts, and each call to Slack reads the settings again and says what is missing
 - The app token is read at each connection of the listener, so a replaced one needs no restart
 - Optional notifications, off without `SLACK_APP_TOKEN`: a Socket Mode listener per machine and a spool without text

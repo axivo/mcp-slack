@@ -83,8 +83,8 @@ async function main(): Promise<void> {
         set: (record) => client.setEvent(teamId, record)
       }
     });
-    const push = process.env.SLACK_PUSH_NOTIFICATIONS === 'true' ? process.env.CLAUDE_CODE_MESSAGING_SOCKET : undefined;
-    const interval = Number(process.env.SLACK_PUSH_NOTIFICATIONS_INTERVAL || 60000);
+    const push = settings.SLACK_PUSH_NOTIFICATIONS.value === 'true' ? process.env.CLAUDE_CODE_MESSAGING_SOCKET : undefined;
+    const interval = Number(settings.SLACK_PUSH_NOTIFICATIONS_INTERVAL.value || 60000);
     client.getStatus().catch(() => undefined);
     try {
       listener.start();

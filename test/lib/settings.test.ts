@@ -47,7 +47,9 @@ test('a database value that is not a token is refused and never printed', () => 
 
 test('only the two tokens are secrets, and the list holds the shared names', () => {
   assert.deepEqual(Settings.getNames().filter((name) => Settings.isSecret(name)), ['SLACK_APP_TOKEN', 'SLACK_BOT_TOKEN']);
-  assert.equal(Settings.getNames().includes('SLACK_FILES_DIR'), false);
+  assert.equal(Settings.getNames().includes('SLACK_PUSH_NOTIFICATIONS'), true);
+  assert.equal(Settings.getNames().includes('SLACK_CONFIG_PATH'), false);
+  assert.equal(Settings.getNames().includes('SLACK_DB_OPTIONS'), false);
   assert.equal(Settings.isSecret('constructor'), false);
 });
 
@@ -74,4 +76,11 @@ test('Slack is unset without a bot token or a team id, and the message names wha
   const unread = Settings.getUnset({ SLACK_BOT_TOKEN: { warning: 'x' }, SLACK_TEAM_ID: {} }) ?? '';
   assert.match(unread, /could not be read.*next call asks it again/);
   assert.doesNotMatch(unread, /administrator/);
+});
+
+test('only a refusal of the token is worth reading it again', () => {
+  assert.equal(Settings.isRefused('invalid_auth'), true);
+  assert.equal(Settings.isRefused('token_revoked'), true);
+  assert.equal(Settings.isRefused('missing_scope'), false);
+  assert.equal(Settings.isRefused('channel_not_found'), false);
 });
