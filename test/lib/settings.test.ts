@@ -2,9 +2,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Settings } from '../../dist/lib/settings.js';
 
-test('the environment wins over the database and over a kept value', () => {
-  const row = Settings.resolve('SLACK_BOT_TOKEN', 'xoxb-env', { value: 'xoxb-db' }, 'xoxb-kept');
-  assert.deepEqual(row, { source: 'environment', value: 'xoxb-env' });
+test('a token of the database wins over one of the environment', () => {
+  assert.deepEqual(Settings.resolve('SLACK_BOT_TOKEN', 'xoxb-old', { value: 'xoxb-db' }), { source: 'database', value: 'xoxb-db' });
+  assert.deepEqual(Settings.resolve('SLACK_BOT_TOKEN', 'xoxb-env', { value: null }), { source: 'environment', value: 'xoxb-env' });
+  assert.equal(Settings.resolve('SLACK_BOT_TOKEN', 'xoxb-env', { failed: '57014' }, 'xoxb-kept').value, 'xoxb-kept');
+  assert.equal(Settings.resolve('SLACK_BOT_TOKEN', 'xoxb-env', { failed: '57014' }).value, 'xoxb-env');
+});
+
+test('any other setting of the environment wins over the database', () => {
+  assert.deepEqual(Settings.resolve('SLACK_CHANNEL_IDS', 'C9', { value: 'C1' }), { source: 'environment', value: 'C9' });
 });
 
 test('a database value is used when the environment has none', () => {
@@ -43,4 +49,18 @@ test('only the two tokens are secrets, and the list holds the shared names', () 
   assert.deepEqual(Settings.getNames().filter((name) => Settings.isSecret(name)), ['SLACK_APP_TOKEN', 'SLACK_BOT_TOKEN']);
   assert.equal(Settings.getNames().includes('SLACK_FILES_DIR'), false);
   assert.equal(Settings.isSecret('constructor'), false);
+});
+
+test('an import writes a token only when the database has none', () => {
+  assert.deepEqual(Settings.getImport('SLACK_BOT_TOKEN', 'xoxb-new', { value: null }), { line: 'SLACK_BOT_TOKEN: saved', write: true });
+  const kept = Settings.getImport('SLACK_BOT_TOKEN', 'xoxb-new', { value: 'xoxb-old' });
+  assert.equal(kept.write, false);
+  assert.doesNotMatch(kept.line, /xox/);
+});
+
+test('an import changes any other setting that differs and says what it was', () => {
+  const changed = Settings.getImport('SLACK_NOTIFY_FROM', 'U2', { value: 'U1' });
+  assert.deepEqual(changed, { line: 'SLACK_NOTIFY_FROM: changed for the whole room, was U1, now U2', write: true });
+  assert.equal(Settings.getImport('SLACK_TEAM_ID', 'T1', { value: 'T1' }).write, false);
+  assert.equal(Settings.getImport('SLACK_TEAM_ID', 'T1', { failed: 'no connection' }).write, false);
 });

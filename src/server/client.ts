@@ -22,7 +22,7 @@ import { Calendar, type CalendarEvent } from '../lib/calendar.js';
 import type { HabitsSnapshot } from '../lib/habits.js';
 import { RichText, type SlackBlock } from '../lib/richText.js';
 import { Search } from '../lib/search.js';
-import { type SettingAnswer } from '../lib/settings.js';
+import { type SettingAnswer, Settings } from '../lib/settings.js';
 import { Signature } from '../lib/signature.js';
 import { Status, type StatusRow } from '../lib/status.js';
 import { Time } from '../lib/time.js';
@@ -2011,6 +2011,32 @@ export class Client {
   }
 
   /**
+   * Writes one setting through `set_setting`
+   *
+   * Nothing the function says is passed on, since it was given the value.
+   *
+   * @private
+   * @param {string} name - Setting name
+   * @param {string} value - Value to save
+   * @returns {Promise<string | undefined>} Why it was not saved, `undefined` when it was
+   */
+  private async setSetting(name: string, value: string): Promise<string | undefined> {
+    try {
+      await this.getKept()`select set_setting(${name}, ${value}, ${Settings.isSecret(name)})`;
+      return undefined;
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      if (code === '42501') {
+        return 'it needs the database administrator';
+      }
+      if (code === '42883') {
+        return 'the database has no setting functions, its schema is older than this package';
+      }
+      return code ? `the database said ${code}` : 'there is no connection to the database';
+    }
+  }
+
+  /**
    * Adds an emoji reaction to a message
    *
    * @param {string} channelId - Channel id
@@ -3480,6 +3506,28 @@ export class Client {
     } catch (error) {
       throw new Error(`Failed to read package.json version: ${error}`);
     }
+  }
+
+  /**
+   * Saves the shared settings found in an environment
+   *
+   * `Settings.getImport` decides for each name, so a token the database
+   * already has is never written over.
+   *
+   * @param {Record<string, string>} found - Shared settings of the environment of this server, by name
+   * @returns {Promise<string[]>} One line for each, with no token in it
+   */
+  async importSettings(found: Record<string, string>): Promise<string[]> {
+    const lines: string[] = [];
+    for (const name of Settings.getNames()) {
+      if (!found[name]) {
+        continue;
+      }
+      const choice = Settings.getImport(name, found[name], await this.getSetting(name));
+      const failed = choice.write ? await this.setSetting(name, found[name]) : undefined;
+      lines.push(failed ? `${name}: not saved, ${failed}` : choice.line);
+    }
+    return lines;
   }
 
   /**

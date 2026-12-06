@@ -1,11 +1,13 @@
 /**
- * @fileoverview Decides where a shared setting comes from, with no database:
- * the environment first, then what the database answered, then the value that
- * last worked. The query is in `Client`.
+ * @fileoverview Decides where a shared setting comes from and what an import
+ * writes, with no database. The queries are in `Client`.
  */
 
 /** What the database answered for one name: a value, `null` for not set, or why the read failed */
 export type SettingAnswer = { value: string | null } | { failed: string };
+
+/** What an import does with one setting, and the line its result says */
+export type SettingImport = { line: string; write: boolean };
 
 /** A setting as the server uses it, with no `value` when there is none */
 export type SettingRow = { source?: 'database' | 'environment' | 'kept'; value?: string; warning?: string };
@@ -13,6 +15,37 @@ export type SettingRow = { source?: 'database' | 'environment' | 'kept'; value?:
 export class Settings {
   private static readonly names = ['SLACK_APP_TOKEN', 'SLACK_BOT_TOKEN', 'SLACK_CHANNEL_IDS', 'SLACK_NOTIFY_FROM', 'SLACK_TEAM_ID'];
   private static readonly prefixes: Record<string, string> = { SLACK_APP_TOKEN: 'xapp-', SLACK_BOT_TOKEN: 'xoxb-' };
+
+  /**
+   * Decides what an import does with a value found in the environment
+   *
+   * A token is written only when the database has none: changing one is the
+   * act of the database administrator. Every other setting is written when it
+   * differs, and the line says what it was, since it changes for the whole
+   * room. A line never holds a token. A setting that could not be read is
+   * left alone, as nothing says what it would replace.
+   *
+   * @static
+   * @param {string} name - Setting name
+   * @param {string} found - Value in the environment of this server
+   * @param {SettingAnswer} answer - What the database holds
+   * @returns {SettingImport} Whether to write, and the line of the result
+   */
+  static getImport(name: string, found: string, answer: SettingAnswer): SettingImport {
+    if ('failed' in answer) {
+      return { line: `${name}: left alone, the database could not be read (${answer.failed})`, write: false };
+    }
+    if (!answer.value) {
+      return { line: `${name}: saved`, write: true };
+    }
+    if (answer.value === found) {
+      return { line: `${name}: already saved`, write: false };
+    }
+    if (Settings.isSecret(name)) {
+      return { line: `${name}: kept, the database already has one and yours differs`, write: false };
+    }
+    return { line: `${name}: changed for the whole room, was ${answer.value}, now ${found}`, write: true };
+  }
 
   /**
    * Lists the settings the room shares, the ones a database holds
@@ -40,10 +73,13 @@ export class Settings {
   /**
    * Chooses the value of a setting
    *
-   * The environment wins and is taken as written. A database value of a token
-   * has to look like one. When the read fails, or gives something that is not
-   * a token, the value that last worked is used and the warning says so. A
-   * database that says the setting is not set is believed, so a value an
+   * A token comes from the database when it holds one, so a rotated token
+   * reaches a server whose environment still has the old one. Every other
+   * setting of the environment wins, as a choice of one computer. The
+   * environment is taken as written, a database token has to look like one.
+   * When the read fails, or gives something that is not a token, the value
+   * that last worked is used, then the environment, and the warning says so.
+   * A database that says a setting is not set is believed, so a value an
    * administrator removed does not live on. No warning holds a value.
    *
    * @static
@@ -54,22 +90,23 @@ export class Settings {
    * @returns {SettingRow} Value with its source, and a warning when one is due
    */
   static resolve(name: string, environment?: string, answer?: SettingAnswer, kept?: string): SettingRow {
-    if (environment) {
-      return { source: 'environment', value: environment };
-    }
-    if (!answer) {
-      return {};
+    const local: SettingRow = environment ? { source: 'environment', value: environment } : {};
+    if (!answer || (environment && !Settings.isSecret(name))) {
+      return local;
     }
     let problem: string | undefined;
     if ('failed' in answer) {
       problem = `${name} could not be read from the database (${answer.failed})`;
     } else if (!answer.value) {
-      return {};
+      return local;
     } else if (Settings.isSecret(name) && !answer.value.startsWith(Settings.prefixes[name])) {
       problem = `get_setting returned something that is not a token for ${name}`;
     } else {
       return { source: 'database', value: answer.value };
     }
-    return kept ? { source: 'kept', value: kept, warning: `${problem}, the value that last worked is used` } : { warning: problem };
+    if (kept) {
+      return { source: 'kept', value: kept, warning: `${problem}, the value that last worked is used` };
+    }
+    return environment ? { ...local, warning: `${problem}, the one of the environment is used` } : { warning: problem };
   }
 }

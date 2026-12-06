@@ -1835,7 +1835,8 @@ export class McpTool {
           version: z.number().describe('Version of a numbered file, 0 for a repeatable one')
         })).describe('Files applied by this call, none when the database was current'),
         currentVersion: z.number().describe('Schema version of the database after this call'),
-        latestVersion: z.number().describe('Highest version bundled with this package')
+        latestVersion: z.number().describe('Highest version bundled with this package'),
+        settings: z.array(z.string()).describe('What was done with each shared setting in the environment of this server')
       }),
       annotations: {
         readOnlyHint: false,
@@ -1846,8 +1847,10 @@ export class McpTool {
       _meta: {
         usage: [
           'A current database applies nothing, the call is safe to repeat',
+          'A setting that `settings` reports as changed is changed for the whole room',
           'Call it after an upgrade of the package, and once on a new database',
-          'The schema and its tracking tables are created when missing'
+          'The schema and its tracking tables are created when missing',
+          'The shared settings in your environment are saved, a token only when the database has none'
         ]
       }
     };

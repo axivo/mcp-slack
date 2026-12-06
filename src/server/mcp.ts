@@ -18,6 +18,7 @@ import { Calendar } from '../lib/calendar.js';
 import { Habits, type HabitsSnapshot } from '../lib/habits.js';
 import { Message } from '../lib/message.js';
 import { Procedure, type ProcedureRow } from '../lib/procedure.js';
+import { Settings } from '../lib/settings.js';
 import { Signature } from '../lib/signature.js';
 import { Skill } from '../lib/skill.js';
 import { Status } from '../lib/status.js';
@@ -1519,7 +1520,9 @@ export class Mcp {
    * @throws {Error} When the database cannot be reached
    */
   private async handleUpdate(ctx: ServerContext) {
-    return this.structured(await this.client.update(ctx.mcpReq.signal));
+    const result = await this.client.update(ctx.mcpReq.signal);
+    const found = Object.fromEntries(Settings.getNames().map((name) => [name, process.env[name] ?? '']).filter(([, value]) => value));
+    return this.structured({ ...result, settings: await this.client.importSettings(found) });
   }
 
   /**
