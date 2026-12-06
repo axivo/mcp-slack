@@ -323,7 +323,7 @@ export class Inbox {
       const others = entry.from.length - Inbox.maxPushWriters;
       const from = writers ? `, from ${writers}${others > 0 ? ` and ${others} more` : ''}` : '';
       const at = Time.toLocal(new Date(Number(entry.latestTs) * 1000), Time.getServerZone());
-      lines.push(`Slack: ${entry.count} new${entry.addressed ? ', for you,' : ''} in ${place}${from}. Use \`${tool}\` since ${entry.since}${at ? `. Latest at ${at}` : ''}`);
+      lines.push(`${at ? `${at} ` : ''}Slack: ${entry.count} new${entry.addressed ? ', for you,' : ''} in ${place}${from}. Use \`${tool}\` since ${entry.since}`);
     }
     if (keys.length === 0) {
       return;
