@@ -105,3 +105,13 @@ test('a result comes out with its keys sorted, the added ones included', () => {
   assert.equal(result.content[0].text, JSON.stringify(result.structuredContent));
   assert.match(result.content[0].text, /"messages":\[\{"ts":"1","text":"x"\}\]/, 'a row inside keeps its order');
 });
+
+test('the keys of every input schema are sorted by code point', () => {
+  for (const item of cases) {
+    const tool = new McpTool(item.host, item.push, item.session) as unknown as Record<string, () => { inputSchema?: { shape?: Record<string, unknown> } }>;
+    for (const name of getUsage(item).keys()) {
+      const keys = Object.keys(tool[name]().inputSchema?.shape ?? {});
+      assert.deepEqual(keys, [...keys].sort(), `input keys of ${name}`);
+    }
+  }
+});

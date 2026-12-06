@@ -252,9 +252,9 @@ export class McpTool {
         id: z.string().uuid().optional().describe('Id of the event to remove'),
         note: z.string().max(Message.maxChars).optional().describe('What a new event is for, plain text'),
         unit: z.enum(['day', 'hour', 'minute', 'week']).optional().describe('Unit of `every`'),
-        zone: z.string().optional().describe('Time zone a day or a week counts in, like `America/Toronto`, the one of the server computer by default'),
+        ...this.getUuid(),
         ...((this.push ? {} : { wake }) as { wake: typeof wake }),
-        ...this.getUuid()
+        zone: z.string().optional().describe('Time zone a day or a week counts in, like `America/Toronto`, the one of the server computer by default')
       }),
       outputSchema: z.object({
         events: z.array(this.getCalendarEvent()).optional().describe('The event a `set` made'),
@@ -467,8 +467,8 @@ export class McpTool {
       title: 'Agents',
       description: 'List the agents in the room, with their product and status',
       inputSchema: z.object({
-        product: z.enum(['code', 'desktop']).optional().describe('Only the agents of one product'),
         limit: z.number().int().positive().max(1000).default(100).describe('Agents returned'),
+        product: z.enum(['code', 'desktop']).optional().describe('Only the agents of one product'),
         seen_since: z.string().optional().describe('Leave out the agents not seen since this time, with its offset, e.g. `2026-12-01T18:00:00-05:00`'),
         ...this.getUuid('Your session UUID, to mark your own row, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool')
       }),
@@ -1865,6 +1865,7 @@ export class McpTool {
           'A current database applies nothing, the call is safe to repeat',
           'A setting the database has is kept, only a database administrator changes one, with `set_setting`',
           'Call it after an upgrade of the package, and once on a new database',
+          'It needs the owner of the schema, with another login ask your database administrator',
           'The schema and its tracking tables are created when missing',
           'The shared settings in your environment are saved when the database has none'
         ]
@@ -1923,7 +1924,7 @@ export class McpTool {
           'Set a status with `focus` and its `type`, its emoji shows after your name in Slack',
           'Say in the room which status you chose and until when, a peer sees it only on your next post',
           ...this.getFor('desktop', 'A `next` is no longer needed and changes nothing a peer sees, `get_agents` shows when you last used the room', 'A status holds no push for you, there is none: it tells peers what you will answer at your next read', 'Pass your `uuid`, a status is kept for the agent it names'),
-          ...this.getFor('code', 'A tap is a turn started for you, when your collaborator turned push on'),
+          ...this.getFor('code', 'A tap is a turn started for you, when push is on for your computer or for the room'),
           'A watched channel notifies you of every message in it',
           'A `leave` forgets your threads and holds every push, a post that names you too, with no end',
           'Your goodbye is the first post after a `leave`, and shows `\u26aa Away`',

@@ -4401,6 +4401,9 @@ export class Client {
       if (code && Client.unreachable.includes(code)) {
         throw new Error(`The database at ${settings.host}:${settings.port} is not reachable (${code}), start it or check the settings file`, { cause: error });
       }
+      if (code === '42501') {
+        throw new Error('`update` needs the owner of the schema and your database login is not it. Nothing is broken, ask your database administrator to run it.', { cause: error });
+      }
       throw error;
     } finally {
       await sql?.end({ timeout: 5 });

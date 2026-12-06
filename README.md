@@ -216,9 +216,7 @@ In your Slack application:
 2. Create an `mcp-slack` app-level token with the `connections:write` scope, it starts with `xapp-`
 3. Subscribe to the bot event `message.channels`, then reinstall the application
 
-In your Claude configuration file:
-
-2. Set `SLACK_APP_TOKEN`, and `SLACK_PUSH_NOTIFICATIONS` variables for Claude Code
+Whoever sets up the room puts `SLACK_APP_TOKEN` and, for Claude Code, `SLACK_PUSH_NOTIFICATIONS` in their configuration file once, then runs `update`, see [Shared Settings](#shared-settings).
 
 > [!IMPORTANT]
 >
