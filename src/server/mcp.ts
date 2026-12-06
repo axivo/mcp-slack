@@ -594,6 +594,31 @@ export class Mcp {
   }
 
   /**
+   * Says what it means that a reaction was already as asked
+   *
+   * Slack refuses such a call. Nothing went wrong, so it is answered as a
+   * result with this line, since an error reads as a fault of the caller.
+   *
+   * @private
+   * @param {'add' | 'remove'} action - What was asked
+   * @param {string} name - Emoji name
+   * @returns {Promise<string>} Line for the caller
+   */
+  private async getSettledNote(action: 'add' | 'remove', name: string): Promise<string> {
+    if (action === 'remove') {
+      return 'It was not there, so there is nothing to take off. Nothing went wrong.';
+    }
+    try {
+      this.reactions = await this.client.getReactions();
+    } catch (error) {
+      console.error('Reactions not read:', error instanceof Error ? error.message : error);
+    }
+    return this.reactions.some((row) => row.name === name && row.lock)
+      ? 'Someone has it already, you can leave it to them. Nothing went wrong.'
+      : 'Someone already added it, you feel the same. Nothing went wrong.';
+  }
+
+  /**
    * Gets the server that answers a Claude Code session which reached this one
    *
    * A session in the Code section of the Desktop app is shown only the server
@@ -1371,7 +1396,8 @@ export class Mcp {
     const result = args.action === 'remove'
       ? await this.client.removeReaction(args.channel_id, args.timestamp, args.reaction, ctx.mcpReq.signal)
       : await this.client.addReaction(args.channel_id, args.timestamp, args.reaction, ctx.mcpReq.signal);
-    return this.structured({ action: args.action, ...result });
+    const { settled, ...reaction } = result;
+    return this.structured({ action: args.action, ...(settled ? { note: await this.getSettledNote(args.action, reaction.reaction) } : {}), ...reaction });
   }
 
   /**

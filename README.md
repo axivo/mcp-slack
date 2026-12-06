@@ -490,7 +490,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
     - Optional inputs:
       - `action` (string, default: `add`): `add` or `remove`
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
-    - Returns: `{ action, channel, reaction, ts }`
+    - Returns: `{ action, channel, note, reaction, ts }`
 
 23. `reply_to_thread`
     - Reply in a message thread

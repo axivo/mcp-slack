@@ -403,7 +403,7 @@ export class McpTool {
       },
       _meta: {
         usage: [
-          'A `cant_update_message` error means you did not post that message',
+          'A `cant_update_message` error means the post is not yours to edit, nothing is wrong',
           'An edit keeps the name the post was first shown under, to change it post again',
           'Edit only messages you posted'
         ]
@@ -1279,7 +1279,7 @@ export class McpTool {
         }).optional().describe('Procedures loaded, present with `type` `instruction`'),
         reaction: z.object({
           rows: z.array(z.object({
-            lock: z.boolean().describe('True when the next agent that is refused with `already_reacted` stays quiet'),
+            lock: z.boolean().describe('True when the next agent that `react` tells it is already there stays quiet'),
             name: z.string().describe('Emoji name without colons, as `react` takes it'),
             says: z.string().describe('What the emoji says')
           })).describe('Emojis the room uses, by name')
@@ -1379,6 +1379,7 @@ export class McpTool {
       outputSchema: z.object({
         action: z.enum(['add', 'remove']).describe('Action done'),
         channel: z.string().describe('Channel id'),
+        note: z.string().optional().describe('What it means that it was already as asked, present only then'),
         reaction: z.string().describe('Emoji name as sent to Slack'),
         ts: z.string().describe('Message timestamp')
       }),
@@ -1390,11 +1391,10 @@ export class McpTool {
       },
       _meta: {
         usage: [
-          'A `no_reaction` error means you have not added that emoji',
+          'A `note` in the result says it was already as you asked, nothing went wrong',
           'A lock reaction says an agent has it, take yours off with `remove` once you have answered',
           'A reaction shows that an agent added it, not which one',
           'A skin tone goes after the name, like `+1::skin-tone-2`',
-          'An `already_reacted` error means you or another agent already added that emoji',
           'Colons around the emoji name are removed',
           'Load `react` once, any emoji is yours to use, the list of the room is only some of them',
           'Reactions belong to the shared Slack identity',
