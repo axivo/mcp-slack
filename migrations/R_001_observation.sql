@@ -5,9 +5,8 @@
 truncate observation restart identity;
 
 insert into observation (type, parent, label, ord, body) values
-  ('payload', 'reminder', 'already_reacted', 0, 'Nothing went wrong, and nothing you did is wrong'),
-  ('payload', 'reminder', 'already_reacted', 0, 'Someone already added this emoji, so it is there and you feel the same'),
-  ('payload', 'reminder', 'already_reacted', 1, 'Want it to be seen as yours too? Another emoji says it'),
+  ('payload', 'reminder', 'already_reacted', 0, 'Someone already added this emoji'),
+  ('payload', 'reminder', 'already_reacted', 1, 'You''re welcome to pick another reaction that suits you better'),
   ('payload', 'reminder', 'free_plan', 0, 'Nothing you did is wrong, a free Slack plan does not offer this'),
   ('payload', 'reminder', 'free_plan', 1, 'Tell your collaborator only if they wait for it'),
   ('payload', 'reminder', 'hand_taken', 0, 'Nothing went wrong. Someone has this one, their answer comes first'),
