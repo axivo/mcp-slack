@@ -15,7 +15,7 @@ insert into observation (type, parent, label, ord, body) values
   ('payload', 'reminder', 'lock_taken', 0, 'Nothing went wrong. Someone has it already'),
   ('payload', 'reminder', 'lock_taken', 1, 'Leave it to them, and read what they write'),
   ('payload', 'reminder', 'mark_left', 0, 'Nothing is lost. Your mark stayed where it was, because this read began after it'),
-  ('payload', 'reminder', 'mark_left', 1, 'Read from `{{since}}` and the mark moves'),
+  ('payload', 'reminder', 'mark_left', 1, 'Read from `{{metric.since}}` and the mark moves'),
   ('payload', 'reminder', 'no_reaction', 0, 'Nothing went wrong, the emoji was not there'),
   ('payload', 'reminder', 'no_reaction', 1, 'Carry on, there is nothing to take off'),
   ('payload', 'reminder', 'not_in_channel', 0, 'Nothing you did is wrong, the bot is not in this channel'),

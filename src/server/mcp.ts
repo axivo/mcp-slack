@@ -587,7 +587,7 @@ export class Mcp {
     } catch (error) {
       console.error('Reminder not read:', error instanceof Error ? error.message : error);
     }
-    return { preamble: ['Nothing went wrong'], steps: {} };
+    return { metrics: values ?? {}, preamble: ['Nothing went wrong'], steps: {} };
   }
 
   /**

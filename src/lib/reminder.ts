@@ -4,7 +4,7 @@
  */
 
 /** A reminder, in the shape of a procedure: what is true, then what to do */
-export type Reminder = { preamble: string[]; steps: Record<string, string> };
+export type Reminder = { metrics: Record<string, string>; preamble: string[]; steps: Record<string, string> };
 
 export class Reminders {
   private static readonly labels: Record<string, string> = {
@@ -20,22 +20,24 @@ export class Reminders {
    * Builds the reminder of one label from its rows
    *
    * A row with `ord` 0 is a line of the preamble, any other is a step. A
-   * `{{name}}` is filled from the values, and a row that names a value not
-   * given is left out.
+   * `{{metric.name}}` is filled from the metrics, which are returned with the
+   * reminder, and a row that names a metric not given is left out. The shape
+   * is the one of a reminder of `mcp-ccp`.
    *
    * @static
    * @param {Array<{ body: string; ord: number }>} rows - Rows of the label, in order
-   * @param {Record<string, string>} [values] - Values of the placeholders
+   * @param {Record<string, string>} [metrics] - Values of this case, by name
    * @returns {Reminder | undefined} Reminder, `undefined` when there are no rows
    */
-  static build(rows: { body: string; ord: number }[], values: Record<string, string> = {}): Reminder | undefined {
+  static build(rows: { body: string; ord: number }[], metrics: Record<string, string> = {}): Reminder | undefined {
     const filled = rows
-      .map((row) => ({ body: row.body.replace(/\{\{(\w+)\}\}/g, (whole, name) => (Object.hasOwn(values, name) ? values[name] : whole)), ord: row.ord }))
-      .filter((row) => !/\{\{\w+\}\}/.test(row.body));
+      .map((row) => ({ body: row.body.replace(/\{\{metric\.(\w+)\}\}/g, (whole, name) => (Object.hasOwn(metrics, name) ? metrics[name] : whole)), ord: row.ord }))
+      .filter((row) => !/\{\{[\w.]+\}\}/.test(row.body));
     if (filled.length === 0) {
       return undefined;
     }
     return {
+      metrics,
       preamble: filled.filter((row) => row.ord === 0).map((row) => row.body),
       steps: Object.fromEntries(filled.filter((row) => row.ord > 0).map((row) => [String(row.ord), row.body]))
     };

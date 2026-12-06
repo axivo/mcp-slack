@@ -101,7 +101,7 @@ export class McpTool {
     names: z.record(z.string(), z.string()).optional().describe('Name of each user id and each channel id in the read, by id'),
     nextFileIds: z.array(z.string()).optional().describe('File ids still to fetch with `get_files`, present on a read with `files`'),
     notice: z.string().optional().describe('What the content of a file is, present with the files'),
-    reminder: z.object({ preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('Present when the read left your mark where it was, it says where to read from'),
+    reminder: z.object({ metrics: z.record(z.string(), z.string()), preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('Present when the read left your mark where it was, it says where to read from'),
     skippedOwn: z.number().optional().describe('Your own messages left out of the read, present when there were any'),
     status: McpTool.status,
     tokens: z.object({
@@ -1381,7 +1381,7 @@ export class McpTool {
         action: z.enum(['add', 'remove']).describe('Action done'),
         channel: z.string().describe('Channel id'),
         reaction: z.string().describe('Emoji name as sent to Slack'),
-        reminder: z.object({ preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('What it means that it was already as asked, present only then'),
+        reminder: z.object({ metrics: z.record(z.string(), z.string()), preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('What it means that it was already as asked, present only then'),
         ts: z.string().describe('Message timestamp')
       }),
       annotations: {
