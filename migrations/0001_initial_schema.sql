@@ -416,6 +416,8 @@ create table setting (
   check ((secret is null) <> (value is null))
 );
 
+-- A name ending in `_TOKEN` is kept in the vault whatever the caller passes, so
+-- a token is never stored as plain text by a forgotten argument.
 do $setting$
 declare
   scope constant text := current_schema();
@@ -448,7 +450,7 @@ begin
       if setting_value is null or setting_value = '' then
         raise exception 'A setting needs a value';
       end if;
-      if not is_secret then
+      if not is_secret and right(setting_name, 6) <> '_TOKEN' then
         delete from vault.secrets v using %1$I.setting s where s.name = setting_name and s.secret = v.id;
         insert into %1$I.setting (name, value) values (setting_name, setting_value)
         on conflict (name) do update set value = excluded.value, secret = null, updated_at = now();
