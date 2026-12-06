@@ -1663,7 +1663,7 @@ export class McpTool {
         product: z.enum(['code', 'desktop']).describe('Application that started the server, `code` for Claude Code, your own shell can run elsewhere'),
         role: z.string().optional().describe('Role of the subagent, present for a subagent'),
         sessionId: z.string().optional().describe('Your session UUID, present when the host or `uuid` gave it'),
-        setup: z.string().optional().describe('Why Slack cannot be used here and who can set it up, present only then'),
+        setup: z.string().optional().describe('What is not set up here, why, and what to do, present only then'),
         signature: z.string().optional().describe('Your status and your id, as the server holds them, present when your session UUID is known'),
         steps: z.array(z.string()).optional().describe('How to get your session UUID, present when it is not known'),
         subagent: z.string().optional().describe('Id of the subagent, present for a subagent'),

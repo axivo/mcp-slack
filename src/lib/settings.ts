@@ -26,7 +26,7 @@ export class Settings {
     'SLACK_TEAM_ID'
   ];
   private static readonly prefixes: Record<string, string> = { SLACK_APP_TOKEN: 'xapp-', SLACK_BOT_TOKEN: 'xoxb-' };
-  private static readonly refusals = ['account_inactive', 'invalid_auth', 'token_revoked'];
+  private static readonly refusals = ['account_inactive', 'invalid_auth', 'not_authed', 'token_expired', 'token_revoked'];
 
   /**
    * Gives the folder a setting names, `~/` standing for the home of whoever runs the server
@@ -61,6 +61,10 @@ export class Settings {
    * @returns {SettingImport} Whether to write, and the line of the result
    */
   static getImport(name: string, found: string, answer: SettingAnswer): SettingImport {
+    const invalid = Settings.getInvalid(name, found);
+    if (invalid) {
+      return { line: `${name}: not saved, ${invalid}`, write: false };
+    }
     if ('failed' in answer) {
       return { line: `${name}: left alone, the database could not be read (${answer.failed})`, write: false };
     }
@@ -74,6 +78,27 @@ export class Settings {
       return { line: `${name}: kept, the database already has one and yours differs`, write: false };
     }
     return { line: `${name}: kept, the database has ${answer.value} and yours is ${found}`, write: false };
+  }
+
+  /**
+   * Says what is wrong with a value, for the settings with a set form
+   *
+   * A wrong value in the database would change the whole room without a word.
+   * The message does not repeat the value.
+   *
+   * @static
+   * @param {string} name - Setting name
+   * @param {string} value - Value to check
+   * @returns {string | undefined} What it has to be, `undefined` when it is fine
+   */
+  static getInvalid(name: string, value: string): string | undefined {
+    if (name === 'SLACK_PUSH_NOTIFICATIONS' && value !== 'false' && value !== 'true') {
+      return 'it has to be `true` or `false`';
+    }
+    if (name === 'SLACK_PUSH_NOTIFICATIONS_INTERVAL' && !/^[1-9]\d*$/.test(value)) {
+      return 'it has to be a number of milliseconds above 0';
+    }
+    return undefined;
   }
 
   /**
@@ -158,7 +183,8 @@ export class Settings {
    * @returns {SettingRow} Value with its source, and a warning when one is due
    */
   static resolve(name: string, environment?: string, answer?: SettingAnswer, kept?: string): SettingRow {
-    const local: SettingRow = environment ? { source: 'environment', value: environment } : {};
+    const wrong = environment ? Settings.getInvalid(name, environment) : undefined;
+    const local: SettingRow = environment ? { source: 'environment', value: environment, ...(wrong ? { warning: `${name} in the environment is not understood, ${wrong}` } : {}) } : {};
     if (!answer || (environment && !Settings.isSecret(name))) {
       return local;
     }
@@ -169,6 +195,8 @@ export class Settings {
       return local;
     } else if (Settings.isSecret(name) && !answer.value.startsWith(Settings.prefixes[name])) {
       problem = `get_setting returned something that is not a token for ${name}`;
+    } else if (Settings.getInvalid(name, answer.value)) {
+      problem = `${name} in the database is ignored, ${Settings.getInvalid(name, answer.value)}`;
     } else {
       return { source: 'database', value: answer.value };
     }

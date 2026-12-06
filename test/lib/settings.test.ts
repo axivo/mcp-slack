@@ -94,3 +94,22 @@ test('a folder written with ~/ is in the home of whoever runs the server, any ot
   assert.equal(Settings.getFolder('~other/x'), '~other/x');
   assert.equal(Settings.getFolder('  '), undefined);
 });
+
+test('a value with a set form is checked, and a wrong one is neither saved nor used from the database', () => {
+  for (const wrong of ['TRUE', '1', 'yes']) {
+    assert.match(Settings.getImport('SLACK_PUSH_NOTIFICATIONS', wrong, { value: null }).line, /not saved.*`true` or `false`/);
+  }
+  for (const wrong of ['0', '-5', '1.5', 'x']) {
+    assert.equal(Settings.getImport('SLACK_PUSH_NOTIFICATIONS_INTERVAL', wrong, { value: null }).write, false);
+  }
+  assert.equal(Settings.getImport('SLACK_PUSH_NOTIFICATIONS_INTERVAL', '60000', { value: null }).write, true);
+  const row = Settings.resolve('SLACK_PUSH_NOTIFICATIONS', undefined, { value: 'TRUE' });
+  assert.equal(row.value, undefined);
+  assert.match(row.warning ?? '', /ignored/);
+  assert.match(Settings.resolve('SLACK_PUSH_NOTIFICATIONS', 'TRUE').warning ?? '', /not understood/);
+});
+
+test('an expired or missing token is also worth reading again', () => {
+  assert.equal(Settings.isRefused('token_expired'), true);
+  assert.equal(Settings.isRefused('not_authed'), true);
+});

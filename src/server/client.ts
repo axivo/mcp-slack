@@ -747,6 +747,7 @@ export class Client {
   private rateCounters: Map<string, RateCounter>;
   private settingMissing = false;
   private teamId: string;
+  private unheard: string | undefined;
   private unset: string | undefined;
   private version: string;
   private static readonly apiUrl = 'https://slack.com/api';
@@ -3320,6 +3321,9 @@ export class Client {
       return { value: rows[0]?.value ?? null };
     } catch (error) {
       const code = (error as { code?: string }).code;
+      if (code === '3D000') {
+        return { value: null };
+      }
       if (code === '42883') {
         if (!this.settingMissing) {
           this.settingMissing = true;
@@ -3480,6 +3484,17 @@ export class Client {
   }
 
   /**
+   * Says why this server has no notifications, when a failed read is the reason
+   *
+   * Kept from the start of the server, since the tools for them are chosen then.
+   *
+   * @returns {string | undefined} Message, `undefined` when there is nothing to say
+   */
+  getUnheard(): string | undefined {
+    return this.unheard || undefined;
+  }
+
+  /**
    * Asks Slack for a one-time URL to upload a file to
    *
    * The agent posts the bytes to the URL itself, then `shareFile` shares the
@@ -3600,7 +3615,7 @@ export class Client {
    * @param {Record<string, string>} found - Shared settings of the environment of this server, by name
    * @returns {Promise<string[]>} One line for each, with no token in it
    */
-  async importSettings(found: Record<string, string>): Promise<string[]> {
+  async importSettings(found: Record<string, string> = this.environment): Promise<string[]> {
     const lines: string[] = [];
     for (const name of Settings.getNames()) {
       if (!found[name]) {
@@ -3658,16 +3673,18 @@ export class Client {
     let unreachable: SettingAnswer | undefined;
     for (const name of Settings.getNames()) {
       const asked = !environment[name] || Settings.isSecret(name);
+      const skipped = asked && unreachable !== undefined;
       const answer = asked ? (unreachable ?? (await this.getSetting(name))) : undefined;
-      if (answer && 'failed' in answer && answer.failed === 'no connection') {
+      if (answer && 'failed' in answer && (answer.failed === 'no connection' || Client.unreachable.includes(answer.failed))) {
         unreachable = answer;
       }
       rows[name] = Settings.resolve(name, environment[name], answer);
-      if (rows[name].warning) {
+      if (rows[name].warning && !skipped) {
         console.error(rows[name].warning);
       }
     }
     this.appToken = rows.SLACK_APP_TOKEN.value;
+    this.unheard ??= !this.appToken && rows.SLACK_APP_TOKEN.warning ? 'Notifications are off: SLACK_APP_TOKEN could not be read at the start of the server, so `watch`, `whisper`, the calendar and `get_notifications` are absent. Restart once the database answers.' : '';
     this.botToken = rows.SLACK_BOT_TOKEN.value ?? '';
     this.channelIds = (rows.SLACK_CHANNEL_IDS.value ?? '').split(',').map((id) => id.trim()).filter((id) => id.length > 0);
     this.headers = { ...this.headers, Authorization: `Bearer ${this.botToken}` };

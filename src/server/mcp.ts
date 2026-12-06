@@ -18,7 +18,6 @@ import { Calendar } from '../lib/calendar.js';
 import { Habits, type HabitsSnapshot } from '../lib/habits.js';
 import { Message } from '../lib/message.js';
 import { Procedure, type ProcedureRow } from '../lib/procedure.js';
-import { Settings } from '../lib/settings.js';
 import { Signature } from '../lib/signature.js';
 import { Skill } from '../lib/skill.js';
 import { Status } from '../lib/status.js';
@@ -1510,7 +1509,8 @@ export class Mcp {
       : { steps: this.getIdentitySteps('status') };
     const version = await this.client.getDatabaseVersion();
     const database = { database: { latest: this.client.getLatest(), ...(version === undefined ? {} : { version }) } };
-    return this.structured({ ...database, first: this.tool.getFirstSteps(args.subagent !== undefined), habits: this.habits, hostname: this.client.getComputer().name, ...identity, product: this.host, ...status, tools: this.getToolDefinitions(tools) });
+    const unheard = this.client.getUnheard();
+    return this.structured({ ...(unheard ? { setup: unheard } : {}), ...database, first: this.tool.getFirstSteps(args.subagent !== undefined), habits: this.habits, hostname: this.client.getComputer().name, ...identity, product: this.host, ...status, tools: this.getToolDefinitions(tools) });
   }
 
   /**
@@ -1523,8 +1523,7 @@ export class Mcp {
    */
   private async handleUpdate(ctx: ServerContext) {
     const result = await this.client.update(ctx.mcpReq.signal);
-    const found = Object.fromEntries(Settings.getNames().map((name) => [name, process.env[name] ?? '']).filter(([, value]) => value));
-    return this.structured({ ...result, settings: await this.client.importSettings(found) });
+    return this.structured({ ...result, settings: await this.client.importSettings() });
   }
 
   /**
