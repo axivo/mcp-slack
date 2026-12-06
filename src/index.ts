@@ -67,7 +67,7 @@ async function main(): Promise<void> {
   if (appToken) {
     const lease = `listener:${Mcp.getMachineId() ?? 'unknown'}`;
     const listener = new Listener({
-      appToken,
+      appToken: () => client.getAppToken(),
       channelIds: settings.SLACK_CHANNEL_IDS.value,
       getMissed: (channelId, threadTs, oldest) => client.getMissed(channelId, threadTs, oldest),
       getName: (userId) => client.getUserName(userId),

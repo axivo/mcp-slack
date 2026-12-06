@@ -19,7 +19,7 @@ import { Status } from '../lib/status.js';
  * What the listener needs to run
  */
 type ListenerOptions = {
-  appToken: string;
+  appToken: () => Promise<string>;
   channelIds?: string;
   getMissed?: (channelId: string, threadTs: string | undefined, oldest: string) => Promise<{ messages: SlackEvent[]; more: boolean; threads?: string[] }>;
   getName?: (userId: string) => Promise<string | undefined>;
@@ -86,7 +86,7 @@ type Target = {
  * @class Listener
  */
 export class Listener {
-  private appToken: string;
+  private appToken: () => Promise<string>;
   private beating = false;
   private catchUpDelay: number;
   private catching = false;
@@ -474,7 +474,8 @@ export class Listener {
   /**
    * Asks Slack for a connection and opens it
    *
-   * The address Slack gives is used only when it is `wss` on a host of
+   * The app token is read at each connection, so one an administrator
+   * replaced is taken up with no restart. The address Slack gives is used only when it is `wss` on a host of
    * `slack.com`, as a file is fetched only from `files.slack.com`.
    *
    * @private
@@ -482,7 +483,7 @@ export class Listener {
    * @throws {Error} When Slack refuses to open a connection, or gives one outside `slack.com`
    */
   private async open(): Promise<void> {
-    const response = await fetch(Listener.apiUrl, { headers: { Authorization: `Bearer ${this.appToken}` }, method: 'POST', signal: AbortSignal.timeout(Listener.staleMs) });
+    const response = await fetch(Listener.apiUrl, { headers: { Authorization: `Bearer ${await this.appToken()}` }, method: 'POST', signal: AbortSignal.timeout(Listener.staleMs) });
     if (!response.ok) {
       await response.body?.cancel();
       throw new Error(`Slack 'apps.connections.open' answered HTTP ${response.status}`);

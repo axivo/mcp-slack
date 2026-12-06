@@ -730,6 +730,7 @@ type WhisperRow = {
  * @class Client
  */
 export class Client {
+  private appToken: string | undefined;
   private botId: string | undefined;
   private botIdAsked = false;
   private botToken: string;
@@ -2349,6 +2350,28 @@ export class Client {
   }
 
   /**
+   * Gives the app token to connect with, read again at each call
+   *
+   * The database wins when it holds one, so a replaced token is taken up.
+   * When the read fails, the token that last worked is used.
+   *
+   * @returns {Promise<string>} App token
+   * @throws {Error} When neither the database nor the environment holds one
+   */
+  async getAppToken(): Promise<string> {
+    const name = 'SLACK_APP_TOKEN';
+    const row = Settings.resolve(name, this.environment[name], await this.getSetting(name), this.appToken);
+    if (row.warning) {
+      console.error(row.warning);
+    }
+    if (!row.value) {
+      throw new Error(`No ${name} in the database or the environment`);
+    }
+    this.appToken = row.value;
+    return row.value;
+  }
+
+  /**
    * Tells whether a signed post is the first one of its agent in a thread
    *
    * A new thread is a first post by itself. A post without a signature has
@@ -3603,6 +3626,7 @@ export class Client {
         console.error(rows[name].warning);
       }
     }
+    this.appToken = rows.SLACK_APP_TOKEN.value;
     this.botToken = rows.SLACK_BOT_TOKEN.value ?? '';
     this.channelIds = (rows.SLACK_CHANNEL_IDS.value ?? '').split(',').map((id) => id.trim()).filter((id) => id.length > 0);
     this.headers = { ...this.headers, Authorization: `Bearer ${this.botToken}` };
