@@ -208,8 +208,9 @@ test('a read with no since moves the mark, whatever is unread', async () => {
 
 test('a read that jumped over an unread post leaves the mark, so the post stays news', async () => {
   const { inbox, kept } = buildMarks([post(300)]);
-  await inbox.setRead(channel, at(100), undefined, agent, at(200));
+  const from = await inbox.setRead(channel, at(100), undefined, agent, at(200));
   assert.deepEqual(kept, []);
+  assert.equal(from, before(at(300)), 'the read says where to start for the mark to move');
 });
 
 test('a read that started before the unread post moves the mark', async () => {

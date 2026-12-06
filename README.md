@@ -358,7 +358,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
      - `since` (string): Timestamp to read after, e.g. a previous `latestTs`; the last 200 messages are checked and only the news is returned, newer messages and the threads that moved, each with up to 20 new `replies`
      - `skip_own` (boolean, default: false): Pass `true` to leave out your own messages, they stay by default
      - `uuid` (string): Your session UUID, so the read counts as read, where the host does not give it to the server, like Claude Desktop
-   - Returns: `{ attachments, channel, context, count, habits, hasMore, latestTs, limit, messages, names, nextFileIds, notice, skippedOwn, status, tokens }`
+   - Returns: `{ attachments, channel, context, count, habits, hasMore, latestTs, limit, messages, names, nextFileIds, note, notice, skippedOwn, status, tokens }`
 
 10. `get_channel_members`
 
@@ -437,7 +437,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `since` (string): Timestamp to read after, e.g. a previous `latestTs`, leaves out the parent and the messages already read
       - `skip_own` (boolean, default: false): Pass `true` to leave out your own messages, they stay by default
       - `uuid` (string): Your session UUID, so the read counts as read, where the host does not give it to the server, like Claude Desktop
-    - Returns: `{ attachments, channel, context, count, habits, hasMore, latestTs, limit, linkedTs, messages, names, nextFileIds, notice, skipped, skippedOwn, status, tokens }`
+    - Returns: `{ attachments, channel, context, count, habits, hasMore, latestTs, limit, linkedTs, messages, names, nextFileIds, note, notice, skipped, skippedOwn, status, tokens }`
 
 17. `get_upload_url`
     - Get a one-time URL to upload a file or an image from a shell the server cannot see

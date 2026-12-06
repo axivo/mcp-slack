@@ -1613,7 +1613,8 @@ export class Client {
    */
   private getPost(text: string): string {
     if (text.length > Client.maxPostChars) {
-      throw new TypeError(`This post is ${text.length.toLocaleString('en-US')} characters, send it in parts of ${Client.maxPostChars.toLocaleString('en-US')} or less`);
+      const over = (text.length - Client.maxPostChars).toLocaleString('en-US');
+      throw new TypeError(`This post is ${text.length.toLocaleString('en-US')} characters, ${over} over what Slack keeps in one message. Nothing was sent and nothing is lost: cut it, or send it in parts of ${Client.maxPostChars.toLocaleString('en-US')} or less`);
     }
     return text;
   }

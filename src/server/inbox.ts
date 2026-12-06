@@ -637,12 +637,12 @@ export class Inbox {
    * @param {string} [threadTs] - Thread read
    * @param {string} [agent] - First 8 characters of the session UUID, the agent of this process by default
    * @param {string} [since] - Where the read started, left out for a read that started at the beginning
-   * @returns {Promise<void>}
+   * @returns {Promise<string | undefined>} Where to read from for the mark to move, present only when this read left it
    */
-  async setRead(channelId: string, ts: string, threadTs?: string, agent = this.sessionId?.slice(0, 8), since?: string): Promise<void> {
+  async setRead(channelId: string, ts: string, threadTs?: string, agent = this.sessionId?.slice(0, 8), since?: string): Promise<string | undefined> {
     const key = threadTs ? `${channelId}:${threadTs}` : channelId;
     if (!agent || !Time.isMark(key, ts, Date.now(), Inbox.markAheadSeconds) || (since !== undefined && !/^\d+\.\d+$/.test(since))) {
-      return;
+      return undefined;
     }
     try {
       const id = await this.getId(agent);
@@ -653,7 +653,7 @@ export class Inbox {
         if (start !== undefined && Time.isNewer(since, start)) {
           this.pushed.delete(key);
           this.wake();
-          return;
+          return entry ? start : undefined;
         }
       }
       if (id) {
@@ -664,6 +664,7 @@ export class Inbox {
     } catch (error) {
       console.error('Read mark not saved:', error instanceof Error ? error.message : error);
     }
+    return undefined;
   }
 
   /**

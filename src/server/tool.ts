@@ -100,6 +100,7 @@ export class McpTool {
     })).describe('Messages'),
     names: z.record(z.string(), z.string()).optional().describe('Name of each user id and each channel id in the read, by id'),
     nextFileIds: z.array(z.string()).optional().describe('File ids still to fetch with `get_files`, present on a read with `files`'),
+    note: z.string().optional().describe('Present when the read left your mark where it was, it says where to read from'),
     notice: z.string().optional().describe('What the content of a file is, present with the files'),
     skippedOwn: z.number().optional().describe('Your own messages left out of the read, present when there were any'),
     status: McpTool.status,
@@ -1533,7 +1534,7 @@ export class McpTool {
         type: z.enum(['messages', 'users']).default('messages').describe('What to search'),
         ...this.getUuid()
       }),
-      outputSchema: McpTool.getSorted(McpTool.messages.omit({ attachments: true, habits: true, names: true, notice: true, nextFileIds: true, status: true }).partial({ channel: true, latestTs: true, messages: true }).extend({
+      outputSchema: McpTool.getSorted(McpTool.messages.omit({ attachments: true, habits: true, names: true, note: true, notice: true, nextFileIds: true, status: true }).partial({ channel: true, latestTs: true, messages: true }).extend({
         channels: z.array(z.string()).optional().describe('Channel ids searched, present in a search without a `channel_id`'),
         count: z.number().describe('Messages or users returned'),
         hasMore: z.boolean().describe('True when more was found than returned, or when messages or users are left to search'),
