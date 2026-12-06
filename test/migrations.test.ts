@@ -31,3 +31,16 @@ test('every table is named in a grant of a role, or left out on purpose', () => 
   const onPurpose = ['setting'];
   assert.deepEqual([...new Set(tables)].filter((table) => !granted.includes(table) && !onPurpose.includes(table)), []);
 });
+
+test('the preamble rows of each procedure are in alphabetical order, as are reminder preambles', () => {
+  const sql = readFileSync(new URL('../migrations/R_001_observation.sql', import.meta.url), 'utf8');
+  const groups = new Map<string, string[]>();
+  for (const [, type, parent, label, body] of sql.matchAll(/^  \('(instruction|payload)', '(\w+)', (null|'\w+'), 0, '((?:[^']|'')*)'\)/gm)) {
+    const key = `${type} ${parent} ${label}`;
+    groups.set(key, [...(groups.get(key) ?? []), body]);
+  }
+  assert.ok(groups.size > 0);
+  for (const [key, bodies] of groups) {
+    assert.deepEqual(bodies, [...bodies].sort(), `preamble of ${key}`);
+  }
+});
