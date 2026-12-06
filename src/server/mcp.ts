@@ -1510,7 +1510,7 @@ export class Mcp {
     const version = await this.client.getDatabaseVersion();
     const database = { database: { latest: this.client.getLatest(), ...(version === undefined ? {} : { version }) } };
     const unheard = this.client.getUnheard();
-    return this.structured({ ...(unheard ? { setup: unheard } : {}), ...database, first: this.tool.getFirstSteps(args.subagent !== undefined), habits: this.habits, hostname: this.client.getComputer().name, ...identity, product: this.host, ...status, tools: this.getToolDefinitions(tools) });
+    return this.structured({ ...(unheard ? { setup: unheard } : {}), ...database, first: this.tool.getFirstSteps(args.subagent !== undefined), habits: this.habits, hostname: this.client.getComputer().name, ...identity, product: this.host, ...status, tools: this.getToolDefinitions(tools) }, 1);
   }
 
   /**
@@ -1774,12 +1774,13 @@ export class Mcp {
    *
    * @private
    * @param {object} output - Structured output payload
+   * @param {number} [indent] - Spaces that put each value on its own line, for a result a host saves to a file
    * @returns {object} CallToolResult with both text content and structuredContent
    */
-  private structured<T extends Record<string, unknown>>(output: T): { content: { type: 'text'; text: string }[]; structuredContent: T } {
+  private structured<T extends Record<string, unknown>>(output: T, indent?: number): { content: { type: 'text'; text: string }[]; structuredContent: T } {
     const sorted = Object.fromEntries(Object.entries(output).sort(([a], [b]) => (a < b ? -1 : 1))) as T;
     return {
-      content: [{ type: 'text', text: JSON.stringify(sorted) }],
+      content: [{ type: 'text', text: JSON.stringify(sorted, null, indent) }],
       structuredContent: sorted
     };
   }
