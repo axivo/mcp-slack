@@ -9,6 +9,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
+- The top-level keys of every tool result are in alphabetical order, the ones the server adds included
 - Shared settings in the database: `update` saves every Slack setting of its environment that the database does not have, except the two needed to reach the database and the folder for downloaded files, and a server with none of its own reads them. Tokens are kept in Supabase Vault, and `get_setting` and `set_setting` are the only way to them
 - The roles `<schema>_user`, who uses the room, and `<schema>_admin`, who also changes and removes a setting and sees which are set
 - `SLACK_FILES_DIR` takes `~/` for the home folder

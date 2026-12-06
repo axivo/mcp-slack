@@ -362,7 +362,7 @@ export class Mcp {
   /**
    * Returns a read result, with the attachments of its messages when asked
    *
-   * The result opens with the `habits` mark and the `names` of the user ids
+   * The result holds the `habits` mark and the `names` of the user ids
    * in the read, so a mention is read as a name and the text stays as
    * written. It carries the context usage and the plan usage limits of
    * the caller's session, so an agent sees them before it starts work. Up to `maxReadFiles` files are fetched, in message order, under the
@@ -392,7 +392,8 @@ export class Mcp {
     const fetched = await this.client.getFiles(ids.slice(0, Mcp.maxReadFiles), false, false, signal);
     const { blocks, rows } = this.getFileContent(fetched, origins);
     const output = { habits: this.habits, names, ...result, ...usage, notice: Mcp.fileNotice, attachments: rows, nextFileIds: [...fetched.nextFileIds, ...ids.slice(Mcp.maxReadFiles)] };
-    return { content: [{ type: 'text', text: JSON.stringify(output) } as ContentBlock, ...blocks], structuredContent: output };
+    const built = this.structured(output);
+    return { content: [...(built.content as ContentBlock[]), ...blocks], structuredContent: built.structuredContent };
   }
 
   /**
@@ -1172,7 +1173,8 @@ export class Mcp {
     const { blocks, rows } = this.getFileContent(result);
     const fetched = { hasMore: result.hasMore, nextFileIds: result.nextFileIds };
     const output = { notice: Mcp.fileNotice, files: rows, ...fetched };
-    return { content: [{ type: 'text', text: JSON.stringify(output) } as ContentBlock, ...blocks], structuredContent: output };
+    const built = this.structured(output);
+    return { content: [...(built.content as ContentBlock[]), ...blocks], structuredContent: built.structuredContent };
   }
 
   /**
@@ -1776,9 +1778,10 @@ export class Mcp {
    * @returns {object} CallToolResult with both text content and structuredContent
    */
   private structured<T extends Record<string, unknown>>(output: T): { content: { type: 'text'; text: string }[]; structuredContent: T } {
+    const sorted = Object.fromEntries(Object.entries(output).sort(([a], [b]) => (a < b ? -1 : 1))) as T;
     return {
-      content: [{ type: 'text', text: JSON.stringify(output) }],
-      structuredContent: output
+      content: [{ type: 'text', text: JSON.stringify(sorted) }],
+      structuredContent: sorted
     };
   }
 

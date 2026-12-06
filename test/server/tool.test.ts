@@ -8,6 +8,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { Mcp } from '../../dist/server/mcp.js';
 import { McpTool } from '../../dist/server/tool.js';
 
 type Case = { host: 'code' | 'desktop'; push: boolean; session: boolean };
@@ -85,4 +86,22 @@ test('no usage line starts with a backtick', () => {
       }
     }
   }
+});
+
+test('the keys of every output schema are sorted by code point', () => {
+  for (const item of cases) {
+    const tool = new McpTool(item.host, item.push, item.session) as unknown as Record<string, () => { outputSchema?: { shape?: Record<string, unknown> } }>;
+    for (const name of getUsage(item).keys()) {
+      const keys = Object.keys(tool[name]().outputSchema?.shape ?? {});
+      assert.deepEqual(keys, [...keys].sort(), `output keys of ${name}`);
+    }
+  }
+});
+
+test('a result comes out with its keys sorted, the added ones included', () => {
+  const structured = (Mcp.prototype as unknown as { structured: (output: Record<string, unknown>) => { content: { text: string }[]; structuredContent: Record<string, unknown> } }).structured;
+  const result = structured({ habits: 'h', names: {}, channel: 'C1', messages: [{ ts: '1', text: 'x' }], context: 1 });
+  assert.deepEqual(Object.keys(result.structuredContent), ['channel', 'context', 'habits', 'messages', 'names']);
+  assert.equal(result.content[0].text, JSON.stringify(result.structuredContent));
+  assert.match(result.content[0].text, /"messages":\[\{"ts":"1","text":"x"\}\]/, 'a row inside keeps its order');
 });

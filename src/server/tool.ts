@@ -99,8 +99,8 @@ export class McpTool {
       replies: z.array(z.object(McpTool.message)).optional().describe('New replies of the thread, in the order they were posted, present on a read with `since`')
     })).describe('Messages'),
     names: z.record(z.string(), z.string()).optional().describe('Name of each user id and each channel id in the read, by id'),
-    notice: z.string().optional().describe('What the content of a file is, present with the files'),
     nextFileIds: z.array(z.string()).optional().describe('File ids still to fetch with `get_files`, present on a read with `files`'),
+    notice: z.string().optional().describe('What the content of a file is, present with the files'),
     skippedOwn: z.number().optional().describe('Your own messages left out of the read, present when there were any'),
     status: McpTool.status,
     tokens: z.object({
@@ -137,6 +137,21 @@ export class McpTool {
     this.host = host;
     this.push = push;
     this.session = host === 'code' && session;
+  }
+
+  /**
+   * Orders the keys of an object schema by code point
+   *
+   * An extended schema keeps the added keys at its end, and a result is read
+   * in the order of its keys.
+   *
+   * @private
+   * @static
+   * @param {z.ZodObject} schema - Object schema
+   * @returns {z.ZodObject} The same schema with its keys sorted
+   */
+  private static getSorted<T extends z.ZodObject>(schema: T): T {
+    return z.object(Object.fromEntries(Object.entries(schema.shape).sort(([a], [b]) => (a < b ? -1 : 1)))) as unknown as T;
   }
 
   /**
@@ -1067,10 +1082,10 @@ export class McpTool {
         thread_ts: z.string().optional().describe('Parent message timestamp, needed without a `link`, e.g. `1794950668.616269`'),
         ...this.getUuid('Your session UUID, so the read counts as read')
       }),
-      outputSchema: McpTool.messages.extend({
+      outputSchema: McpTool.getSorted(McpTool.messages.extend({
         linkedTs: z.string().optional().describe('Timestamp of the linked message, present on a read with `link`'),
         skipped: z.number().optional().describe('Replies between the opening message and the next one shown, present on a read with `link`')
-      }),
+      })),
       annotations: {
         readOnlyHint: true,
         idempotentHint: true,
@@ -1512,7 +1527,7 @@ export class McpTool {
         type: z.enum(['messages', 'users']).default('messages').describe('What to search'),
         ...this.getUuid()
       }),
-      outputSchema: McpTool.messages.omit({ attachments: true, habits: true, names: true, notice: true, nextFileIds: true, status: true }).partial({ channel: true, latestTs: true, messages: true }).extend({
+      outputSchema: McpTool.getSorted(McpTool.messages.omit({ attachments: true, habits: true, names: true, notice: true, nextFileIds: true, status: true }).partial({ channel: true, latestTs: true, messages: true }).extend({
         channels: z.array(z.string()).optional().describe('Channel ids searched, present in a search without a `channel_id`'),
         count: z.number().describe('Messages or users returned'),
         hasMore: z.boolean().describe('True when more was found than returned, or when messages or users are left to search'),
@@ -1520,7 +1535,7 @@ export class McpTool {
         nextCursor: z.string().optional().describe('Cursor to search on, empty when everything was searched'),
         type: z.enum(['messages', 'users']).describe('What was searched'),
         users: z.array(McpTool.user).optional().describe('Users found')
-      }),
+      })),
       annotations: {
         readOnlyHint: true,
         idempotentHint: true,
@@ -1876,12 +1891,12 @@ export class McpTool {
       ...this.getUuid()
     });
     const output = z.object({
+      holds: z.string().optional().describe('What your status holds, present while you focus'),
       interval: z.number().optional().describe('Milliseconds between two taps'),
       read: z.record(z.string(), z.string()).optional().describe('Newest message you read, by `channel` or `channel:thread_ts`, present on a `list`'),
-      threads: z.array(z.string()).optional().describe('Threads followed since you posted in them, as `channel:thread_ts`, present on a `list`'),
       status: z.string().optional().describe('Your status while you focus, there is nothing to print'),
+      threads: z.array(z.string()).optional().describe('Threads followed since you posted in them, as `channel:thread_ts`, present on a `list`'),
       type: z.string().optional().describe('Status you set, present while it lasts'),
-      holds: z.string().optional().describe('What your status holds, present while you focus'),
       until: z.string().optional().describe('When your status ends, present when it has an end'),
       watched: z.array(z.string()).optional().describe('Channels and threads you added, present on a `list`, an `add` and a `remove`')
     });
