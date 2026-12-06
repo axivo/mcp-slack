@@ -1501,7 +1501,7 @@ export class Mcp {
     if (args.role && !args.subagent) {
       throw new TypeError('A subagent passes the `subagent` id its agent gave it with its `role`, the agent gets one from `get_agent_profile` with the `role`');
     }
-    const status = await this.client.getStatus(ctx.mcpReq.signal);
+    const status = (await this.client.getSetup()) ?? (await this.client.getStatus(ctx.mcpReq.signal));
     const sessionId = this.getSessionId(args.uuid);
     const identity = sessionId
       ? this.getIdentity(sessionId, args.subagent, args.role)

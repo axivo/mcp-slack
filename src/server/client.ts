@@ -918,11 +918,9 @@ export class Client {
    * @throws {Error} When there is no bot token or team id
    */
   private async checkSettings(): Promise<void> {
-    if (this.unset) {
-      await this.loadSettings(this.environment);
-    }
-    if (this.unset) {
-      throw new Error(this.unset);
+    const unset = await this.getSetup();
+    if (unset) {
+      throw new Error(unset.setup);
     }
   }
 
@@ -3331,6 +3329,18 @@ export class Client {
       }
       return { failed: code ?? 'no connection' };
     }
+  }
+
+  /**
+   * Says why Slack cannot be used yet, reading the settings again first
+   *
+   * @returns {Promise<{ setup: string; version: string } | undefined>} Message and server version, `undefined` when Slack can be used
+   */
+  async getSetup(): Promise<{ setup: string; version: string } | undefined> {
+    if (this.unset) {
+      await this.loadSettings(this.environment);
+    }
+    return this.unset ? { setup: this.unset, version: this.version } : undefined;
   }
 
   /**

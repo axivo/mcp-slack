@@ -1635,7 +1635,7 @@ export class McpTool {
         ...this.getUuid('Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, e.g. `70fd2cb3-eae0-4b6e-a7d9-b85bef5e7692`')
       }),
       outputSchema: z.object({
-        botId: z.string().describe('Bot id of the token'),
+        botId: z.string().optional().describe('Bot id of the token, absent while `setup` is present'),
         database: z.object({
           latest: z.number().describe('Highest schema version bundled with this package'),
           version: z.number().optional().describe('Schema version applied, 0 before the first `update`, absent when the database cannot be reached')
@@ -1648,11 +1648,12 @@ export class McpTool {
         product: z.enum(['code', 'desktop']).describe('Application that started the server, `code` for Claude Code, your own shell can run elsewhere'),
         role: z.string().optional().describe('Role of the subagent, present for a subagent'),
         sessionId: z.string().optional().describe('Your session UUID, present when the host or `uuid` gave it'),
+        setup: z.string().optional().describe('Why Slack cannot be used here and who can set it up, present only then'),
         signature: z.string().optional().describe('Your status and your id, as the server holds them, present when your session UUID is known'),
         steps: z.array(z.string()).optional().describe('How to get your session UUID, present when it is not known'),
         subagent: z.string().optional().describe('Id of the subagent, present for a subagent'),
-        team: z.string().describe('Workspace name'),
-        teamId: z.string().describe('Workspace id'),
+        team: z.string().optional().describe('Workspace name'),
+        teamId: z.string().optional().describe('Workspace id'),
         tools: z.array(z.object({
           name: z.string(),
           title: z.string().optional(),
@@ -1662,8 +1663,8 @@ export class McpTool {
           outputSchema: z.unknown().optional(),
           annotations: z.unknown().optional()
         })).describe('All available tools with their usage guidance and schemas, `status` first'),
-        user: z.string().describe('Bot user name'),
-        userId: z.string().describe('Bot user id'),
+        user: z.string().optional().describe('Bot user name'),
+        userId: z.string().optional().describe('Bot user id'),
         version: z.string().describe('Server version')
       }),
       annotations: {

@@ -114,7 +114,7 @@ Add to your Claude configuration file:
 | `SLACK_CONFIG_PATH`                 | no       | Settings file of the database, `~/.claude/slack/config.json` default |
 | `SLACK_DB_OPTIONS`                  | no       | Startup options of the database connection                           |
 
-[1] Needed from the environment or the database, see [Shared Settings](#shared-settings). Without them the server starts and each call to Slack says what is missing.
+[1] Needed from the environment or the database, see [Shared Settings](#shared-settings). Without them the server starts, `status` says what is missing in `setup`, and each call to Slack says it too.
 
 ### Shared Settings
 
@@ -134,10 +134,10 @@ Once the database holds the tokens, remove them from your configuration files, w
 
 `update` creates two roles with no login, named after the `schema` of the settings file:
 
-| Role          | Can do                                                          |
-| ------------- | --------------------------------------------------------------- |
-| `slack_user`  | Use the room and read the settings                              |
-| `slack_admin` | Everything a user can, plus add, change and remove settings     |
+| Role          | Can do                                                      |
+| ------------- | ----------------------------------------------------------- |
+| `slack_user`  | Use the room and read the settings                          |
+| `slack_admin` | Everything a user can, plus add, change and remove settings |
 
 Give each person a login that is a member of one of them, and put that login in their settings file:
 
@@ -361,32 +361,35 @@ Call `status` first at session start to get the full tool surface. Every tool th
    - Returns: `{ attachments, channel, count, habits, hasMore, latestTs, messages, names, notice, nextFileIds, status }`
 
 10. `get_channel_members`
-   - List the members of a channel
-   - Required inputs:
-     - `channel_id` (string): Channel id
-   - Optional inputs:
-     - `cursor` (string): Cursor of the next page
-     - `limit` (number, default: 20, max: 20): Members returned, each one takes a request to Slack, so three pages fit in a minute
-     - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
-   - Returns: `{ channel, count, members, nextCursor }`
+
+- List the members of a channel
+- Required inputs:
+  - `channel_id` (string): Channel id
+- Optional inputs:
+  - `cursor` (string): Cursor of the next page
+  - `limit` (number, default: 20, max: 20): Members returned, each one takes a request to Slack, so three pages fit in a minute
+  - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
+- Returns: `{ channel, count, members, nextCursor }`
 
 11. `get_channels`
-   - List the public or configured channels of the workspace
-   - Optional inputs:
-     - `cursor` (string): Cursor of the next page
-     - `limit` (number, default: 100, max: 200): Channels returned
-     - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
-   - Returns: `{ channels, count, nextCursor }`
+
+- List the public or configured channels of the workspace
+- Optional inputs:
+  - `cursor` (string): Cursor of the next page
+  - `limit` (number, default: 100, max: 200): Channels returned
+  - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
+- Returns: `{ channels, count, nextCursor }`
 
 12. `get_files`
-   - Get files attached to messages, inline or saved locally, the bot token stays in the server
-   - Required inputs:
-     - `file_ids` (string[], 1 to 10): File ids from the `files` of messages
-   - Optional inputs:
-     - `full` (boolean, default: false): Return images as uploaded, without it they come as the copy of up to 1024 pixels Slack keeps, each row saying which in `resolution`, `1024px` or `original`
-     - `save` (boolean, default: false): Save each file to `SLACK_FILES_DIR` instead of returning its content
-     - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
-   - Returns: `{ files, hasMore, nextFileIds, notice }`
+
+- Get files attached to messages, inline or saved locally, the bot token stays in the server
+- Required inputs:
+  - `file_ids` (string[], 1 to 10): File ids from the `files` of messages
+- Optional inputs:
+  - `full` (boolean, default: false): Return images as uploaded, without it they come as the copy of up to 1024 pixels Slack keeps, each row saying which in `resolution`, `1024px` or `original`
+  - `save` (boolean, default: false): Save each file to `SLACK_FILES_DIR` instead of returning its content
+  - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
+- Returns: `{ files, hasMore, nextFileIds, notice }`
 
 13. `get_message_link`
 
