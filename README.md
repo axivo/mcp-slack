@@ -454,7 +454,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `user_id` (string): User id
     - Optional inputs:
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
-    - Returns: `{ deleted, displayName, fields, imageOriginal, imageUrl, isBot, mention, name, pronouns, realName, startDate, statusEmoji, statusExpiration, statusText, timezone, title, userId }`
+    - Returns: `{ deleted, displayName, doNotDisturbUntil, fields, imageOriginal, imageUrl, isBot, mention, name, presence, pronouns, realName, startDate, statusEmoji, statusExpiration, statusText, timezone, title, userId }`
 
 19. `get_users`
     - List the users of the workspace

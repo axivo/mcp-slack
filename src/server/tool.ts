@@ -1181,6 +1181,7 @@ export class McpTool {
       outputSchema: z.object({
         deleted: z.boolean().describe('True when the account is deactivated'),
         displayName: z.string().describe('Display name'),
+        doNotDisturbUntil: z.string().optional().describe('When Do Not Disturb ends, in their own time, present while it is on'),
         fields: z.array(z.object({
           label: z.string().describe('Field name chosen by the workspace, e.g. `Location`'),
           value: z.string().describe('What they wrote')
@@ -1190,6 +1191,7 @@ export class McpTool {
         isBot: z.boolean().describe('True for a bot user'),
         mention: z.string().describe('Mention ready to paste in a message, e.g. `<@U048H1HBZD4>`'),
         name: z.string().describe('User name'),
+        presence: z.enum(['active', 'away']).optional().describe('Whether they are at a device with Slack now, absent when Slack gives none'),
         pronouns: z.string().describe('Pronouns, e.g. `they/them`'),
         realName: z.string().describe('Real name'),
         startDate: z.string().describe('Day they joined their organization, e.g. `2025-08-11`'),
@@ -1207,6 +1209,8 @@ export class McpTool {
       },
       _meta: {
         usage: [
+          'A `doNotDisturbUntil` means Slack holds their notifications until then, a mention waits',
+          'A `presence` of `active` says they are at a device with Slack, not that they read a given post',
           'A status can show your collaborator is away',
           'The `fields` are the ones the workspace defined, like a location or a team, so they differ from one workspace to another',
           'The `pronouns` are how they ask to be referred to',

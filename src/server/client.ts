@@ -648,12 +648,14 @@ type UploadUrlResult = {
 type UserProfileRow = {
   deleted: boolean;
   displayName: string;
+  doNotDisturbUntil?: string;
   fields: ProfileFieldRow[];
   imageOriginal: string;
   imageUrl: string;
   isBot: boolean;
   mention: string;
   name: string;
+  presence?: 'active' | 'away';
   pronouns: string;
   realName: string;
   startDate: string;
@@ -1615,6 +1617,26 @@ export class Client {
   }
 
   /**
+   * Says whether a person is at a device with Slack
+   *
+   * A failed read leaves the profile without it, with a warning.
+   *
+   * @private
+   * @param {string} userId - User id
+   * @param {AbortSignal} [signal] - Cancellation signal
+   * @returns {Promise<'active' | 'away' | undefined>} Presence, `undefined` when Slack gives none
+   */
+  private async getPresence(userId: string, signal?: AbortSignal): Promise<'active' | 'away' | undefined> {
+    try {
+      const data = await this.request<SlackResponse & { presence?: string }>('users.getPresence', 'GET', { user: userId }, signal);
+      return data.presence === 'active' || data.presence === 'away' ? data.presence : undefined;
+    } catch (error) {
+      console.error('Presence not read:', error instanceof Error ? error.message : error);
+      return undefined;
+    }
+  }
+
+  /**
    * Reads what only the profile of a user holds
    *
    * The custom fields of the workspace, the pronouns and the start date.
@@ -1652,6 +1674,31 @@ export class Client {
         throw error;
       }
       return { fields: [], pronouns: '', startDate: '' };
+    }
+  }
+
+  /**
+   * Gives when Do Not Disturb ends for a person who has it on now
+   *
+   * It is on while a snooze runs, or inside the next scheduled window. A
+   * failed read, like an app without `dnd:read`, gives nothing, with a warning.
+   *
+   * @private
+   * @param {string} userId - User id
+   * @param {AbortSignal} [signal] - Cancellation signal
+   * @returns {Promise<number | undefined>} End as Unix seconds, `undefined` when it is off or not known
+   */
+  private async getQuietEnd(userId: string, signal?: AbortSignal): Promise<number | undefined> {
+    try {
+      const data = await this.request<SlackResponse & { dnd_enabled?: boolean; next_dnd_end_ts?: number; next_dnd_start_ts?: number; snooze_enabled?: boolean; snooze_endtime?: number }>('dnd.info', 'GET', { user: userId }, signal);
+      const now = Date.now() / 1000;
+      if (data.snooze_enabled && (data.snooze_endtime ?? 0) > now) {
+        return data.snooze_endtime;
+      }
+      return data.dnd_enabled && (data.next_dnd_start_ts ?? 0) <= now && (data.next_dnd_end_ts ?? 0) > now ? data.next_dnd_end_ts : undefined;
+    } catch (error) {
+      console.error('Do Not Disturb not read:', error instanceof Error ? error.message : error);
+      return undefined;
     }
   }
 
@@ -3549,15 +3596,19 @@ export class Client {
     const user = this.getUser(info);
     const expiration = info.profile?.status_expiration ?? 0;
     const profile = await this.getProfileFields(userId, signal);
+    const quiet = await this.getQuietEnd(userId, signal);
+    const presence = await this.getPresence(userId, signal);
     return {
       deleted: user.deleted,
       displayName: user.displayName,
+      ...(quiet ? { doNotDisturbUntil: Time.toLocal(new Date(quiet * 1000), Client.getZone(user.timezone)) ?? '' } : {}),
       fields: profile.fields,
       imageOriginal: info.profile?.image_original ?? '',
       imageUrl: info.profile?.image_512 ?? '',
       isBot: user.isBot,
       mention: user.mention,
       name: user.name,
+      ...(presence ? { presence } : {}),
       pronouns: profile.pronouns,
       realName: user.realName,
       startDate: profile.startDate,

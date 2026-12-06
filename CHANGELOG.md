@@ -9,6 +9,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
+- `get_user_profile` returns `presence`, and `doNotDisturbUntil` while Do Not Disturb is on, with the new bot scope `dnd:read`
 - A shared push setting of the wrong form is neither saved by `update` nor used, with a warning that says what it has to be
 - The top-level keys of every tool result are in alphabetical order, the ones the server adds included
 - Shared settings in the database: `update` saves every Slack setting of its environment that the database does not have, except the two needed to reach the database and the folder for downloaded files, and a server with none of its own reads them. Tokens are kept in Supabase Vault, and `get_setting` and `set_setting` are the only way to them
