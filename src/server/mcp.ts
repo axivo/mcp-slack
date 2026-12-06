@@ -1510,7 +1510,7 @@ export class Mcp {
     const version = await this.client.getDatabaseVersion();
     const database = { database: { latest: this.client.getLatest(), ...(version === undefined ? {} : { version }) } };
     const unheard = this.client.getUnheard();
-    return this.structured({ ...(unheard ? { setup: unheard } : {}), ...database, first: this.tool.getFirstSteps(args.subagent !== undefined), habits: this.habits, hostname: this.client.getComputer().name, ...identity, product: this.host, ...status, tools: this.getToolDefinitions(tools) }, 1);
+    return this.structured({ ...(unheard ? { setup: unheard } : {}), ...database, first: this.tool.getFirstSteps(args.subagent !== undefined), habits: this.habits, hostname: this.client.getComputer().name, ...identity, product: this.host, ...status, tools: this.getToolDefinitions(tools) }, true);
   }
 
   /**
@@ -1774,15 +1774,32 @@ export class Mcp {
    *
    * @private
    * @param {object} output - Structured output payload
-   * @param {number} [indent] - Spaces that put each value on its own line, for a result a host saves to a file
+   * @param {boolean} [lines] - Whether to break the text into a line for each key and list item, for a result a host saves to a file
    * @returns {object} CallToolResult with both text content and structuredContent
    */
-  private structured<T extends Record<string, unknown>>(output: T, indent?: number): { content: { type: 'text'; text: string }[]; structuredContent: T } {
+  private structured<T extends Record<string, unknown>>(output: T, lines = false): { content: { type: 'text'; text: string }[]; structuredContent: T } {
     const sorted = Object.fromEntries(Object.entries(output).sort(([a], [b]) => (a < b ? -1 : 1))) as T;
     return {
-      content: [{ type: 'text', text: JSON.stringify(sorted, null, indent) }],
+      content: [{ type: 'text', text: lines ? Mcp.getLines(sorted) : JSON.stringify(sorted) }],
       structuredContent: sorted
     };
+  }
+
+  /**
+   * Writes a result as JSON with a line for each key and for each item of a list
+   *
+   * It can then be read in parts, at the cost of a character a line, where an
+   * indented text would grow by a third.
+   *
+   * @private
+   * @static
+   * @param {Record<string, unknown>} output - Result with its keys in order
+   * @returns {string} JSON text
+   */
+  private static getLines(output: Record<string, unknown>): string {
+    const entries = Object.entries(output).filter(([, value]) => value !== undefined);
+    const lines = entries.map(([key, value]) => `${JSON.stringify(key)}:${Array.isArray(value) ? `[\n${value.map((item) => JSON.stringify(item)).join(',\n')}\n]` : JSON.stringify(value)}`);
+    return `{\n${lines.join(',\n')}\n}`;
   }
 
   /**

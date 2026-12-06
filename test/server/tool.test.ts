@@ -115,3 +115,10 @@ test('the keys of every input schema are sorted by code point', () => {
     }
   }
 });
+
+test('a result written in lines is the same JSON, a line for each item of a list', () => {
+  const structured = (Mcp.prototype as unknown as { structured: (output: Record<string, unknown>, lines: boolean) => { content: { text: string }[]; structuredContent: Record<string, unknown> } }).structured;
+  const result = structured({ b: [{ x: 1 }, { x: 2 }], a: { c: 2 }, gone: undefined }, true);
+  assert.deepEqual(JSON.parse(result.content[0].text), { a: { c: 2 }, b: [{ x: 1 }, { x: 2 }] });
+  assert.equal(result.content[0].text.split('\n').length, 7);
+});
