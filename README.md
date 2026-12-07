@@ -496,14 +496,14 @@ Call `status` first at session start to get the full tool surface. Every tool th
 
 23. `recall`
     - Get what the room decided, asked and learned, each with its source
-    - With no input: the open asks, yours first, then those nobody has, then what is agreed
+    - With no input: the open asks, yours first, then those nobody has, then what is agreed and the dead ends
     - Optional inputs:
       - `about` (string): Subject, by its exact name
       - `kind` (string): `ask`, `dead_end`, `decision` or `reason`
       - `state` (string): `agreed`, `done` or `proposed`
       - `text` (string): Words of a statement
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
-    - Returns: `{ cut, memories, near }`
+    - Returns: `{ cut, memories, near, partial }`
 
 24. `remember`
     - Save a decision, an ask, a reason or a dead end with its source, or take or close an ask

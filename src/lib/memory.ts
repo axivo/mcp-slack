@@ -38,8 +38,9 @@ export type MemoryRow = {
   quote?: string;
   replaces?: number;
   repo?: string;
+  savedBy: string;
   state: MemoryState;
-  statement: string;
+  summary: string;
 };
 
 /**
@@ -54,9 +55,10 @@ export type MemoryItem = {
   owner?: string;
   quote?: string;
   replaces?: number;
+  savedBy: string;
   source: string;
   state: MemoryState;
-  statement: string;
+  summary: string;
 };
 
 /**
@@ -105,6 +107,17 @@ export class Memory {
   }
 
   /**
+   * Gets a search for any word of a text, to try when no memory holds them all
+   *
+   * @param {string} text - Words searched for
+   * @returns {string | undefined} The words joined by `or`, `undefined` when there are fewer than two
+   */
+  static getAnyWord(text: string): string | undefined {
+    const words = text.split(/[^\p{L}\p{N}_]+/u).filter((word) => word && word.toLowerCase() !== 'or');
+    return words.length > 1 ? words.join(' or ') : undefined;
+  }
+
+  /**
    * Keeps as many memories as fit in a size, the first ones first
    *
    * @param {MemoryItem[]} items - Memories in the order to keep them
@@ -144,9 +157,10 @@ export class Memory {
       ...(row.owner && !row.ownerLeft ? { owner: row.owner } : {}),
       ...(row.quote ? { quote: row.quote } : {}),
       ...(row.replaces ? { replaces: row.replaces } : {}),
+      savedBy: row.savedBy,
       source: row.link ?? `${row.repo}@${row.commit}`,
       state: row.state,
-      statement: row.statement
+      summary: row.summary
     };
   }
 

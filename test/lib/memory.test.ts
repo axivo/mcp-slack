@@ -19,8 +19,9 @@ const row = {
   link: 'https://example.slack.com/archives/C1/p1',
   owner: 'Claude@1a2b3c4d',
   peer: 'collaborator' as const,
+  savedBy: 'Claude@1a2b3c4d',
   state: 'proposed' as const,
-  statement: 'Remove the line'
+  summary: 'Remove the line'
 };
 
 describe('Memory', () => {
@@ -35,6 +36,12 @@ describe('Memory', () => {
     assert.equal(Memory.checkQuote('remove   it\neverywhere', 'Sure, remove it everywhere.'), 'remove it everywhere');
     assert.throws(() => Memory.checkQuote('keep it', 'Sure, remove it everywhere.'), TypeError);
     assert.throws(() => Memory.checkQuote('  ', 'Sure'), TypeError);
+  });
+
+  test('searches for any word only when there are several', () => {
+    assert.equal(Memory.getAnyWord('mention notify'), 'mention or notify');
+    assert.equal(Memory.getAnyWord('mention'), undefined);
+    assert.equal(Memory.getAnyWord('this or that'), 'this or that');
   });
 
   test('gives the title of a thread with no Markdown marks', () => {

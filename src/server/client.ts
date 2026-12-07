@@ -3177,7 +3177,8 @@ export class Client {
    * A memory that a later one replaced is left out, except an agreed one that
    * is not an ask, which stays until a later one in its chain is agreed too. With no filter
    * the open asks come first, those of the viewer, then those nobody has,
-   * then the others, and after them what is agreed, the newest first. An
+   * then the others, and after them what is agreed and the dead ends, the
+   * newest first. An
    * owner agent not seen for `memoryOwnerDays` has left.
    *
    * @param {MemoryFilter} filter - Subject, kind, state or words, and the reader prefix of who asks
@@ -3187,7 +3188,7 @@ export class Client {
   async getMemories(filter: MemoryFilter): Promise<MemoryRow[]> {
     const sql = this.getKept();
     const bare = !filter.about && !filter.kind && !filter.state && !filter.text;
-    const rows = await sql<{ about: string[]; author: string; commit_hash: string | null; created_at: Date; id: string; kind: MemoryKind; link: string | null; owner: string | null; owner_left: boolean; peer: MemoryPeer; quote: string | null; replaces: string | null; repo: string | null; state: MemoryState; body: string }[]>`
+    const rows = await sql<{ about: string[]; author: string; commit_hash: string | null; created_at: Date; id: string; kind: MemoryKind; link: string | null; owner: string | null; owner_left: boolean; peer: MemoryPeer; quote: string | null; replaces: string | null; repo: string | null; saved_by: string; state: MemoryState; body: string }[]>`
       with recursive later (root, id) as (
         select replaces, id from memory where team_id = ${this.teamId} and replaces is not null
         union all
@@ -3200,7 +3201,7 @@ export class Client {
         from memory m
         where m.team_id = ${this.teamId}
       )
-      select s.author, s.body, c.commit_hash, s.created_at, s.id, s.kind, c.link, s.owner, s.owner_left, s.peer, s.quote, s.replaces, c.repo, s.state,
+      select s.author, s.body, c.commit_hash, s.created_at, s.id, s.kind, c.link, s.owner, s.owner_left, s.peer, s.quote, s.replaces, c.repo, s.saved_by, s.state,
         array(select n.name from memory_node mn join node n on n.id = mn.node where mn.memory = s.id order by n.name) as about
       from standing s
       join source c on c.id = s.source
@@ -3208,7 +3209,7 @@ export class Client {
           exists (select 1 from later l where l.root = s.id)
           and (s.kind = 'ask' or s.state <> 'agreed' or exists (select 1 from later l join memory x on x.id = l.id where l.root = s.id and x.peer = 'collaborator' and x.quote is not null))
         )
-        and (not ${bare} or (s.kind = 'ask' and s.state <> 'done') or s.state = 'agreed')
+        and (not ${bare} or (s.kind = 'ask' and s.state <> 'done') or s.state = 'agreed' or s.kind = 'dead_end')
         and (${filter.about ?? null}::text is null or exists (select 1 from memory_node mn join node n on n.id = mn.node where mn.memory = s.id and lower(n.name) = lower(${filter.about ?? null})))
         and (${filter.kind ?? null}::text is null or s.kind::text = ${filter.kind ?? null})
         and (${filter.state ?? null}::text is null or s.state = ${filter.state ?? null})
@@ -3236,8 +3237,9 @@ export class Client {
       ...(row.quote ? { quote: row.quote } : {}),
       ...(row.replaces ? { replaces: Number(row.replaces) } : {}),
       ...(row.repo ? { repo: row.repo } : {}),
+      savedBy: row.saved_by,
       state: row.state,
-      statement: row.body
+      summary: row.body
     }));
   }
 

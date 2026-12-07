@@ -1413,7 +1413,12 @@ export class Mcp {
    */
   private async handleRecall(args: Input<'recall'>) {
     const viewer = `Claude@${this.getCalendarSession(args.uuid, 'recall').slice(0, 8)}`;
-    const rows = await this.client.getMemories({ about: args.about, kind: args.kind, state: args.state, text: args.text, viewer });
+    const filter = { about: args.about, kind: args.kind, state: args.state, text: args.text, viewer };
+    let rows = await this.client.getMemories(filter);
+    const any = rows.length === 0 && args.text ? Memory.getAnyWord(args.text) : undefined;
+    if (any) {
+      rows = await this.client.getMemories({ ...filter, text: any });
+    }
     const items = rows.map((row) => Memory.getItem(row, Date.now()));
     const memories = Memory.getFitting(items, Mcp.recallChars);
     const missed = args.about ?? args.text;
@@ -1421,7 +1426,8 @@ export class Mcp {
     return this.structured({
       ...(memories.length < items.length ? { cut: `Showing ${memories.length} of ${items.length}, pass \`about\`, \`kind\` or \`text\` to get fewer` } : {}),
       memories,
-      ...(near.length ? { near } : {})
+      ...(near.length ? { near } : {}),
+      ...(any && memories.length ? { partial: 'No memory holds every word of `text`, these hold some' } : {})
     });
   }
 
