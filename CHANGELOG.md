@@ -221,6 +221,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- The message of `share_file` is formatted as a post is, a heading and a divider included
 - A closed output pipe ends the server with code 0, the handler said it continued
 - An empty line inside a quote is kept, Slack dropped it and joined the quoted paragraphs
 - Markdown links render as links, `parse: 'full'` made Slack escape them into plain text

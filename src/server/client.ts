@@ -4354,6 +4354,11 @@ export class Client {
    * posted to the URL by the agent. With a `path` the server uploads the file
    * itself first, see `getUploadedFile`. Slack shows it only after this call.
    *
+   * The message goes as a Markdown block, so a heading, a divider and a list
+   * show as they do in a post. Slack ignores `blocks` beside an
+   * `initial_comment`, so there is none. A text too long is refused before
+   * anything is uploaded.
+   *
    * @param {UploadOptions} options - Channel, optional thread, file id and the message
    * @param {AbortSignal} [signal] - Cancellation signal
    * @returns {Promise<UploadResult>} File id and where the file was shared
@@ -4362,13 +4367,14 @@ export class Client {
     if ((options.fileId === undefined) === (options.path === undefined)) {
       throw new TypeError('Give the `path` of a file on the machine where the server runs, or the `file_id` of a file you uploaded, one of the two');
     }
+    const text = this.getPost(options.text);
     const fileId = options.fileId ?? (await this.getUploadedFile(options.path ?? '', options.name, signal));
-    const sent = await this.getChannelLinks(options.text, signal);
+    const sent = await this.getChannelLinks(text, signal);
     const after = Math.floor(Date.now() / 1000) - 30;
     await this.request<SlackResponse>(
       'files.completeUploadExternal',
       'POST',
-      { channel_id: options.channelId, files: [{ id: fileId }], initial_comment: sent.text, thread_ts: options.threadTs },
+      { blocks: [{ text: sent.text, type: 'markdown' }], channel_id: options.channelId, files: [{ id: fileId }], thread_ts: options.threadTs },
       signal
     );
     const result: UploadResult = { channel: options.channelId, fileId };
