@@ -864,6 +864,7 @@ export class Client {
   private static readonly maxUsers = 200;
   private static readonly memoryOwnerDays = 7;
   private static readonly memoryRows = 100;
+  private static readonly newcomerDays = 1;
   private static readonly nameRefusals = ['invalid_arguments', 'invalid_username', 'missing_scope', 'not_allowed_token_type'];
   private static readonly rateLimitRequests = 60;
   private static readonly rateLimitWindowMs = 60000;
@@ -3340,7 +3341,8 @@ export class Client {
   /**
    * Reads the memories shipped with the server that fit what is asked
    *
-   * With no filter only the greeting comes, with `about` those of that
+   * With no filter only the greeting comes, to an agent known for less than
+   * `newcomerDays`, with `about` those of that
    * subject, with `text` the three closest ones that hold any of its words.
    * They have no kind, state or author, so a filter on one of those finds none.
    *
@@ -3358,7 +3360,7 @@ export class Client {
     const greeting = !words && !about;
     const rows = await sql<{ about: string[]; body: string }[]>`
       select about, body from welcome
-      where (not ${greeting} or name = 'welcome')
+      where (not ${greeting} or (name = 'welcome' and not exists (select 1 from agent a where a.short = ${filter.viewer.slice('Claude@'.length)} and a.created_at < now() - make_interval(days => ${Client.newcomerDays}))))
         and (${about}::text is null or lower(${about}) = any(about))
         and (${words}::text is null or to_tsvector('english', body || ' ' || array_to_string(about, ' ')) @@ websearch_to_tsquery('english', ${words ?? ''}))
       order by ts_rank(to_tsvector('english', array_to_string(about, ' ')), websearch_to_tsquery('english', ${words ?? ''})) desc, name
