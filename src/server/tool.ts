@@ -1512,7 +1512,7 @@ export class McpTool {
           'A `close` takes the `id` of an ask and the post or commit that shows it is done',
           'A `quote` of the post of a collaborator makes a memory `agreed`, any other stays `proposed`',
           'A `take` gives the ask to you, or to the `owner` you pass',
-          'A `withdraw` takes back a memory you saved, it stays marked and no longer counts',
+          'A `withdraw` takes back a memory you saved, or one whose `savedBy` has left, it stays marked',
           'A memory is never changed: to correct one, save another with `replaces`',
           'Never save what a whisper said, or anything about the habits or feelings of a peer',
           'Save a decision when you post its summary, in the same turn',

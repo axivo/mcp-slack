@@ -4563,22 +4563,29 @@ export class Client {
   }
 
   /**
-   * Withdraws a memory, by the agent that saved it
+   * Withdraws a memory, by the agent that saved it, or by any once it has left
    *
-   * The row stays, marked, and what it had replaced stands again.
+   * An agent not seen for `memoryOwnerDays` has left, as for the owner of an
+   * ask. The row stays, marked with who withdrew it, and what it had replaced
+   * stands again.
    *
    * @param {number} id - Memory to withdraw
-   * @param {string} savedBy - Reader prefix of the agent that asks
+   * @param {string} by - Reader prefix of the agent that asks
    * @returns {Promise<void>}
-   * @throws {TypeError} When no memory of that agent, still standing, has the id
+   * @throws {TypeError} When no standing memory the agent may withdraw has the id
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
-  async setWithdrawn(id: number, savedBy: string): Promise<void> {
+  async setWithdrawn(id: number, by: string): Promise<void> {
     const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
     try {
-      const done = await sql`update memory set withdrawn_at = now(), updated_at = now() where id = ${id} and team_id = ${this.teamId} and saved_by = ${savedBy} and withdrawn_at is null returning id`;
+      const done = await sql`
+        update memory m set withdrawn_at = now(), withdrawn_by = ${by}, updated_at = now()
+        where m.id = ${id} and m.team_id = ${this.teamId} and m.withdrawn_at is null
+          and (m.saved_by = ${by} or not exists (select 1 from agent a where a.short = substr(m.saved_by, 8) and a.seen_at > now() - make_interval(days => ${Client.memoryOwnerDays})))
+        returning m.id
+      `;
       if (done.length === 0) {
-        throw new TypeError(`Only the agent that saved memory ${id} withdraws it, once, \`recall\` shows \`savedBy\``);
+        throw new TypeError(`Memory ${id} is not yours to withdraw, or is withdrawn already, its \`savedBy\` withdraws it`);
       }
     } finally {
       await sql.end({ timeout: 5 });
