@@ -2210,7 +2210,7 @@ export class Client {
         const answered = Failure.getAnswered(endpoint, code, writes, (data as { needed?: string }).needed) ?? `Slack '${endpoint}' failed: ${code}${writes ? ', nothing was done' : ''}`;
         throw this.getCoded(new Error(`${answered}${Failure.isOutage(code) ? await this.getIncident() : ''}`), code);
       }
-      const message = `${Client.hints[code]} (Slack '${endpoint}': ${code})`;
+      const message = `${Client.hints[code]} (Slack '${endpoint}': ${code}${writes ? ', nothing was done' : ''})`;
       throw this.getCoded(Client.inputCodes.includes(code) ? new TypeError(message) : new Error(message), code);
     }
     if (endpoint === 'conversations.history' || endpoint === 'conversations.replies') {
