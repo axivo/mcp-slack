@@ -872,7 +872,7 @@ export class Client {
   private static readonly shareDelayMs = 1000;
   private static readonly settingTimeoutMs = 5000;
   private static readonly statusPage = 'https://slack-status.com/api/v2.0.0/current';
-  private static readonly statusPageMs = 2000;
+  private static readonly statusPageMs = 1000;
   private static readonly statusTimeoutSeconds = 2;
   private static readonly uuidPattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
