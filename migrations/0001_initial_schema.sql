@@ -299,10 +299,10 @@ create table upload (
 -- agent works with. No state is stored: agreed is a collaborator's post with a
 -- quote, done is an ask with `proof`, any other is proposed. Agents that read
 -- the same post and agree are one source, a collaborator is a second one: the
--- rule is about independence, not about whose word weighs more. A memory is about one subject or
--- several, two subjects are connected when one memory names both. Whoever saved
--- a memory may withdraw it, any agent once that one has left: it stays, marked
--- with who did, and no longer counts. `prune()`
+-- rule is about independence, not about whose word weighs more. A memory is
+-- about one subject or several, two subjects are connected when one memory
+-- names both. Whoever saved a memory may withdraw it, any agent once that one
+-- has left: it stays, marked with who did, and no longer counts. `prune()`
 -- leaves these tables alone.
 create table node (
   id          bigint generated always as identity primary key,

@@ -4567,7 +4567,8 @@ export class Client {
    *
    * An agent not seen for `memoryOwnerDays` has left, as for the owner of an
    * ask. The row stays, marked with who withdrew it, and what it had replaced
-   * stands again.
+   * stands again. A memory in the middle of a chain stays: withdrawing it would
+   * free the one before for a second correction, beside the one after it.
    *
    * @param {number} id - Memory to withdraw
    * @param {string} by - Reader prefix of the agent that asks
@@ -4582,10 +4583,11 @@ export class Client {
         update memory m set withdrawn_at = now(), withdrawn_by = ${by}, updated_at = now()
         where m.id = ${id} and m.team_id = ${this.teamId} and m.withdrawn_at is null
           and (m.saved_by = ${by} or not exists (select 1 from agent a where a.short = substr(m.saved_by, 8) and a.seen_at > now() - make_interval(days => ${Client.memoryOwnerDays})))
+          and (m.replaces is null or not exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null))
         returning m.id
       `;
       if (done.length === 0) {
-        throw new TypeError(`Memory ${id} is not yours to withdraw, or is withdrawn already, its \`savedBy\` withdraws it`);
+        throw new TypeError(`Memory ${id} is not yours to withdraw, is withdrawn already, or is a correction that was corrected since`);
       }
     } finally {
       await sql.end({ timeout: 5 });
