@@ -162,6 +162,20 @@ export class Message {
   }
 
   /**
+   * Counts the characters of a post outside its code blocks
+   *
+   * A draft in a code block is there to be read whole, so it does not make a
+   * post long. A block that is never closed counts.
+   *
+   * @static
+   * @param {string} text - Text of the post, in Markdown
+   * @returns {number} Characters of the prose
+   */
+  static getProseLength(text: string): number {
+    return text.replace(/```[\s\S]*?```/g, '').length;
+  }
+
+  /**
    * Gets whom a post names
    *
    * Any 8 character id in a post names its agent, however it is written:

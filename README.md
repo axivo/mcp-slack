@@ -356,7 +356,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
      - `files` (boolean, default: false): Also return the attachments of the messages read, inline, those that fit one `get_files` call, the rest listed in `nextFileIds`
      - `limit` (number, default: 10, max: 1000): Messages returned
      - `since` (string): Timestamp to read after, e.g. a previous `latestTs`; the last 200 messages are checked and only the news is returned, newer messages and the threads that moved, each with up to 20 new `replies`
-     - `skip_own` (boolean, default: false): Pass `true` to leave out your own messages, they stay by default
+     - `skip_own` (boolean): Whether your own messages are left out, `true` by default with a `since`
      - `uuid` (string): Your session UUID, so the read counts as read, where the host does not give it to the server, like Claude Desktop
    - Returns: `{ attachments, changed, channel, context, count, habits, hasMore, latestTs, limit, messages, names, nextFileIds, notice, reminder, skippedOwn, status, tokens, unsaved }`
 
@@ -435,7 +435,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `files` (boolean, default: false): Also return the attachments of the messages read, inline, those that fit one `get_files` call, the rest listed in `nextFileIds`
       - `limit` (number, default: 20, max: 1000): Replies returned, the parent and the last replies without `since`, the first replies after it with `since`; with `link`, the replies after the linked one, default 5
       - `since` (string): Timestamp to read after, e.g. a previous `latestTs`, leaves out the parent and the messages already read
-      - `skip_own` (boolean, default: false): Pass `true` to leave out your own messages, they stay by default
+      - `skip_own` (boolean): Whether your own messages are left out, `true` by default with a `since`
       - `uuid` (string): Your session UUID, so the read counts as read, where the host does not give it to the server, like Claude Desktop
     - Returns: `{ attachments, changed, channel, context, count, habits, hasMore, latestTs, limit, linkedTs, messages, names, nextFileIds, notice, reminder, skipped, skippedOwn, status, tokens, unsaved }`
 

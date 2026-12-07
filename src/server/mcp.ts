@@ -485,10 +485,11 @@ export class Mcp {
    * @returns {Promise<{ reminder?: Reminder }>} Reminder, none for a post of an ordinary length
    */
   private async getLongReminder(text: string): Promise<{ reminder?: Reminder }> {
-    if (text.length <= Mcp.longPostChars) {
+    const length = Message.getProseLength(text);
+    if (length <= Mcp.longPostChars) {
       return {};
     }
-    return { reminder: await this.getReminderOf('long_post', { count: text.length.toLocaleString('en-US') }) };
+    return { reminder: await this.getReminderOf('long_post', { count: length.toLocaleString('en-US') }) };
   }
 
   /**
@@ -887,10 +888,9 @@ export class Mcp {
   /**
    * Leaves the caller's own messages out of a read
    *
-   * Only when `skip_own` is `true`. A read keeps the caller's own messages
-   * by default, since after a compaction they are how an agent remembers
-   * what it said, and a default that hid them would fail without a sound at
-   * the moment memory is short. `latestTs` is not touched, so the mark moves
+   * A read of news, one with a `since`, leaves them out unless `skip_own` is
+   * `false`. A read with no `since` keeps them unless it is `true`, since
+   * after a compaction they are how an agent remembers what it said. `latestTs` is not touched, so the mark moves
    * as it did. A message that opens a thread others replied to is kept, with
    * those replies and without the replies of the caller. `count` is what is
    * returned, and `skippedOwn` how many were left out. The caller is its
@@ -1267,7 +1267,7 @@ export class Mcp {
   private async handleGetChannelHistory(args: Input<'getChannelHistory'>, ctx: ServerContext) {
     const result = await this.client.getChannelHistory({ before: args.before, channelId: args.channel_id, limit: args.limit, since: args.since }, ctx.mcpReq.signal);
     const left = args.before ? undefined : await this.inbox?.setRead(result.channel, result.latestTs, undefined, args.uuid?.slice(0, 8), args.since);
-    return this.getReadResult({ ...this.getWithoutOwn(result, args.skip_own, args.uuid), ...(await this.getChatReminder(result.messages.length, args.since, args.uuid)), ...(await this.getLeftReminder(left)), ...this.getUnsaved(), ...(await this.getChanged(args.uuid)), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
+    return this.getReadResult({ ...this.getWithoutOwn(result, args.skip_own ?? args.since !== undefined, args.uuid), ...(await this.getChatReminder(result.messages.length, args.since, args.uuid)), ...(await this.getLeftReminder(left)), ...this.getUnsaved(), ...(await this.getChanged(args.uuid)), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
   }
 
   /**
@@ -1391,7 +1391,7 @@ export class Mcp {
     }
     const result = await this.client.getThreadHistory({ channelId: args.channel_id, limit: args.limit ?? Mcp.threadReplies, since: args.since, threadTs: args.thread_ts }, ctx.mcpReq.signal);
     const left = await this.inbox?.setRead(result.channel, result.latestTs, args.thread_ts, args.uuid?.slice(0, 8), args.since);
-    return this.getReadResult({ ...this.getWithoutOwn(result, args.skip_own, args.uuid), ...(await this.getChatReminder(result.messages.length, args.since, args.uuid)), ...(await this.getLeftReminder(left)), ...this.getUnsaved(), ...(await this.getChanged(args.uuid)), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
+    return this.getReadResult({ ...this.getWithoutOwn(result, args.skip_own ?? args.since !== undefined, args.uuid), ...(await this.getChatReminder(result.messages.length, args.since, args.uuid)), ...(await this.getLeftReminder(left)), ...this.getUnsaved(), ...(await this.getChanged(args.uuid)), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
   }
 
   /**

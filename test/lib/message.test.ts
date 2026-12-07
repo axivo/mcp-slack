@@ -242,3 +242,9 @@ test('getReaders names Everyone by the word, in any case and anywhere', () => {
 test('getReaders keeps a subagent by its role, each reader once', () => {
   assert.deepEqual(Message.getReaders('**Code Reviewer@1a2b3c4d:** and 1a2b3c4d, 1a2b3c4d'), ['Code Reviewer@1a2b3c4d', 'Claude@1a2b3c4d']);
 });
+
+test('getProseLength leaves out a closed code block and keeps an open one', () => {
+  assert.equal(Message.getProseLength('ab```\nlong draft\n```cd'), 4);
+  assert.equal(Message.getProseLength('ab```open'), 9);
+});
+
