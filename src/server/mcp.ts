@@ -12,7 +12,6 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
-import { slackifyMarkdown } from 'slackify-markdown';
 import { z } from 'zod';
 import { Calendar } from '../lib/calendar.js';
 import { Habits, type HabitsSnapshot } from '../lib/habits.js';
@@ -353,7 +352,7 @@ export class Mcp {
   }
 
   /**
-   * Prepares Markdown for the `markdown_text` argument of Slack
+   * Prepares Markdown for `markdown_text` and for a `markdown` block of Slack
    *
    * Slack formats the Markdown itself, lists included, and keeps `<@id>`
    * user mentions live. Every `<!` is escaped, so a typed `<!here>`,
@@ -722,24 +721,6 @@ export class Mcp {
     }
     lines.push('', `> ${await this.inbox.getTag(agent)} \u25cb ${agent}${role ? ` \u25cb ${role} \u25cb ${id}` : ''}`);
     return lines.join('\n');
-  }
-
-  /**
-   * Converts Markdown to Slack formatting for the comment of a shared file
-   *
-   * The upload method takes no `markdown_text`, so the comment is converted.
-   *
-   * `slackify-markdown` escapes `&`, `<` and `>` in plain text but passes
-   * Slack markup through, so a typed `<!here>`, `<!channel>` or
-   * `<!everyone>` would still notify the whole channel. Every `<!` is
-   * escaped, so only links and `<@id>` user mentions stay live.
-   *
-   * @private
-   * @param {string} markdown - Text in Markdown
-   * @returns {string} Text in Slack formatting
-   */
-  private getSlackText(markdown: string): string {
-    return slackifyMarkdown(markdown).replace(/<!/g, '&lt;!');
   }
 
   /**
@@ -1537,7 +1518,7 @@ export class Mcp {
         fileId: args.file_id,
         name: args.name,
         path: args.path,
-        text: this.getSlackText(await this.getSigned(args.text, this.getAuthor(args.uuid))),
+        text: this.getMarkdown(await this.getSigned(args.text, this.getAuthor(args.uuid))),
         threadTs: args.thread_ts
       },
       ctx.mcpReq.signal

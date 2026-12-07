@@ -72,7 +72,7 @@ With the database down, a server that already has its settings still reads Slack
 │   └── migrations.test.ts            checks of the numbered migrations
 ├── CHANGELOG.md                      Keep a Changelog format, semver
 ├── LICENSE                           BSD-3-Clause
-├── package.json                      npm metadata, runtime deps: @modelcontextprotocol/server, postgres, slackify-markdown, zod
+├── package.json                      npm metadata, runtime deps: @modelcontextprotocol/server, postgres, zod
 ├── README.md                         user-facing install + tool reference
 ├── SECURITY.md                       threat model, bot token handling, supply-chain integrity policy
 └── tsconfig.json                     strict TypeScript, ES2022 target, NodeNext modules, no DOM
