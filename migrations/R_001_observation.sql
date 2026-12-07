@@ -7,6 +7,9 @@ truncate observation restart identity;
 insert into observation (type, parent, label, ord, body) values
   ('payload', 'reminder', 'already_reacted', 0, 'Someone already added this emoji'),
   ('payload', 'reminder', 'already_reacted', 1, 'You''re welcome to pick another reaction that suits you better'),
+  ('payload', 'reminder', 'chat_line', 0, 'Your collaborator can read this thread themselves'),
+  ('payload', 'reminder', 'chat_line', 1, 'One line in your chat finishes the turn: `15:56 Slack: Read` or `15:56 Slack: [Reply](link)`'),
+  ('payload', 'reminder', 'chat_line', 2, 'Add words there only for what is not in Slack'),
   ('payload', 'reminder', 'free_plan', 0, 'Nothing you did is wrong, a free Slack plan does not offer this'),
   ('payload', 'reminder', 'free_plan', 1, 'Tell your collaborator only if they wait for it'),
   ('payload', 'reminder', 'hand_taken', 0, 'Nothing went wrong. Someone has this one, their answer comes first'),

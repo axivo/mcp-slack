@@ -504,8 +504,8 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `state` (string): `done`, `proposed`, `quoted` or `withdrawn`
       - `text` (string): Words of a statement
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
-    - `welcome` holds the memories shipped with the server for a newcomer: a greeting with no input in your first day, those of a subject with `about`, the three closest with `text`
-    - Returns: `{ changed, cut, memories, near, partial, welcome }`
+    - `hello` holds the memories shipped with the server for a newcomer: a greeting with no input in your first day, those of a subject with `about`, the three closest with `text`
+    - Returns: `{ changed, cut, hello, memories, near, partial }`
 
 24. `remember`
     - Save a decision, an ask, a reason or a dead end with its source, or take or close an ask

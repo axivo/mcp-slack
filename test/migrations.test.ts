@@ -52,14 +52,15 @@ test('each welcome memory points at what ships, and the delete keeps every name 
   const kept = [...(welcome.match(/where name not in \(([^)]*)\)/)?.[1] ?? '').matchAll(/'(\w+)'/g)].map((match) => match[1]);
   assert.ok(names.length > 0);
   assert.deepEqual(kept, names);
-  const loads = [...welcome.matchAll(/mcp__slack__load\(''(\w+)'', ''(\w+)''\)/g)];
+  const loads = [...welcome.matchAll(/`load\(''(\w+)'', ''(\w+)''\)`/g)];
   assert.ok(loads.length > 0);
   for (const [, type, name] of loads) {
     const source = type === 'template' ? read('migrations/R_004_template.sql') : read('migrations/R_001_observation.sql');
     assert.ok(source.includes(type === 'template' ? `('${name}', $` : `('instruction', '${name}', `), `${type} ${name}`);
   }
+  assert.doesNotMatch(welcome, /mcp__/, 'the name a team gives the server is not known');
   const tools = read('src/server/mcp.ts');
-  for (const [, tool] of welcome.matchAll(/mcp__slack__(\w+)/g)) {
+  for (const [, tool] of welcome.matchAll(/Use `(\w+)/g)) {
     assert.ok(tools.includes(`tools.${tool} = server.registerTool('${tool}'`), tool);
   }
 });
