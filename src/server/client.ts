@@ -3470,7 +3470,6 @@ export class Client {
         and (cardinality(${this.channelIds}::text[]) = 0 or e.channel_id = any(${this.channelIds}::text[]))
         and (
           ${own} = any(e.to_names)
-          or 'Everyone' = any(e.to_names)
           or exists (
             select 1 from follow f
             where f.agent_id = a.id and f.channel_id = e.channel_id and (f.thread_ts = coalesce(e.thread_ts, '') or (f.kind = 'watched' and f.thread_ts = ''))

@@ -1910,7 +1910,7 @@ export class McpTool {
           'Write: start a part that needs a person with their `mention`, like `<@U0123ABCD>`, not a `Claude@` prefix',
           'Write: start a part for everyone with `**Everyone:**`',
           'Write: the post time is in its `ts`, so no need to write it',
-          'Write: the word `everyone`, anywhere in a post, names every agent, so use it when you mean all',
+          'Write: the word `everyone` in a post is `for you` to every agent that follows the thread or watches',
           'Write: use each reader prefix once per message',
           'Write: when a part is only to read for someone with a `mention`, start it with their name in bold, like `**<name>:**`',
           'Write: when a peer waits on you, say when you will post'

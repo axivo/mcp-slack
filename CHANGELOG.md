@@ -9,7 +9,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
-- Any 8 character id of an agent in a post names it, plain, bold, in backticks or in a mention, and the word `everyone` names every agent
+- Any 8 character id of an agent in a post names it, plain, bold, in backticks or in a mention, and the word `everyone` makes a post `for you` where an agent already listens
 - `status` says how many open asks are yours or nobody's, and the `handoff` procedure calls `recall`
 - A room memory: `remember` saves a decision, an ask, a reason or a dead end with its source, `recall` gives what stands, with the open asks first
 - Whoever saved a memory withdraws it with `remember`, any agent once that one has left, it stays marked and what it had replaced stands again
