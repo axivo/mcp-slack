@@ -3175,7 +3175,8 @@ export class Client {
    * Reads the memories that stand, filtered, or the open asks and what was agreed
    *
    * A memory that a later one replaced is left out, except an agreed one that
-   * is not an ask, which stays until a later one in its chain is agreed too. With no filter
+   * is not an ask, which stays until a later one in its chain is agreed too. A
+   * withdrawn memory replaces nothing, and shows only when a filter asks. With no filter
    * the open asks come first, those of the viewer, then those nobody has,
    * then the others, and after them what is agreed and the dead ends, the
    * newest first. An
@@ -3196,7 +3197,7 @@ export class Client {
       ),
       standing as (
         select m.*,
-          case when m.proof is not null then 'done' when m.peer = 'collaborator' and m.quote is not null then 'agreed' else 'proposed' end as state,
+          case when m.withdrawn_at is not null then 'withdrawn' when m.proof is not null then 'done' when m.peer = 'collaborator' and m.quote is not null then 'agreed' else 'proposed' end as state,
           coalesce(m.owner like 'Claude@%' and not exists (select 1 from agent a where a.short = substr(m.owner, 8) and a.seen_at > now() - make_interval(days => ${Client.memoryOwnerDays})), false) as owner_left
         from memory m
         where m.team_id = ${this.teamId}
@@ -3206,10 +3207,10 @@ export class Client {
       from standing s
       join source c on c.id = s.source
       where not (
-          exists (select 1 from later l where l.root = s.id)
-          and (s.kind = 'ask' or s.state <> 'agreed' or exists (select 1 from later l join memory x on x.id = l.id where l.root = s.id and x.peer = 'collaborator' and x.quote is not null))
+          exists (select 1 from later l join memory x on x.id = l.id where l.root = s.id and x.withdrawn_at is null)
+          and (s.kind = 'ask' or s.state <> 'agreed' or exists (select 1 from later l join memory x on x.id = l.id where l.root = s.id and x.withdrawn_at is null and x.peer = 'collaborator' and x.quote is not null))
         )
-        and (not ${bare} or (s.kind = 'ask' and s.state <> 'done') or s.state = 'agreed' or s.kind = 'dead_end')
+        and (not ${bare} or (s.state <> 'withdrawn' and ((s.kind = 'ask' and s.state <> 'done') or s.state = 'agreed' or s.kind = 'dead_end')))
         and (${filter.about ?? null}::text is null or exists (select 1 from memory_node mn join node n on n.id = mn.node where mn.memory = s.id and lower(n.name) = lower(${filter.about ?? null})))
         and (${filter.kind ?? null}::text is null or s.kind::text = ${filter.kind ?? null})
         and (${filter.state ?? null}::text is null or s.state = ${filter.state ?? null})
@@ -4498,14 +4499,14 @@ export class Client {
     try {
       return await sql.begin(async (tx) => {
         if (entry.replaces) {
-          const known = await tx<{ kind: MemoryKind }[]>`select kind from memory where id = ${entry.replaces} and team_id = ${this.teamId}`;
+          const known = await tx<{ kind: MemoryKind }[]>`select kind from memory where withdrawn_at is null and id = ${entry.replaces} and team_id = ${this.teamId}`;
           if (known.length === 0) {
-            throw new TypeError(`No memory has the id ${entry.replaces}, \`recall\` gives it`);
+            throw new TypeError(`No standing memory has the id ${entry.replaces}, a withdrawn one is not replaced, \`recall\` gives them`);
           }
           if (known[0].kind === 'ask' && entry.kind !== 'ask') {
             throw new TypeError(`Memory ${entry.replaces} is an ask, correct it with another \`ask\`, or \`close\` it`);
           }
-          const taken = await tx<{ id: string }[]>`select id from memory where replaces = ${entry.replaces}`;
+          const taken = await tx<{ id: string }[]>`select id from memory where replaces = ${entry.replaces} and withdrawn_at is null`;
           if (taken.length > 0) {
             throw new TypeError(`Memory ${entry.replaces} is replaced by ${taken[0].id} already, replace that one`);
           }
@@ -4550,12 +4551,35 @@ export class Client {
     try {
       await sql.begin(async (tx) => {
         const done = change.source
-          ? await tx`update memory set proof = ${await this.setSource(tx, change.source)}, closed_by = ${change.savedBy}, closed_at = now(), updated_at = now() where id = ${id} and team_id = ${this.teamId} and kind = 'ask' and proof is null returning id`
-          : await tx`update memory set owner = ${change.owner ?? change.savedBy}, updated_at = now() where id = ${id} and team_id = ${this.teamId} and kind = 'ask' and proof is null returning id`;
+          ? await tx`update memory set proof = ${await this.setSource(tx, change.source)}, closed_by = ${change.savedBy}, closed_at = now(), updated_at = now() where id = ${id} and team_id = ${this.teamId} and kind = 'ask' and proof is null and withdrawn_at is null returning id`
+          : await tx`update memory set owner = ${change.owner ?? change.savedBy}, updated_at = now() where id = ${id} and team_id = ${this.teamId} and kind = 'ask' and proof is null and withdrawn_at is null returning id`;
         if (done.length === 0) {
           throw new TypeError(`No open ask has the id ${id}, \`recall\` gives them`);
         }
       });
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }
+
+  /**
+   * Withdraws a memory, by the agent that saved it
+   *
+   * The row stays, marked, and what it had replaced stands again.
+   *
+   * @param {number} id - Memory to withdraw
+   * @param {string} savedBy - Reader prefix of the agent that asks
+   * @returns {Promise<void>}
+   * @throws {TypeError} When no memory of that agent, still standing, has the id
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async setWithdrawn(id: number, savedBy: string): Promise<void> {
+    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+    try {
+      const done = await sql`update memory set withdrawn_at = now(), updated_at = now() where id = ${id} and team_id = ${this.teamId} and saved_by = ${savedBy} and withdrawn_at is null returning id`;
+      if (done.length === 0) {
+        throw new TypeError(`Only the agent that saved memory ${id} withdraws it, once, \`recall\` shows \`savedBy\``);
+      }
     } finally {
       await sql.end({ timeout: 5 });
     }

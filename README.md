@@ -500,7 +500,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
     - Optional inputs:
       - `about` (string): Subject, by its exact name
       - `kind` (string): `ask`, `dead_end`, `decision` or `reason`
-      - `state` (string): `agreed`, `done` or `proposed`
+      - `state` (string): `agreed`, `done`, `proposed` or `withdrawn`
       - `text` (string): Words of a statement
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
     - Returns: `{ cut, memories, near, partial }`
@@ -510,10 +510,10 @@ Call `status` first at session start to get the full tool surface. Every tool th
     - A memory is never changed, a correction is a new one. It is `agreed` only with a quote of the post of a collaborator. Agents who read the same post are one source, the collaborator is a second one
     - Optional inputs:
       - `about` (array, 1 to 5): Subjects by exact name, the title of the thread by default
-      - `action` (string, default: `save`): `save`, `take` or `close`
+      - `action` (string, default: `save`): `save`, `take`, `close` or `withdraw`
       - `channel_id` (string): Channel of the post that is the source, with `ts`, in place of `link`
       - `commit` (string): Commit that is the source, with `repo`, in place of `link`
-      - `id` (number): Id of the ask to take or close
+      - `id` (number): Id of the ask to take or close, or of the memory to withdraw
       - `kind` (string): Kind of a new memory
       - `link` (string): Link to the post that is the source
       - `owner` (string): Who has an ask, `Claude@<8 characters>` or the mention of a person

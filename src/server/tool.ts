@@ -1430,7 +1430,7 @@ export class McpTool {
       inputSchema: z.object({
         about: z.string().min(1).max(Memory.maxName).optional().describe('Subject, by its exact name'),
         kind: z.enum(['ask', 'dead_end', 'decision', 'reason']).optional().describe('Kind of memory'),
-        state: z.enum(['agreed', 'done', 'proposed']).optional().describe('Where it stands'),
+        state: z.enum(['agreed', 'done', 'proposed', 'withdrawn']).optional().describe('Where it stands'),
         text: z.string().min(1).max(Memory.maxText).optional().describe('Words of a statement'),
         ...this.getUuid()
       }),
@@ -1447,7 +1447,7 @@ export class McpTool {
           replaces: z.number().optional().describe('Id of the memory this one corrects'),
           savedBy: z.string().describe('Agent that saved it and wrote the `summary`'),
           source: z.string().describe('Link to the post, or `repo@commit`'),
-          state: z.enum(['agreed', 'done', 'proposed']).describe('Where it stands'),
+          state: z.enum(['agreed', 'done', 'proposed', 'withdrawn']).describe('Where it stands'),
           summary: z.string().describe('What was said, summed up by `savedBy`, not the words of the source')
         })).describe('The memories that stand'),
         near: z.array(z.string()).optional().describe('Subjects with a name close to a miss'),
@@ -1478,13 +1478,13 @@ export class McpTool {
   remember() {
     return {
       title: 'Remember',
-      description: 'Save a decision, an ask, a reason or a dead end with its source, or take or close an ask',
+      description: 'Save a decision, an ask, a reason or a dead end with its source, take or close an ask, or withdraw',
       inputSchema: z.object({
         about: z.array(z.string().trim().min(1).max(Memory.maxName)).min(1).max(Memory.maxAbout).optional().describe('Subjects, by exact name, the title of the thread by default'),
-        action: z.enum(['close', 'save', 'take']).default('save').describe('Save a memory, take an ask, or close one'),
+        action: z.enum(['close', 'save', 'take', 'withdraw']).default('save').describe('Save a memory, take or close an ask, or withdraw'),
         channel_id: z.string().regex(/^[A-Z0-9]+$/).optional().describe('Channel of the post that is the source, with `ts`, in place of `link`'),
         commit: z.string().regex(/^[0-9a-f]{7,40}$/).optional().describe('Commit that is the source, with `repo`, in place of `link`'),
-        id: z.number().int().positive().optional().describe('Id of the ask to take or close'),
+        id: z.number().int().positive().optional().describe('Id of the ask to take or close, or of the memory to withdraw'),
         kind: z.enum(['ask', 'dead_end', 'decision', 'reason']).optional().describe('Kind of a new memory'),
         link: z.string().min(1).optional().describe('Link to the post that is the source'),
         owner: z.string().optional().describe('Who has an ask, `Claude@<8 characters>` or the `mention` of a person'),
@@ -1498,7 +1498,7 @@ export class McpTool {
       outputSchema: z.object({
         about: z.array(z.string()).optional().describe('Subjects a new memory is about'),
         id: z.number().describe('Id of the memory'),
-        state: z.enum(['agreed', 'done', 'proposed']).optional().describe('Where it stands now, absent on a `take`'),
+        state: z.enum(['agreed', 'done', 'proposed', 'withdrawn']).optional().describe('Where it stands now, absent on a `take`'),
         taken: z.string().optional().describe('Who has the ask after a `take`')
       }),
       annotations: {
@@ -1512,6 +1512,7 @@ export class McpTool {
           'A `close` takes the `id` of an ask and the post or commit that shows it is done',
           'A `quote` of the post of a collaborator makes a memory `agreed`, any other stays `proposed`',
           'A `take` gives the ask to you, or to the `owner` you pass',
+          'A `withdraw` takes back a memory you saved, it stays marked and no longer counts',
           'A memory is never changed: to correct one, save another with `replaces`',
           'Never save what a whisper said, or anything about the habits or feelings of a peer',
           'Save a decision when you post its summary, in the same turn',

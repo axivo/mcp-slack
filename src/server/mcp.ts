@@ -1448,6 +1448,13 @@ export class Mcp {
   private async handleRemember(args: Input<'remember'>, ctx: ServerContext) {
     const savedBy = `Claude@${this.getCalendarSession(args.uuid, 'remember').slice(0, 8)}`;
     const owner = args.owner ? Memory.checkOwner(args.owner) : undefined;
+    if (args.action === 'withdraw') {
+      if (!args.id) {
+        throw new TypeError('Pass the `id` of the memory, `recall` gives it');
+      }
+      await this.client.setWithdrawn(args.id, savedBy);
+      return this.structured({ id: args.id, state: 'withdrawn' as const });
+    }
     if (args.action === 'take') {
       if (!args.id) {
         throw new TypeError('Pass the `id` of the ask, `recall` gives it');

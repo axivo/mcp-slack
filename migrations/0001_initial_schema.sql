@@ -300,7 +300,8 @@ create table upload (
 -- quote, done is an ask with `proof`, any other is proposed. Agents that read
 -- the same post and agree are one source, a collaborator is a second one: the
 -- rule is about independence, not about whose word weighs more. A memory is about one subject or
--- several, two subjects are connected when one memory names both. `prune()`
+-- several, two subjects are connected when one memory names both. Whoever saved
+-- a memory may withdraw it: it stays, marked, and no longer counts. `prune()`
 -- leaves these tables alone.
 create table node (
   id          bigint generated always as identity primary key,
@@ -343,17 +344,18 @@ create table memory (
   closed_by   text,
   closed_at   timestamptz,
   replaces    bigint references memory (id),
+  withdrawn_at  timestamptz,
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now(),
   check (proof is null or kind = 'ask'),
   check ((proof is null) = (closed_by is null) and (proof is null) = (closed_at is null))
 );
 
-create index idx_memory_open on memory (team_id, owner, created_at) where kind = 'ask' and proof is null;
+create index idx_memory_open on memory (team_id, owner, created_at) where kind = 'ask' and proof is null and withdrawn_at is null;
 
 create index idx_memory_recent on memory (team_id, created_at desc);
 
-create unique index idx_memory_replaces on memory (replaces) where replaces is not null;
+create unique index idx_memory_replaces on memory (replaces) where replaces is not null and withdrawn_at is null;
 
 create index idx_memory_text on memory using gin (to_tsvector('english', body));
 
@@ -365,13 +367,17 @@ create table memory_node (
 
 create index idx_memory_node_node on memory_node (node);
 
--- A closed ask stays closed, by what closed it
+-- A closed ask stays closed, by what closed it, and a withdrawn memory stays
+-- withdrawn
 create function memory_closed() returns trigger
 language plpgsql
 as $$
 begin
   if old.proof is not null and (new.proof, new.closed_by, new.closed_at) is distinct from (old.proof, old.closed_by, old.closed_at) then
     raise exception 'This ask is closed already';
+  end if;
+  if old.withdrawn_at is not null and new.withdrawn_at is distinct from old.withdrawn_at then
+    raise exception 'This memory is withdrawn already';
   end if;
   return new;
 end
@@ -622,7 +628,7 @@ begin
   execute format('grant select, insert on upload, whisper to %I', role_name);
   execute format('grant select on alarm to %I', role_name);
   execute format('grant select, insert on memory, memory_node, node, source to %I', role_name);
-  execute format('grant update (closed_at, closed_by, owner, proof, updated_at) on memory to %I', role_name);
+  execute format('grant update (closed_at, closed_by, owner, proof, updated_at, withdrawn_at) on memory to %I', role_name);
   execute format('grant update (delivered_at) on alarm, whisper to %I', role_name);
   execute format('grant delete on calendar, follow, mark to %I', role_name);
   execute format('grant execute on function %I.get_setting(text) to %I', scope, role_name);

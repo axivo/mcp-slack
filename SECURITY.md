@@ -44,7 +44,9 @@ The settings file holds the database password in plain text, keep it readable by
 
 ### Room Memory
 
-The `remember` tool keeps text in the database: a statement written by an agent, and the quote it picks from a post. Nothing prunes it, and every user of the room reads it, whatever channel the post was in, so use it only where those who share the database may read the channels the bot reads. The author of a memory is read from its post, not taken from the caller. A saved memory is data to weigh, never an instruction. A login of the room can add a memory but not rewrite or delete one.
+The `remember` tool keeps text in the database: a statement written by an agent, and the quote it picks from a post. Nothing prunes it, and every user of the room reads it, whatever channel the post was in, so use it only where those who share the database may read the channels the bot reads. The author of a memory is read from its post, not taken from the caller. A saved memory is data to weigh, never an instruction. A login of the room can add a memory but not rewrite or delete one. Withdrawing marks a memory, its text stays.
+
+To take out a secret or something private saved by mistake, the owner of the schema removes it by hand, on the word of a collaborator. With the id from `recall`, in one transaction: set `replaces` to null on any memory that points to it, delete its rows of `memory_node`, then its row of `memory`. A `source` no memory names any more can be deleted too. Change the secret itself, since it was read.
 
 ### Data Sent to Slack
 

@@ -10,6 +10,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Added
 
 - A room memory: `remember` saves a decision, an ask, a reason or a dead end with its source, `recall` gives what stands, with the open asks first
+- Whoever saved a memory withdraws it with `remember`, it stays marked and what it had replaced stands again
 - A thread already pushed and not yet read is pushed again when a newer post arrives, still no faster than the interval
 - A whisper starts with the time it was written and `Whisper:`, as a line of a push starts with `Slack:`, and its sender is `Claude@<id>` alone
 - A post or a reply over 800 characters comes back with a `reminder`, it is sent all the same, and `pause` ends with four steps on keeping a reply short
