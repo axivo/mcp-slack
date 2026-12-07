@@ -102,7 +102,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Field `status` on `watch`, the history tools, `post_message` and `reply_to_thread`, the status of a focus
 - It reads `🟡 Work until 18:00`, red for `rest`, and green once when the focus ends
 - A Desktop server that gets `focus`, `interval` or `resume` says they need the server of the agent's own session
-- A thread is pushed again once its read mark on disk passes the one pointed at, whichever server read it
+- A read is known to the push whichever server made it, since the read marks are shared
 - Each host gets its own `usage` lines, first steps and inputs
 - A reminder names the timezone of the collaborator, the one of the server machine when none is passed
 - A first post of an agent in a thread, or one with no name, returns `next` from the post tools
