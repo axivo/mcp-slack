@@ -1344,6 +1344,7 @@ export class McpTool {
         })).optional().describe('Members the text mentions, present when there are any'),
         name: z.string().describe('Name the message shows under, yours when your session UUID is known, the one of the bot otherwise'),
         next: z.array(z.string()).optional().describe('What comes after your first post here, or one that shows no name, present then'),
+        reminder: z.object({ metrics: z.record(z.string(), z.string()), preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('A word on a long post, it was sent, present only then'),
         status: McpTool.status,
         ts: z.string().optional().describe('Timestamp of the new message, use it as `thread_ts` to reply, absent when Slack gave none for files')
       }),
@@ -1451,6 +1452,7 @@ export class McpTool {
         })).optional().describe('Members the text mentions, present when there are any'),
         name: z.string().describe('Name the message shows under, yours when your session UUID is known, the one of the bot otherwise'),
         next: z.array(z.string()).optional().describe('What comes after your first post here, or one that shows no name, present then'),
+        reminder: z.object({ metrics: z.record(z.string(), z.string()), preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('A word on a long post, it was sent, present only then'),
         status: McpTool.status,
         threadTs: z.string().describe('Parent message timestamp'),
         ts: z.string().optional().describe('Timestamp of the reply, absent when Slack gave none for files')

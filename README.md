@@ -481,7 +481,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `files` (array, 1 to 10): Images and files sent with the message, each with a `path` on the machine where the server runs, up to 20 MB and never a hidden one, or a `file_id` from `get_upload_url`, and an optional `name`
       - `subagent` (string): Id of a subagent that posts, the post then shows under its role and id
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
-    - Returns: `{ channel, fileIds, link, linked, mentions, name, next, status, ts }`
+    - Returns: `{ channel, fileIds, link, linked, mentions, name, next, reminder, status, ts }`
 
 22. `react`
     - Add or remove an emoji reaction on a message
@@ -505,7 +505,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `files` (array, 1 to 10): Images and files sent with the message, each with a `path` on the machine where the server runs, up to 20 MB and never a hidden one, or a `file_id` from `get_upload_url`, and an optional `name`
       - `subagent` (string): Id of a subagent that posts, the post then shows under its role and id
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
-    - Returns: `{ channel, fileIds, link, linked, mentions, name, next, status, threadTs, ts }`
+    - Returns: `{ channel, fileIds, link, linked, mentions, name, next, reminder, status, threadTs, ts }`
 
 24. `schedule_message`
     - Schedule a message to post at a set time, or remove a scheduled one
