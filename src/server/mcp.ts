@@ -103,6 +103,7 @@ export class Mcp {
     watch: 'What you watch and your status were not changed',
     whisper: 'Your whisper was not sent'
   };
+  private static readonly withoutDatabase = 'Reading and posting in Slack still work';
   private static readonly maxNameChars = 80;
   private static readonly maxReadFiles = 10;
   private static readonly maxReminderThreads = 5;
@@ -878,7 +879,7 @@ export class Mcp {
       try {
         return await handler(...args);
       } catch (error) {
-        const problem = Database.getProblem(error, this.client.getAddress(), Mcp.changes[name]);
+        const problem = Database.getProblem(error, this.client.getAddress(), Mcp.changes[name], Mcp.withoutDatabase);
         if (problem) {
           throw new Error(problem, { cause: error });
         }

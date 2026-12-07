@@ -3023,7 +3023,7 @@ export class Client {
    * make. A schema behind this package keeps its version and gives no counts. A database that cannot be reached is an error, as in `mcp-ccp`.
    *
    * @returns {Promise<DatabaseSnapshot>} Versions, and the counts when there is a schema
-   * @throws {Error} When the database cannot be reached, with the host and port and without the password
+   * @throws {Error} When the database cannot be reached, `Database.getProblem()` words it for the caller
    */
   async getDatabase(): Promise<DatabaseSnapshot> {
     const settings = this.config.getDatabase();
@@ -3052,9 +3052,6 @@ export class Client {
       const code = (error as { code?: string }).code;
       if (code === '3D000' || code === '42P01') {
         return { latestVersion, schemaVersion: 0 };
-      }
-      if (code && Database.unreachable.includes(code)) {
-        throw new Error(`The database at ${settings.host}:${settings.port} is not reachable (${code}), start it or check the settings file`, { cause: error });
       }
       throw error;
     } finally {
