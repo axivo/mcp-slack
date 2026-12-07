@@ -257,6 +257,17 @@ export class Inbox {
   }
 
   /**
+   * Time a whisper was written, with its offset
+   *
+   * @private
+   * @param {number} waitedMs - How long it waited, in milliseconds
+   * @returns {string | undefined} Time in the zone of this computer
+   */
+  private getWritten(waitedMs: number): string | undefined {
+    return Time.toLocal(new Date(Date.now() - waitedMs), Time.getServerZone()) ?? undefined;
+  }
+
+  /**
    * Posts one message to the session's inbox socket, pointing at the news
    *
    * News after a quiet spell goes at once, then nothing for the interval,
@@ -402,7 +413,7 @@ export class Inbox {
    */
   private async pushWhispers(socketPath: string, sessionId: string): Promise<void> {
     for (const row of await this.store.claimWhispers(sessionId, Inbox.maxWhispers)) {
-      const envelope = Message.getEnvelope(socketPath, Message.getBody(row.body, row.waited), row.id, { id: row.from, ...(row.hostname ? { hostname: row.hostname } : {}) });
+      const envelope = Message.getEnvelope(socketPath, Message.getBody(row.body, row.waited, this.getWritten(row.waited)), row.id, { id: row.from, ...(row.hostname ? { hostname: row.hostname } : {}) });
       this.writeOwed(socketPath, envelope, `whisper:${row.id}`, 'Whisper', () => this.store.releaseWhispers([row.id]));
     }
   }
@@ -573,7 +584,7 @@ export class Inbox {
     }
     return (await this.store.claimWhispers(id, Inbox.maxWhispers)).map((row) => ({
       from: Message.getName({ ...(row.hostname ? { hostname: row.hostname } : {}), id: row.from }),
-      text: Message.getBody(row.body, row.waited)
+      text: Message.getBody(row.body, row.waited, this.getWritten(row.waited))
     }));
   }
 

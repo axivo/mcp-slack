@@ -37,6 +37,11 @@ function build(rows: Row[], known = true) {
   return { calls, inbox: new Inbox(store as never), rows };
 }
 
+/**
+ * Takes the time off the start of each text, it moves with the clock
+ */
+const bare = <Row extends { text?: string }>(rows: Row[]): Row[] => rows.map((row) => ({ ...row, text: row.text?.replace(/^\S+[+-]\d{2}:\d{2} /, '') }));
+
 test('a look gives who whispered and how long it waited, and never the text', async () => {
   const { calls, inbox, rows } = build([{ body: 'a secret thought', from: '7ff5759c', hostname: 'perses.local', id: 'a', waited: 3 * hour }]);
   const seen = await inbox.getWhispers(agent, true);
@@ -48,7 +53,7 @@ test('a look gives who whispered and how long it waited, and never the text', as
 
 test('a read gives the text once and a second read finds nothing', async () => {
   const { inbox } = build([{ body: 'hello brother', from: '7ff5759c', id: 'a', waited: 1000 }]);
-  assert.deepEqual(await inbox.getWhispers(agent, false), [{ from: 'Claude@7ff5759c', text: 'hello brother' }]);
+  assert.deepEqual(bare(await inbox.getWhispers(agent, false)), [{ from: 'Claude@7ff5759c', text: 'hello brother' }]);
   assert.deepEqual(await inbox.getWhispers(agent, false), []);
 });
 
@@ -56,13 +61,13 @@ test('a look does not use up what the read then returns', async () => {
   const { inbox } = build([{ body: 'still here', from: '7ff5759c', id: 'a', waited: 1000 }]);
   assert.equal((await inbox.getWhispers(agent, true)).length, 1);
   assert.equal((await inbox.getWhispers(agent, true)).length, 1);
-  assert.deepEqual(await inbox.getWhispers(agent, false), [{ from: 'Claude@7ff5759c', text: 'still here' }]);
+  assert.deepEqual(bare(await inbox.getWhispers(agent, false)), [{ from: 'Claude@7ff5759c', text: 'still here' }]);
 });
 
 test('a whisper that waited a minute or more says when it was written', async () => {
   const { inbox } = build([{ body: 'late news', from: '7ff5759c', id: 'a', waited: 3 * hour }]);
   const [held] = await inbox.getWhispers(agent, false);
-  assert.equal(held.text, 'Written 3 hours ago.\n\nlate news');
+  assert.match(held.text ?? '', /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2} Written 3 hours ago\.\n\nlate news$/);
 });
 
 test('the text is cleaned like a pushed whisper, its frame made harmless', async () => {
@@ -77,7 +82,7 @@ test('whispers come oldest first, as the store gives them', async () => {
     { body: 'second', from: 'bdecfe5c', id: 'b', waited: 1000 }
   ]);
   const held = await inbox.getWhispers(agent, false);
-  assert.deepEqual(held.map((entry) => entry.text), ['first', 'second']);
+  assert.deepEqual(bare(held).map((entry) => entry.text), ['first', 'second']);
 });
 
 test('an agent the server has no row for has no whispers and nothing is taken', async () => {

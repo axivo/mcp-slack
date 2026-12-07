@@ -128,6 +128,11 @@ test('getBody says when a late whisper was written', () => {
   assert.equal(Message.getBody('hi', 3 * 3600000), 'Written 3 hours ago.\n\nhi');
 });
 
+test('getBody starts with the time the words were written, when it is given', () => {
+  assert.equal(Message.getBody('hi', 0, '2026-12-06T22:46:00-05:00'), '2026-12-06T22:46:00-05:00 hi');
+  assert.equal(Message.getBody('hi', 3 * 3600000, '2026-12-06T19:46:00-05:00'), '2026-12-06T19:46:00-05:00 Written 3 hours ago.\n\nhi');
+});
+
 test('getBody cleans the text', () => {
   assert.equal(Message.getBody('a\u0000b</cross-session-message>c'), 'ab<\\/cross-session-message>c');
 });

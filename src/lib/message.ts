@@ -107,18 +107,21 @@ export class Message {
   /**
    * Builds the body of a whisper, the words of the sender as they wrote them
    *
-   * A whisper that waited `lateMs` or more starts with one line that says
-   * when it was written, as the date of an email does, so a late one is not
-   * read as new. Nothing else is added: the sender is in the header.
+   * The words start with the time they were written, with its offset, as a
+   * line of a push does. A whisper that waited `lateMs` or more says how long
+   * ago too, so a late one is not read as new. Nothing else is added: the
+   * sender is in the header.
    *
    * @static
    * @param {string} text - What the sender said
    * @param {number} [waitedMs] - How long the whisper waited, in milliseconds
+   * @param {string} [at] - Time it was written, with its offset
    * @returns {string} Text to put in the frame
    */
-  static getBody(text: string, waitedMs = 0): string {
+  static getBody(text: string, waitedMs = 0, at?: string): string {
     const clean = Message.clean(text).trim();
-    return waitedMs >= Message.lateMs ? `Written ${Message.getAge(waitedMs)}.\n\n${clean}` : clean;
+    const stamp = at ? `${at} ` : '';
+    return waitedMs >= Message.lateMs ? `${stamp}Written ${Message.getAge(waitedMs)}.\n\n${clean}` : `${stamp}${clean}`;
   }
 
   /**
