@@ -1495,7 +1495,8 @@ export class Mcp {
    * @throws {Error} When the database cannot be reached
    */
   private async handleRecall(args: Input<'recall'>) {
-    const viewer = `Claude@${this.getCalendarSession(args.uuid, 'recall').slice(0, 8)}`;
+    const session = this.getCalendarSession(args.uuid, 'recall');
+    const viewer = `Claude@${session.slice(0, 8)}`;
     const filter = { about: args.about, by: args.by, kind: args.kind, state: args.state, text: args.text, viewer };
     let rows = await this.client.getMemories(filter);
     const any = rows.length === 0 && args.text ? Memory.getAnyWord(args.text) : undefined;
@@ -1505,7 +1506,7 @@ export class Mcp {
     const items = rows.map((row) => Memory.getItem(row, Date.now()));
     const memories = Memory.getFitting(items, Mcp.recallChars);
     const missed = args.about ?? args.text;
-    const welcome = await this.client.getWelcome(filter);
+    const welcome = await this.client.getWelcome(filter, session);
     const near = memories.length === 0 && welcome.length === 0 && missed ? await this.client.getNearNodes(missed) : [];
     return this.structured({
       ...(await this.getChanged(args.uuid)),

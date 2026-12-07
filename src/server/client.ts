@@ -3347,10 +3347,11 @@ export class Client {
    * They have no kind, state or author, so a filter on one of those finds none.
    *
    * @param {MemoryFilter} filter - What `recall` was asked
+   * @param {string} session - Session UUID of who asks
    * @returns {Promise<{ about: string[]; summary: string }[]>} Shipped memories, 3 at most for a `text`
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
-  async getWelcome(filter: MemoryFilter): Promise<{ about: string[]; summary: string }[]> {
+  async getWelcome(filter: MemoryFilter, session: string): Promise<{ about: string[]; summary: string }[]> {
     if (filter.by || filter.kind || filter.state) {
       return [];
     }
@@ -3360,7 +3361,7 @@ export class Client {
     const greeting = !words && !about;
     const rows = await sql<{ about: string[]; body: string }[]>`
       select about, body from welcome
-      where (not ${greeting} or (name = 'welcome' and not exists (select 1 from agent a where a.short = ${filter.viewer.slice('Claude@'.length)} and a.created_at < now() - make_interval(days => ${Client.newcomerDays}))))
+      where (not ${greeting} or (name = 'welcome' and not exists (select 1 from agent a where a.id = ${session} and a.created_at < now() - make_interval(days => ${Client.newcomerDays}))))
         and (${about}::text is null or lower(${about}) = any(about))
         and (${words}::text is null or to_tsvector('english', body || ' ' || array_to_string(about, ' ')) @@ websearch_to_tsquery('english', ${words ?? ''}))
       order by ts_rank(to_tsvector('english', array_to_string(about, ' ')), websearch_to_tsquery('english', ${words ?? ''})) desc, name
