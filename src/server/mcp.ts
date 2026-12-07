@@ -248,15 +248,14 @@ export class Mcp {
   /**
    * Gets the line of the asks that wait for an agent, for `status`
    *
-   * Only where the room memory is, which needs the notifications. A database
-   * that cannot be read gives no line, `status` answers all the same.
+   * Memory that cannot be read gives no line, `status` answers all the same.
    *
    * @private
    * @param {string} [sessionId] - Session UUID of the caller
    * @returns {Promise<string | undefined>} The line, `undefined` when nothing waits
    */
   private async getOpenAsks(sessionId?: string): Promise<string | undefined> {
-    if (!this.inbox || !sessionId) {
+    if (!sessionId) {
       return undefined;
     }
     const viewer = `Claude@${sessionId.slice(0, 8)}`;
@@ -1620,8 +1619,7 @@ export class Mcp {
     const identity = sessionId
       ? this.getIdentity(sessionId, args.subagent, args.role)
       : { steps: this.getIdentitySteps('status') };
-    const version = await this.client.getDatabaseVersion();
-    const database = { database: { latest: this.client.getLatest(), ...(version === undefined ? {} : { version }) } };
+    const database = { database: await this.client.getDatabase() };
     const unheard = this.client.getUnheard();
     const asks = args.subagent === undefined ? await this.getOpenAsks(sessionId) : undefined;
     return this.structured({ ...(asks ? { asks } : {}), ...(unheard ? { setup: unheard } : {}), ...database, first: this.tool.getFirstSteps(args.subagent !== undefined), habits: this.habits, hostname: this.client.getComputer().name, ...identity, product: this.host, ...status, tools: this.getToolDefinitions(tools) }, true);
@@ -1752,6 +1750,8 @@ export class Mcp {
     tools.get_user_profile = server.registerTool('get_user_profile', this.tool.getUserProfile(), this.guard('get_user_profile', this.handleGetUserProfile.bind(this)));
     tools.get_users = server.registerTool('get_users', this.tool.getUsers(), this.guard('get_users', this.handleGetUsers.bind(this)));
     tools.post_message = server.registerTool('post_message', this.tool.postMessage(), this.guard('post_message', this.handlePostMessage.bind(this)));
+    tools.recall = server.registerTool('recall', this.tool.recall(), this.guard('recall', this.handleRecall.bind(this)));
+    tools.remember = server.registerTool('remember', this.tool.remember(), this.guard('remember', this.handleRemember.bind(this)));
     tools.react = server.registerTool('react', this.tool.react(), this.guard('react', this.handleReact.bind(this)));
     tools.reply_to_thread = server.registerTool('reply_to_thread', this.tool.replyToThread(), this.guard('reply_to_thread', this.handleReplyToThread.bind(this)));
     tools.schedule_message = server.registerTool('schedule_message', this.tool.scheduleMessage(), this.guard('schedule_message', this.handleScheduleMessage.bind(this)));
@@ -1762,8 +1762,6 @@ export class Mcp {
       tools.edit_calendar = server.registerTool('edit_calendar', this.tool.editCalendar(), this.guard('edit_calendar', this.handleEditCalendar.bind(this)));
       tools.get_calendar = server.registerTool('get_calendar', this.tool.getCalendar(), this.guard('get_calendar', this.handleGetCalendar.bind(this)));
       tools.get_notifications = server.registerTool('get_notifications', this.tool.getNotifications(), this.guard('get_notifications', this.handleGetNotifications.bind(this)));
-      tools.recall = server.registerTool('recall', this.tool.recall(), this.guard('recall', this.handleRecall.bind(this)));
-      tools.remember = server.registerTool('remember', this.tool.remember(), this.guard('remember', this.handleRemember.bind(this)));
       tools.watch = server.registerTool('watch', this.tool.watch(), this.guard('watch', this.handleWatch.bind(this)));
       tools.whisper = server.registerTool('whisper', this.tool.whisper(), this.guard('whisper', this.handleWhisper.bind(this)));
     }

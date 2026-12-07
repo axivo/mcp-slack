@@ -179,6 +179,29 @@ type CanvasContentResult = {
 /**
  * Options of a new canvas
  */
+/**
+ * Rows the room holds, by kind
+ */
+type DatabaseStatistics = {
+  agents: number;
+  events: number;
+  memories: number;
+  nodes: number;
+  procedures: number;
+  reactions: number;
+  statuses: number;
+  templates: number;
+};
+
+/**
+ * What `status` says of the database
+ */
+type DatabaseSnapshot = {
+  latestVersion: number;
+  schemaVersion: number;
+  statistics?: DatabaseStatistics;
+};
+
 type CanvasOptions = {
   channelId?: string;
   text?: string;
@@ -2981,25 +3004,42 @@ export class Client {
   }
 
   /**
-   * Reads the version applied to the database, for `status`
+   * Reads a snapshot of the database, for `status`
    *
-   * Creates nothing and never throws for a database that is missing or down,
-   * and waits 2 seconds at most for a connection, so `status` stays quick at
-   * the start of a session.
+   * The version applied and, once there is a schema, how many rows the room
+   * holds of each kind. Creates nothing, and waits 2 seconds at most for a
+   * connection, so `status` stays quick at the start of a session. A database,
+   * schema or tracking table that is missing is version 0, for `update` to
+   * make. A database that cannot be reached is an error, as in `mcp-ccp`.
    *
-   * @returns {Promise<number | undefined>} Version, 0 when the database, the schema or the tracking table is missing, `undefined` when the database cannot be reached
+   * @returns {Promise<DatabaseSnapshot>} Versions, and the counts when there is a schema
+   * @throws {Error} When the database cannot be reached, with the host and port and without the password
    */
-  async getDatabaseVersion(): Promise<number | undefined> {
-    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+  async getDatabase(): Promise<DatabaseSnapshot> {
+    const settings = this.config.getDatabase();
+    const latestVersion = this.getLatest();
+    const sql = this.connect(settings.name, true, Client.statusTimeoutSeconds);
     try {
-      return await this.getCurrentVersion(sql);
+      const schemaVersion = await this.getCurrentVersion(sql);
+      const [statistics] = await sql<DatabaseStatistics[]>`
+        select
+          (select count(*)::int from agent) as agents,
+          (select count(*)::int from calendar) as events,
+          (select count(*)::int from memory) as memories,
+          (select count(*)::int from node) as nodes,
+          (select count(distinct parent)::int from observation where type = 'instruction' and is_active) as procedures,
+          (select count(*)::int from reaction where is_active) as reactions,
+          (select count(*)::int from status where is_active) as statuses,
+          (select count(*)::int from template where is_active) as templates
+      `;
+      return { latestVersion, schemaVersion, statistics };
     } catch (error) {
       const code = (error as { code?: string }).code;
       if (code === '3D000' || code === '42P01') {
-        return 0;
+        return { latestVersion, schemaVersion: 0 };
       }
       if (code && Client.unreachable.includes(code)) {
-        return undefined;
+        throw new Error(`The database at ${settings.host}:${settings.port} is not reachable (${code}), start it or check the settings file`, { cause: error });
       }
       throw error;
     } finally {

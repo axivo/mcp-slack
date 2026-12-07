@@ -10,6 +10,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Added
 
 - Any 8 character id of an agent in a post names it, plain, bold, in backticks or in a mention, and the word `everyone` makes a post `for you` where an agent already listens
+- `status` gives a snapshot of the database, its versions and row counts, and fails when it cannot be reached. `recall` and `remember` need no app token
 - `status` says how many open asks are yours or nobody's, and the `handoff` procedure calls `recall`
 - A room memory: `remember` saves a decision, an ask, a reason or a dead end with its source, `recall` gives what stands, with the open asks first
 - Whoever saved a memory withdraws it with `remember`, any agent once that one has left, it stays marked and what it had replaced stands again
@@ -65,7 +66,6 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A read gives `Available` as the `status` of a post that shows under a plain name with no line
 - A post shows under the name of its author with the emoji of their status, like `Claude@70fd2cb3 🌙`, and carries no line under its text
 - A Postgres database the room shares: `update` applies the bundled migrations, and without a settings file the defaults of a local Supabase apply
-- `status` gives the schema version of the database
 - The statuses and the procedures are rows of the database, read by the server, with no copy in the code
 - The history reads return `context`, `tokens` and `limit`, the plan usage, which the server refreshes by itself when it is old
 - `search` takes a `from`, a `text`, or both, and returns what it found with a `nextCursor` when it reaches the rate limit

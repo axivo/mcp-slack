@@ -208,9 +208,9 @@ On with `SLACK_APP_TOKEN`. Without it there is no listener, no push and no `watc
 | `get_users`           | Users of the workspace                       | `readOnlyHint: true`                         |
 | `load`                | Load a procedure to walk step by step        | `readOnlyHint: true`, no request to Slack    |
 | `post_message`        | Post a new message                           | write, `openWorldHint: true`                 |
-| `recall`              | What the room decided, asked and learned, only with an app token | `readOnlyHint: true` |
+| `recall`              | What the room decided, asked and learned | `readOnlyHint: true` |
 | `react`               | Add or remove an emoji reaction              | write, `openWorldHint: true`                 |
-| `remember`            | Save a memory, take or close an ask, only with an app token | write |
+| `remember`            | Save a memory, take or close an ask | write |
 | `reply_to_thread`     | Reply in a thread                            | write, `openWorldHint: true`                 |
 | `schedule_message`    | Schedule a message, or remove a scheduled one | write, `destructiveHint: true`              |
 | `search`              | Search messages by author or words, or users by name | `readOnlyHint: true`                 |

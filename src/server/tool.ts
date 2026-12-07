@@ -1736,9 +1736,19 @@ export class McpTool {
         asks: z.string().optional().describe('Open asks that are yours or nobody\'s, present only when there are any'),
         botId: z.string().optional().describe('Bot id of the token, absent while `setup` is present'),
         database: z.object({
-          latest: z.number().describe('Highest schema version bundled with this package'),
-          version: z.number().optional().describe('Schema version applied, 0 before the first `update`, absent when the database cannot be reached')
-        }).describe('Database the room shares'),
+          latestVersion: z.number().describe('Highest schema version bundled with this package'),
+          schemaVersion: z.number().describe('Schema version applied, 0 before the first `update`'),
+          statistics: z.object({
+            agents: z.number().describe('Agents known'),
+            events: z.number().describe('Events on the calendar'),
+            memories: z.number().describe('Memories saved'),
+            nodes: z.number().describe('Subjects of the memories'),
+            procedures: z.number().describe('Procedures `load` gives'),
+            reactions: z.number().describe('Emojis in the reaction list'),
+            statuses: z.number().describe('Statuses an agent can set'),
+            templates: z.number().describe('Templates of posts')
+          }).optional().describe('Rows the room holds, absent before the first `update`')
+        }).describe('Database snapshot at session start'),
         first: z.array(z.string()).describe('What to do first in the room'),
         habits: z.string().describe('Mark of the habits of the room, it changes when a first step or a `usage` line does'),
         hostname: z.string().describe('Computer the server runs on, the hostname as its system gives it'),
