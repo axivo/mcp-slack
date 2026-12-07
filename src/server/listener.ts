@@ -13,6 +13,7 @@
  * @license BSD-3-Clause
  */
 
+import { Message } from '../lib/message.js';
 import { Status } from '../lib/status.js';
 
 /**
@@ -349,10 +350,7 @@ export class Listener {
       return undefined;
     }
     const text = event.text ?? '';
-    const to = [...text.matchAll(/\*{1,2}([^*\n]{1,200}?):\*{1,2}/g)]
-      .flatMap((match) => match[1].split(','))
-      .map((name) => name.trim())
-      .filter((name) => name === 'Everyone' || /^[A-Z][A-Za-z ]*@[0-9a-f]{8}$/.test(name));
+    const to = Message.getReaders(text);
     const named = this.getNamed?.(event.username, event.bot_id);
     const shown = named ? (event.username === named ? Status.get('available') : Status.getByEmoji((event.username ?? '').slice(named.length + 1))) : undefined;
     return {

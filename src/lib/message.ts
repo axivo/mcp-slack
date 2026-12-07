@@ -43,6 +43,7 @@ export class Message {
   private static readonly controlPattern = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
   private static readonly framePattern = /<(\/?)cross-session-message/gi;
   private static readonly idPattern = /^[0-9a-f]{8}$/;
+  private static readonly maxReaders = 50;
   static readonly lateMs = 60000;
   static readonly maxChars = 4000;
 
@@ -158,6 +159,28 @@ export class Message {
    */
   static getLabel(id: string): string {
     return `Claude@${id.slice(0, 8)}`;
+  }
+
+  /**
+   * Gets whom a post names
+   *
+   * Any 8 character id in a post names its agent, however it is written:
+   * plain, bold, in backticks, in a quoted line or as a mention. A writer who
+   * slips on the form still reaches the reader. An id that is nobody's, like
+   * a commit, matches no agent and does nothing. A part of a whole session
+   * UUID or of a longer word is not taken. `Everyone` and a subagent by its
+   * role are read from the bold prefix of a part, as before.
+   *
+   * @param {string} text - Text of the post
+   * @returns {string[]} Reader prefixes, `maxReaders` at most, each once
+   */
+  static getReaders(text: string): string[] {
+    const parts = [...text.matchAll(/\*{1,2}([^*\n]{1,200}?):\*{1,2}/g)]
+      .flatMap((match) => match[1].split(','))
+      .map((name) => name.trim())
+      .filter((name) => name === 'Everyone' || /^[A-Z][A-Za-z ]*@[0-9a-f]{8}$/.test(name));
+    const ids = [...text.matchAll(/(?<![0-9A-Za-z-])[0-9a-f]{8}(?![0-9A-Za-z-])/g)].map((match) => Message.getLabel(match[0]));
+    return [...new Set([...parts, ...ids])].slice(0, Message.maxReaders);
   }
 
   /**

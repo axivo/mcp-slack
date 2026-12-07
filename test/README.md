@@ -31,7 +31,7 @@ The helpers of `src/lib/`, which need no database and no Slack:
 | `calendar.test.ts`  | An event is checked, its note cleaned, and an alarm says how late it is |
 | `memory.test.ts`    | An owner and a quote are checked, a title is cut, a long answer fits    |
 | `habits.test.ts`    | Two marks of the habits are compared, lines added and removed by tool   |
-| `message.test.ts`   | A whisper is checked and framed, and an author is left out of a read    |
+| `message.test.ts`   | A whisper is framed, an author left out of a read, readers of a post    |
 | `procedure.test.ts` | Procedure rows are shaped into a preamble and numbered steps            |
 | `richText.test.ts`  | Slack blocks and Slack text come back as Markdown                       |
 | `search.test.ts`    | A search matches whole words, and a hit is cut to a snippet             |
