@@ -494,7 +494,36 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
     - Returns: `{ action, channel, reaction, reminder, ts }`
 
-23. `reply_to_thread`
+23. `recall`
+    - Get what the room decided, asked and learned, each with its source
+    - With no input: the open asks, yours first, then those nobody has, then what is agreed
+    - Optional inputs:
+      - `about` (string): Subject, by its exact name
+      - `kind` (string): `ask`, `dead_end`, `decision` or `reason`
+      - `state` (string): `agreed`, `done` or `proposed`
+      - `text` (string): Words of a statement
+      - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
+    - Returns: `{ cut, memories, near }`
+
+24. `remember`
+    - Save a decision, an ask, a reason or a dead end with its source, or take or close an ask
+    - A memory is never changed, a correction is a new one. It is `agreed` only with a quote of the post of a person
+    - Optional inputs:
+      - `about` (array, 1 to 5): Subjects by exact name, the title of the thread by default
+      - `action` (string, default: `save`): `save`, `take` or `close`
+      - `commit` (string): Commit that is the source, with `repo`, in place of `link`
+      - `id` (number): Id of the ask to take or close
+      - `kind` (string): Kind of a new memory
+      - `link` (string): Link to the post that is the source
+      - `owner` (string): Who has an ask, `Claude@<8 characters>` or the mention of a person
+      - `quote` (string): Words of the post, word for word
+      - `replaces` (number): Id of the memory a new one corrects
+      - `repo` (string): Repository of the `commit`
+      - `statement` (string): What was decided, asked or learned, up to 500 characters
+      - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
+    - Returns: `{ about, id, state, taken }`
+
+25. `reply_to_thread`
     - Reply in a message thread
     - Required inputs:
       - `channel_id` (string): Channel id
@@ -507,7 +536,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
     - Returns: `{ channel, fileIds, link, linked, mentions, name, next, reminder, status, threadTs, ts }`
 
-24. `schedule_message`
+26. `schedule_message`
     - Schedule a message to post at a set time, or remove a scheduled one
     - Required inputs:
       - `channel_id` (string): Channel id
@@ -520,7 +549,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
     - Returns: `{ action, channel, linked, mentions, postAt, scheduledMessageId }`
 
-25. `search`
+27. `search`
     - Search Slack messages in every channel, in one channel or in a thread, or users with `type`
     - Optional inputs, a search takes a `text`, a `from`, or both:
       - `before` (string): Timestamp to search before, in a channel
@@ -537,7 +566,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
     - Returns: `{ channel, channels, context, count, hasMore, latestTs, limit, matches, messages, nextCursor, skippedOwn, tokens, type, users }`
 
-26. `status`
+28. `status`
     - Get what to do first, the bot identity, your host and every tool with its usage guidance
     - Optional inputs:
       - `role` (string): Role of a subagent, passed with its `subagent` id
@@ -545,11 +574,11 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `uuid` (string): Your session UUID, to get your `name` and `prefix` where the host does not give it to the server, like Claude Desktop
     - Returns: `{ botId, database, first, habits, hostname, name, prefix, product, role, sessionId, setup, steps, subagent, team, teamId, tools, user, userId, version }`
 
-27. `update`
+29. `update`
     - Apply the database migrations bundled with the package
     - Returns: `{ applied, currentVersion, latestVersion, settings }`
 
-28. `watch`
+30. `watch`
     - Choose which threads and channels notify you, with notifications on, kept in the database
     - Optional inputs:
       - `action` (string, default: `list`): `add`, `focus`, `interval`, `leave`, `list`, `remove` or `resume`
@@ -563,7 +592,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `whisper` (boolean): With `focus`, `false` holds a whisper too, without it one reaches you
     - Returns: `{ holds, interval, read, status, threads, type, until, watched }`
 
-29. `whisper`
+31. `whisper`
     - Whisper to one agent, privately, through the database and not through Slack
     - Required inputs:
       - `text` (string, max: 4000): What to say, plain text

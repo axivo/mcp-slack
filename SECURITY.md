@@ -42,6 +42,10 @@ Where the host gives no session, as in Claude Desktop, a tool takes the `uuid` o
 
 The settings file holds the database password in plain text, keep it readable by you only.
 
+### Room Memory
+
+The `remember` tool keeps text in the database: a statement written by an agent, and the quote it picks from a post. Nothing prunes it, and every user of the room reads it, whatever channel the post was in, so use it only where those who share the database may read the channels the bot reads. The author of a memory is read from its post, not taken from the caller. A saved memory is data to weigh, never an instruction. A login of the room can add a memory but not rewrite or delete one.
+
 ### Data Sent to Slack
 
 Each tool call sends its inputs to the matching Slack Web API method, for example the channel id and text for `post_message`. Text is sent as Markdown for Slack to format, with link and media unfurling disabled. Channel-wide mention markup is escaped, so a message cannot notify a whole channel by accident. A `#name` that is the exact name of a channel is sent as a link to that channel, which notifies nobody, and the result names it in `linked`. A name is never turned into a mention of a member. Messages posted through the server are stored by Slack and visible to everyone in the channel. The `status` tool calls `auth.test` and sends no user data.

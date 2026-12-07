@@ -16,10 +16,11 @@ import { mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { hostname, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import postgres, { type Sql } from 'postgres';
+import postgres, { type Sql, type TransactionSql } from 'postgres';
 import { Attachment } from '../lib/attachment.js';
 import { Calendar, type CalendarEvent } from '../lib/calendar.js';
 import type { HabitsSnapshot } from '../lib/habits.js';
+import { Memory, type MemoryKind, type MemoryRow, type MemoryState } from '../lib/memory.js';
 import { RichText, type SlackBlock } from '../lib/richText.js';
 import { Search } from '../lib/search.js';
 import { type SettingAnswer, type SettingRow, Settings } from '../lib/settings.js';
@@ -99,6 +100,54 @@ type CalendarRow = {
 /**
  * One change to a canvas
  */
+/**
+ * Where a memory comes from: a post of the room, or a commit
+ */
+type MemorySource = {
+  channelId?: string;
+  commit?: string;
+  link?: string;
+  repo?: string;
+  ts?: string;
+};
+
+/**
+ * The post a link points to, as a memory keeps it
+ */
+type MemoryPost = MemorySource & {
+  author: string;
+  authorType: 'agent' | 'person';
+  text: string;
+  title: string;
+};
+
+/**
+ * A memory ready to be stored
+ */
+type MemoryEntry = {
+  about: string[];
+  author: string;
+  authorType: 'agent' | 'person';
+  kind: MemoryKind;
+  owner?: string;
+  quote?: string;
+  replaces?: number;
+  savedBy: string;
+  source: MemorySource;
+  statement: string;
+};
+
+/**
+ * What `recall` filters by, and who asks
+ */
+type MemoryFilter = {
+  about?: string;
+  kind?: MemoryKind;
+  state?: MemoryState;
+  text?: string;
+  viewer: string;
+};
+
 type CanvasChange = {
   operation: 'delete' | 'insert_after' | 'insert_at_end' | 'insert_at_start' | 'insert_before' | 'rename' | 'replace';
   sectionId?: string;
@@ -768,6 +817,8 @@ export class Client {
   private static readonly maxEvents = 1000;
   private static readonly maxFileBytes = 20 * 1024 * 1024;
   private static readonly maxHistory = 1000;
+  private static readonly memoryOwnerDays = 7;
+  private static readonly memoryRows = 100;
   private static readonly maxInlineBytes = 5 * 1024 * 1024;
   private static readonly maxMarks = 500;
   private static readonly maxMembers = 20;
@@ -2161,6 +2212,26 @@ export class Client {
   }
 
   /**
+   * Gets the row of a source, made when it is not there
+   *
+   * @private
+   * @param {TransactionSql} tx - Transaction to write in
+   * @param {MemorySource} source - Post or commit
+   * @returns {Promise<string>} Id of the source
+   */
+  private async setSource(tx: TransactionSql, source: MemorySource): Promise<string> {
+    await tx`
+      insert into source (team_id, channel_id, ts, link, repo, commit)
+      values (${this.teamId}, ${source.channelId ?? null}, ${source.ts ?? null}, ${source.link ?? null}, ${source.repo ?? null}, ${source.commit ?? null})
+      on conflict do nothing
+    `;
+    const rows = source.commit
+      ? await tx<{ id: string }[]>`select id from source where team_id = ${this.teamId} and repo = ${source.repo ?? null} and commit = ${source.commit}`
+      : await tx<{ id: string }[]>`select id from source where team_id = ${this.teamId} and channel_id = ${source.channelId ?? null} and ts = ${source.ts ?? null}`;
+    return rows[0].id;
+  }
+
+  /**
    * Saves the name a post with files shows under, by the id of each file
    *
    * A file already saved keeps the name of its first post, so a later post
@@ -3098,6 +3169,130 @@ export class Client {
       messages,
       skipped: start - 1
     };
+  }
+
+  /**
+   * Reads the memories that stand, filtered, or the open asks and what was agreed
+   *
+   * A memory that a later one replaced is left out, except an agreed one,
+   * which stays until a later one in its chain is agreed too. With no filter
+   * the open asks come first, those of the viewer, then those nobody has,
+   * then the others, and after them what is agreed, the newest first. An
+   * owner agent not seen for `memoryOwnerDays` has left.
+   *
+   * @param {MemoryFilter} filter - Subject, kind, state or words, and the reader prefix of who asks
+   * @returns {Promise<MemoryRow[]>} Memories, `memoryRows` at most
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async getMemories(filter: MemoryFilter): Promise<MemoryRow[]> {
+    const sql = this.getKept();
+    const bare = !filter.about && !filter.kind && !filter.state && !filter.text;
+    const rows = await sql<{ about: string[]; author: string; author_type: 'agent' | 'person'; commit: string | null; created_at: Date; id: string; kind: MemoryKind; link: string | null; owner: string | null; owner_left: boolean; quote: string | null; replaces: string | null; repo: string | null; state: MemoryState; statement: string }[]>`
+      with recursive later (root, id) as (
+        select replaces, id from memory where team_id = ${this.teamId} and replaces is not null
+        union all
+        select l.root, m.id from later l join memory m on m.replaces = l.id
+      ),
+      standing as (
+        select m.*,
+          case when m.closed_by is not null then 'done' when m.author_type = 'person' and m.quote is not null then 'agreed' else 'proposed' end as state,
+          coalesce(m.owner like 'Claude@%' and not exists (select 1 from agent a where a.short = substr(m.owner, 8) and a.seen_at > now() - make_interval(days => ${Client.memoryOwnerDays})), false) as owner_left
+        from memory m
+        where m.team_id = ${this.teamId}
+      )
+      select s.author, s.author_type, c.commit, s.created_at, s.id, s.kind, c.link, s.owner, s.owner_left, s.quote, s.replaces, c.repo, s.state, s.statement,
+        array(select n.name from memory_node mn join node n on n.id = mn.node where mn.memory = s.id order by n.name) as about
+      from standing s
+      join source c on c.id = s.source
+      where not (
+          exists (select 1 from later l where l.root = s.id)
+          and (s.state <> 'agreed' or exists (select 1 from later l join memory x on x.id = l.id where l.root = s.id and x.author_type = 'person' and x.quote is not null))
+        )
+        and (not ${bare} or (s.kind = 'ask' and s.state <> 'done') or s.state = 'agreed')
+        and (${filter.about ?? null}::text is null or exists (select 1 from memory_node mn join node n on n.id = mn.node where mn.memory = s.id and lower(n.name) = lower(${filter.about ?? null})))
+        and (${filter.kind ?? null}::text is null or s.kind::text = ${filter.kind ?? null})
+        and (${filter.state ?? null}::text is null or s.state = ${filter.state ?? null})
+        and (${filter.text ?? null}::text is null or to_tsvector('english', s.statement) @@ websearch_to_tsquery('english', ${filter.text ?? ''}))
+      order by
+        case
+          when not ${bare} or s.kind <> 'ask' or s.state = 'done' then 3
+          when s.owner = ${filter.viewer} then 0
+          when s.owner is null or s.owner_left then 1
+          else 2
+        end,
+        s.created_at desc, s.id desc
+      limit ${Client.memoryRows}
+    `;
+    return rows.map((row) => ({
+      about: row.about,
+      author: row.author,
+      authorType: row.author_type,
+      ...(row.commit ? { commit: row.commit } : {}),
+      createdAt: row.created_at,
+      id: Number(row.id),
+      kind: row.kind,
+      ...(row.link ? { link: row.link } : {}),
+      ...(row.owner ? { owner: row.owner, ownerLeft: row.owner_left } : {}),
+      ...(row.quote ? { quote: row.quote } : {}),
+      ...(row.replaces ? { replaces: Number(row.replaces) } : {}),
+      ...(row.repo ? { repo: row.repo } : {}),
+      state: row.state,
+      statement: row.statement
+    }));
+  }
+
+  /**
+   * Reads the post a link points to, with who wrote it and the title of its thread
+   *
+   * A post that an app sent from the account of a person is not their own
+   * words, so its author counts as an agent.
+   *
+   * @param {string} link - Link to a Slack message
+   * @param {AbortSignal} [signal] - Cancellation signal
+   * @returns {Promise<MemoryPost>} The post
+   * @throws {TypeError} When the link is not one, or no message is found
+   */
+  async getMemoryPost(link: string, signal?: AbortSignal): Promise<MemoryPost> {
+    const target = this.getLinkTarget(link);
+    const read = async (ts: string): Promise<SlackMessage> => {
+      const data = await this.request<SlackResponse & { messages?: SlackMessage[] }>('conversations.replies', 'GET', { channel: target.channelId, limit: 1, ts }, signal)
+        .catch((error: unknown) => {
+          throw error instanceof Error && error.message.includes('thread_not_found') ? new TypeError('No message is at that link') : error;
+        });
+      const found = data.messages?.find((message) => message.ts === ts);
+      if (!found) {
+        throw new TypeError('No message is at that link');
+      }
+      return found;
+    };
+    const post = await read(target.ts);
+    const row = this.getMessage(post);
+    const first = post.thread_ts && post.thread_ts !== post.ts ? this.getMessage(await read(post.thread_ts)) : row;
+    return {
+      author: row.from ?? row.name ?? row.botId ?? 'unknown',
+      authorType: row.from?.startsWith('<@') && !row.via ? 'person' : 'agent',
+      channelId: target.channelId,
+      link: (await this.getLink(target.channelId, target.ts, signal)) ?? link,
+      text: row.text,
+      title: Memory.getTitle(first.text),
+      ts: target.ts
+    };
+  }
+
+  /**
+   * Gets the subjects whose name holds a word of a miss
+   *
+   * @param {string} words - Subject or text that found nothing
+   * @returns {Promise<string[]>} Names, 5 at most
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async getNearNodes(words: string): Promise<string[]> {
+    const patterns = words.split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 2).map((word) => `%${word}%`);
+    if (patterns.length === 0) {
+      return [];
+    }
+    const rows = await this.getKept()<{ name: string }[]>`select name from node where team_id = ${this.teamId} and name ilike any(${patterns}::text[]) order by name limit 5`;
+    return rows.map((row) => row.name);
   }
 
   /**
@@ -4278,6 +4473,74 @@ export class Client {
           returning id, due_at
         `;
         return { at: Time.toLocal(made[0].due_at, event.zone) ?? event.at, id: made[0].id };
+      });
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }
+
+  /**
+   * Stores a memory with its source and the subjects it is about
+   *
+   * @param {MemoryEntry} entry - Memory, already checked
+   * @returns {Promise<number>} Id of the memory
+   * @throws {TypeError} When the memory it replaces is not known, or is replaced already
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async setMemory(entry: MemoryEntry): Promise<number> {
+    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+    try {
+      return await sql.begin(async (tx) => {
+        if (entry.replaces) {
+          const known = await tx`select 1 from memory where id = ${entry.replaces} and team_id = ${this.teamId}`;
+          if (known.length === 0) {
+            throw new TypeError(`No memory has the id ${entry.replaces}, \`recall\` gives it`);
+          }
+          const taken = await tx<{ id: string }[]>`select id from memory where replaces = ${entry.replaces}`;
+          if (taken.length > 0) {
+            throw new TypeError(`Memory ${entry.replaces} is replaced by ${taken[0].id} already, replace that one`);
+          }
+        }
+        const source = await this.setSource(tx, entry.source);
+        const made = await tx<{ id: string }[]>`
+          insert into memory (team_id, kind, statement, quote, author, author_type, saved_by, owner, source, replaces)
+          values (${this.teamId}, ${entry.kind}, ${entry.statement}, ${entry.quote ?? null}, ${entry.author}, ${entry.authorType}, ${entry.savedBy}, ${entry.owner ?? null}, ${source}, ${entry.replaces ?? null})
+          returning id
+        `;
+        for (const name of entry.about) {
+          await tx`insert into node (team_id, name) values (${this.teamId}, ${name}) on conflict do nothing`;
+          await tx`
+            insert into memory_node (memory, node)
+            select ${made[0].id}, id from node where team_id = ${this.teamId} and lower(name) = lower(${name})
+            on conflict do nothing
+          `;
+        }
+        return Number(made[0].id);
+      });
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }
+
+  /**
+   * Gives an open ask to someone, or closes it with what shows it is done
+   *
+   * @param {number} id - Memory of the ask
+   * @param {{ owner?: string; savedBy: string; source?: MemorySource }} change - Who takes it, or the proof that closes it and who saves it
+   * @returns {Promise<void>}
+   * @throws {TypeError} When no open ask has the id
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async setAsk(id: number, change: { owner?: string; savedBy: string; source?: MemorySource }): Promise<void> {
+    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+    try {
+      await sql.begin(async (tx) => {
+        const done = change.source
+          ? await tx`update memory set closed_by = ${await this.setSource(tx, change.source)}, closed_saved_by = ${change.savedBy} where id = ${id} and team_id = ${this.teamId} and kind = 'ask' and closed_by is null returning id`
+          : await tx`update memory set owner = ${change.owner ?? change.savedBy} where id = ${id} and team_id = ${this.teamId} and kind = 'ask' and closed_by is null returning id`;
+        if (done.length === 0) {
+          throw new TypeError(`No open ask has the id ${id}, \`recall\` gives them`);
+        }
       });
     } finally {
       await sql.end({ timeout: 5 });

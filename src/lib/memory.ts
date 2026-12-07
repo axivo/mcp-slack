@@ -1,0 +1,158 @@
+/**
+ * Memory helpers
+ *
+ * @module lib/memory
+ * @author AXIVO
+ * @license BSD-3-Clause
+ */
+
+/**
+ * What a memory is about
+ */
+export type MemoryKind = 'ask' | 'dead_end' | 'decision' | 'reason';
+
+/**
+ * Where a memory stands, computed from its row and never stored
+ */
+export type MemoryState = 'agreed' | 'done' | 'proposed';
+
+/**
+ * A memory as it is read from the database
+ */
+export type MemoryRow = {
+  about: string[];
+  author: string;
+  authorType: 'agent' | 'person';
+  commit?: string;
+  createdAt: Date;
+  id: number;
+  kind: MemoryKind;
+  link?: string;
+  owner?: string;
+  ownerLeft?: boolean;
+  quote?: string;
+  replaces?: number;
+  repo?: string;
+  state: MemoryState;
+  statement: string;
+};
+
+/**
+ * A memory as `recall` returns it
+ */
+export type MemoryItem = {
+  about: string[];
+  by: string;
+  days: number;
+  id: number;
+  kind: MemoryKind;
+  owner?: string;
+  quote?: string;
+  replaces?: number;
+  source: string;
+  state: MemoryState;
+  statement: string;
+};
+
+/**
+ * What `recall` knows about a memory that has no database in it
+ *
+ * @class Memory
+ */
+export class Memory {
+  static readonly maxAbout = 5;
+  static readonly maxName = 200;
+  static readonly maxText = 500;
+  private static readonly ownerPattern = /^(Claude@[0-9a-f]{8}|<@[UW][A-Z0-9]+>)$/;
+
+  /**
+   * Checks who an ask is given to
+   *
+   * @param {string} owner - Reader prefix of an agent, or the mention of a person
+   * @returns {string} The same owner
+   * @throws {TypeError} When it is neither
+   */
+  static checkOwner(owner: string): string {
+    if (!Memory.ownerPattern.test(owner)) {
+      throw new TypeError('An `owner` is `Claude@<8 characters>`, or the `mention` of a person');
+    }
+    return owner;
+  }
+
+  /**
+   * Checks that a quote is in the post it is taken from
+   *
+   * Spaces and line breaks are compared as one space, every other character
+   * has to be the same.
+   *
+   * @param {string} quote - Words given as those of the post
+   * @param {string} text - Text of the post
+   * @returns {string} The quote, its spaces folded
+   * @throws {TypeError} When the post does not hold those words
+   */
+  static checkQuote(quote: string, text: string): string {
+    const fold = (value: string): string => value.replace(/\s+/g, ' ').trim();
+    const wanted = fold(quote);
+    if (!wanted || !fold(text).includes(wanted)) {
+      throw new TypeError('The `quote` is not in that post, copy its words as they are written');
+    }
+    return wanted;
+  }
+
+  /**
+   * Shapes a row into what `recall` returns
+   *
+   * The `owner` of an ask that has left is not shown, so the ask reads as one
+   * nobody has. The `days` count since the memory was saved.
+   *
+   * @param {MemoryRow} row - Memory as read
+   * @param {number} now - Time to count from, in milliseconds
+   * @returns {MemoryItem} Memory to return, optional fields left out
+   */
+  static getItem(row: MemoryRow, now: number): MemoryItem {
+    return {
+      about: row.about,
+      by: row.author,
+      days: Math.max(0, Math.floor((now - row.createdAt.getTime()) / 86400000)),
+      id: row.id,
+      kind: row.kind,
+      ...(row.owner && !row.ownerLeft ? { owner: row.owner } : {}),
+      ...(row.quote ? { quote: row.quote } : {}),
+      ...(row.replaces ? { replaces: row.replaces } : {}),
+      source: row.link ?? `${row.repo}@${row.commit}`,
+      state: row.state,
+      statement: row.statement
+    };
+  }
+
+  /**
+   * Gets the subject a thread gives, from the first line of its first post
+   *
+   * @param {string} text - Text of the first post of the thread, in Markdown
+   * @returns {string} Title with no Markdown marks, cut at `maxName`, empty when the post has no words
+   */
+  static getTitle(text: string): string {
+    const line = text.split('\n').map((part) => part.replace(/^\s*(#{1,6}|>|[-•])\s+/, '').replace(/[*_`]/g, '').trim()).find((part) => /[\p{L}\p{N}]/u.test(part)) ?? '';
+    return line.slice(0, Memory.maxName).trim();
+  }
+
+  /**
+   * Keeps as many memories as fit in a size, the first ones first
+   *
+   * @param {MemoryItem[]} items - Memories in the order to keep them
+   * @param {number} maxChars - Size of their JSON to stay within
+   * @returns {MemoryItem[]} The first memories that fit, one at least
+   */
+  static getFitting(items: MemoryItem[], maxChars: number): MemoryItem[] {
+    const kept: MemoryItem[] = [];
+    let size = 0;
+    for (const item of items) {
+      size += JSON.stringify(item).length;
+      if (kept.length > 0 && size > maxChars) {
+        break;
+      }
+      kept.push(item);
+    }
+    return kept;
+  }
+}
