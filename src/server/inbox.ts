@@ -273,7 +273,8 @@ export class Inbox {
    * News after a quiet spell goes at once, then nothing for the interval,
    * the one the agent chose or `intervalMs`, and the next message has one
    * line for each thread with news. Choosing an interval starts the quiet. A thread is
-   * pointed at once, and again only after the agent read it. A write that
+   * pointed at once for what it holds, and again when a newer post arrives,
+   * read or not, so one unread thread never silences what comes after. A write that
    * fails is tried again on the next scans, `maxPushTries` times. The lines
    * carry no message text and no token. One scan runs at a time, and a
    * database that does not answer skips the scan.
@@ -327,7 +328,7 @@ export class Inbox {
         continue;
       }
       const pointed = this.pushed.get(key);
-      if ((pointed && (!state.read[key] || Time.isNewer(pointed, state.read[key]))) || !known) {
+      if ((pointed && !Time.isNewer(entry.latestTs, pointed)) || !known) {
         continue;
       }
       const place = entry.thread_ts ? `${entry.channel_id}, thread ${entry.thread_ts}` : entry.channel_id;
@@ -642,10 +643,9 @@ export class Inbox {
    * of a post that the listener or the catch-up has not written to `event` yet.
    *
    * A read that leaves the mark also forgets what the push pointed at in that
-   * thread or channel. The push points at one again only once its mark reached
-   * what it pointed at, so without this a read with a wrong `since` would keep
-   * its news and never be told of it, nor of any post after. The next push
-   * points at it again, with the `since` to read from.
+   * thread or channel. The push points at the same posts only once, so without
+   * this a read with a wrong `since` would keep its news until a newer post.
+   * The next push points at it again, with the `since` to read from.
    *
    * @param {string} channelId - Channel id
    * @param {string} ts - Newest message read

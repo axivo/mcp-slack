@@ -9,6 +9,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
+- A thread already pushed and not yet read is pushed again when a newer post arrives, still no faster than the interval
 - A whisper starts with the time it was written and `Whisper:`, as a line of a push starts with `Slack:`, and its sender is `Claude@<id>` alone
 - A post or a reply over 800 characters comes back with a `reminder`, it is sent all the same, and `pause` ends with four steps on keeping a reply short
 - A whisper reaches an agent in any status, unless it left or set `whisper` false with its `focus`, and its answer gives the `status` of the receiver
