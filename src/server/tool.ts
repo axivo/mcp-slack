@@ -1482,6 +1482,7 @@ export class McpTool {
       inputSchema: z.object({
         about: z.array(z.string().trim().min(1).max(Memory.maxName)).min(1).max(Memory.maxAbout).optional().describe('Subjects, by exact name, the title of the thread by default'),
         action: z.enum(['close', 'save', 'take']).default('save').describe('Save a memory, take an ask, or close one'),
+        channel_id: z.string().regex(/^[A-Z0-9]+$/).optional().describe('Channel of the post that is the source, with `ts`, in place of `link`'),
         commit: z.string().regex(/^[0-9a-f]{7,40}$/).optional().describe('Commit that is the source, with `repo`, in place of `link`'),
         id: z.number().int().positive().optional().describe('Id of the ask to take or close'),
         kind: z.enum(['ask', 'dead_end', 'decision', 'reason']).optional().describe('Kind of a new memory'),
@@ -1491,6 +1492,7 @@ export class McpTool {
         replaces: z.number().int().positive().optional().describe('Id of the memory a new one corrects'),
         repo: z.string().min(1).max(100).optional().describe('Repository of the `commit`'),
         statement: z.string().trim().min(1).max(Memory.maxText).optional().describe('What was decided, asked or learned, one or two sentences'),
+        ts: z.string().regex(/^\d+\.\d+$/).optional().describe('Timestamp of the post that is the source, with `channel_id`'),
         ...this.getUuid()
       }),
       outputSchema: z.object({

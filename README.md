@@ -511,6 +511,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
     - Optional inputs:
       - `about` (array, 1 to 5): Subjects by exact name, the title of the thread by default
       - `action` (string, default: `save`): `save`, `take` or `close`
+      - `channel_id` (string): Channel of the post that is the source, with `ts`, in place of `link`
       - `commit` (string): Commit that is the source, with `repo`, in place of `link`
       - `id` (number): Id of the ask to take or close
       - `kind` (string): Kind of a new memory
@@ -520,6 +521,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `replaces` (number): Id of the memory a new one corrects
       - `repo` (string): Repository of the `commit`
       - `statement` (string): What was decided, asked or learned, up to 500 characters
+      - `ts` (string): Timestamp of the post that is the source, with `channel_id`
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
     - Returns: `{ about, id, state, taken }`
 

@@ -3244,18 +3244,18 @@ export class Client {
   }
 
   /**
-   * Reads the post a link points to, with who wrote it and the title of its thread
+   * Reads the post that is the source of a memory, with who wrote it and the title of its thread
    *
    * A post that an app sent from the account of a collaborator is not their own
    * words, so its author counts as an agent.
    *
-   * @param {string} link - Link to a Slack message
+   * @param {string | { channelId: string; ts: string }} at - Link to the message, or its channel and timestamp
    * @param {AbortSignal} [signal] - Cancellation signal
    * @returns {Promise<MemoryPost>} The post
-   * @throws {TypeError} When the link is not one, or no message is found
+   * @throws {TypeError} When the link is not one, no message is found, or Slack gives no link for it
    */
-  async getMemoryPost(link: string, signal?: AbortSignal): Promise<MemoryPost> {
-    const target = this.getLinkTarget(link);
+  async getMemoryPost(at: string | { channelId: string; ts: string }, signal?: AbortSignal): Promise<MemoryPost> {
+    const target = typeof at === 'string' ? this.getLinkTarget(at) : at;
     const read = async (ts: string): Promise<SlackMessage> => {
       const data = await this.request<SlackResponse & { messages?: SlackMessage[] }>('conversations.replies', 'GET', { channel: target.channelId, limit: 1, ts }, signal)
         .catch((error: unknown) => {
@@ -3270,10 +3270,14 @@ export class Client {
     const post = await read(target.ts);
     const row = this.getMessage(post);
     const first = post.thread_ts && post.thread_ts !== post.ts ? this.getMessage(await read(post.thread_ts)) : row;
+    const link = (await this.getLink(target.channelId, target.ts, signal)) ?? (typeof at === 'string' ? at : undefined);
+    if (!link) {
+      throw new TypeError('Slack gave no link for that message, pass its `link`');
+    }
     return {
       author: row.from ?? row.name ?? row.botId ?? 'unknown',
       channelId: target.channelId,
-      link: (await this.getLink(target.channelId, target.ts, signal)) ?? link,
+      link,
       peer: row.from?.startsWith('<@') && !row.via ? 'collaborator' : 'agent',
       text: row.text,
       title: Memory.getTitle(first.text),

@@ -1455,10 +1455,12 @@ export class Mcp {
       await this.client.setAsk(args.id, { owner, savedBy });
       return this.structured({ id: args.id, taken: owner ?? savedBy });
     }
-    if (!args.link === !args.commit || Boolean(args.commit) !== Boolean(args.repo)) {
-      throw new TypeError('Pass one source: the `link` of a post, or a `commit` with its `repo`');
+    const message = args.channel_id && args.ts ? { channelId: args.channel_id, ts: args.ts } : undefined;
+    const at = args.link ?? message;
+    if ([args.link, message, args.commit].filter(Boolean).length !== 1 || Boolean(args.channel_id) !== Boolean(args.ts) || Boolean(args.commit) !== Boolean(args.repo)) {
+      throw new TypeError('Pass one source: the `link` of a post, its `channel_id` and `ts`, or a `commit` with its `repo`');
     }
-    const post = args.link ? await this.client.getMemoryPost(args.link, ctx.mcpReq.signal) : undefined;
+    const post = at ? await this.client.getMemoryPost(at, ctx.mcpReq.signal) : undefined;
     const source = post ? { channelId: post.channelId, link: post.link, ts: post.ts } : { commit: args.commit, repo: args.repo };
     if (args.action === 'close') {
       if (!args.id) {
@@ -1474,7 +1476,7 @@ export class Mcp {
       throw new TypeError('Only an `ask` has an `owner`');
     }
     if (args.quote && !post) {
-      throw new TypeError('A `quote` is taken from a post, pass its `link`');
+      throw new TypeError('A `quote` is taken from a post, pass its `link`, or its `channel_id` and `ts`');
     }
     const quote = args.quote && post ? Memory.checkQuote(args.quote, post.text) : undefined;
     const about = args.about ?? (post?.title ? [post.title] : []);
