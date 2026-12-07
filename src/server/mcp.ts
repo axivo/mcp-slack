@@ -1070,7 +1070,7 @@ export class Mcp {
         listed.add(id);
         const status = Status.get(row.status);
         const until = row.until && Date.parse(row.until) > Date.now() ? row.until : undefined;
-        const lamp = row.left ? '\u26aa **Away**' : status && (until || status.name === 'available') ? `${status.emoji} **${status.word}**${until && status.timed !== false ? ` \u25cb until ${this.client.getTime(Date.parse(until)).slice(11, 16)}` : ''}` : '\u{1F7E2} **Available**';
+        const lamp = row.left ? '\u26aa Away' : status && (until || status.name === 'available') ? `${status.emoji} ${status.word}${until && status.timed !== false ? ` until ${this.client.getTime(Date.parse(until)).slice(11, 16)}` : ''}` : '\u{1F7E2} Available';
         rows.push({
           agent: {
             ...(session ? { activity: session.activity, ...(session.entrypoint ? { entrypoint: session.entrypoint } : {}) } : {}),

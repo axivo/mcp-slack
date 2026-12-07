@@ -160,15 +160,14 @@ export class Inbox {
   }
 
   /**
-   * Status line of an agent
+   * Status of an agent as a result gives it
    *
    * @private
    * @param {AgentState} state - What the agent follows and has read
-   * @param {string} agent - First 8 characters of the session UUID, ends the line
-   * @returns {string} Line with the lamp, the word and the id
+   * @returns {string} Emoji, word and end time, like `🌙 Rest until 17:12`
    */
-  private getLine(state: AgentState, agent: string): string {
-    return `\u2503 ${Status.getTag(state, Date.now(), Time.getServerZone())} \u25cb ${agent}`;
+  private getLine(state: AgentState): string {
+    return Status.getTag(state, Date.now(), Time.getServerZone());
   }
 
   /**
@@ -519,13 +518,13 @@ export class Inbox {
   }
 
   /**
-   * Status line of the agent this process serves
+   * Status of the agent this process serves
    *
    * Present while a status lasts or a leave is on. History and posting tools
-   * return it at the end of an answer, so a lamp is never older than the
+   * return it at the end of an answer, so it is never older than the
    * clock.
    *
-   * @returns {Promise<string | undefined>} Line to print at the end of an answer, nothing without a status
+   * @returns {Promise<string | undefined>} Status, nothing without one
    */
   async getStatus(): Promise<string | undefined> {
     if (!this.sessionId) {
@@ -534,7 +533,7 @@ export class Inbox {
     const agent = this.sessionId.slice(0, 8);
     try {
       const state = await this.getState(agent);
-      return state.left || (state.focusUntil ?? 0) > Date.now() ? this.getLine(state, agent) : undefined;
+      return state.left || (state.focusUntil ?? 0) > Date.now() ? this.getLine(state) : undefined;
     } catch (error) {
       console.error('Status skipped:', error instanceof Error ? error.message : error);
       return undefined;
@@ -743,7 +742,7 @@ export class Inbox {
     const state = await this.getState(agent);
     const focused = (state.focusUntil ?? 0) > Date.now();
     const listed = action === 'list';
-    return { interval: state.interval ?? this.intervalMs, ...(listed ? { read: state.read, threads: state.threads } : {}), ...(focused ? { holds: Status.getHolds(state.focusType ?? 'rest'), type: state.focusType ?? 'rest', until: this.store.getTime(state.focusUntil ?? 0) } : {}), status: this.getLine(state, agent), ...(listed || action === 'add' || action === 'remove' ? { watched: state.watched } : {}) };
+    return { interval: state.interval ?? this.intervalMs, ...(listed ? { read: state.read, threads: state.threads } : {}), ...(focused ? { holds: Status.getHolds(state.focusType ?? 'rest'), type: state.focusType ?? 'rest', until: this.store.getTime(state.focusUntil ?? 0) } : {}), status: this.getLine(state), ...(listed || action === 'add' || action === 'remove' ? { watched: state.watched } : {}) };
   }
 
   /**

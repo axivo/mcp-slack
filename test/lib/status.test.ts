@@ -71,11 +71,11 @@ test('a status says what it holds, by who it lets through', () => {
 const now = Date.parse('2026-12-04T16:00:00Z');
 const until = Date.parse('2026-12-04T22:12:00Z');
 
-test('the lamp writes the end in the zone it is given, so a test can show two', () => {
+test('a status writes the end in the zone it is given, so a test can show two', () => {
   Status.load(focusRows);
   const rest = Status.get('rest');
-  assert.equal(Status.getTag({ focusType: 'rest', focusUntil: until }, now, 'America/Toronto'), `${rest?.emoji} **Rest** \u25cb until 17:12`);
-  assert.equal(Status.getTag({ focusType: 'rest', focusUntil: until }, now, 'UTC'), `${rest?.emoji} **Rest** \u25cb until 22:12`);
+  assert.equal(Status.getTag({ focusType: 'rest', focusUntil: until }, now, 'America/Toronto'), `${rest?.emoji} Rest until 17:12`);
+  assert.equal(Status.getTag({ focusType: 'rest', focusUntil: until }, now, 'UTC'), `${rest?.emoji} Rest until 22:12`);
 });
 
 test('midnight is 00:00 and never 24:00', () => {
@@ -86,15 +86,15 @@ test('midnight is 00:00 and never 24:00', () => {
 
 test('an agent that left is Away, and one whose focus ended or never began is Available', () => {
   Status.load(focusRows);
-  assert.equal(Status.getTag({ left: 'pending', focusType: 'rest', focusUntil: until }, now, 'UTC'), '\u26aa **Away**');
-  assert.equal(Status.getTag({ focusType: 'rest', focusUntil: now - 1 }, now, 'UTC'), '\u{1F7E2} **Available**');
-  assert.equal(Status.getTag({}, now, 'UTC'), '\u{1F7E2} **Available**');
+  assert.equal(Status.getTag({ left: 'pending', focusType: 'rest', focusUntil: until }, now, 'UTC'), '\u26aa Away');
+  assert.equal(Status.getTag({ focusType: 'rest', focusUntil: now - 1 }, now, 'UTC'), '\u{1F7E2} Available');
+  assert.equal(Status.getTag({}, now, 'UTC'), '\u{1F7E2} Available');
 });
 
 test('a status the list does not know is shown as rest', () => {
   Status.load(focusRows);
   const rest = Status.get('rest');
-  assert.equal(Status.getTag({ focusType: 'unknown', focusUntil: until }, now, 'UTC'), `${rest?.emoji} **Rest** \u25cb until 22:12`);
+  assert.equal(Status.getTag({ focusType: 'unknown', focusUntil: until }, now, 'UTC'), `${rest?.emoji} Rest until 22:12`);
 });
 
 test('a name carries an emoji only while the agent is away or focused', () => {

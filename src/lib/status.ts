@@ -60,10 +60,10 @@ export class Status {
   }
 
   /**
-   * Gets the status a word of a status line stands for
+   * Gets the status a word stands for
    *
    * @static
-   * @param {string} [word] - Word of a status line, like `Meeting`
+   * @param {string} [word] - Word of a status, like `Meeting`
    * @returns {StatusRow | undefined} The status, `undefined` for a word not in the list
    */
   static getByWord(word?: string): StatusRow | undefined {
@@ -130,7 +130,7 @@ export class Status {
   }
 
   /**
-   * Writes the lamp of an agent: its emoji, its word and when it ends
+   * Writes the status of an agent: its emoji, its word and when it ends
    *
    * The clock and the zone are inputs, so the end is written in the zone the
    * caller chose and a test can set the time. An agent that left is `Away`,
@@ -141,22 +141,22 @@ export class Status {
    * @param {object} state - What the agent set: whether it left, its status and when it ends
    * @param {number} now - The time now, in milliseconds
    * @param {string} zone - Time zone the end is written in, like `America/Toronto`
-   * @returns {string} Lamp, word and end time, like `🌙 **Rest** ○ until 17:12`
+   * @returns {string} Emoji, word and end time, like `🌙 Rest until 17:12`
    */
   static getTag(state: { focusType?: string; focusUntil?: number; left?: string }, now: number, zone: string): string {
     if (state.left) {
-      return '\u26aa **Away**';
+      return '\u26aa Away';
     }
     const until = state.focusUntil ?? 0;
     if (until <= now) {
-      return '\u{1F7E2} **Available**';
+      return '\u{1F7E2} Available';
     }
     const status = Status.get(state.focusType) ?? Status.get('rest');
     if (!status) {
-      return '\u{1F7E2} **Available**';
+      return '\u{1F7E2} Available';
     }
     const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', minute: '2-digit', timeZone: zone }).format(until);
-    return `${status.emoji} **${status.word}** \u25cb until ${time}`;
+    return `${status.emoji} ${status.word} until ${time}`;
   }
 
   /**

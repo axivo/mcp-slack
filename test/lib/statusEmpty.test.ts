@@ -18,7 +18,7 @@ const until = Date.parse('2026-12-04T22:12:00Z');
 
 test('a list that never loaded shows the Available lamp and never undefined', () => {
   assert.deepEqual(Status.getNames(), []);
-  assert.equal(Status.getTag({ focusType: 'rest', focusUntil: until }, now, 'UTC'), '\u{1F7E2} **Available**');
+  assert.equal(Status.getTag({ focusType: 'rest', focusUntil: until }, now, 'UTC'), '\u{1F7E2} Available');
 });
 
 test('a list that never loaded knows what no status holds', () => {

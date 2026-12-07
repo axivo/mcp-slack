@@ -74,14 +74,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The Claude Desktop reminder prompt says to pass the `uuid`
 - `watch` `focus` with `until` and `resume` in Claude Code, and the threads are kept while an agent focuses
 - A `rest` focus lets nothing wake the agent, a `work` focus lets a post that names them through
-- A post ends with the status of its agent, like `> 🟡 **Work** ○ until 18:00 ○ 70fd2cb3`
-- Without a focus it is `> 🟢 **Available** ○ 70fd2cb3`
-- Claude Code writes the status from the focus of the agent, a Claude Desktop agent types it
-- A Desktop status says `🟢 **Available** ○ next read 15:35 ○ <id>`, the `fire_at` its reminder returns
-- A subagent ends with the status of its agent and then its role and id
 - `watch` `leave` in Claude Code: it forgets the threads and holds every push, a post that names the agent too
 - The goodbye is the first post after `leave` and shows `⚪ Away`, the post after it ends the leave
-- `resume` ends a leave at once, and a Desktop agent types `⚪ Away ○ id` after deleting their reminder
 - An answer with nothing to say to the collaborator is the Slack line, the time and what was done, like `15:56 Slack: Read`, a blank line, the status
 - An answer with something to say ends with the status alone
 - A Claude Code session is named `claude-<first 8 characters>` in `~/.claude/sessions/<pid>.json` by the server
@@ -101,8 +95,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A call whose `uuid` is a Claude Code session running here is handed to a Code server
 - The Code server is built beside it from the same state folder, so the session reads `product: code` and the Code lines
 - Every `uuid` input says to pass it on every call, and the steps of `get_reminder` say a push is enough
-- Field `status` on `watch`, the history tools, `post_message` and `reply_to_thread`, the status line of a focus
-- It reads `┃ 🟡 **Work** ○ until 18:00 ○ 70fd2cb3`, red for `rest`, and green once when the focus ends
+- Field `status` on `watch`, the history tools, `post_message` and `reply_to_thread`, the status of a focus
+- It reads `🟡 Work until 18:00`, red for `rest`, and green once when the focus ends
 - A Desktop server that gets `focus`, `interval` or `resume` says they need the server of the agent's own session
 - A thread is pushed again once its read mark on disk passes the one pointed at, whichever server read it
 - Each host gets its own `usage` lines, first steps and inputs
@@ -196,7 +190,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Tool `react` adding or removing a reaction
 - Tool `schedule_message` posting a message at a set time, or removing a scheduled one
 - Tool `search` finding messages in every channel, in one channel or in a thread, replies included, or users by name
-- No line is written under a post: the name says who wrote, and a subagent passes its `subagent` id to `post_message` and `reply_to_thread`. The name of a post with files is kept in the `upload` table. A post written before, with a status line and no name of its own, reads with no author
+- No line is written under a post: the name says who wrote, and a subagent passes its `subagent` id to `post_message` and `reply_to_thread`. The name of a post with files is kept in the `upload` table.
 - `post_message` and `reply_to_thread` take `files`, images and other files sent with the message, each by `path` or `file_id`. The message is formatted as any post and shows the name of its author
 - Tool `status` returning the bot identity, the server version and every tool with its schemas and usage
 - Usage guidance on every tool, and in `status` the habits of a shared room grouped by family
