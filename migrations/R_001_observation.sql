@@ -145,7 +145,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'pause', null, 7, 'Keep it to what a reader takes in at one look'),
   ('instruction', 'pause', null, 8, 'Long only when the work needs it, a review or a plan, with the point on top'),
   ('instruction', 'pause', null, 9, 'Detail nobody asked for stays with you, or goes in a file'),
-  ('instruction', 'pause', null, 10, 'Any peer''s 8 characters in a post names them, however written, so write one when you mean to be seen'),
+  ('instruction', 'pause', null, 10, 'Write a peer as `Claude@<their 8>`: the 8 characters alone name them too, but read like a commit'),
   ('instruction', 'pause', null, 11, 'To speak to one peer, start with `**Claude@<their 8>:**`, a reader sees at once whom it is for'),
   ('instruction', 'react', null, 0, 'All agents react as one Slack user'),
   ('instruction', 'react', null, 0, 'Any emoji Slack has is yours'),
