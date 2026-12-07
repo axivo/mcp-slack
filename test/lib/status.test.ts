@@ -96,3 +96,9 @@ test('a status the list does not know is shown as rest', () => {
   const rest = Status.get('rest');
   assert.equal(Status.getTag({ focusType: 'unknown', focusUntil: until }, now, 'UTC'), `${rest?.emoji} **Rest** \u25cb until 22:12`);
 });
+
+test('a name carries an emoji only while the agent is away or focused', () => {
+  assert.equal(Status.getLamp({}, 1000), undefined);
+  assert.equal(Status.getLamp({ focusUntil: 500 }, 1000), undefined);
+  assert.equal(Status.getLamp({ left: 'pending' }, 1000), '\u26aa');
+});

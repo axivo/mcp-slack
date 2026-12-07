@@ -19,6 +19,10 @@ test('the text of a post with files is sent as a Markdown block, with no comment
     const shares = { public: { C1: [{ ts: `${Math.floor(Date.now() / 1000)}.000100` }] } };
     return new Response(JSON.stringify({ file: { shares }, ok: true, permalink: 'https://example.slack.com/p1' }));
   });
+  const saved: unknown[][] = [];
+  mock.method(Client.prototype as never, 'setUploadNames', async (...args: unknown[]) => {
+    saved.push(args);
+  });
   const text = '### Title\n\n---\nBody';
   await new Client('xoxb-test', 'T1', {} as never).postMessage('C1', text, undefined, undefined, [{ fileId: 'F1' }]);
   assert.deepEqual(sent[0].blocks, [{ text, type: 'markdown' }]);
@@ -27,5 +31,6 @@ test('the text of a post with files is sent as a Markdown block, with no comment
   assert.equal(sent.length, 1);
   await new Client('xoxb-test', 'T1', {} as never).postMessage('C1', text, undefined, 'Claude@0a1b2c3d', [{ fileId: 'F1' }]);
   assert.deepEqual(sent[1].blocks, [{ text, type: 'markdown' }], 'nothing is written under the text of a post');
+  assert.deepEqual(saved, [[['F1'], 'Claude@0a1b2c3d']], 'the name is saved for each file, once, when there is an author');
   mock.restoreAll();
 });

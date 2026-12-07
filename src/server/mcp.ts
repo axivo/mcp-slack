@@ -22,8 +22,7 @@ import { Skill } from '../lib/skill.js';
 import { Status } from '../lib/status.js';
 import { Time } from '../lib/time.js';
 import { type ContextUsage, type PlanUsage, Usage } from '../lib/usage.js';
-import type { Client } from './client.js';
-import type { PostFile } from './client.js';
+import type { Client, PostFile } from './client.js';
 import { Inbox } from './inbox.js';
 import { McpTool } from './tool.js';
 
@@ -248,7 +247,8 @@ export class Mcp {
    *
    * An agent shows as `Claude@<id>`, a subagent as its role and id, each
    * followed by the emoji of the status of the agent, none when it is
-   * available.
+   * available. With a database that does not answer a subagent posts as
+   * `Subagent`.
    *
    * @private
    * @param {string} [uuid] - Session UUID the agent passed
@@ -264,29 +264,17 @@ export class Mcp {
     const short = sessionId.slice(0, 8);
     let author = `Claude@${short}`;
     if (subagent) {
-      const role = await this.client.getRole(sessionId.toLowerCase(), subagent);
+      const role = await this.client.getRole(sessionId.toLowerCase(), subagent).catch((error) => {
+        console.error('Role of a subagent not read:', error instanceof Error ? error.message : error);
+        return 'Subagent';
+      });
       if (!role) {
         throw new TypeError(`No subagent \`${subagent}\` of this session is known, get one from \`get_agent_profile\` with its \`role\`. Nothing was sent`);
       }
       author = `${role}@${subagent}`;
     }
-    const [, emoji, word] = /^(\S+) \*\*([A-Za-z]+)\*\*/u.exec((await this.inbox?.getTag(short)) ?? '') ?? [];
-    return { author, shown: word && word !== 'Available' ? `${author} ${Status.getByWord(word)?.emoji ?? emoji}` : author };
-  }
-
-  /**
-   * Gets the reader prefix of the caller
-   *
-   * It follows from the session UUID the agent passed, or from the session of
-   * this server in Claude Code, and claims nothing more.
-   *
-   * @private
-   * @param {string} [uuid] - Session UUID the agent passed
-   * @returns {string | undefined} Reader prefix, like `Claude@70fd2cb3`, `undefined` when the caller is not known
-   */
-  private getAuthor(uuid?: string): string | undefined {
-    const sessionId = this.getSessionId(uuid);
-    return sessionId ? `Claude@${sessionId.slice(0, 8)}` : undefined;
+    const lamp = await this.inbox?.getLamp(short);
+    return { author, shown: lamp ? `${author} ${lamp}` : author };
   }
 
   /**
@@ -1568,8 +1556,8 @@ export class Mcp {
     if (this.host !== 'desktop' || typeof args !== 'object' || args === null) {
       return false;
     }
-    const { uuid } = args as { uuid?: unknown };
-    const id = typeof uuid === 'string' ? uuid.slice(0, 8) : undefined;
+    const { subagent, uuid } = args as { subagent?: unknown; uuid?: unknown };
+    const id = typeof uuid === 'string' && subagent === undefined ? uuid.slice(0, 8) : undefined;
     if (!id) {
       return false;
     }

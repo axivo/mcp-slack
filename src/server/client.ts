@@ -911,28 +911,6 @@ export class Client {
   }
 
   /**
-   * Saves the name a post with files shows under, by the id of each file
-   *
-   * A failure is logged and the post still goes out, it then reads with no
-   * author.
-   *
-   * @private
-   * @param {string[]} fileIds - File ids
-   * @param {string} name - Name of the author
-   * @returns {Promise<void>}
-   */
-  private async setUploadNames(fileIds: string[], name: string): Promise<void> {
-    try {
-      await this.getKept()`
-        insert into upload (file_id, name) select id, ${name} from unnest(${fileIds}::text[]) as id
-        on conflict (file_id) do update set name = excluded.name
-      `;
-    } catch (error) {
-      console.error('Name of a file post not saved:', error instanceof Error ? error.message : error);
-    }
-  }
-
-  /**
    * Refuses a call to Slack while the settings for it are missing
    *
    * The settings are read again first, so a server that started while the
@@ -1977,48 +1955,6 @@ export class Client {
   }
 
   /**
-   * Puts the saved name on each post with files that Slack returned without one
-   *
-   * A database that does not answer leaves the posts as they came.
-   *
-   * @private
-   * @param {SlackMessage[]} messages - Messages as Slack returned them, changed in place
-   * @returns {Promise<void>}
-   */
-  private async setNames(messages: SlackMessage[]): Promise<void> {
-    const bare = messages.filter((message) => message.bot_id && !message.username && message.files?.length);
-    if (bare.length === 0) {
-      return;
-    }
-    const names = await this.getUploadNames(bare.map((message) => message.files?.[0].id ?? ''));
-    for (const message of bare) {
-      message.username = names.get(message.files?.[0].id ?? '');
-    }
-  }
-
-  /**
-   * Reads the bot token again after Slack refused the one in use
-   *
-   * An administrator who replaces the token reaches a running server this way.
-   * A call made while another already took up the new one only retries.
-   *
-   * @private
-   * @param {string} refused - Token the refused request carried
-   * @returns {Promise<boolean>} `true` when a different token is now in use, so the request is worth one more try
-   */
-  private async renewToken(refused: string): Promise<boolean> {
-    if (this.botToken === refused) {
-      const name = 'SLACK_BOT_TOKEN';
-      const row = Settings.resolve(name, this.environment[name], await this.getSetting(name), refused);
-      if (row.value) {
-        this.botToken = row.value;
-        this.headers = { ...this.headers, Authorization: `Bearer ${row.value}` };
-      }
-    }
-    return this.botToken !== refused;
-  }
-
-  /**
    * Posts a message with files, in a channel or a thread
    *
    * Slack makes the message itself from an upload, so the text goes with it
@@ -2067,6 +2003,28 @@ export class Client {
     const ts = await this.getShareTs(fileIds[0], channelId, after, signal);
     const link = ts ? await this.getLink(channelId, ts, signal) : undefined;
     return { channel: channelId, fileIds, ...(link ? { link } : {}), ...(sent.linked ? { linked: sent.linked } : {}), ...(await this.getMentions(sent.text, signal)), name: name ?? Client.botName, ...(threadTs ? { threadTs } : {}), ...(ts ? { ts } : {}) };
+  }
+
+  /**
+   * Reads the bot token again after Slack refused the one in use
+   *
+   * An administrator who replaces the token reaches a running server this way.
+   * A call made while another already took up the new one only retries.
+   *
+   * @private
+   * @param {string} refused - Token the refused request carried
+   * @returns {Promise<boolean>} `true` when a different token is now in use, so the request is worth one more try
+   */
+  private async renewToken(refused: string): Promise<boolean> {
+    if (this.botToken === refused) {
+      const name = 'SLACK_BOT_TOKEN';
+      const row = Settings.resolve(name, this.environment[name], await this.getSetting(name), refused);
+      if (row.value) {
+        this.botToken = row.value;
+        this.headers = { ...this.headers, Authorization: `Bearer ${row.value}` };
+      }
+    }
+    return this.botToken !== refused;
   }
 
   /**
@@ -2180,6 +2138,49 @@ export class Client {
     }
     const data = await this.request<PostedResponse>('chat.postMessage', 'POST', params, signal);
     return { ...data, name: data.message?.username ?? data.message?.bot_profile?.name ?? Client.botName };
+  }
+
+  /**
+   * Puts the saved name on each post with files that Slack returned without one
+   *
+   * A database that does not answer leaves the posts as they came.
+   *
+   * @private
+   * @param {SlackMessage[]} messages - Messages as Slack returned them, changed in place
+   * @returns {Promise<void>}
+   */
+  private async setNames(messages: SlackMessage[]): Promise<void> {
+    const bare = messages.filter((message) => message.bot_id && !message.username && message.files?.length);
+    if (bare.length === 0) {
+      return;
+    }
+    const names = await this.getUploadNames(bare.map((message) => message.files?.[0].id ?? ''));
+    for (const message of bare) {
+      message.username = names.get(message.files?.[0].id ?? '');
+    }
+  }
+
+  /**
+   * Saves the name a post with files shows under, by the id of each file
+   *
+   * A file already saved keeps the name of its first post, so a later post
+   * that carries the same id cannot rename it. A failure is logged and the
+   * post still goes out, it then reads with no author.
+   *
+   * @private
+   * @param {string[]} fileIds - File ids
+   * @param {string} name - Name of the author
+   * @returns {Promise<void>}
+   */
+  private async setUploadNames(fileIds: string[], name: string): Promise<void> {
+    try {
+      await this.getKept()`
+        insert into upload (file_id, name) select id, ${name} from unnest(${fileIds}::text[]) as id
+        on conflict (file_id) do nothing
+      `;
+    } catch (error) {
+      console.error('Name of a file post not saved:', error instanceof Error ? error.message : error);
+    }
   }
 
   /**

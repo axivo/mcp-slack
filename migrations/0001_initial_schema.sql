@@ -273,7 +273,7 @@ create unique index idx_alarm_open on alarm (calendar)
   where delivered_at is null and calendar is not null;
 
 -- -----------------------------------------------------------------------------
--- observation - procedures an agent loads, a preamble and steps
+-- upload - the name a post with files shows under, by file id
 -- -----------------------------------------------------------------------------
 
 create table upload (
@@ -281,6 +281,10 @@ create table upload (
   name        text not null,
   created_at  timestamptz not null default now()
 );
+
+-- -----------------------------------------------------------------------------
+-- observation - procedures an agent loads, a preamble and steps
+-- -----------------------------------------------------------------------------
 
 create table observation (
   id          bigserial primary key,
@@ -516,8 +520,8 @@ begin
   execute format('grant usage on schema %I to %I', scope, role_name);
   execute format('grant select on observation, platform_migrations, platform_repeatable, reaction, status, template to %I', role_name);
   execute format('grant select, insert on calendar, event, follow, habits to %I', role_name);
-  execute format('grant select, insert, update on agent, lease, mark, scan, upload to %I', role_name);
-  execute format('grant select, insert on whisper to %I', role_name);
+  execute format('grant select, insert, update on agent, lease, mark, scan to %I', role_name);
+  execute format('grant select, insert on upload, whisper to %I', role_name);
   execute format('grant select on alarm to %I', role_name);
   execute format('grant update (delivered_at) on alarm, whisper to %I', role_name);
   execute format('grant delete on calendar, follow, mark to %I', role_name);

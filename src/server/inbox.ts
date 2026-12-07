@@ -464,6 +464,25 @@ export class Inbox {
   }
 
   /**
+   * Emoji of the status of an agent, for the name of a post sent now
+   *
+   * A status that ended is not shown, and an agent with no row, or a database
+   * that does not answer, has none, which reads as available.
+   *
+   * @param {string} agent - First 8 characters of the session UUID
+   * @returns {Promise<string | undefined>} Emoji, `undefined` while the agent is available
+   */
+  async getLamp(agent: string): Promise<string | undefined> {
+    try {
+      const state = await this.getState(agent);
+      return Status.getLamp(state.left === 'said' ? { ...state, left: undefined } : state, Date.now());
+    } catch (error) {
+      console.error('Lamp skipped:', error instanceof Error ? error.message : error);
+      return undefined;
+    }
+  }
+
+  /**
    * Gets when the next event of an agent that has `wake` is due
    *
    * @param {string} agent - First 8 characters of the session UUID
@@ -519,26 +538,6 @@ export class Inbox {
     } catch (error) {
       console.error('Status skipped:', error instanceof Error ? error.message : error);
       return undefined;
-    }
-  }
-
-  /**
-   * Status of an agent, for the name of a post sent now
-   *
-   * Read from the row of the agent. A status that ended is not
-   * shown, and an agent with no row, or a database that does not answer,
-   * reads `Available`.
-   *
-   * @param {string} agent - First 8 characters of the session UUID
-   * @returns {Promise<string>} Lamp, word and end time, like `💻 Work ○ until 15:09`, `🟢 Available` without a status
-   */
-  async getTag(agent: string): Promise<string> {
-    try {
-      const state = await this.getState(agent);
-      return Status.getTag(state.left === 'said' ? { ...state, left: undefined } : state, Date.now(), Time.getServerZone());
-    } catch (error) {
-      console.error('Lamp skipped:', error instanceof Error ? error.message : error);
-      return '\u{1F7E2} **Available**';
     }
   }
 

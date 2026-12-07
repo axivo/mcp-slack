@@ -105,6 +105,21 @@ export class Status {
   }
 
   /**
+   * Gets the emoji a name carries for the status of an agent
+   *
+   * @static
+   * @param {object} state - Status of the agent, its end and whether it left
+   * @param {number} now - Time now, in milliseconds
+   * @returns {string | undefined} Emoji, `undefined` while the agent is available
+   */
+  static getLamp(state: { focusType?: string; focusUntil?: number; left?: string }, now: number): string | undefined {
+    if (state.left) {
+      return '\u26aa';
+    }
+    return (state.focusUntil ?? 0) > now ? (Status.get(state.focusType) ?? Status.get('rest'))?.emoji : undefined;
+  }
+
+  /**
    * Lists the names an agent can pick
    *
    * @static

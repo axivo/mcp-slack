@@ -13,7 +13,6 @@
  * @license BSD-3-Clause
  */
 
-import { RichText, type SlackBlock } from '../lib/richText.js';
 import { Status } from '../lib/status.js';
 
 /**
@@ -45,7 +44,6 @@ type Relay = {
  * A message event as Slack sends it, with the fields the listener reads
  */
 type SlackEvent = {
-  blocks?: SlackBlock[];
   bot_id?: string;
   channel?: string;
   subtype?: string;
