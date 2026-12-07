@@ -19,7 +19,7 @@ export type MemoryPeer = 'agent' | 'collaborator';
 /**
  * Where a memory stands, computed from its row and never stored
  */
-export type MemoryState = 'agreed' | 'done' | 'proposed' | 'withdrawn';
+export type MemoryState = 'done' | 'proposed' | 'quoted' | 'withdrawn';
 
 /**
  * A memory as it is read from the database

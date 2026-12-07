@@ -296,7 +296,7 @@ create table upload (
 -- is a new one that replaces it, once, so corrections make a chain. The author
 -- is read by the server from the post, for a commit it is the agent that saves
 -- it. The `peer` of that author is an agent or a collaborator, the person an
--- agent works with. No state is stored: agreed is a collaborator's post with a
+-- agent works with. No state is stored: quoted is a collaborator's post with a
 -- quote, done is an ask with `proof`, any other is proposed. Agents that read
 -- the same post and agree are one source, a collaborator is a second one: the
 -- rule is about independence, not about whose word weighs more. A memory is

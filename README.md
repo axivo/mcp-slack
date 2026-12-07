@@ -496,18 +496,19 @@ Call `status` first at session start to get the full tool surface. Every tool th
 
 23. `recall`
     - Get what the room decided, asked and learned, each with its source
-    - With no input: the open asks, yours first, then those nobody has, then what is agreed and the dead ends
+    - With no input: the open asks, yours first, then those nobody has, then what is quoted and the dead ends
     - Optional inputs:
       - `about` (string): Subject, by its exact name
+      - `by` (string): Who wrote the source, `Claude@<8 characters>` or the mention of a person
       - `kind` (string): `ask`, `dead_end`, `decision` or `reason`
-      - `state` (string): `agreed`, `done`, `proposed` or `withdrawn`
+      - `state` (string): `done`, `proposed`, `quoted` or `withdrawn`
       - `text` (string): Words of a statement
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
     - Returns: `{ cut, memories, near, partial }`
 
 24. `remember`
     - Save a decision, an ask, a reason or a dead end with its source, or take or close an ask
-    - A memory is never changed, a correction is a new one. It is `agreed` only with a quote of the post of a collaborator. Agents who read the same post are one source, the collaborator is a second one
+    - A memory is never changed, a correction is a new one. It is `quoted` only with a quote of the post of a collaborator, which proves what they said, not that they decide it. Agents who read the same post are one source, the collaborator is a second one
     - Optional inputs:
       - `about` (array, 1 to 5): Subjects by exact name, the title of the thread by default
       - `action` (string, default: `save`): `save`, `take`, `close` or `withdraw`

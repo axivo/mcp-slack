@@ -1436,7 +1436,7 @@ export class Mcp {
    */
   private async handleRecall(args: Input<'recall'>) {
     const viewer = `Claude@${this.getCalendarSession(args.uuid, 'recall').slice(0, 8)}`;
-    const filter = { about: args.about, kind: args.kind, state: args.state, text: args.text, viewer };
+    const filter = { about: args.about, by: args.by, kind: args.kind, state: args.state, text: args.text, viewer };
     let rows = await this.client.getMemories(filter);
     const any = rows.length === 0 && args.text ? Memory.getAnyWord(args.text) : undefined;
     if (any) {
@@ -1459,7 +1459,7 @@ export class Mcp {
    *
    * The author of a memory is read from its post, never taken from the
    * caller. For a commit the author is the caller, so a commit alone never
-   * makes a memory agreed.
+   * makes a memory quoted.
    *
    * @private
    * @param {object} args - Tool arguments
@@ -1515,7 +1515,7 @@ export class Mcp {
     }
     const peer = post?.peer ?? 'agent';
     const id = await this.client.setMemory({ about, author: post?.author ?? savedBy, kind: args.kind, owner, peer, quote, replaces: args.replaces, savedBy, source, statement: args.statement });
-    return this.structured({ about, id, state: peer === 'collaborator' && quote ? 'agreed' as const : 'proposed' as const });
+    return this.structured({ about, id, state: peer === 'collaborator' && quote ? 'quoted' as const : 'proposed' as const });
   }
 
   /**

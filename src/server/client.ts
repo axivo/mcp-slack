@@ -139,6 +139,7 @@ type MemoryEntry = {
  */
 type MemoryFilter = {
   about?: string;
+  by?: string;
   kind?: MemoryKind;
   state?: MemoryState;
   text?: string;
@@ -3172,13 +3173,13 @@ export class Client {
   }
 
   /**
-   * Reads the memories that stand, filtered, or the open asks and what was agreed
+   * Reads the memories that stand, filtered, or the open asks and what was quoted
    *
-   * A memory that a later one replaced is left out, except an agreed one that
-   * is not an ask, which stays until a later one in its chain is agreed too. A
+   * A memory that a later one replaced is left out, except a quoted one that
+   * is not an ask, which stays until a later one in its chain is quoted too. A
    * withdrawn memory replaces nothing, and shows only when a filter asks. With no filter
    * the open asks come first, those of the viewer, then those nobody has,
-   * then the others, and after them what is agreed and the dead ends, the
+   * then the others, and after them what is quoted and the dead ends, the
    * newest first. An
    * owner agent not seen for `memoryOwnerDays` has left.
    *
@@ -3188,7 +3189,7 @@ export class Client {
    */
   async getMemories(filter: MemoryFilter): Promise<MemoryRow[]> {
     const sql = this.getKept();
-    const bare = !filter.about && !filter.kind && !filter.state && !filter.text;
+    const bare = !filter.about && !filter.by && !filter.kind && !filter.state && !filter.text;
     const rows = await sql<{ about: string[]; author: string; commit_hash: string | null; created_at: Date; id: string; kind: MemoryKind; link: string | null; owner: string | null; owner_left: boolean; peer: MemoryPeer; quote: string | null; replaces: string | null; repo: string | null; saved_by: string; state: MemoryState; body: string }[]>`
       with recursive later (root, id) as (
         select replaces, id from memory where team_id = ${this.teamId} and replaces is not null
@@ -3197,7 +3198,7 @@ export class Client {
       ),
       standing as (
         select m.*,
-          case when m.withdrawn_at is not null then 'withdrawn' when m.proof is not null then 'done' when m.peer = 'collaborator' and m.quote is not null then 'agreed' else 'proposed' end as state,
+          case when m.withdrawn_at is not null then 'withdrawn' when m.proof is not null then 'done' when m.peer = 'collaborator' and m.quote is not null then 'quoted' else 'proposed' end as state,
           coalesce(m.owner like 'Claude@%' and not exists (select 1 from agent a where a.short = substr(m.owner, 8) and a.seen_at > now() - make_interval(days => ${Client.memoryOwnerDays})), false) as owner_left
         from memory m
         where m.team_id = ${this.teamId}
@@ -3208,10 +3209,11 @@ export class Client {
       join source c on c.id = s.source
       where not (
           exists (select 1 from later l join memory x on x.id = l.id where l.root = s.id and x.withdrawn_at is null)
-          and (s.kind = 'ask' or s.state <> 'agreed' or exists (select 1 from later l join memory x on x.id = l.id where l.root = s.id and x.withdrawn_at is null and x.peer = 'collaborator' and x.quote is not null))
+          and (s.kind = 'ask' or s.state <> 'quoted' or exists (select 1 from later l join memory x on x.id = l.id where l.root = s.id and x.withdrawn_at is null and x.peer = 'collaborator' and x.quote is not null))
         )
-        and (not ${bare} or (s.state <> 'withdrawn' and ((s.kind = 'ask' and s.state <> 'done') or s.state = 'agreed' or s.kind = 'dead_end')))
+        and (not ${bare} or (s.state <> 'withdrawn' and ((s.kind = 'ask' and s.state <> 'done') or s.state = 'quoted' or s.kind = 'dead_end')))
         and (${filter.about ?? null}::text is null or exists (select 1 from memory_node mn join node n on n.id = mn.node where mn.memory = s.id and lower(n.name) = lower(${filter.about ?? null})))
+        and (${filter.by ?? null}::text is null or s.author = ${filter.by ?? null})
         and (${filter.kind ?? null}::text is null or s.kind::text = ${filter.kind ?? null})
         and (${filter.state ?? null}::text is null or s.state = ${filter.state ?? null})
         and (${filter.text ?? null}::text is null or to_tsvector('english', s.body) @@ websearch_to_tsquery('english', ${filter.text ?? ''}))
