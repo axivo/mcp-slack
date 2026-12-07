@@ -96,7 +96,13 @@ export class Mcp {
   private static readonly linkedReplies = 5;
   private static readonly longPostChars = 800;
   private static readonly recallChars = 6000;
-  private static readonly writeTools = new Set(['edit_calendar', 'remember', 'update', 'watch', 'whisper']);
+  private static readonly changes: Record<string, string> = {
+    edit_calendar: 'Your event was not changed',
+    remember: 'Your memory was not saved',
+    update: 'The schema was not updated',
+    watch: 'What you watch and your status were not changed',
+    whisper: 'Your whisper was not sent'
+  };
   private static readonly maxNameChars = 80;
   private static readonly maxReadFiles = 10;
   private static readonly maxReminderThreads = 5;
@@ -261,7 +267,7 @@ export class Mcp {
     if (!failed) {
       return {};
     }
-    const problem = Database.getProblem(failed, this.client.getAddress(), true) ?? (failed instanceof Error ? failed.message : String(failed));
+    const problem = Database.getProblem(failed, this.client.getAddress()) ?? (failed instanceof Error ? failed.message : String(failed));
     return { unsaved: `Done in Slack, but your read mark or followed thread was not saved. ${problem}` };
   }
 
@@ -872,7 +878,7 @@ export class Mcp {
       try {
         return await handler(...args);
       } catch (error) {
-        const problem = Database.getProblem(error, this.client.getAddress(), Mcp.writeTools.has(name));
+        const problem = Database.getProblem(error, this.client.getAddress(), Mcp.changes[name]);
         if (problem) {
           throw new Error(problem, { cause: error });
         }
