@@ -213,7 +213,7 @@ export class Inbox {
       const entry = news.get(key) ?? { addressed: false, channel_id: row.channel, count: 0, from: [], latestTs: row.ts, since: read ?? (Number(row.ts) - 0.000001).toFixed(6), thread_ts: row.threadTs };
       const named = typeof row.name === 'string' ? row.name.replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, Inbox.maxNameChars) : '';
       const from = (typeof row.author === 'string' && prefix.test(row.author) ? row.author : undefined) ?? (named || sender);
-      entry.addressed = entry.addressed || row.to.includes(own);
+      entry.addressed = entry.addressed || row.to.includes(own) || row.to.includes('Everyone');
       entry.count++;
       entry.latestTs = Time.isNewer(row.ts, entry.latestTs) ? row.ts : entry.latestTs;
       if (from && !entry.from.includes(from)) {

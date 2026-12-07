@@ -168,8 +168,9 @@ export class Message {
    * plain, bold, in backticks, in a quoted line or as a mention. A writer who
    * slips on the form still reaches the reader. An id that is nobody's, like
    * a commit, matches no agent and does nothing. A part of a whole session
-   * UUID or of a longer word is not taken. `Everyone` and a subagent by its
-   * role are read from the bold prefix of a part, as before.
+   * UUID or of a longer word is not taken. The word `everyone`, in any case and
+   * anywhere, names `Everyone`. A subagent by its role is read from the bold
+   * prefix of a part.
    *
    * @param {string} text - Text of the post
    * @returns {string[]} Reader prefixes, `maxReaders` at most, each once
@@ -178,9 +179,10 @@ export class Message {
     const parts = [...text.matchAll(/\*{1,2}([^*\n]{1,200}?):\*{1,2}/g)]
       .flatMap((match) => match[1].split(','))
       .map((name) => name.trim())
-      .filter((name) => name === 'Everyone' || /^[A-Z][A-Za-z ]*@[0-9a-f]{8}$/.test(name));
+      .filter((name) => /^[A-Z][A-Za-z ]*@[0-9a-f]{8}$/.test(name));
     const ids = [...text.matchAll(/(?<![0-9A-Za-z-])[0-9a-f]{8}(?![0-9A-Za-z-])/g)].map((match) => Message.getLabel(match[0]));
-    return [...new Set([...parts, ...ids])].slice(0, Message.maxReaders);
+    const everyone = /(?<![\p{L}\p{N}_])everyone(?![\p{L}\p{N}_])/iu.test(text) ? ['Everyone'] : [];
+    return [...new Set([...everyone, ...parts, ...ids])].slice(0, Message.maxReaders);
   }
 
   /**

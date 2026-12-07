@@ -228,12 +228,17 @@ test('getReaders names an agent by its id however it is written', () => {
 });
 
 test('getReaders leaves out a part of a longer word or of a session UUID, and a person', () => {
-  for (const text of ['1a2b3c4d-eae0-4b6e-a7d9-b85bef5e7692', 'x1a2b3c4d', '1a2b3c4d5', 'commit 9f54054', '<@U048H1HBZD4>', 'Everyone is here']) {
+  for (const text of ['1a2b3c4d-eae0-4b6e-a7d9-b85bef5e7692', 'x1a2b3c4d', '1a2b3c4d5', 'commit 9f54054', '<@U0EXAMPLE1>', 'everyones']) {
     assert.deepEqual(Message.getReaders(text), [], text);
   }
 });
 
-test('getReaders keeps Everyone and a subagent by its role, each reader once', () => {
-  assert.deepEqual(Message.getReaders('**Everyone:** hi'), ['Everyone']);
+test('getReaders names Everyone by the word, in any case and anywhere', () => {
+  for (const text of ['**Everyone:** hi', 'good morning everyone.', 'EVERYONE, look', 'is everyone here?']) {
+    assert.deepEqual(Message.getReaders(text), ['Everyone'], text);
+  }
+});
+
+test('getReaders keeps a subagent by its role, each reader once', () => {
   assert.deepEqual(Message.getReaders('**Code Reviewer@1a2b3c4d:** and 1a2b3c4d, 1a2b3c4d'), ['Code Reviewer@1a2b3c4d', 'Claude@1a2b3c4d']);
 });
