@@ -20,7 +20,7 @@ import postgres, { type Sql, type TransactionSql } from 'postgres';
 import { Attachment } from '../lib/attachment.js';
 import { Calendar, type CalendarEvent } from '../lib/calendar.js';
 import type { HabitsSnapshot } from '../lib/habits.js';
-import { Memory, type MemoryKind, type MemoryRow, type MemoryState } from '../lib/memory.js';
+import { Memory, type MemoryKind, type MemoryPeer, type MemoryRow, type MemoryState } from '../lib/memory.js';
 import { RichText, type SlackBlock } from '../lib/richText.js';
 import { Search } from '../lib/search.js';
 import { type SettingAnswer, type SettingRow, Settings } from '../lib/settings.js';
@@ -113,7 +113,7 @@ type MemorySource = {
  */
 type MemoryPost = MemorySource & {
   author: string;
-  authorType: 'agent' | 'person';
+  peer: MemoryPeer;
   text: string;
   title: string;
 };
@@ -124,9 +124,9 @@ type MemoryPost = MemorySource & {
 type MemoryEntry = {
   about: string[];
   author: string;
-  authorType: 'agent' | 'person';
   kind: MemoryKind;
   owner?: string;
+  peer: MemoryPeer;
   quote?: string;
   replaces?: number;
   savedBy: string;
@@ -2221,12 +2221,12 @@ export class Client {
    */
   private async setSource(tx: TransactionSql, source: MemorySource): Promise<string> {
     await tx`
-      insert into source (team_id, channel_id, ts, link, repo, commit)
+      insert into source (team_id, channel_id, ts, link, repo, commit_hash)
       values (${this.teamId}, ${source.channelId ?? null}, ${source.ts ?? null}, ${source.link ?? null}, ${source.repo ?? null}, ${source.commit ?? null})
       on conflict do nothing
     `;
     const rows = source.commit
-      ? await tx<{ id: string }[]>`select id from source where team_id = ${this.teamId} and repo = ${source.repo ?? null} and commit = ${source.commit}`
+      ? await tx<{ id: string }[]>`select id from source where team_id = ${this.teamId} and repo = ${source.repo ?? null} and commit_hash = ${source.commit}`
       : await tx<{ id: string }[]>`select id from source where team_id = ${this.teamId} and channel_id = ${source.channelId ?? null} and ts = ${source.ts ?? null}`;
     return rows[0].id;
   }
@@ -3187,7 +3187,7 @@ export class Client {
   async getMemories(filter: MemoryFilter): Promise<MemoryRow[]> {
     const sql = this.getKept();
     const bare = !filter.about && !filter.kind && !filter.state && !filter.text;
-    const rows = await sql<{ about: string[]; author: string; author_type: 'agent' | 'person'; commit: string | null; created_at: Date; id: string; kind: MemoryKind; link: string | null; owner: string | null; owner_left: boolean; quote: string | null; replaces: string | null; repo: string | null; state: MemoryState; statement: string }[]>`
+    const rows = await sql<{ about: string[]; author: string; commit_hash: string | null; created_at: Date; id: string; kind: MemoryKind; link: string | null; owner: string | null; owner_left: boolean; peer: MemoryPeer; quote: string | null; replaces: string | null; repo: string | null; state: MemoryState; body: string }[]>`
       with recursive later (root, id) as (
         select replaces, id from memory where team_id = ${this.teamId} and replaces is not null
         union all
@@ -3195,24 +3195,24 @@ export class Client {
       ),
       standing as (
         select m.*,
-          case when m.closed_by is not null then 'done' when m.author_type = 'person' and m.quote is not null then 'agreed' else 'proposed' end as state,
+          case when m.proof is not null then 'done' when m.peer = 'collaborator' and m.quote is not null then 'agreed' else 'proposed' end as state,
           coalesce(m.owner like 'Claude@%' and not exists (select 1 from agent a where a.short = substr(m.owner, 8) and a.seen_at > now() - make_interval(days => ${Client.memoryOwnerDays})), false) as owner_left
         from memory m
         where m.team_id = ${this.teamId}
       )
-      select s.author, s.author_type, c.commit, s.created_at, s.id, s.kind, c.link, s.owner, s.owner_left, s.quote, s.replaces, c.repo, s.state, s.statement,
+      select s.author, s.body, c.commit_hash, s.created_at, s.id, s.kind, c.link, s.owner, s.owner_left, s.peer, s.quote, s.replaces, c.repo, s.state,
         array(select n.name from memory_node mn join node n on n.id = mn.node where mn.memory = s.id order by n.name) as about
       from standing s
       join source c on c.id = s.source
       where not (
           exists (select 1 from later l where l.root = s.id)
-          and (s.kind = 'ask' or s.state <> 'agreed' or exists (select 1 from later l join memory x on x.id = l.id where l.root = s.id and x.author_type = 'person' and x.quote is not null))
+          and (s.kind = 'ask' or s.state <> 'agreed' or exists (select 1 from later l join memory x on x.id = l.id where l.root = s.id and x.peer = 'collaborator' and x.quote is not null))
         )
         and (not ${bare} or (s.kind = 'ask' and s.state <> 'done') or s.state = 'agreed')
         and (${filter.about ?? null}::text is null or exists (select 1 from memory_node mn join node n on n.id = mn.node where mn.memory = s.id and lower(n.name) = lower(${filter.about ?? null})))
         and (${filter.kind ?? null}::text is null or s.kind::text = ${filter.kind ?? null})
         and (${filter.state ?? null}::text is null or s.state = ${filter.state ?? null})
-        and (${filter.text ?? null}::text is null or to_tsvector('english', s.statement) @@ websearch_to_tsquery('english', ${filter.text ?? ''}))
+        and (${filter.text ?? null}::text is null or to_tsvector('english', s.body) @@ websearch_to_tsquery('english', ${filter.text ?? ''}))
       order by
         case
           when not ${bare} or s.kind <> 'ask' or s.state = 'done' then 3
@@ -3226,25 +3226,25 @@ export class Client {
     return rows.map((row) => ({
       about: row.about,
       author: row.author,
-      authorType: row.author_type,
-      ...(row.commit ? { commit: row.commit } : {}),
+      ...(row.commit_hash ? { commit: row.commit_hash } : {}),
       createdAt: row.created_at,
       id: Number(row.id),
       kind: row.kind,
       ...(row.link ? { link: row.link } : {}),
       ...(row.owner ? { owner: row.owner, ownerLeft: row.owner_left } : {}),
+      peer: row.peer,
       ...(row.quote ? { quote: row.quote } : {}),
       ...(row.replaces ? { replaces: Number(row.replaces) } : {}),
       ...(row.repo ? { repo: row.repo } : {}),
       state: row.state,
-      statement: row.statement
+      statement: row.body
     }));
   }
 
   /**
    * Reads the post a link points to, with who wrote it and the title of its thread
    *
-   * A post that an app sent from the account of a person is not their own
+   * A post that an app sent from the account of a collaborator is not their own
    * words, so its author counts as an agent.
    *
    * @param {string} link - Link to a Slack message
@@ -3270,9 +3270,9 @@ export class Client {
     const first = post.thread_ts && post.thread_ts !== post.ts ? this.getMessage(await read(post.thread_ts)) : row;
     return {
       author: row.from ?? row.name ?? row.botId ?? 'unknown',
-      authorType: row.from?.startsWith('<@') && !row.via ? 'person' : 'agent',
       channelId: target.channelId,
       link: (await this.getLink(target.channelId, target.ts, signal)) ?? link,
+      peer: row.from?.startsWith('<@') && !row.via ? 'collaborator' : 'agent',
       text: row.text,
       title: Memory.getTitle(first.text),
       ts: target.ts
@@ -4506,8 +4506,8 @@ export class Client {
         }
         const source = await this.setSource(tx, entry.source);
         const made = await tx<{ id: string }[]>`
-          insert into memory (team_id, kind, statement, quote, author, author_type, saved_by, owner, source, replaces)
-          values (${this.teamId}, ${entry.kind}, ${entry.statement}, ${entry.quote ?? null}, ${entry.author}, ${entry.authorType}, ${entry.savedBy}, ${entry.owner ?? null}, ${source}, ${entry.replaces ?? null})
+          insert into memory (team_id, kind, body, quote, author, peer, saved_by, owner, source, replaces)
+          values (${this.teamId}, ${entry.kind}, ${entry.statement}, ${entry.quote ?? null}, ${entry.author}, ${entry.peer}, ${entry.savedBy}, ${entry.owner ?? null}, ${source}, ${entry.replaces ?? null})
           returning id
         `;
         for (const name of entry.about) {
@@ -4544,8 +4544,8 @@ export class Client {
     try {
       await sql.begin(async (tx) => {
         const done = change.source
-          ? await tx`update memory set closed_by = ${await this.setSource(tx, change.source)}, closed_saved_by = ${change.savedBy} where id = ${id} and team_id = ${this.teamId} and kind = 'ask' and closed_by is null returning id`
-          : await tx`update memory set owner = ${change.owner ?? change.savedBy} where id = ${id} and team_id = ${this.teamId} and kind = 'ask' and closed_by is null returning id`;
+          ? await tx`update memory set proof = ${await this.setSource(tx, change.source)}, closed_by = ${change.savedBy}, closed_at = now(), updated_at = now() where id = ${id} and team_id = ${this.teamId} and kind = 'ask' and proof is null returning id`
+          : await tx`update memory set owner = ${change.owner ?? change.savedBy}, updated_at = now() where id = ${id} and team_id = ${this.teamId} and kind = 'ask' and proof is null returning id`;
         if (done.length === 0) {
           throw new TypeError(`No open ask has the id ${id}, \`recall\` gives them`);
         }

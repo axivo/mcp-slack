@@ -12,6 +12,11 @@
 export type MemoryKind = 'ask' | 'dead_end' | 'decision' | 'reason';
 
 /**
+ * Who wrote the source of a memory: an agent, or the collaborator it works with
+ */
+export type MemoryPeer = 'agent' | 'collaborator';
+
+/**
  * Where a memory stands, computed from its row and never stored
  */
 export type MemoryState = 'agreed' | 'done' | 'proposed';
@@ -22,7 +27,6 @@ export type MemoryState = 'agreed' | 'done' | 'proposed';
 export type MemoryRow = {
   about: string[];
   author: string;
-  authorType: 'agent' | 'person';
   commit?: string;
   createdAt: Date;
   id: number;
@@ -30,6 +34,7 @@ export type MemoryRow = {
   link?: string;
   owner?: string;
   ownerLeft?: boolean;
+  peer: MemoryPeer;
   quote?: string;
   replaces?: number;
   repo?: string;

@@ -13,12 +13,12 @@ import { Memory } from '../../dist/lib/memory.js';
 const row = {
   about: ['signature line'],
   author: '<@U0EXAMPLE1>',
-  authorType: 'person' as const,
   createdAt: new Date('2026-12-06T12:00:00Z'),
   id: 1,
   kind: 'ask' as const,
   link: 'https://example.slack.com/archives/C1/p1',
   owner: 'Claude@1a2b3c4d',
+  peer: 'collaborator' as const,
   state: 'proposed' as const,
   statement: 'Remove the line'
 };

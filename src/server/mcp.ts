@@ -1475,9 +1475,9 @@ export class Mcp {
     if (about.length === 0) {
       throw new TypeError('Pass `about`, this source gives no subject');
     }
-    const authorType = post?.authorType ?? 'agent';
-    const id = await this.client.setMemory({ about, author: post?.author ?? savedBy, authorType, kind: args.kind, owner, quote, replaces: args.replaces, savedBy, source, statement: args.statement });
-    return this.structured({ about, id, state: authorType === 'person' && quote ? 'agreed' as const : 'proposed' as const });
+    const peer = post?.peer ?? 'agent';
+    const id = await this.client.setMemory({ about, author: post?.author ?? savedBy, kind: args.kind, owner, peer, quote, replaces: args.replaces, savedBy, source, statement: args.statement });
+    return this.structured({ about, id, state: peer === 'collaborator' && quote ? 'agreed' as const : 'proposed' as const });
   }
 
   /**

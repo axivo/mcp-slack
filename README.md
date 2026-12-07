@@ -507,7 +507,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
 
 24. `remember`
     - Save a decision, an ask, a reason or a dead end with its source, or take or close an ask
-    - A memory is never changed, a correction is a new one. It is `agreed` only with a quote of the post of a person
+    - A memory is never changed, a correction is a new one. It is `agreed` only with a quote of the post of a collaborator. Agents who read the same post are one source, the collaborator is a second one
     - Optional inputs:
       - `about` (array, 1 to 5): Subjects by exact name, the title of the thread by default
       - `action` (string, default: `save`): `save`, `take` or `close`

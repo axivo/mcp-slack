@@ -38,11 +38,11 @@ create type agent_product as enum ('code', 'desktop');
 
 create type agent_type as enum ('agent', 'subagent');
 
-create type author_type as enum ('agent', 'person');
-
 create type leave_step as enum ('pending', 'said');
 
 create type memory_kind as enum ('ask', 'dead_end', 'decision', 'reason');
+
+create type memory_peer as enum ('agent', 'collaborator');
 
 create type observation_type as enum ('instruction', 'payload', 'skill');
 
@@ -295,8 +295,11 @@ create table upload (
 -- commit. A memory is one statement, never rewritten or removed: a correction
 -- is a new one that replaces it, once, so corrections make a chain. The author
 -- is read by the server from the post, for a commit it is the agent that saves
--- it. No state is stored: agreed is a person's post with a quote, done is an
--- ask with `closed_by`, any other is proposed. A memory is about one subject or
+-- it. The `peer` of that author is an agent or a collaborator, the person an
+-- agent works with. No state is stored: agreed is a collaborator's post with a
+-- quote, done is an ask with `proof`, any other is proposed. Agents that read
+-- the same post and agree are one source, a collaborator is a second one: the
+-- rule is about independence, not about whose word weighs more. A memory is about one subject or
 -- several, two subjects are connected when one memory names both. `prune()`
 -- leaves these tables alone.
 create table node (
@@ -315,42 +318,44 @@ create table source (
   ts          text check (ts ~ '^\d+\.\d+$'),
   link        text,
   repo        text check (char_length(repo) between 1 and 100),
-  commit      text check (commit ~ '^[0-9a-f]{7,40}$'),
+  commit_hash text check (commit_hash ~ '^[0-9a-f]{7,40}$'),
   created_at  timestamptz not null default now(),
-  check ((commit is null and repo is null and channel_id is not null and ts is not null)
-    or (commit is not null and repo is not null and channel_id is null and ts is null))
+  check ((commit_hash is null and repo is null and channel_id is not null and ts is not null)
+    or (commit_hash is not null and repo is not null and channel_id is null and ts is null))
 );
 
 create unique index idx_source_post on source (team_id, channel_id, ts) where ts is not null;
 
-create unique index idx_source_commit on source (team_id, repo, commit) where commit is not null;
+create unique index idx_source_commit on source (team_id, repo, commit_hash) where commit_hash is not null;
 
 create table memory (
-  id             bigint generated always as identity primary key,
-  team_id        text not null check (team_id ~ '^[A-Z0-9]+$'),
-  kind           memory_kind not null,
-  statement      text not null check (char_length(statement) between 1 and 500),
-  quote          text check (char_length(quote) between 1 and 500),
-  author         text not null,
-  author_type    author_type not null,
-  saved_by       text not null,
-  owner          text,
-  source         bigint not null references source (id),
-  closed_by      bigint references source (id),
-  closed_saved_by  text,
-  replaces       bigint references memory (id),
-  created_at     timestamptz not null default now(),
-  check (closed_by is null or kind = 'ask'),
-  check ((closed_by is null) = (closed_saved_by is null))
+  id          bigint generated always as identity primary key,
+  team_id     text not null check (team_id ~ '^[A-Z0-9]+$'),
+  kind        memory_kind not null,
+  body        text not null check (char_length(body) between 1 and 500),
+  quote       text check (char_length(quote) between 1 and 500),
+  author      text not null,
+  peer        memory_peer not null,
+  saved_by    text not null,
+  owner       text,
+  source      bigint not null references source (id),
+  proof       bigint references source (id),
+  closed_by   text,
+  closed_at   timestamptz,
+  replaces    bigint references memory (id),
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  check (proof is null or kind = 'ask'),
+  check ((proof is null) = (closed_by is null) and (proof is null) = (closed_at is null))
 );
 
-create index idx_memory_open on memory (team_id, owner, created_at) where kind = 'ask' and closed_by is null;
+create index idx_memory_open on memory (team_id, owner, created_at) where kind = 'ask' and proof is null;
 
 create index idx_memory_recent on memory (team_id, created_at desc);
 
 create unique index idx_memory_replaces on memory (replaces) where replaces is not null;
 
-create index idx_memory_text on memory using gin (to_tsvector('english', statement));
+create index idx_memory_text on memory using gin (to_tsvector('english', body));
 
 create table memory_node (
   memory  bigint not null references memory (id),
@@ -365,7 +370,7 @@ create function memory_closed() returns trigger
 language plpgsql
 as $$
 begin
-  if old.closed_by is not null and (new.closed_by, new.closed_saved_by) is distinct from (old.closed_by, old.closed_saved_by) then
+  if old.proof is not null and (new.proof, new.closed_by, new.closed_at) is distinct from (old.proof, old.closed_by, old.closed_at) then
     raise exception 'This ask is closed already';
   end if;
   return new;
@@ -617,7 +622,7 @@ begin
   execute format('grant select, insert on upload, whisper to %I', role_name);
   execute format('grant select on alarm to %I', role_name);
   execute format('grant select, insert on memory, memory_node, node, source to %I', role_name);
-  execute format('grant update (closed_by, closed_saved_by, owner) on memory to %I', role_name);
+  execute format('grant update (closed_at, closed_by, owner, proof, updated_at) on memory to %I', role_name);
   execute format('grant update (delivered_at) on alarm, whisper to %I', role_name);
   execute format('grant delete on calendar, follow, mark to %I', role_name);
   execute format('grant execute on function %I.get_setting(text) to %I', scope, role_name);
