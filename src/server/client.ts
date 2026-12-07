@@ -4680,6 +4680,10 @@ export class Client {
         returning m.id
       `;
       if (done.length === 0) {
+        const known = await sql`select 1 from memory where id = ${id} and team_id = ${this.teamId}`;
+        if (known.length === 0) {
+          throw new TypeError(`No memory has the id ${id}, \`recall\` gives them`);
+        }
         throw new TypeError(`Memory ${id} is not yours to withdraw, is withdrawn already, or is a correction that was corrected since`);
       }
     } finally {
