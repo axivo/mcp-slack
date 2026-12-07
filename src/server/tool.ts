@@ -1439,7 +1439,7 @@ export class McpTool {
         cut: z.string().optional().describe('Present when not every memory fits, says how to get fewer'),
         memories: z.array(z.object({
           about: z.array(z.string()).describe('Subjects it is about'),
-          by: z.string().describe('Who wrote the source'),
+          by: z.string().optional().describe('Who said the `quote`, absent without one'),
           days: z.number().describe('Days since it was saved'),
           id: z.number().describe('Id of the memory'),
           kind: z.enum(['ask', 'dead_end', 'decision', 'reason']).describe('Kind of memory'),

@@ -45,6 +45,11 @@ describe('Memory', () => {
     assert.equal(Memory.getAsks([other, { ...row, state: 'done' as const }], viewer), undefined);
   });
 
+  test('names who said something only beside their quote', () => {
+    assert.equal('by' in Memory.getItem(row, Date.now()), false);
+    assert.equal(Memory.getItem({ ...row, quote: 'remove it' }, Date.now()).by, row.author);
+  });
+
   test('searches for any word only when there are several', () => {
     assert.equal(Memory.getAnyWord('mention notify'), 'mention or notify');
     assert.equal(Memory.getAnyWord('mention'), undefined);

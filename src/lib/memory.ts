@@ -48,7 +48,7 @@ export type MemoryRow = {
  */
 export type MemoryItem = {
   about: string[];
-  by: string;
+  by?: string;
   days: number;
   id: number;
   kind: MemoryKind;
@@ -156,7 +156,8 @@ export class Memory {
    * Shapes a row into what `recall` returns
    *
    * The `owner` of an ask that has left is not shown, so the ask reads as one
-   * nobody has. The `days` count since the memory was saved.
+   * nobody has. The `days` count since the memory was saved. Without a quote
+   * nobody but `savedBy` said anything in it, so there is no `by`.
    *
    * @param {MemoryRow} row - Memory as read
    * @param {number} now - Time to count from, in milliseconds
@@ -165,7 +166,7 @@ export class Memory {
   static getItem(row: MemoryRow, now: number): MemoryItem {
     return {
       about: row.about,
-      by: row.author,
+      ...(row.quote ? { by: row.author } : {}),
       days: Math.max(0, Math.floor((now - row.createdAt.getTime()) / 86400000)),
       id: row.id,
       kind: row.kind,
