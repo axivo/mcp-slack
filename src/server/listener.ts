@@ -62,10 +62,10 @@ type SlackEvent = {
  * One record of the `event` table: where a message is and who it is for, no text
  */
 type EventRecord = {
+  author?: string;
   channel: string;
   from?: string;
   name?: string;
-  signature?: string;
   status?: string;
   threadTs?: string;
   to: string[];
@@ -358,10 +358,10 @@ export class Listener {
     const named = this.getNamed?.(event.username, event.bot_id);
     const shown = named ? (event.username === named ? Status.get('available') : Status.getByEmoji((event.username ?? '').slice(named.length + 1))) : undefined;
     return {
+      author: named,
       channel,
       from,
       name: this.getSender(event.user),
-      signature: named,
       status: shown ? `${shown.emoji} **${shown.word}**` : undefined,
       threadTs: event.thread_ts && event.thread_ts !== ts ? event.thread_ts : undefined,
       to,

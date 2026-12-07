@@ -186,11 +186,11 @@ type EmojiRow = {
  * One row of the `event` table: where a message is and who it is for, no text
  */
 type EventRow = {
+  author?: string;
   channel: string;
   created?: string;
   from?: string;
   name?: string;
-  signature?: string;
   status?: string;
   threadTs?: string;
   to: string[];
@@ -3253,13 +3253,13 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getNews(id: string, own: string): Promise<EventRow[]> {
-    const rows = await this.getKept()<{ channel_id: string; created_at: Date; sender: string | null; sender_name: string | null; signature: string | null; status: string | null; thread_ts: string | null; to_names: string[]; ts: string }[]>`
-      select e.channel_id, e.created_at, e.sender, e.sender_name, e.signature, e.status, e.thread_ts, e.to_names, e.ts
+    const rows = await this.getKept()<{ channel_id: string; created_at: Date; sender: string | null; sender_name: string | null; author: string | null; status: string | null; thread_ts: string | null; to_names: string[]; ts: string }[]>`
+      select e.channel_id, e.created_at, e.sender, e.sender_name, e.author, e.status, e.thread_ts, e.to_names, e.ts
       from event e
       join agent a on a.id = ${id}
       where e.team_id = ${this.teamId}
         and e.created_at > a.created_at
-        and e.signature is distinct from ${own}
+        and e.author is distinct from ${own}
         and (cardinality(${this.channelIds}::text[]) = 0 or e.channel_id = any(${this.channelIds}::text[]))
         and (
           ${own} = any(e.to_names)
@@ -3280,7 +3280,7 @@ export class Client {
       created: row.created_at.toISOString(),
       ...(row.sender ? { from: row.sender } : {}),
       ...(row.sender_name ? { name: row.sender_name } : {}),
-      ...(row.signature ? { signature: row.signature } : {}),
+      ...(row.author ? { author: row.author } : {}),
       ...(row.status ? { status: row.status } : {}),
       ...(row.thread_ts ? { threadTs: row.thread_ts } : {}),
       to: row.to_names,
@@ -4226,8 +4226,8 @@ export class Client {
     try {
       await sql.begin(async (tx) => {
         const written = await tx<{ seq: string }[]>`
-          insert into event (team_id, channel_id, ts, thread_ts, sender, sender_name, signature, status, to_names)
-          values (${teamId}, ${row.channel}, ${row.ts}, ${row.threadTs ?? null}, ${row.from ?? null}, ${row.name ?? null}, ${row.signature ?? null}, ${row.status ?? null}, ${row.to}::text[])
+          insert into event (team_id, channel_id, ts, thread_ts, sender, sender_name, author, status, to_names)
+          values (${teamId}, ${row.channel}, ${row.ts}, ${row.threadTs ?? null}, ${row.from ?? null}, ${row.name ?? null}, ${row.author ?? null}, ${row.status ?? null}, ${row.to}::text[])
           on conflict (channel_id, ts) do nothing
           returning seq
         `;

@@ -167,7 +167,7 @@ create table event (
   thread_ts    text,
   sender       text,
   sender_name  text check (sender_name is null or char_length(sender_name) <= 40),
-  signature    text,
+  author       text,
   status       text,
   to_names     text[] not null default '{}',
   created_at   timestamptz not null default now(),
