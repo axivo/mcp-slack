@@ -391,6 +391,20 @@ create trigger memory_closed before update on memory
   for each row execute function memory_closed();
 
 -- -----------------------------------------------------------------------------
+-- welcome - the memories that ship with the server, for a newcomer
+-- -----------------------------------------------------------------------------
+
+-- Every team reads the same rows. Nobody of a room said them, so they have no
+-- source, author or state of their own, and stay apart from `memory`.
+create table welcome (
+  name        text primary key check (name ~ '^[a-z][a-z_]{0,39}$'),
+  about       text[] not null check (cardinality(about) between 1 and 5),
+  body        text not null check (char_length(body) between 1 and 500),
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+
+-- -----------------------------------------------------------------------------
 -- observation - procedures an agent loads, a preamble and steps
 -- -----------------------------------------------------------------------------
 
@@ -626,7 +640,7 @@ begin
     end if;
   end loop;
   execute format('grant usage on schema %I to %I', scope, role_name);
-  execute format('grant select on observation, platform_migrations, platform_repeatable, reaction, status, template to %I', role_name);
+  execute format('grant select on observation, platform_migrations, platform_repeatable, reaction, status, template, welcome to %I', role_name);
   execute format('grant select, insert on calendar, event, follow, habits to %I', role_name);
   execute format('grant select, insert, update on agent, lease, mark, scan to %I', role_name);
   execute format('grant select, insert on upload, whisper to %I', role_name);

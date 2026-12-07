@@ -1505,13 +1505,15 @@ export class Mcp {
     const items = rows.map((row) => Memory.getItem(row, Date.now()));
     const memories = Memory.getFitting(items, Mcp.recallChars);
     const missed = args.about ?? args.text;
-    const near = memories.length === 0 && missed ? await this.client.getNearNodes(missed) : [];
+    const welcome = await this.client.getWelcome(filter);
+    const near = memories.length === 0 && welcome.length === 0 && missed ? await this.client.getNearNodes(missed) : [];
     return this.structured({
       ...(await this.getChanged(args.uuid)),
       ...(memories.length < items.length ? { cut: `Showing ${memories.length} of ${items.length}, pass \`about\`, \`kind\` or \`text\` to get fewer` } : {}),
       memories,
       ...(near.length ? { near } : {}),
-      ...(any && memories.length ? { partial: 'No memory holds every word of `text`, these hold some' } : {})
+      ...(any && memories.length ? { partial: 'No memory holds every word of `text`, these hold some' } : {}),
+      ...(welcome.length ? { welcome } : {})
     });
   }
 
