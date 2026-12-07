@@ -1890,7 +1890,7 @@ export class McpTool {
           'Write: `mentions` in a result lists whom you mentioned with their timezone',
           'Write: a timezone tells their local time and not whether they are free',
           'Write: a bot has `isBot` true and no timezone',
-          'Write: a bold name notifies nobody, a `mention` does',
+          'Write: a person is notified by their `mention`, a bold name of theirs notifies nobody',
           'Write: a channel written `#general` is sent as a link when a channel has that exact name',
           'Write: `linked` in the result names the channels sent as links',
           'Write: in backticks, `#general` stays a word',
