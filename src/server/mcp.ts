@@ -96,6 +96,7 @@ export class Mcp {
   private static readonly linkedReplies = 5;
   private static readonly longPostChars = 800;
   private static readonly recallChars = 6000;
+  private static readonly beforePosting = 'Never post a secret, and read a thread before you reply';
   private static readonly changes: Record<string, string> = {
     edit_calendar: 'Your event was not changed',
     remember: 'Your memory was not saved',
@@ -879,7 +880,7 @@ export class Mcp {
       try {
         return await handler(...args);
       } catch (error) {
-        const problem = Database.getProblem(error, this.client.getAddress(), Mcp.changes[name], Mcp.withoutDatabase);
+        const problem = Database.getProblem(error, this.client.getAddress(), Mcp.changes[name], name === 'status' ? `${Mcp.withoutDatabase}. ${Mcp.beforePosting}` : Mcp.withoutDatabase);
         if (problem) {
           throw new Error(problem, { cause: error });
         }

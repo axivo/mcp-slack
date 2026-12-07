@@ -41,7 +41,7 @@ The helpers of `src/lib/`, which need no database and no Slack:
 | `time.test.ts`      | A UTC time is written with the offset of a timezone                     |
 | `usage.test.ts`     | The context usage and the plan usage limits are read from their files   |
 
-`skill.test.ts`, `time.test.ts` and `usage.test.ts` are the same files as in `mcp-ccp`, as the source files they test are.
+`database.test.ts`, `skill.test.ts`, `time.test.ts` and `usage.test.ts` are the same files as in `mcp-ccp`, as the source files they test are.
 
 `usage.test.ts` sets `HOME` to a new folder before it reads anything, so it never touches the files of the computer, and it starts no `claude` process.
 

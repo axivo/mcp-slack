@@ -47,6 +47,7 @@ With the database down, a server that already has its settings still reads Slack
 │   ├── lib/
 │   │   ├── attachment.ts             Attachment class - whether a URL may receive the token, how a file type is shown
 │   │   ├── calendar.ts               Calendar class - the checks, the shape and the words of an event
+│   │   ├── database.ts               Database class - words a database error for who called a tool
 │   │   ├── habits.ts                 Habits class - the mark of the habits of the room and what changed since one
 │   │   ├── message.ts                Message class - the label, the limit, the cleaning and the frame of a message
 │   │   ├── procedure.ts              Procedure class - shapes the procedure rows an agent loads
@@ -86,7 +87,7 @@ Each class owns one concern.
 - **`Client` (`src/server/client.ts`)** - Slack and the database. Every Slack request goes through `request()`: rate limit per endpoint, timeout combined with the caller's signal, errors thrown with a `code`, and the answer mapped to rows. Every query of the database is here too, with the migration runner the `update` tool calls.
 - **`Inbox` (`src/server/inbox.ts`)** - what is news to an agent. It reads and writes the state of an agent through `Client`, and pushes to the session of a Claude Code agent. It knows nothing of MCP or of Slack.
 - **`Listener` (`src/server/listener.ts`)** - hears Slack over Socket Mode and writes what it hears to the `event` table. It reads no disk.
-- **`lib/`** - helpers with no state of their own, as static classes. `time.ts`, `skill.ts` and `usage.ts` are the same files as in `mcp-ccp`.
+- **`lib/`** - helpers with no state of their own, as static classes. `database.ts`, `time.ts`, `skill.ts` and `usage.ts` are the same files as in `mcp-ccp`.
 
 ### The Database
 
