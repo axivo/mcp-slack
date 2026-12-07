@@ -77,7 +77,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'inspect', null, 7, 'Read the fix again once it is built'),
   ('instruction', 'names', null, 0, 'A reader tells a peer, a person and a commit apart by how you write them'),
   ('instruction', 'names', null, 1, 'Write a peer as `Claude@<8 characters>`, even in the middle of a sentence'),
-  ('instruction', 'names', null, 2, 'Write a person as their `mention`, like `<@U0123ABCD>`'),
+  ('instruction', 'names', null, 2, 'Write a person as their `mention`, like `<@U0123ABCD>`, `get_users` lists each one'),
   ('instruction', 'names', null, 3, 'Write the word commit before a commit, like commit `1a2b3c4`'),
   ('instruction', 'names', null, 4, 'Remember that a `mention` notifies that person, wherever it is in your post'),
   ('instruction', 'nudge', 'code', 0, 'A `SendMessage` name with an `@` is refused, and so are the 8 characters alone'),
