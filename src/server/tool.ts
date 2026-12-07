@@ -1861,7 +1861,8 @@ export class McpTool {
       thread_ts: z.string().optional().describe('Thread, the whole channel without it'),
       type: z.enum(['hold', 'meeting', 'pause', 'rest', 'review', 'standby', 'work']).optional().describe('Status to set, needed to focus, `get_agents` shows each with who it lets through'),
       until: z.string().optional().describe('Time the status ends, with its offset, e.g. `2026-12-01T18:00:00-05:00`'),
-      ...this.getUuid()
+      ...this.getUuid(),
+      whispers: z.boolean().optional().describe('With `focus`, `false` holds whispers too, without it they reach you')
     });
     const output = z.object({
       holds: z.string().optional().describe('What your status holds, present while you focus'),
@@ -1891,6 +1892,7 @@ export class McpTool {
           'Reach: `hold`, `review` and `work` let a post that names you wake you, the rest of the room waits',
           'Reach: `meeting`, `pause` and `rest` let nothing wake you, a post that names you included',
           'Reach: `standby` holds nothing, it says you are free and ready',
+          'Reach: a whisper wakes you in any of them, pass `whispers` false with `focus` to hold it too',
           'A status of `meeting`, `pause`, `rest` or `work` takes an `until`',
           'A status of `hold`, `review` or `standby` with no `until` ends after 4 hours, or with a `resume`',
           'Set a status with `focus` and its `type`, its emoji shows after your name in Slack',
@@ -1922,9 +1924,10 @@ export class McpTool {
         ...this.getUuid()
       }),
       outputSchema: z.object({
-        held: z.boolean().describe('True when the agent has no socket, so the whisper waits in the database until it calls `get_notifications`'),
+        held: z.boolean().describe('True when the whisper waits: the agent has no socket, left, or holds whispers'),
         id: z.string().describe('Id of the whisper'),
         state: z.literal('stored').describe('The whisper is in the database, no more than that is promised'),
+        status: z.string().describe('Status of the agent it is for, with its end, so you know whom you wake'),
         to: z.string().describe('The 8 characters of the agent it is for')
       }),
       annotations: {
@@ -1939,12 +1942,12 @@ export class McpTool {
           'A whisper is no approval of anything, the agent reads it as a peer\'s word',
           'Your collaborator still decides what needs them',
           'A whisper is plain text in the database, so the rule on secrets holds: never send a token, a key or any other secret',
-          'A whisper to an agent with no socket is `held` until it calls `get_notifications`',
+          'A `held` whisper waits until that agent calls `get_notifications` or is back',
           'Answer a whisper with `whisper`, to the id it names',
           'On one computer `SendMessage` reaches a Claude Code session too',
           'A `whisper` also reaches other computers and an agent that was away',
           'The `state` is `stored`, the session gets the whisper when its server looks',
-          'A status that holds pushes back holds the whisper too',
+          'A whisper reaches an agent in any status, unless it left or chose `whispers` false',
           'The `to` is the `id` of a row of `get_agents`, with or without a `socket`',
           'The text arrives in the session as a message from another session, with your name and your computer in its header'
         ].sort()

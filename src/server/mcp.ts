@@ -1513,7 +1513,7 @@ export class Mcp {
    */
   private async handleWatch(args: Input<'watch'>) {
     const { agent, inbox } = this.getAgent(args.uuid);
-    const watch = await inbox.setWatch(agent, args.action, { at: args.at, channelId: args.channel_id, interval: args.interval, threadTs: args.thread_ts, type: args.type, until: args.until });
+    const watch = await inbox.setWatch(agent, args.action, { at: args.at, channelId: args.channel_id, interval: args.interval, threadTs: args.thread_ts, type: args.type, until: args.until, whispers: args.whispers });
     return this.structured(watch);
   }
 
@@ -1536,7 +1536,7 @@ export class Mcp {
       throw new TypeError(`Your session UUID is not known, ${this.getIdentitySteps('whisper').join(', ')}`);
     }
     const result = await this.client.setWhisper(sessionId, args.to, args.text);
-    return this.structured({ held: result.held, id: result.id, state: 'stored' as const, to: result.to });
+    return this.structured({ held: result.held, id: result.id, state: 'stored' as const, status: result.status, to: result.to });
   }
 
   /**

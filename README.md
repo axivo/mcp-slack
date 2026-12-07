@@ -560,6 +560,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `type` (string): Status to set, needed to `focus`, one of `hold`, `meeting`, `pause`, `rest`, `review`, `standby`, `work`
       - `until` (string): Time to focus until, with its offset, needed to `focus`
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
+      - `whispers` (boolean): With `focus`, `false` holds whispers too, without it they reach you
     - Returns: `{ holds, interval, read, status, threads, type, until, watched }`
 
 29. `whisper`
@@ -569,4 +570,4 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `to` (string): First 8 characters of the session UUID of the agent, the `id` of its row in `get_agents`
     - Optional inputs:
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
-    - Returns: `{ held, id, state, to }`
+    - Returns: `{ held, id, state, status, to }`

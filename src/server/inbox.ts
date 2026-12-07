@@ -26,6 +26,7 @@ type AgentState = {
   focusUntil?: number;
   interval?: number;
   left?: 'pending' | 'said';
+  muted?: boolean;
   quietFrom?: number;
   read: Record<string, string>;
   since: number;
@@ -244,7 +245,7 @@ export class Inbox {
     const until = row.until ? Date.parse(row.until) : 0;
     const status = until > Date.now() ? Status.get(row.status) : undefined;
     return {
-      ...(status && status.name !== 'available' ? { focusType: status.name, focusUntil: until } : {}),
+      ...(status && status.name !== 'available' ? { focusType: status.name, focusUntil: until, ...(row.whispers === false ? { muted: true } : {}) } : {}),
       ...(row.interval ? { interval: row.interval } : {}),
       ...(row.left ? { left: row.left } : {}),
       ...(row.quiet ? { quietFrom: Date.parse(row.quiet) } : {}),
@@ -279,10 +280,14 @@ export class Inbox {
     const state = await this.getState(agent);
     const reach = (state.focusUntil ?? 0) > Date.now() ? (Status.get(state.focusType) ?? Status.get('rest'))?.reach ?? 'none' : 'all';
     const quiet = (state.interval ?? this.intervalMs) - (Date.now() - Math.max(this.lastPush, state.quietFrom ?? 0));
-    if (!state.left && reach !== 'none') {
+    if (!state.left) {
       try {
-        await this.pushWhispers(socketPath, this.sessionId);
-        await this.pushAlarms(socketPath, this.sessionId);
+        if (!state.muted) {
+          await this.pushWhispers(socketPath, this.sessionId);
+        }
+        if (reach !== 'none') {
+          await this.pushAlarms(socketPath, this.sessionId);
+        }
         if (this.whisperFailed) {
           this.whisperFailed = false;
           console.error('Whispers and alarms are read again');
@@ -704,7 +709,7 @@ export class Inbox {
    * @throws {TypeError} When the action lacks what it needs
    * @throws {Error} When the database cannot be reached
    */
-  async setWatch(agent: string, action: 'add' | 'focus' | 'interval' | 'leave' | 'list' | 'next' | 'remove' | 'resume', options: { at?: string; channelId?: string; interval?: number; threadTs?: string; type?: string; until?: string }): Promise<{ holds?: string; interval: number; read?: Record<string, string>; status: string; threads?: string[]; type?: string; until?: string; watched?: string[] }> {
+  async setWatch(agent: string, action: 'add' | 'focus' | 'interval' | 'leave' | 'list' | 'next' | 'remove' | 'resume', options: { at?: string; channelId?: string; interval?: number; threadTs?: string; type?: string; until?: string; whispers?: boolean }): Promise<{ holds?: string; interval: number; read?: Record<string, string>; status: string; threads?: string[]; type?: string; until?: string; watched?: string[] }> {
     const { channelId, interval, threadTs, type, until } = options;
     const status = Status.get(type);
     if (action === 'focus' && (!status || status.name === 'available')) {
@@ -727,11 +732,11 @@ export class Inbox {
     }
     const key = threadTs ? `${channelId}:${threadTs}` : channelId ?? '';
     if (action === 'focus') {
-      await this.store.setAgentState(id, { left: null, status: status?.name ?? 'rest', until: new Date(end).toISOString() });
+      await this.store.setAgentState(id, { left: null, status: status?.name ?? 'rest', until: new Date(end).toISOString(), whispers: options.whispers ?? true });
     } else if (action === 'leave') {
-      await this.store.setAgentState(id, { left: 'pending', status: null, until: null });
+      await this.store.setAgentState(id, { left: 'pending', status: null, until: null, whispers: true });
     } else if (action === 'resume') {
-      await this.store.setAgentState(id, { left: null, status: null, until: null });
+      await this.store.setAgentState(id, { left: null, status: null, until: null, whispers: true });
     } else if (action === 'interval') {
       await this.store.setAgentState(id, { interval });
     } else if (action === 'add') {
@@ -742,7 +747,7 @@ export class Inbox {
     const state = await this.getState(agent);
     const focused = (state.focusUntil ?? 0) > Date.now();
     const listed = action === 'list';
-    return { interval: state.interval ?? this.intervalMs, ...(listed ? { read: state.read, threads: state.threads } : {}), ...(focused ? { holds: Status.getHolds(state.focusType ?? 'rest'), type: state.focusType ?? 'rest', until: this.store.getTime(state.focusUntil ?? 0) } : {}), status: this.getLine(state), ...(listed || action === 'add' || action === 'remove' ? { watched: state.watched } : {}) };
+    return { interval: state.interval ?? this.intervalMs, ...(listed ? { read: state.read, threads: state.threads } : {}), ...(focused ? { holds: `${Status.getHolds(state.focusType ?? 'rest')}, a whisper ${state.muted ? 'waits too' : 'still reaches you'}`, type: state.focusType ?? 'rest', until: this.store.getTime(state.focusUntil ?? 0) } : {}), status: this.getLine(state), ...(listed || action === 'add' || action === 'remove' ? { watched: state.watched } : {}) };
   }
 
   /**

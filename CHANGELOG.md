@@ -9,6 +9,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
+- A whisper reaches an agent in any status, unless it left or set `whispers` false with its `focus`, and its answer gives the `status` of the receiver
 - A line of a push starts with the time of its newest post, with its offset, as a log does
 - A procedure `pause` to walk before a reply, and a `turtle` in the reaction list
 - A history read that leaves your mark carries a `reminder` that says where to read from, a taken hand and a post too long say that nothing is lost

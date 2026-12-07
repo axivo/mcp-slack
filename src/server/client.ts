@@ -60,6 +60,7 @@ type AgentState = {
   quiet?: string;
   status?: string;
   until?: string;
+  whispers?: false;
 };
 
 /**
@@ -2432,7 +2433,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached
    */
   async getAgentState(id: string): Promise<AgentState | undefined> {
-    const rows = await this.getKept()<{ created_at: Date; end_at: Date | null; follows: { channel_id: string; kind: 'followed' | 'watched'; thread_ts: string }[]; product: 'code' | 'desktop' | null; left_step: 'pending' | 'said' | null; marks: Record<string, string>; push_interval_ms: number | null; quiet_at: Date | null; status: string | null }[]>`
+    const rows = await this.getKept()<{ created_at: Date; end_at: Date | null; follows: { channel_id: string; kind: 'followed' | 'watched'; thread_ts: string }[]; product: 'code' | 'desktop' | null; left_step: 'pending' | 'said' | null; marks: Record<string, string>; push_interval_ms: number | null; quiet_at: Date | null; status: string | null; whispers: boolean }[]>`
       select
         a.created_at,
         a.end_at,
@@ -2441,6 +2442,7 @@ export class Client {
         a.push_interval_ms,
         a.quiet_at,
         a.status,
+        a.whispers,
         coalesce((select jsonb_agg(jsonb_build_object('channel_id', f.channel_id, 'kind', f.kind, 'thread_ts', f.thread_ts)) from follow f where f.agent_id = a.id), '[]'::jsonb) as follows,
         coalesce((select jsonb_object_agg(case when m.thread_ts = '' then m.channel_id else m.channel_id || ':' || m.thread_ts end, m.ts) from mark m where m.agent_id = a.id), '{}'::jsonb) as marks
       from agent a
@@ -2459,7 +2461,8 @@ export class Client {
       marks: row.marks,
       ...(row.quiet_at ? { quiet: row.quiet_at.toISOString() } : {}),
       ...(row.status ? { status: row.status } : {}),
-      ...(row.end_at ? { until: row.end_at.toISOString() } : {})
+      ...(row.end_at ? { until: row.end_at.toISOString() } : {}),
+      ...(row.whispers ? {} : { whispers: false as const })
     };
   }
 
@@ -4193,12 +4196,13 @@ export class Client {
    * @returns {Promise<void>}
    * @throws {Error} When the database cannot be reached
    */
-  async setAgentState(id: string, change: { interval?: number; left?: 'pending' | 'said' | null; status?: string | null; until?: string | null }): Promise<void> {
-    const columns: Record<string, Date | number | string | null> = {
+  async setAgentState(id: string, change: { interval?: number; left?: 'pending' | 'said' | null; status?: string | null; until?: string | null; whispers?: boolean }): Promise<void> {
+    const columns: Record<string, boolean | Date | number | string | null> = {
       ...(change.interval !== undefined ? { push_interval_ms: change.interval, quiet_at: new Date() } : {}),
       ...(change.left !== undefined ? { left_step: change.left } : {}),
       ...(change.status !== undefined ? { status: change.status } : {}),
       ...(change.until !== undefined ? { end_at: change.until } : {}),
+      ...(change.whispers !== undefined ? { whispers: change.whispers } : {}),
       updated_at: new Date()
     };
     await this.getKept().begin(async (tx) => {
@@ -4419,14 +4423,14 @@ export class Client {
    * @throws {TypeError} When no agent, or more than one, has those characters, or when it is the caller
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
-  async setWhisper(from: string, to: string, text: string): Promise<{ held: boolean; id: string; to: string }> {
+  async setWhisper(from: string, to: string, text: string): Promise<{ held: boolean; id: string; status: string; to: string }> {
     if (from.startsWith(to)) {
       throw new TypeError('A whisper goes to another agent, not to yourself');
     }
     const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
     try {
       return await sql.begin(async (tx) => {
-        const found = await tx<{ id: string; socket: string | null }[]>`select id, socket from agent where short = ${to} and type = 'agent'`;
+        const found = await tx<{ end_at: Date | null; id: string; left_step: string | null; socket: string | null; status: string | null; whispers: boolean }[]>`select end_at, id, left_step, socket, status, whispers from agent where short = ${to} and type = 'agent'`;
         if (found.length === 0) {
           throw new TypeError(`No agent with the id ${to} is in the room, \`get_agents\` lists them`);
         }
@@ -4436,7 +4440,11 @@ export class Client {
         await tx`insert into agent (id) values (${from}) on conflict (id) do nothing`;
         const written = await tx<{ id: string }[]>`insert into whisper (from_agent, to_agent, body) values (${from}, ${found[0].id}, ${text}) returning id`;
         await tx`select pg_notify(${Client.eventChannel}, ${`whisper:${written[0].id}`})`;
-        return { held: !found[0].socket, id: written[0].id, to };
+        const { end_at: end, left_step: left, socket, status, whispers } = found[0];
+        const until = end?.getTime() ?? 0;
+        const muted = !whispers && until > Date.now();
+        const shown = Status.getTag({ ...(status && status !== 'available' ? { focusType: status, focusUntil: until } : {}), ...(left ? { left } : {}) }, Date.now(), Time.getServerZone());
+        return { held: !socket || Boolean(left) || muted, id: written[0].id, status: shown, to };
       });
     } finally {
       await sql.end({ timeout: 5 });
