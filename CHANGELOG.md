@@ -11,6 +11,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 - Any 8 character id of an agent in a post names it, plain, bold, in backticks or in a mention, and the word `everyone` makes a post `for you` where an agent already listens
 - A post is sent again without its name only when Slack refuses the name, never after a failure that may have posted it
+- After an outage of Slack the error adds what the public status page of Slack reports
 - A call that Slack does not answer, or fails on its side, says so, with whether to read before trying again, and a refused token or scope says what to do
 - Every tool says what the database met: unreachable with its host and port, or the database's own words, and a post or a read that could not save its mark says so in `unsaved`
 - `status` gives a snapshot of the database, its versions and row counts, and fails when it cannot be reached. `recall` and `remember` need no app token

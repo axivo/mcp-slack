@@ -871,6 +871,8 @@ export class Client {
   private static readonly shareAttempts = 5;
   private static readonly shareDelayMs = 1000;
   private static readonly settingTimeoutMs = 5000;
+  private static readonly statusPage = 'https://slack-status.com/api/v2.0.0/current';
+  private static readonly statusPageMs = 2000;
   private static readonly statusTimeoutSeconds = 2;
   private static readonly uuidPattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -1478,6 +1480,24 @@ export class Client {
    */
   private getFileRow(file: SlackFile): FileRow {
     return { id: file.id, mimetype: file.mimetype ?? '', name: file.name ?? '', size: file.size ?? 0 };
+  }
+
+  /**
+   * Asks the status page of Slack, only after a call to Slack failed
+   *
+   * The page is public and the request carries no token and nothing of the
+   * room. It has `statusPageMs` to answer, and gives nothing when it does not.
+   *
+   * @private
+   * @returns {Promise<string>} A sentence for the error, or empty
+   */
+  private async getIncident(): Promise<string> {
+    try {
+      const response = await fetch(Client.statusPage, { signal: AbortSignal.timeout(Client.statusPageMs) });
+      return response.ok ? Failure.getIncident(await response.json(), (date) => Time.toLocal(new Date(date), Time.getServerZone()) ?? undefined) : '';
+    } catch {
+      return '';
+    }
   }
 
   /**
@@ -2154,7 +2174,9 @@ export class Client {
       if (signal?.aborted) {
         throw error;
       }
-      throw this.getCoded(new Error(Failure.getUnanswered(endpoint, error, writes), { cause: error }), 'unreachable');
+      return this.getIncident().then((incident) => {
+        throw this.getCoded(new Error(`${Failure.getUnanswered(endpoint, error, writes)}${incident}`, { cause: error }), 'unreachable');
+      });
     });
     const limited = (): Error => {
       const seconds = Number(response.headers.get('retry-after'));
@@ -2164,7 +2186,11 @@ export class Client {
     };
     if (!response.ok) {
       await response.body?.cancel().catch(() => undefined);
-      throw response.status === 429 ? limited() : this.getCoded(new Error(Failure.getStatus(endpoint, response.status, writes)), 'http');
+      if (response.status === 429) {
+        throw limited();
+      }
+      const incident = Failure.isOutage('http', response.status) ? await this.getIncident() : '';
+      throw this.getCoded(new Error(`${Failure.getStatus(endpoint, response.status, writes)}${incident}`), 'http');
     }
     let data: T;
     try {
@@ -2181,7 +2207,8 @@ export class Client {
         return this.request<T>(endpoint, method, params, signal);
       }
       if (!Object.hasOwn(Client.hints, code)) {
-        throw this.getCoded(new Error(Failure.getAnswered(endpoint, code, writes, (data as { needed?: string }).needed) ?? `Slack '${endpoint}' failed: ${code}`), code);
+        const answered = Failure.getAnswered(endpoint, code, writes, (data as { needed?: string }).needed) ?? `Slack '${endpoint}' failed: ${code}${writes ? ', nothing was done' : ''}`;
+        throw this.getCoded(new Error(`${answered}${Failure.isOutage(code) ? await this.getIncident() : ''}`), code);
       }
       const message = `${Client.hints[code]} (Slack '${endpoint}': ${code})`;
       throw this.getCoded(Client.inputCodes.includes(code) ? new TypeError(message) : new Error(message), code);

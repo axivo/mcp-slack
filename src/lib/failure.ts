@@ -19,6 +19,7 @@ export class Failure {
     token_expired: 'The bot token expired, your collaborator makes a new one',
     token_revoked: 'The bot token was revoked, your collaborator installs the app again'
   };
+  private static readonly maxTitle = 120;
   private static readonly ownTrouble = ['fatal_error', 'internal_error', 'request_timeout', 'service_unavailable'];
   private static readonly unsent = ['EAI_AGAIN', 'ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'ENOTFOUND', 'UND_ERR_CONNECT_TIMEOUT'];
 
@@ -34,6 +35,41 @@ export class Failure {
    */
   private static getAdvice(writes: boolean): string {
     return writes ? ' It may have gone through, read before you try again.' : ' Try again in a minute.';
+  }
+
+  /**
+   * Gets what the status page of Slack says, for the error of a failed call
+   *
+   * The title is text from outside, kept to one line of `maxTitle` characters
+   * with no control characters.
+   *
+   * @param {unknown} answer - Body of the current status of Slack
+   * @param {(date: string) => string | undefined} time - Writes a time of that body for the reader
+   * @returns {string} A sentence with its leading space, empty when the body is not a status
+   */
+  static getIncident(answer: unknown, time: (date: string) => string | undefined): string {
+    const { active_incidents: incidents, status } = (answer ?? {}) as { active_incidents?: { date_created?: unknown; title?: unknown }[]; status?: unknown };
+    if (status === 'ok') {
+      return ' The status page of Slack shows no incident.';
+    }
+    const first = Array.isArray(incidents) ? incidents[0] : undefined;
+    if (!first || typeof first.title !== 'string') {
+      return '';
+    }
+    const title = first.title.replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, Failure.maxTitle);
+    const since = typeof first.date_created === 'string' ? time(first.date_created) : undefined;
+    return ` Slack reports an incident${since ? ` since ${since}` : ''}: ${title}.`;
+  }
+
+  /**
+   * Gets whether a failure is one the status page of Slack may explain
+   *
+   * @param {string} code - `unreachable`, `http`, or an error code of Slack
+   * @param {number} [status] - HTTP status of an `http` failure
+   * @returns {boolean} True for no answer, a server error, or a failure Slack calls its own
+   */
+  static isOutage(code: string, status?: number): boolean {
+    return code === 'unreachable' || (code === 'http' && (status ?? 0) >= 500) || Failure.ownTrouble.includes(code);
   }
 
   /**

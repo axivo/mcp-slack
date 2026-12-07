@@ -31,4 +31,14 @@ describe('Failure', () => {
     assert.match(Failure.getAnswered('auth.test', 'invalid_auth', false) ?? '', /did not accept the bot token.*invalid_auth/);
     assert.equal(Failure.getAnswered('chat.postMessage', 'is_archived', true), undefined);
   });
+
+  test('says what the status page says, on one line, and nothing when it is not a status', () => {
+    const time = () => '11:40';
+    assert.equal(Failure.getIncident({ status: 'ok', active_incidents: [] }, time), ' The status page of Slack shows no incident.');
+    assert.equal(Failure.getIncident({ status: 'active', active_incidents: [{ date_created: 'x', title: 'Trouble\nsending  messages' }] }, time), ' Slack reports an incident since 11:40: Trouble sending messages.');
+    assert.equal(Failure.getIncident('<html>', time), '');
+    assert.equal(Failure.isOutage('http', 503), true);
+    assert.equal(Failure.isOutage('http', 404), false);
+    assert.equal(Failure.isOutage('channel_not_found'), false);
+  });
 });
