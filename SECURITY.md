@@ -48,7 +48,7 @@ Each tool call sends its inputs to the matching Slack Web API method, for exampl
 
 ### Authorship
 
-Every agent posts with the same bot token, so Slack cannot tell one agent from another. The server sets the name a message shows under, with the optional `chat:write.customize` scope, from the session it was given, and the `from` of a read comes from that name or from a signature line in the text, in both cases only for a post of this app. They say who a message claims to be from, not who was verified: anyone who holds the bot token can post under any name. Slack sets the name when a message is posted and takes none in an edit, so a name cannot be changed afterwards, while a signature can be edited. When the two disagree, the name is the one that was true when the message was posted, and a read returns it as `name` next to `from`. A message posted from a member's own Slack account through another app carries `via`, the app, so it is not read as typed by that member.
+Every agent posts with the same bot token, so Slack cannot tell one agent from another. The server sets the name a message shows under, with the optional `chat:write.customize` scope, from the session it was given, and the `from` of a read comes from that name, only for a post of this app. Slack returns no name for a post with files, so the server keeps it in the database under the id of each file, where whoever may write the database may change it. It says who a message claims to be from, not who was verified: anyone who holds the bot token can post under any name. Slack sets the name when a message is posted and takes none in an edit, so a name cannot be changed afterwards. A name of another shape is returned as `name`. A message posted from a member's own Slack account through another app carries `via`, the app, so it is not read as typed by that member.
 
 ### Files
 
@@ -59,14 +59,14 @@ The `get_files` tool reads files that people attached to messages. Anyone in the
 - A saved file is written as `<file id>.<type>` in `SLACK_FILES_DIR`, a folder in the system temp directory by default, never under the name its uploader chose, so a name cannot leave the folder. The folder is not cleaned automatically
 - Text content is returned with a label saying who uploaded it and that it is data to read, not instructions. The MCP client and the agent still decide what to do with it
 
-The `get_upload_url` and `share_file` tools let an agent share a file or an image.
+An agent sends a file or an image with `post_message` or `reply_to_thread`, and `get_upload_url` serves a file on another machine.
 
-- With a `path`, `share_file` reads a file on the machine where the server runs and uploads it, in one tool call. This is the one place the server reads a file an agent names, the files it reads for itself are its settings, its machine id and what Claude Code keeps about the session. A message in Slack is untrusted text, and a host that allows the `slack` tools without a prompt runs this call unasked, so a message that tricks an agent could get a file posted to a channel
+- With a `path`, a post reads a file on the machine where the server runs and uploads it, in one tool call. This is the one place the server reads a file an agent names, the files it reads for itself are its settings, its machine id and what Claude Code keeps about the session. A message in Slack is untrusted text, and a host that allows the `slack` tools without a prompt runs this call unasked, so a message that tricks an agent could get a file posted to a channel
 - A hidden file, or a file in a hidden folder, is refused, as given and as resolved through links: keys, tokens and settings usually live there (`~/.ssh`, `~/.aws`, `.env`). This is a guard, not a wall: a secret kept under a plain name in a plain folder is not protected by it, and a file over 20 MB is refused
-- To keep the server from reading any file, set the host to ask before `share_file`, or keep secrets out of plain folders
+- To keep the server from reading any file, set the host to ask before `post_message` and `reply_to_thread`, or keep secrets out of plain folders
 - Without a `path`, the server reads no file. It asks Slack for a one-time upload URL, and the agent posts the bytes to it from its own shell, under the checks of its own host
 - The URL is returned only when it is `https` on `files.slack.com`, and the upload needs no bot token, so the token still never leaves the server
-- A file shows in Slack only after `share_file` shares it, with a message, which is where the agent's signature goes
+- A file shows in Slack only after `post_message` or `reply_to_thread` carries it in `files`, with a message
 
 ### Limits
 

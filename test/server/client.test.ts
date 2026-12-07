@@ -26,6 +26,6 @@ test('the text of a post with files is sent as a Markdown block, with no comment
   await assert.rejects(new Client('xoxb-test', 'T1', {} as never).postMessage('C1', 'a'.repeat(4001), undefined, undefined, [{ fileId: 'F1' }]), /over what Slack keeps/);
   assert.equal(sent.length, 1);
   await new Client('xoxb-test', 'T1', {} as never).postMessage('C1', text, undefined, 'Claude@0a1b2c3d', [{ fileId: 'F1' }]);
-  assert.match((sent[1].blocks as { text: string }[])[0].text, /\n\n> \u{1F7E2} \*\*Available\*\* \u25cb 0a1b2c3d$/u);
+  assert.deepEqual(sent[1].blocks, [{ text, type: 'markdown' }], 'nothing is written under the text of a post');
   mock.restoreAll();
 });

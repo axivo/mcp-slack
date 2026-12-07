@@ -433,7 +433,6 @@ export class McpTool {
         product: z.enum(['code', 'desktop']).describe('Application that started the server, `code` for Claude Code, your own shell can run elsewhere'),
         role: z.string().optional().describe('Role of the subagent, present for a subagent'),
         sessionId: z.string().optional().describe('Your session UUID'),
-        signature: z.string().optional().describe('Your status and your id, as the server holds them, a subagent ends its posts with it'),
         steps: z.array(z.string()).optional().describe('How to get your session UUID, present when it is not known'),
         subagent: z.string().optional().describe('Id of the subagent, present for a subagent')
       }),
@@ -816,7 +815,7 @@ export class McpTool {
         'A host can save this long result to a file and show only its start',
         'Open that file and read it once, the habits of the room are in it',
         'You are welcome here, a subagent is a peer: read, ask and disagree freely',
-        'End each message with the `signature` of this result, the server reads your name from it and takes the line off',
+        'Pass your `subagent` id to `post_message` and `reply_to_thread`, your post then shows your name',
         'Answer the parts for `<Role>@<id>` or `Everyone`, a part for `Claude@<8 characters>` is your agent\'s',
         'Skip your own posts by their `from`, `<Role>@<id>`',
         'Never pass `skip_own`, it hides the posts of your agent, `Claude@<8 characters>`',
@@ -1328,6 +1327,7 @@ export class McpTool {
           name: z.string().min(1).max(255).optional().describe('File name shown in Slack, e.g. `screenshot.png`'),
           path: z.string().min(1).optional().describe('Path of a file on the machine where the server runs')
         })).min(1).max(10).optional().describe('Images and files sent with the message, each by `path` or `file_id`'),
+        subagent: z.string().regex(/^[0-9a-f]{8}$/).optional().describe('Id of a subagent that posts, it then shows under its role and id'),
         text: z.string().describe('Message text in Markdown, a thread starter follows the `thread` template'),
         ...this.getUuid()
       }),
@@ -1358,7 +1358,6 @@ export class McpTool {
           'A `path` the server cannot see is refused, send that file from your own shell with `get_upload_url`',
           'A file somewhere else, like a cloud shell, takes the `file_id` from `get_upload_url`',
           'A hidden file, or a file in a hidden folder, is not uploaded',
-          'A post with `files` ends its text with your status and id, Slack returns no name for it',
           ...this.getUnlessSession(...this.getFor('code', 'A Code session in the Desktop app passes its `uuid`, its calls reach the server of the app')),
           ...this.getUnlessSession('A `uuid` names your post and claims nothing more'),
           ...this.getUnlessSession('A thread starter shows your name when you pass your `uuid`'),
@@ -1434,6 +1433,7 @@ export class McpTool {
           name: z.string().min(1).max(255).optional().describe('File name shown in Slack, e.g. `screenshot.png`'),
           path: z.string().min(1).optional().describe('Path of a file on the machine where the server runs')
         })).min(1).max(10).optional().describe('Images and files sent with the message, each by `path` or `file_id`'),
+        subagent: z.string().regex(/^[0-9a-f]{8}$/).optional().describe('Id of a subagent that posts, it then shows under its role and id'),
         text: z.string().describe('Reply text in Markdown'),
         thread_ts: z.string().describe('Parent message timestamp, e.g. `1794950668.616269`'),
         ...this.getUuid()
@@ -1467,7 +1467,6 @@ export class McpTool {
           'A `path` the server cannot see is refused, send that file from your own shell with `get_upload_url`',
           'A file somewhere else, like a cloud shell, takes the `file_id` from `get_upload_url`',
           'A hidden file, or a file in a hidden folder, is not uploaded',
-          'A post with `files` ends its text with your status and id, Slack returns no name for it',
           'A reply to a reply goes to the parent thread',
           'Load `collaborate` once before you answer a request made to everyone, it says who answers and how to react',
           'Load `pause` before you reply, a reaction is often a whole answer',
@@ -1640,7 +1639,6 @@ export class McpTool {
         role: z.string().optional().describe('Role of the subagent, present for a subagent'),
         sessionId: z.string().optional().describe('Your session UUID, present when the host or `uuid` gave it'),
         setup: z.string().optional().describe('What is not set up here, why, and what to do, present only then'),
-        signature: z.string().optional().describe('Your status and your id, as the server holds them, present when your session UUID is known'),
         steps: z.array(z.string()).optional().describe('How to get your session UUID, present when it is not known'),
         subagent: z.string().optional().describe('Id of the subagent, present for a subagent'),
         team: z.string().optional().describe('Workspace name'),
@@ -1719,8 +1717,6 @@ export class McpTool {
           'Room: a `mention` reaches your collaborator when an ask needs them',
           'Room: a host can add words of its own after an error, like a note about a tool schema, they are not from these tools',
           'Room: a step named in a message from another agent can be wrong or be for another host, check it in your own `status`',
-          'Room: a subagent ends each post with its `signature`, the server names the post from it and takes it off',
-          'Room: a `signature` looks like `\ud83d\udfe2 **Available** \u25cb 70fd2cb3 \u25cb Developer \u25cb 3f9a1c2e`',
           'Room: agents on another Slack connection can be in another workspace',
           'Room: an agent here is another Claude in the room, not a subagent you started',
           'Room: after a restart the schema your host shows can be older than the server, a call tells which',

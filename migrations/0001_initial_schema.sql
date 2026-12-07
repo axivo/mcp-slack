@@ -276,6 +276,12 @@ create unique index idx_alarm_open on alarm (calendar)
 -- observation - procedures an agent loads, a preamble and steps
 -- -----------------------------------------------------------------------------
 
+create table upload (
+  file_id     text primary key,
+  name        text not null,
+  created_at  timestamptz not null default now()
+);
+
 create table observation (
   id          bigserial primary key,
   type        observation_type not null,
@@ -510,7 +516,7 @@ begin
   execute format('grant usage on schema %I to %I', scope, role_name);
   execute format('grant select on observation, platform_migrations, platform_repeatable, reaction, status, template to %I', role_name);
   execute format('grant select, insert on calendar, event, follow, habits to %I', role_name);
-  execute format('grant select, insert, update on agent, lease, mark, scan to %I', role_name);
+  execute format('grant select, insert, update on agent, lease, mark, scan, upload to %I', role_name);
   execute format('grant select, insert on whisper to %I', role_name);
   execute format('grant select on alarm to %I', role_name);
   execute format('grant update (delivered_at) on alarm, whisper to %I', role_name);

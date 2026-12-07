@@ -523,13 +523,13 @@ export class Inbox {
   }
 
   /**
-   * Lamp that goes into the signature of a post sent now
+   * Status of an agent, for the name of a post sent now
    *
-   * Read from the row of the id in the signature. A status that ended is not
+   * Read from the row of the agent. A status that ended is not
    * shown, and an agent with no row, or a database that does not answer,
    * reads `Available`.
    *
-   * @param {string} agent - First 8 characters of the session UUID of the signature
+   * @param {string} agent - First 8 characters of the session UUID
    * @returns {Promise<string>} Lamp, word and end time, like `💻 Work ○ until 15:09`, `🟢 Available` without a status
    */
   async getTag(agent: string): Promise<string> {
@@ -597,7 +597,7 @@ export class Inbox {
    * A post that failed counts for nothing, and only the agent's own post
    * moves it, a subagent shows the lamp of its agent and changes nothing.
    *
-   * @param {string} agent - First 8 characters of the session UUID of the signature
+   * @param {string} agent - First 8 characters of the session UUID
    * @returns {Promise<void>}
    */
   async setLeaveStep(agent: string): Promise<void> {
@@ -669,15 +669,15 @@ export class Inbox {
   }
 
   /**
-   * Follows the thread an agent signed a post in
+   * Follows the thread an agent posted in
    *
-   * @param {string | undefined} signature - Reader prefix of the post, only `Claude@<id>` is followed
+   * @param {string | undefined} author - Reader prefix of the post, only `Claude@<id>` is followed
    * @param {string} channelId - Channel id
    * @param {string} threadTs - Thread of the post, or the post that may start one
    * @returns {Promise<void>}
    */
-  async setThread(signature: string | undefined, channelId: string, threadTs: string): Promise<void> {
-    const agent = /^Claude@([0-9a-f]{8})$/.exec(signature ?? '')?.[1];
+  async setThread(author: string | undefined, channelId: string, threadTs: string): Promise<void> {
+    const agent = /^Claude@([0-9a-f]{8})$/.exec(author ?? '')?.[1];
     if (!agent) {
       return;
     }

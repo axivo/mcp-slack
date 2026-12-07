@@ -23,7 +23,6 @@ import type { HabitsSnapshot } from '../lib/habits.js';
 import { RichText, type SlackBlock } from '../lib/richText.js';
 import { Search } from '../lib/search.js';
 import { type SettingAnswer, type SettingRow, Settings } from '../lib/settings.js';
-import { Signature } from '../lib/signature.js';
 import { Status, type StatusRow } from '../lib/status.js';
 import { Time } from '../lib/time.js';
 import type { Config } from './config.js';
@@ -912,6 +911,28 @@ export class Client {
   }
 
   /**
+   * Saves the name a post with files shows under, by the id of each file
+   *
+   * A failure is logged and the post still goes out, it then reads with no
+   * author.
+   *
+   * @private
+   * @param {string[]} fileIds - File ids
+   * @param {string} name - Name of the author
+   * @returns {Promise<void>}
+   */
+  private async setUploadNames(fileIds: string[], name: string): Promise<void> {
+    try {
+      await this.getKept()`
+        insert into upload (file_id, name) select id, ${name} from unnest(${fileIds}::text[]) as id
+        on conflict (file_id) do update set name = excluded.name
+      `;
+    } catch (error) {
+      console.error('Name of a file post not saved:', error instanceof Error ? error.message : error);
+    }
+  }
+
+  /**
    * Refuses a call to Slack while the settings for it are missing
    *
    * The settings are read again first, so a server that started while the
@@ -1029,20 +1050,15 @@ export class Client {
   /**
    * Tells what to write to reach the author of a message
    *
-   * An agent is told by the signature that ends its message, read from the
-   * last line only, so a signature quoted in the text does not count, and
-   * only in a post of this app, so one typed by a person does not either. A post of a bot with
-   * no signature that can be read is told by the name it shows under, which
-   * the server builds from the signature when it posts. A message with no
-   * signature from a person's own account gives their mention.
+   * An agent is told by the name its post shows under, which only this app
+   * can set. A message from a person's own account gives their mention.
    *
    * @private
    * @param {SlackMessage} message - Message as sent by Slack
-   * @param {string} text - Message text in Markdown
-   * @returns {string | undefined} Reader prefix or mention, `undefined` for an unsigned bot message
+   * @returns {string | undefined} Reader prefix or mention, `undefined` for a post of a bot that names no agent
    */
-  private getAuthor(message: SlackMessage, text: string): string | undefined {
-    return this.getSigned(text, message.bot_id) ?? this.getNamed(message.username, message.bot_id) ?? (message.user && !message.bot_id ? `<@${message.user}>` : undefined);
+  private getAuthor(message: SlackMessage): string | undefined {
+    return this.getNamed(message.username, message.bot_id) ?? (message.user && !message.bot_id ? `<@${message.user}>` : undefined);
   }
 
   /**
@@ -1550,19 +1566,16 @@ export class Client {
     if (message.user) {
       row.user = message.user;
     }
-    const from = this.getAuthor(message, row.text);
+    const from = this.getAuthor(message);
     if (from) {
       row.from = from;
     }
     if (message.bot_id && message.username && message.username !== from && !(from && message.username.startsWith(`${from} `) && !/\s/.test(message.username.slice(from.length + 1)))) {
       row.name = message.username;
     }
-    const signed = this.getSigned(row.text, message.bot_id);
-    const plain = from !== undefined && message.username === from && signed === undefined && this.getNamed(message.username, message.bot_id) === from;
-    const shown = (signed ? Signature.getStatusLine(row.text) : undefined) ?? (from && message.username?.startsWith(`${from} `) ? Status.getByEmoji(message.username.slice(from.length + 1)) : undefined) ?? (plain ? Status.get('available') : undefined);
-    if (typeof shown === 'string') {
-      row.status = shown.replace(/\*/g, '');
-    } else if (shown) {
+    const plain = from !== undefined && message.username === from && this.getNamed(message.username, message.bot_id) === from;
+    const shown = (from && message.username?.startsWith(`${from} `) ? Status.getByEmoji(message.username.slice(from.length + 1)) : undefined) ?? (plain ? Status.get('available') : undefined);
+    if (shown) {
       row.status = `${shown.emoji} ${shown.word}`;
     }
     if (message.app_id && message.user && !message.bot_id) {
@@ -1602,9 +1615,8 @@ export class Client {
   /**
    * Checks that a message fits in one Slack message
    *
-   * Slack splits a longer `text` into several messages, and only the last
-   * one keeps the end of the text, where the writer signs. The writer is
-   * told the count, so the cut and the signature of each part stay theirs.
+   * Slack splits a longer `text` into several messages. The writer is told
+   * the count, so the cut stays theirs.
    *
    * @private
    * @param {string} text - Message text in Markdown, Slack formats it
@@ -1617,21 +1629,6 @@ export class Client {
       throw new TypeError(`This post is ${text.length.toLocaleString('en-US')} characters, ${over} over what Slack keeps in one message. Nothing was sent and nothing is lost: cut it, or send it in parts of ${Client.maxPostChars.toLocaleString('en-US')} or less`);
     }
     return text;
-  }
-
-  /**
-   * Gives the name a post shows under
-   *
-   * @private
-   * @param {string} text - Message text, with its signature
-   * @param {string} [author] - Name to show when the text carries no signature
-   * @returns {Promise<string | undefined>} Name, `undefined` without the scope or an author
-   */
-  private async getPostName(text: string, author?: string): Promise<string | undefined> {
-    const signature = Signature.getSignature(text);
-    const shown = signature ? /^(\S+) \*\*([A-Za-z]+)\*\*/u.exec(Signature.getStatusLine(text) ?? '') : null;
-    const lamp = shown && shown[2] !== 'Available' ? Status.getByWord(shown[2])?.emoji ?? shown[1] : undefined;
-    return (await this.getCustomize()) ? (signature ? (lamp ? `${signature} ${lamp}` : signature) : author) : undefined;
   }
 
   /**
@@ -1783,15 +1780,12 @@ export class Client {
   /**
    * Builds the test for messages posted by one member or one agent
    *
-   * Every agent posts under the same bot user, so an agent is told by the
-   * signature that ends its messages. A Slack user id is matched against
-   * the user of the message, anything else against the session UUID of the
-   * signature, whose first 8 characters are its id: a full UUID is cut to them,
-   * and a shorter start is matched by its first characters. Only the last line of a
-   * message the bot posted is read, so a message that quotes a signature,
-   * or a member who pastes a signed message, is not taken for its author. A
-   * post with no line is matched by its `from`, read from the name it shows
-   * under.
+   * Every agent posts under the same bot user, so an agent is told by its
+   * `from`, read from the name its post shows under. A Slack user id is
+   * matched against the user of the message, anything else against the
+   * session UUID of an agent, whose first 8 characters are its id: a full UUID
+   * is cut to them, and a shorter start is matched by its first characters.
+   * Only a message the bot posted is read.
    *
    * @private
    * @param {string} [from] - Slack user id, or the session UUID of an agent or its first characters
@@ -1804,9 +1798,8 @@ export class Client {
     if (/^[UW][A-Z0-9]+$/.test(from)) {
       return (message) => message.user === from;
     }
-    const signature = `\u25cb ${from.toLowerCase().slice(0, 8)}`;
     const named = `@${from.toLowerCase().slice(0, 8)}`;
-    return (message) => message.botId !== undefined && ((message.text.trimEnd().split('\n').pop() ?? '').toLowerCase().includes(signature) || (message.from ?? '').toLowerCase().includes(named));
+    return (message) => message.botId !== undefined && (message.from ?? '').toLowerCase().includes(named);
   }
 
   /**
@@ -1930,7 +1923,7 @@ export class Client {
    * Adds the name of each collaborator to the messages they wrote
    *
    * One request per distinct collaborator in the rows. A message a bot posted is
-   * left as it is, its signature line says who wrote it. A name Slack does
+   * left as it is, its name says who wrote it. A name Slack does
    * not give is left out, so a read never fails on it.
    *
    * A message an app sent from a member's account ends with a footer the
@@ -1984,6 +1977,26 @@ export class Client {
   }
 
   /**
+   * Puts the saved name on each post with files that Slack returned without one
+   *
+   * A database that does not answer leaves the posts as they came.
+   *
+   * @private
+   * @param {SlackMessage[]} messages - Messages as Slack returned them, changed in place
+   * @returns {Promise<void>}
+   */
+  private async setNames(messages: SlackMessage[]): Promise<void> {
+    const bare = messages.filter((message) => message.bot_id && !message.username && message.files?.length);
+    if (bare.length === 0) {
+      return;
+    }
+    const names = await this.getUploadNames(bare.map((message) => message.files?.[0].id ?? ''));
+    for (const message of bare) {
+      message.username = names.get(message.files?.[0].id ?? '');
+    }
+  }
+
+  /**
    * Reads the bot token again after Slack refused the one in use
    *
    * An administrator who replaces the token reaches a running server this way.
@@ -2011,34 +2024,35 @@ export class Client {
    * Slack makes the message itself from an upload, so the text goes with it
    * as a Markdown block and shows as a post does. Slack ignores `blocks`
    * beside an `initial_comment`, so there is none. Slack shows the name on
-   * such a message and returns none when it is read, so the line under the
-   * text stays: it is how a reader knows who wrote, and it is added when the
-   * text has none. Every file is checked and uploaded before anything is
-   * posted.
+   * such a message and returns none when it is read, so the name is written
+   * to the database under the id of each file before the post, where every
+   * reader finds it, the listener among them. Every file is checked and
+   * uploaded before anything is posted.
    *
    * @private
    * @param {string} channelId - Channel id
-   * @param {string} text - Message text in Markdown, with its signature
+   * @param {string} text - Message text in Markdown
    * @param {PostFile[]} files - Files to send with it
    * @param {string} [threadTs] - Parent message timestamp of a reply
    * @param {AbortSignal} [signal] - Cancellation signal
-   * @param {string} [author] - Name to show when the text carries no signature
+   * @param {string} [author] - Name the message shows under
    * @returns {Promise<PostResult>} Posted message, without `ts` when Slack gave none
    */
   private async postFiles(channelId: string, text: string, files: PostFile[], threadTs?: string, signal?: AbortSignal, author?: string): Promise<PostResult> {
     if (files.some((file) => (file.fileId === undefined) === (file.path === undefined))) {
       throw new TypeError('Give each file the `path` of a file on the machine where the server runs, or the `file_id` of a file you uploaded, one of the two');
     }
-    const own = /^Claude@([0-9a-f]{8})$/.exec(author ?? '')?.[1];
-    const signed = own && !Signature.getSignature(text) ? `${text.trimEnd()}\n\n> \u{1F7E2} **Available** \u25cb ${own}` : text;
-    const sent = await this.getChannelLinks(this.getPost(signed), signal);
+    const sent = await this.getChannelLinks(this.getPost(text), signal);
     const fileIds: string[] = [];
     for (const file of files) {
       fileIds.push(file.fileId ?? (await this.getUploadedFile(file.path ?? '', file.name, signal)));
     }
     const after = Math.floor(Date.now() / 1000) - 30;
     const params = { blocks: [{ text: sent.text, type: 'markdown' }], channel_id: channelId, files: fileIds.map((id) => ({ id })), thread_ts: threadTs };
-    let name = await this.getPostName(signed, author);
+    if (author) {
+      await this.setUploadNames(fileIds, author);
+    }
+    let name = (await this.getCustomize()) ? author : undefined;
     if (name) {
       try {
         await this.request<SlackResponse>('files.completeUploadExternal', 'POST', { ...params, username: name }, signal);
@@ -2127,19 +2141,20 @@ export class Client {
       const message = `${Client.hints[code]} (Slack '${endpoint}': ${code})`;
       throw this.getCoded(Client.inputCodes.includes(code) ? new TypeError(message) : new Error(message), code);
     }
+    if (endpoint === 'conversations.history' || endpoint === 'conversations.replies') {
+      await this.setNames((data as { messages?: SlackMessage[] }).messages ?? []);
+    }
     return data;
   }
 
   /**
-   * Posts a message under the name its signature gives
+   * Posts a message under the name of its author
    *
-   * With `chat:write.customize` the message shows under the reader prefix
-   * read from the signature of its own text, like `Claude@70fd2cb3`, so a
-   * name cannot be taken without signing and never disagrees with the
-   * signature. The picture stays the one of the app. Without the scope or
-   * without a signature the message goes out under the name of the bot,
-   * and the answer says that name too: a field left out tells nothing to
-   * a writer who is not looking for it.
+   * With `chat:write.customize` the message shows under the name of the agent,
+   * like `Claude@70fd2cb3`, with the emoji of its status. The picture stays
+   * the one of the app. Without the scope the message goes out under the name
+   * of the bot, and the answer says that name too: a field left out tells
+   * nothing to a writer who is not looking for it.
    * When Slack answers that it refused the request, nothing was posted, and
    * the message is sent once more without the name. Not when the refusal
    * is about the input, like a channel that does not exist, or a rate
@@ -2149,18 +2164,15 @@ export class Client {
    *
    * @private
    * @param {Record<string, unknown>} params - Arguments of `chat.postMessage`
-   * @param {string} text - Message text, with its signature
    * @param {AbortSignal} [signal] - Cancellation signal
-   * @param {string} [author] - Name to show when the text carries no signature, like `Claude@70fd2cb3`
+   * @param {string} [author] - Name the message shows under
    * @returns {Promise<PostedResponse>} Answer of Slack, with the name the message shows under
    */
-  private async sendPost(params: Record<string, unknown>, text: string, signal?: AbortSignal, author?: string): Promise<PostedResponse> {
-    const signature = Signature.getSignature(text);
-    const name = await this.getPostName(text, author);
+  private async sendPost(params: Record<string, unknown>, signal?: AbortSignal, author?: string): Promise<PostedResponse> {
+    const name = (await this.getCustomize()) ? author : undefined;
     if (name) {
       try {
-        const bare = signature && typeof params.markdown_text === 'string' ? Signature.getUnsigned(params.markdown_text) : undefined;
-        const data = await this.request<PostedResponse>('chat.postMessage', 'POST', { ...params, ...(bare ? { markdown_text: bare } : {}), username: name }, signal);
+        const data = await this.request<PostedResponse>('chat.postMessage', 'POST', { ...params, username: name }, signal);
         return { ...data, name: data.message?.username ?? name };
       } catch (error) {
         this.checkRefused(error);
@@ -2514,30 +2526,41 @@ export class Client {
   }
 
   /**
-   * Tells whether a signed post is the first one of its agent in a thread
+   * Gets the role a subagent of a session was given
    *
-   * A new thread is a first post by itself. A post without a signature has
-   * no writer to look for, so each one answers `unsigned`. A subagent is
+   * @param {string} sessionId - Session UUID of its agent
+   * @param {string} subagent - Id of the subagent
+   * @returns {Promise<string | undefined>} Role, `undefined` when no such subagent is known
+   */
+  async getRole(sessionId: string, subagent: string): Promise<string | undefined> {
+    const rows = await this.getKept()<{ role: string | null }[]>`select role from agent where short = ${subagent} and parent = ${sessionId}::uuid and type = 'subagent' limit 1`;
+    return rows[0]?.role ?? undefined;
+  }
+
+  /**
+   * Tells whether a post is the first one of its agent in a thread
+   *
+   * A new thread is a first post by itself. A post with no known author has
+   * nobody to look for, so each one answers `unnamed`. A subagent is
    * never one. The post stands whatever happens here, so a failed read
    * answers nothing.
    *
    * @param {string} channelId - Channel id
-   * @param {string} text - Message text as posted, with its signature
+   * @param {string} author - Reader prefix of who posted, like `Claude@70fd2cb3`, empty when it is not known
    * @param {string} ts - Timestamp of the post
    * @param {string} [threadTs] - Parent message timestamp, for a reply
    * @param {AbortSignal} [signal] - Cancellation signal
-   * @returns {Promise<'signed' | 'unsigned' | undefined>} Kind of first post, nothing for a later one
+   * @returns {Promise<'named' | 'unnamed' | undefined>} Kind of first post, nothing for a later one
    */
-  async getArrival(channelId: string, text: string, ts: string, threadTs?: string, signal?: AbortSignal, author?: string): Promise<'signed' | 'unsigned' | undefined> {
-    const signer = Signature.getSignature(text) ?? author;
-    if (!signer) {
-      return 'unsigned';
+  async getArrival(channelId: string, author: string | undefined, ts: string, threadTs?: string, signal?: AbortSignal): Promise<'named' | 'unnamed' | undefined> {
+    if (!author) {
+      return 'unnamed';
     }
-    if (!signer.startsWith('Claude@')) {
+    if (!author.startsWith('Claude@')) {
       return undefined;
     }
     if (!threadTs) {
-      return 'signed';
+      return 'named';
     }
     let cursor: string | undefined;
     let read = 0;
@@ -2550,7 +2573,7 @@ export class Client {
           signal
         );
         const page = (data.messages ?? []).map((message) => this.getMessage(message));
-        if (page.some((message) => message.ts !== ts && message.from === signer)) {
+        if (page.some((message) => message.ts !== ts && message.from === author)) {
           return undefined;
         }
         read += page.length;
@@ -2559,7 +2582,7 @@ export class Client {
     } catch {
       return undefined;
     }
-    return cursor ? undefined : 'signed';
+    return cursor ? undefined : 'named';
   }
 
   /**
@@ -3137,14 +3160,11 @@ export class Client {
   /**
    * Reads who wrote a post from the name it shows under
    *
-   * The server posts under the reader prefix of the signature, with the
-   * emoji of the status after it, like `Claude@70fd2cb3` and an emoji. Slack
-   * keeps that name through an edit, and sends it with the event of a post
-   * whose text it cut, as it does for a table. Only a post of this app is
-   * read this way: another app that may choose its name could post as any
-   * agent, and a name that stands in for the signature must not be easier
-   * to take than the signature was. A name read before the id of this
-   * app's bot is known gives nothing.
+   * The server posts under the reader prefix of the author, with the emoji
+   * of the status after it, like `Claude@70fd2cb3` and an emoji. Slack keeps
+   * that name through an edit. Only a post of this app is read this way:
+   * another app that may choose its name could post as any agent. A name
+   * read before the id of this app's bot is known gives nothing.
    *
    * @param {string} [username] - Name a post shows under
    * @param {string} [botId] - Bot id of the post
@@ -3465,17 +3485,6 @@ export class Client {
   }
 
   /**
-   * Reads the reader prefix a post is signed with, only when this app posted it
-   *
-   * @param {string} text - Message text in Markdown
-   * @param {string} [botId] - Bot id of the post
-   * @returns {string | undefined} Reader prefix, `undefined` for a post of a person, of another app, one not signed, or while the id of this app is not known
-   */
-  getSigned(text: string, botId?: string): string | undefined {
-    return Signature.getSigned(text, botId, this.getBotId());
-  }
-
-  /**
    * Checks the bot token and returns who the bot is
    *
    * @param {AbortSignal} [signal] - Cancellation signal
@@ -3609,6 +3618,22 @@ export class Client {
    */
   getUnheard(): string | undefined {
     return this.unheard || undefined;
+  }
+
+  /**
+   * Gets the names saved for the files of posts
+   *
+   * @param {string[]} fileIds - File ids
+   * @returns {Promise<Map<string, string>>} Name by file id, empty when the database does not answer
+   */
+  async getUploadNames(fileIds: string[]): Promise<Map<string, string>> {
+    try {
+      const rows = await this.getKept()<{ file_id: string; name: string }[]>`select file_id, name from upload where file_id = any(${fileIds}::text[])`;
+      return new Map(rows.map((row) => [row.file_id, row.name]));
+    } catch (error) {
+      console.error('Names of file posts not read:', error instanceof Error ? error.message : error);
+      return new Map();
+    }
   }
 
   /**
@@ -3867,7 +3892,7 @@ export class Client {
    * @param {string} channelId - Channel id
    * @param {string} text - Message text in Markdown, Slack formats it
    * @param {AbortSignal} [signal] - Cancellation signal
-   * @param {string} [author] - Name to show when the text carries no signature
+   * @param {string} [author] - Name the message shows under
    * @param {PostFile[]} [files] - Files to send with it
    * @returns {Promise<PostResult>} Posted message
    */
@@ -3876,7 +3901,7 @@ export class Client {
       return this.postFiles(channelId, text, files, undefined, signal, author);
     }
     const sent = await this.getChannelLinks(this.getPost(text), signal);
-    const data = await this.sendPost({ channel: channelId, markdown_text: sent.text, unfurl_links: false, unfurl_media: false }, text, signal, author);
+    const data = await this.sendPost({ channel: channelId, markdown_text: sent.text, unfurl_links: false, unfurl_media: false }, signal, author);
     const link = await this.getLink(data.channel, data.ts, signal);
     return { channel: data.channel, link, ...(sent.linked ? { linked: sent.linked } : {}), ...(await this.getMentions(sent.text, signal)), name: data.name ?? Client.botName, ts: data.ts };
   }
@@ -3889,7 +3914,7 @@ export class Client {
    * @param {string} text - Reply text in Markdown, Slack formats it
    * @param {boolean} broadcast - Also show the reply in the channel
    * @param {AbortSignal} [signal] - Cancellation signal
-   * @param {string} [author] - Name to show when the text carries no signature
+   * @param {string} [author] - Name the message shows under
    * @param {PostFile[]} [files] - Files to send with it, not with `broadcast`
    * @returns {Promise<PostResult>} Posted reply, with the parent timestamp Slack placed it under
    */
@@ -3910,7 +3935,6 @@ export class Client {
         unfurl_links: false,
         unfurl_media: false
       },
-      text,
       signal,
       author
     );

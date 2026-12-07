@@ -54,16 +54,6 @@ test('an emoji is read with or without its variation selector, and by its Slack 
   assert.equal(Status.getEmoji(':tada:'), undefined);
 });
 
-test('the patterns read every word, emoji and Slack name of the list', () => {
-  const words = new RegExp(`^(?:${Status.getWordPattern()})$`);
-  assert.ok(words.test('Rest'));
-  assert.ok(!words.test('Sleep'));
-  const emoji = new RegExp(`^(?:${Status.getEmojiPattern()})$`, 'u');
-  for (const sample of ['\u{1F7E2}', '✋', '⏸', '⏸️', ':hand:', ':raised_hand:']) {
-    assert.ok(emoji.test(sample), sample);
-  }
-  assert.ok(!emoji.test('\u{1F389}'));
-});
 
 const focusRows: StatusRow[] = [
   ...rows,

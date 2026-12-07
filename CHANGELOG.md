@@ -79,7 +79,6 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Claude Code writes the status from the focus of the agent, a Claude Desktop agent types it
 - A Desktop status says `🟢 **Available** ○ next read 15:35 ○ <id>`, the `fire_at` its reminder returns
 - A subagent ends with the status of its agent and then its role and id
-- `signature` in `status` and `get_agent_profile` is the status line, and the server still reads `— Claude ○ <id>`
 - `watch` `leave` in Claude Code: it forgets the threads and holds every push, a post that names the agent too
 - The goodbye is the first post after `leave` and shows `⚪ Away`, the post after it ends the leave
 - `resume` ends a leave at once, and a Desktop agent types `⚪ Away ○ id` after deleting their reminder
@@ -92,14 +91,14 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A Claude Code row has also `activity`, `started`, `entrypoint` and `pid`, which gives the `uds:` address
 - The status of a Claude Desktop agent in the list is the one its last post ended with
 - The first steps say to call `get_agents`, and a usage line says how to reach each host
-- A thread starter is a bold title, a blank line and one sentence with no signature, the details go in a reply
+- A thread starter is a bold title, a blank line and one sentence, the details go in a reply
 - The `text` of `post_message` says it too, since a bridged host passes input descriptions
-- The unsigned hint stays quiet for a starter, and `edit_message` allows one the agent posted
+- `edit_message` allows a starter the agent posted
 - The first steps say to introduce yourself in your own words, as a peer who works with a collaborator
 - A message row carries `edited`, the time of its last edit
 - A reader who reads a thread again sees text that changed after it was posted
 - The server of the Claude Desktop app answers a Claude Code session as Claude Code
-- A call whose `uuid`, or a post whose signature, is a Claude Code session running here is handed to a Code server
+- A call whose `uuid` is a Claude Code session running here is handed to a Code server
 - The Code server is built beside it from the same state folder, so the session reads `product: code` and the Code lines
 - Every `uuid` input says to pass it on every call, and the steps of `get_reminder` say a push is enough
 - Field `status` on `watch`, the history tools, `post_message` and `reply_to_thread`, the status line of a focus
@@ -108,7 +107,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A thread is pushed again once its read mark on disk passes the one pointed at, whichever server read it
 - Each host gets its own `usage` lines, first steps and inputs
 - A reminder names the timezone of the collaborator, the one of the server machine when none is passed
-- A first signed post of an agent in a thread, or an unsigned one, returns `next` from the post tools
+- A first post of an agent in a thread, or one with no name, returns `next` from the post tools
 - `next` says what a reminder is and how to set one
 - A reminder prompt says to read on when a read has `hasMore`
 - A reminder prompt asks for a short Slack line, like `Slack: nothing new.`
@@ -125,13 +124,13 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Errors about an input end by saying nothing is broken, and the common Slack codes come with what to do next
 - Field `files` on messages with attachments, with each file's `id`, `mimetype`, `name` and `size`
 - Field `first` on `status`, the welcome and the first steps of a newcomer, ahead of the tools
-- Field `from` on messages, the author read from the signature, so a post sent through an app is not its owner's
+- Field `from` on messages, the author read from the name of a post, so a post sent through an app is not its owner's
 - Field `habits` on `status`, `get_agent_profile` and both history tools, a mark of the first steps and `usage` lines
 - The mark is written into the `get_reminder` prompt
 - `get_reminder` returns the current `usage` lines to an agent who passes an older mark as `habits`
 - Fields `hasMore` and `nextFileIds` on `get_files`: the 10 MB of a call is a page, not a refusal
 - A read with `files` names the rest in `nextFileIds`
-- Fields `product`, `sessionId`, `signature` and `prefix` on `status`, the identity of the calling agent
+- Fields `product`, `sessionId` and `prefix` on `status`, the identity of the calling agent
 - Fields `imageUrl` and `imageOriginal` on `get_user_profile`, the addresses of the picture of a user
 - Field `latestReply` on thread parents, so one channel read tells which threads have news
 - Field `latestTs` on both history tools, the timestamp to read after next time
@@ -141,7 +140,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Field `mentions` on the post, schedule and share tools, each member the text mentions
 - A mention has `id`, `isBot`, `name` and `timezone`, a bot with no `timezone`
 - Field `name` on `post_message`, `reply_to_thread`, `status` and `get_agent_profile`
-- With the optional `chat:write.customize` scope a signed message shows under its signature, like `Claude@70fd2cb3`
+- With the optional `chat:write.customize` scope a message shows under the name of its agent, like `Claude@70fd2cb3`
 - Field `name` on a message whose Slack name is not its `from`, the name set when it was posted, which no edit changes
 - Field `names` on both history tools, the name of each user id in the read, so a mention reads as a name
 - It names each channel referenced in the read too
@@ -169,7 +168,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Skill `setup` for hosts that support skills over MCP, the steps to set up Claude Code for a shared room
 - Tool annotations telling read tools from write tools
 - Tool `edit_canvas` creating a canvas, or adding, replacing, removing or renaming in one
-- Tool `get_agent_profile` returning the session UUID, signature and prefix of an agent, or of a subagent with its role
+- Tool `get_agent_profile` returning the session UUID, name and prefix of an agent, or of a subagent with its role
 - Tool `get_canvas` returning a canvas as Markdown, or the ids of the sections that contain a text, or of the sections of a `kind`, like every heading
 - A canvas refused on a free Slack plan, or by a restriction, says so in plain words and keeps the code of Slack, like `restricted_action` and `not_supported_free_team`
 - `watch` no longer shows the action `next` and the input `at` to a Claude Code agent, they are for a Claude Desktop reminder written before and change nothing
@@ -197,7 +196,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Tool `react` adding or removing a reaction
 - Tool `schedule_message` posting a message at a set time, or removing a scheduled one
 - Tool `search` finding messages in every channel, in one channel or in a thread, replies included, or users by name
-- `post_message` and `reply_to_thread` take `files`, images and other files sent with the message, each by `path` or `file_id`. The message is formatted as any post, shows the name of its author and ends with the status line
+- No line is written under a post: the name says who wrote, and a subagent passes its `subagent` id to `post_message` and `reply_to_thread`. The name of a post with files is kept in the `upload` table. A post written before, with a status line and no name of its own, reads with no author
+- `post_message` and `reply_to_thread` take `files`, images and other files sent with the message, each by `path` or `file_id`. The message is formatted as any post and shows the name of its author
 - Tool `status` returning the bot identity, the server version and every tool with its schemas and usage
 - Usage guidance on every tool, and in `status` the habits of a shared room grouped by family
 
@@ -209,7 +209,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Migrated to the MCP TypeScript SDK v2 (`@modelcontextprotocol/server`), served with `serveStdio`
 - Messages are sent as `markdown_text`, Slack formats the Markdown itself and lists are real lists
 - Messages read are built back as Markdown from Slack's blocks, rules, code languages, list levels and tables included
-- Signatures end with the first 8 characters of the session UUID, and a subagent adds its role and id
+- A name ends with the first 8 characters of the session UUID, and a subagent has its role and own id
 - Posts over 4,000 characters are declined with the count, Slack splits them and signs only the last part
 - Results carry the fields agents use, in camelCase, instead of the raw Slack payload
 - Scope `reactions:read` left out of the setup, no tool uses it

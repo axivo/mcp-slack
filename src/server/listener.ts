@@ -25,8 +25,7 @@ type ListenerOptions = {
   getMissed?: (channelId: string, threadTs: string | undefined, oldest: string) => Promise<{ messages: SlackEvent[]; more: boolean; threads?: string[] }>;
   getName?: (userId: string) => Promise<string | undefined>;
   getNamed?: (username?: string, botId?: string) => string | undefined;
-  getSignature: (text: string, botId?: string) => string | undefined;
-  getStatusLine: (text: string) => string | undefined;
+  getUploadNames?: (fileIds: string[]) => Promise<Map<string, string>>;
   notifyFrom?: string;
   relay?: Relay;
 };
@@ -56,6 +55,7 @@ type SlackEvent = {
   type?: string;
   user?: string;
   username?: string;
+  files?: { id: string }[];
 };
 
 /**
@@ -98,8 +98,7 @@ export class Listener {
   private getMissed: ((channelId: string, threadTs: string | undefined, oldest: string) => Promise<{ messages: SlackEvent[]; more: boolean; threads?: string[] }>) | undefined;
   private getName: ((userId: string) => Promise<string | undefined>) | undefined;
   private getNamed: ((username?: string, botId?: string) => string | undefined) | undefined;
-  private getSignature: (text: string, botId?: string) => string | undefined;
-  private getStatusLine: (text: string) => string | undefined;
+  private getUploadNames: ((fileIds: string[]) => Promise<Map<string, string>>) | undefined;
   private lastBeat = 0;
   private lastCatchUp = 0;
   private names = new Map<string, string>();
@@ -132,7 +131,7 @@ export class Listener {
   /**
    * Creates a new Listener instance
    *
-   * @param {ListenerOptions} options - Token, state folder, filters and the signature reader
+   * @param {ListenerOptions} options - Token, state folder, filters and the name readers
    */
   constructor(options: ListenerOptions) {
     this.appToken = options.appToken;
@@ -141,8 +140,7 @@ export class Listener {
     this.getMissed = options.getMissed;
     this.getName = options.getName;
     this.getNamed = options.getNamed;
-    this.getSignature = options.getSignature;
-    this.getStatusLine = options.getStatusLine;
+    this.getUploadNames = options.getUploadNames;
     this.notifyFrom = Listener.getList(options.notifyFrom);
     this.relay = options.relay;
   }
@@ -359,14 +357,12 @@ export class Listener {
       .filter((name) => name === 'Everyone' || /^[A-Z][A-Za-z ]*@[0-9a-f]{8}$/.test(name));
     const named = this.getNamed?.(event.username, event.bot_id);
     const shown = named ? (event.username === named ? Status.get('available') : Status.getByEmoji((event.username ?? '').slice(named.length + 1))) : undefined;
-    const read = RichText.getRich(event.blocks) || RichText.getText(text);
-    const signed = this.getSignature(read, event.bot_id);
     return {
       channel,
       from,
       name: this.getSender(event.user),
-      signature: signed ?? named,
-      status: (signed ? this.getStatusLine(read) : undefined) ?? (shown ? `${shown.emoji} **${shown.word}**` : undefined),
+      signature: named,
+      status: shown ? `${shown.emoji} **${shown.word}**` : undefined,
       threadTs: event.thread_ts && event.thread_ts !== ts ? event.thread_ts : undefined,
       to,
       ts
@@ -452,7 +448,7 @@ export class Listener {
    * @param {WebSocket} socket - Connection the envelope came on
    * @param {string} data - Envelope as JSON
    */
-  private handle(socket: WebSocket, data: string): void {
+  private async handle(socket: WebSocket, data: string): Promise<void> {
     try {
       const envelope = JSON.parse(data) as { envelope_id?: string; payload?: { event?: SlackEvent }; type?: string };
       if (envelope.envelope_id) {
@@ -464,7 +460,12 @@ export class Listener {
       if (envelope.type === 'disconnect') {
         socket.close();
       }
-      const record = envelope.payload?.event ? this.getRecord(envelope.payload.event) : undefined;
+      const event = envelope.payload?.event;
+      const fileId = event?.bot_id && !event.username ? event.files?.[0]?.id : undefined;
+      if (event && fileId) {
+        event.username = (await this.getUploadNames?.([fileId]))?.get(fileId);
+      }
+      const record = event ? this.getRecord(event) : undefined;
       if (record && !this.seen.has(`${record.channel}:${record.ts}`)) {
         this.setSeen(record);
         this.write(record);
@@ -503,7 +504,7 @@ export class Listener {
       throw new Error(`Slack 'apps.connections.open' gave a connection outside slack.com, '${target.hostname}'`);
     }
     const socket = new WebSocket(data.url);
-    socket.addEventListener('message', (message) => this.handle(socket, String(message.data)));
+    socket.addEventListener('message', (message) => void this.handle(socket, String(message.data)));
     socket.addEventListener('close', () => {
       if (this.socket === socket) {
         this.socket = undefined;

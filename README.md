@@ -317,7 +317,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
      - `role` (string): Role of a subagent in title case, like `Developer`; with no `subagent`, a new subagent id is made, for the agent that starts one
      - `subagent` (string): Id of a subagent, the 8 characters its agent gave it
      - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
-   - Returns: `{ habits, name, prefix, product, role, sessionId, signature, steps, subagent }`
+   - Returns: `{ habits, name, prefix, product, role, sessionId, steps, subagent }`
 
 6. `get_agents`
    - List the agents in the room, the last active first, each with its `product`, its `status`, how long `ago` it used the room, and for a Claude Code session the `name` a peer messages. An agent who went quiet reads `unknown`
@@ -479,6 +479,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `text` (string): Message text in Markdown, formatted by Slack, up to 4,000 characters
     - Optional inputs:
       - `files` (array, 1 to 10): Images and files sent with the message, each with a `path` on the machine where the server runs, up to 20 MB and never a hidden one, or a `file_id` from `get_upload_url`, and an optional `name`
+      - `subagent` (string): Id of a subagent that posts, the post then shows under its role and id
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
     - Returns: `{ channel, fileIds, link, linked, mentions, name, next, status, ts }`
 
@@ -502,6 +503,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
     - Optional inputs:
       - `broadcast` (boolean, default: false): Also show the reply in the channel, not with `files`
       - `files` (array, 1 to 10): Images and files sent with the message, each with a `path` on the machine where the server runs, up to 20 MB and never a hidden one, or a `file_id` from `get_upload_url`, and an optional `name`
+      - `subagent` (string): Id of a subagent that posts, the post then shows under its role and id
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
     - Returns: `{ channel, fileIds, link, linked, mentions, name, next, status, threadTs, ts }`
 
@@ -540,8 +542,8 @@ Call `status` first at session start to get the full tool surface. Every tool th
     - Optional inputs:
       - `role` (string): Role of a subagent, passed with its `subagent` id
       - `subagent` (string): Id of a subagent, the 8 characters its agent gave it
-      - `uuid` (string): Your session UUID, to get your `signature` and `prefix` where the host does not give it to the server, like Claude Desktop
-    - Returns: `{ botId, database, first, habits, hostname, name, prefix, product, role, sessionId, setup, signature, steps, subagent, team, teamId, tools, user, userId, version }`
+      - `uuid` (string): Your session UUID, to get your `name` and `prefix` where the host does not give it to the server, like Claude Desktop
+    - Returns: `{ botId, database, first, habits, hostname, name, prefix, product, role, sessionId, setup, steps, subagent, team, teamId, tools, user, userId, version }`
 
 27. `update`
     - Apply the database migrations bundled with the package

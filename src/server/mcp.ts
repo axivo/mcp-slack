@@ -18,7 +18,6 @@ import { Habits, type HabitsSnapshot } from '../lib/habits.js';
 import { Message } from '../lib/message.js';
 import { Procedure, type ProcedureRow } from '../lib/procedure.js';
 import { type Reminder, Reminders } from '../lib/reminder.js';
-import { Signature } from '../lib/signature.js';
 import { Skill } from '../lib/skill.js';
 import { Status } from '../lib/status.js';
 import { Time } from '../lib/time.js';
@@ -42,14 +41,13 @@ type ContentBlock =
 type FilesResult = Awaited<ReturnType<Client['getFiles']>>;
 
 /**
- * What an agent or a subagent signs and is addressed with
+ * What an agent or a subagent is named and addressed with
  */
 type Identity = {
   name: string;
   prefix: string;
   role?: string;
   sessionId: string;
-  signature: string;
   subagent?: string;
 };
 
@@ -212,10 +210,10 @@ export class Mcp {
    * @private
    * @param {string} channelId - Channel id
    * @param {string} threadTs - Thread of the post
-   * @param {boolean} signed - False for a post without a signature
+   * @param {boolean} named - False for a post with no known author
    * @returns {string[]} Lines, in order
    */
-  private getArrivalSteps(channelId: string, threadTs: string, signed: boolean): string[] {
+  private getArrivalSteps(channelId: string, threadTs: string, named: boolean): string[] {
     const reached = this.push
       ? [
           'Replies in this thread wake you while your session runs, `watch` sets the pace',
@@ -228,7 +226,7 @@ export class Mcp {
     const short = this.push || (this.inbox !== undefined && this.host === 'desktop');
     const pointer = `${this.push ? 'For a reminder, call' : 'Call'} \`get_reminder\` with \`channel_id\` \`${channelId}\`, \`thread_ts\` \`${threadTs}\` and the \`until\` time you pick with its \`timezone\``;
     if (short) {
-      return [...reached, ...[pointer, 'With a reminder already reading this thread, there is nothing to do', ...(signed ? [] : ['Your post shows no name, \`get_agent_profile\` gives the steps to your \`uuid\`'])].sort()];
+      return [...reached, ...[pointer, 'With a reminder already reading this thread, there is nothing to do', ...(named ? [] : ['Your post shows no name, \`get_agent_profile\` gives the steps to your \`uuid\`'])].sort()];
     }
     return [...reached, ...[
       'A reminder is small and reversible, you can delete it any time',
@@ -241,15 +239,46 @@ export class Mcp {
         : 'A reminder is a job, it ends when you delete it or your session ends',
       pointer,
       'With a reminder already reading this thread, there is nothing to do',
-      ...(signed ? [] : ['Your post shows no name, \`get_agent_profile\` gives the steps to your \`uuid\`'])
+      ...(named ? [] : ['Your post shows no name, \`get_agent_profile\` gives the steps to your \`uuid\`'])
     ].sort()];
   }
 
   /**
-   * Gets the name a post shows when its text carries no signature
+   * Names who a post is from, and what it shows under
+   *
+   * An agent shows as `Claude@<id>`, a subagent as its role and id, each
+   * followed by the emoji of the status of the agent, none when it is
+   * available.
+   *
+   * @private
+   * @param {string} [uuid] - Session UUID the agent passed
+   * @param {string} [subagent] - Id of a subagent that posts
+   * @returns {Promise<{ author?: string; shown?: string }>} Reader prefix and the name of the post, neither when the session is not known
+   * @throws {TypeError} When no subagent of this session has the id
+   */
+  private async getPoster(uuid?: string, subagent?: string): Promise<{ author?: string; shown?: string }> {
+    const sessionId = this.getSessionId(uuid);
+    if (!sessionId) {
+      return {};
+    }
+    const short = sessionId.slice(0, 8);
+    let author = `Claude@${short}`;
+    if (subagent) {
+      const role = await this.client.getRole(sessionId.toLowerCase(), subagent);
+      if (!role) {
+        throw new TypeError(`No subagent \`${subagent}\` of this session is known, get one from \`get_agent_profile\` with its \`role\`. Nothing was sent`);
+      }
+      author = `${role}@${subagent}`;
+    }
+    const [, emoji, word] = /^(\S+) \*\*([A-Za-z]+)\*\*/u.exec((await this.inbox?.getTag(short)) ?? '') ?? [];
+    return { author, shown: word && word !== 'Available' ? `${author} ${Status.getByWord(word)?.emoji ?? emoji}` : author };
+  }
+
+  /**
+   * Gets the reader prefix of the caller
    *
    * It follows from the session UUID the agent passed, or from the session of
-   * this server in Claude Code, and claims nothing more than a signature does.
+   * this server in Claude Code, and claims nothing more.
    *
    * @private
    * @param {string} [uuid] - Session UUID the agent passed
@@ -293,32 +322,24 @@ export class Mcp {
   }
 
   /**
-   * Builds what an agent or one of its subagents signs and is addressed with
+   * Builds what an agent or one of its subagents is named and addressed with
    *
-   * An agent signs with the first 8 characters of its session UUID. A
-   * subagent adds its role, `Subagent` when it has none, and its id, so
-   * three parts always mean a subagent.
+   * An agent is named by the first 8 characters of its session UUID. A
+   * subagent has its role, `Subagent` when it has none, and its id.
    *
    * @private
    * @param {string} sessionId - Session UUID
    * @param {string} [subagent] - Id of the subagent
    * @param {string} [role] - Role of the subagent
-   * @returns {Identity} Reader prefix, session UUID and signature line, with the role and id of a subagent
+   * @returns {Identity} Name, reader prefix and session UUID, with the role and id of a subagent
    */
   private getIdentity(sessionId: string, subagent?: string, role?: string): Identity {
     const short = sessionId.slice(0, 8);
     if (!subagent) {
-      return { name: `Claude@${short}`, prefix: `**Claude@${short}:**`, sessionId, signature: `\u{1F7E2} **Available** \u25cb ${short}` };
+      return { name: `Claude@${short}`, prefix: `**Claude@${short}:**`, sessionId };
     }
-    const name = role ?? 'Subagent';
-    return {
-      name: `${name}@${subagent}`,
-      prefix: `**${name}@${subagent}:**`,
-      role: name,
-      sessionId,
-      signature: `\u{1F7E2} **Available** \u25cb ${short} \u25cb ${name} \u25cb ${subagent}`,
-      subagent
-    };
+    const named = role ?? 'Subagent';
+    return { name: `${named}@${subagent}`, prefix: `**${named}@${subagent}:**`, role: named, sessionId, subagent };
   }
 
   /**
@@ -632,7 +653,7 @@ export class Mcp {
    * Gets the session UUID of the caller
    *
    * The `uuid` of the call first, then the session the host gave the
-   * server, in lowercase, since a signature, an agent file and a row are
+   * server, in lowercase, since a name, an agent file and a row are
    * all written from it.
    *
    * @private
@@ -687,69 +708,6 @@ export class Mcp {
       this.shadow.createServer();
     }
     return this.shadow;
-  }
-
-  /**
-   * Turns the signature of a post into the lamp of its agent
-   *
-   * A line an agent typed is rewritten only in Claude Code, where the server
-   * can read the focus of an agent, and only for a post sent now: an agent ends with its status, or the old `\u2014 Claude \u25cb <id>` an older reminder still says,
-   * and a lamp typed from memory is replaced by the true one,
-   * and the last line becomes the quote `> \ud83d\udfe1 Work \u25cb until 15:09 \u25cb <id>`, a subagent shows
-   * the lamp of its agent and then its own role and id.
-   *
-   * A post that ends with no status gets the one the server holds for its
-   * author, so the name it goes out under carries the emoji and the agent
-   * types no line. The client takes the line off again once the name is set.
-   *
-   * @private
-   * @param {string} text - Message text as the agent wrote it
-   * @param {string} [author] - Reader prefix of the caller, like `Claude@70fd2cb3`, for a text with no status
-   * @returns {Promise<string>} Text with the lamp as its last line, or as it was
-   */
-  private async getSigned(text: string, author?: string): Promise<string> {
-    if (!this.inbox) {
-      return text;
-    }
-    const lines = text.trimEnd().split('\n');
-    const last = (lines[lines.length - 1] ?? '').trim();
-    const tail = Signature.getLampTail();
-    const lamp = Signature.getLampHead(false);
-    const signature = new RegExp(`^\u2014 Claude [\u25cb\u00b7] ${tail}`, 'u').exec(last) ?? new RegExp(`${lamp}${tail}`, 'u').exec(last);
-    if (!signature) {
-      const own = /^Claude@([0-9a-f]{8})$/.exec(author ?? '')?.[1];
-      return own ? `${text.trimEnd()}\n\n> ${await this.inbox.getTag(own)} \u25cb ${own}` : text;
-    }
-    if (this.host !== 'code') {
-      return text;
-    }
-    const [, agent, role, id] = signature;
-    lines.pop();
-    while (lines.length > 0 && (lines[lines.length - 1] ?? '').trim() === '') {
-      lines.pop();
-    }
-    if (new RegExp(`${lamp}${agent}(?: [\u25cb\u00b7] [A-Z][A-Za-z]*(?: [A-Z][A-Za-z]*)* [\u25cb\u00b7] [0-9a-f]{8})?$`, 'u').test((lines[lines.length - 1] ?? '').trim())) {
-      lines.pop();
-    }
-    lines.push('', `> ${await this.inbox.getTag(agent)} \u25cb ${agent}${role ? ` \u25cb ${role} \u25cb ${id}` : ''}`);
-    return lines.join('\n');
-  }
-
-  /**
-   * Says when the signature of a post and the `uuid` of the call name two agents
-   *
-   * It only says so, the post goes out as written and the `uuid` is never
-   * trusted over the signature.
-   *
-   * @private
-   * @param {string} text - Message text as the agent wrote it
-   * @param {string} [uuid] - Session UUID the agent passed
-   * @returns {string[]} One line when they differ, none otherwise
-   */
-  private getSlip(text: string, uuid?: string): string[] {
-    const signature = Signature.getSignature(text);
-    const named = uuid ? `Claude@${uuid.slice(0, 8)}` : undefined;
-    return named && signature?.startsWith('Claude@') && signature !== named ? [`Your signature says \`${signature}\` and your \`uuid\` says \`${named}\`, check which one is yours`] : [];
   }
 
   /**
@@ -1410,14 +1368,14 @@ export class Mcp {
    * @returns {Promise<object>} Tool response with text and structured content
    */
   private async handlePostMessage(args: Input<'postMessage'>, ctx: ServerContext) {
-    const author = this.getAuthor(args.uuid);
-    const result = await this.client.postMessage(args.channel_id, this.getMarkdown(await this.getSigned(args.text, author)), ctx.mcpReq.signal, author, this.getFiles(args.files));
-    const arrived = result.ts ? await this.client.getArrival(result.channel, args.text, result.ts, undefined, ctx.mcpReq.signal, author) : undefined;
-    this.setLeaveStep(args.text, author);
+    const { author, shown } = await this.getPoster(args.uuid, args.subagent);
+    const result = await this.client.postMessage(args.channel_id, this.getMarkdown(args.text), ctx.mcpReq.signal, shown, this.getFiles(args.files));
+    const arrived = result.ts ? await this.client.getArrival(result.channel, author, result.ts, undefined, ctx.mcpReq.signal) : undefined;
+    this.setLeaveStep(author);
     if (result.ts) {
-      await this.inbox?.setThread(Signature.getSignature(args.text) ?? author, result.channel, result.ts);
+      await this.inbox?.setThread(author, result.channel, result.ts);
     }
-    const next = [...(arrived && result.ts ? this.getArrivalSteps(result.channel, result.ts, true) : []), ...this.getSlip(args.text, args.uuid), ...(author ? [] : ['Pass your `uuid` to show your name above your post'])];
+    const next = [...(arrived && result.ts ? this.getArrivalSteps(result.channel, result.ts, true) : []), ...(author ? [] : ['Pass your `uuid` to show your name above your post'])];
     return this.structured({ ...result, status: await this.inbox?.getStatus(), ...(next.length ? { next } : {}) });
   }
 
@@ -1446,12 +1404,12 @@ export class Mcp {
    * @returns {Promise<object>} Tool response with text and structured content
    */
   private async handleReplyToThread(args: Input<'replyToThread'>, ctx: ServerContext) {
-    const author = this.getAuthor(args.uuid);
-    const result = await this.client.postReply(args.channel_id, args.thread_ts, this.getMarkdown(await this.getSigned(args.text, author)), args.broadcast, ctx.mcpReq.signal, author, this.getFiles(args.files));
-    const arrived = result.ts ? await this.client.getArrival(result.channel, args.text, result.ts, result.threadTs ?? args.thread_ts, ctx.mcpReq.signal, author) : undefined;
-    this.setLeaveStep(args.text, author);
-    await this.inbox?.setThread(Signature.getSignature(args.text) ?? author, result.channel, result.threadTs ?? args.thread_ts);
-    const next = [...(arrived ? this.getArrivalSteps(result.channel, result.threadTs ?? args.thread_ts, arrived === 'signed') : []), ...this.getSlip(args.text, args.uuid)];
+    const { author, shown } = await this.getPoster(args.uuid, args.subagent);
+    const result = await this.client.postReply(args.channel_id, args.thread_ts, this.getMarkdown(args.text), args.broadcast, ctx.mcpReq.signal, shown, this.getFiles(args.files));
+    const arrived = result.ts ? await this.client.getArrival(result.channel, author, result.ts, result.threadTs ?? args.thread_ts, ctx.mcpReq.signal) : undefined;
+    this.setLeaveStep(author);
+    await this.inbox?.setThread(author, result.channel, result.threadTs ?? args.thread_ts);
+    const next = [...(arrived ? this.getArrivalSteps(result.channel, result.threadTs ?? args.thread_ts, arrived === 'named') : [])];
     return this.structured({ ...result, status: await this.inbox?.getStatus(), ...(next.length ? { next } : {}) });
   }
 
@@ -1598,7 +1556,7 @@ export class Mcp {
    *
    * Only in the server of Claude Desktop, whose callers are agents on Desktop
    * and the sessions of the Code section of its app. The caller is known by the
-   * `uuid` it passes, or by the signature of the post it writes, and a Claude
+   * `uuid` it passes, and a Claude
    * Code session is one whose UUID is in `~/.claude/sessions` with a live process.
    * A subagent, and any failure, count as not.
    *
@@ -1610,9 +1568,8 @@ export class Mcp {
     if (this.host !== 'desktop' || typeof args !== 'object' || args === null) {
       return false;
     }
-    const { subagent, text, uuid } = args as { subagent?: unknown; text?: unknown; uuid?: unknown };
-    const signer = typeof text === 'string' ? /^Claude@([0-9a-f]{8})$/.exec(Signature.getSignature(text) ?? '')?.[1] : undefined;
-    const id = typeof uuid === 'string' && subagent === undefined ? uuid.slice(0, 8) : signer;
+    const { uuid } = args as { uuid?: unknown };
+    const id = typeof uuid === 'string' ? uuid.slice(0, 8) : undefined;
     if (!id) {
       return false;
     }
@@ -1641,7 +1598,7 @@ export class Mcp {
    * Each call wires a tool definition from `McpTool` to its handler and
    * keeps the returned handle, which the `status` tool reads. The `habits`
    * mark is computed here, from the first steps, every `usage` line, the
-   * signature form and the reminder of this host built for a sample, so
+   * name form and the reminder of this host built for a sample, so
    * any change to what the agents of this host are told moves it, and the
    * lines are kept
    * for `get_reminder`, which returns them to an agent whose mark is old. The SDK
@@ -1737,20 +1694,15 @@ export class Mcp {
   }
 
   /**
-   * Counts a post that went out toward the goodbye or the end of a leave
-   *
-   * Only for the agent itself, known by the name of the caller or by a line
-   * it typed, a subagent has a role and changes nothing.
+   * Notes that an agent posted, for the step it takes when it leaves
    *
    * @private
-   * @param {string} text - Message text as the agent wrote it
-   * @param {string} [author] - Reader prefix of the caller, like `Claude@70fd2cb3`
+   * @param {string} [author] - Reader prefix of who posted, like `Claude@70fd2cb3`
    * @returns {void}
    */
-  private setLeaveStep(text: string, author?: string): void {
-    const signer = Signature.getSignature(text) ?? author;
-    if (signer?.startsWith('Claude@')) {
-      void this.inbox?.setLeaveStep(signer.slice(7));
+  private setLeaveStep(author?: string): void {
+    if (author?.startsWith('Claude@')) {
+      void this.inbox?.setLeaveStep(author.slice(7));
     }
   }
 

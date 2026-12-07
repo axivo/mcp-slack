@@ -13,7 +13,6 @@
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { randomUUID } from 'node:crypto';
 import { Settings } from './lib/settings.js';
-import { Signature } from './lib/signature.js';
 import { Status } from './lib/status.js';
 import { Client } from './server/client.js';
 import { Config } from './server/config.js';
@@ -72,8 +71,7 @@ async function main(): Promise<void> {
       getMissed: (channelId, threadTs, oldest) => client.getMissed(channelId, threadTs, oldest),
       getName: (userId) => client.getUserName(userId),
       getNamed: (username, botId) => client.getNamed(username, botId),
-      getSignature: (text, botId) => client.getSigned(text, botId),
-      getStatusLine: (text) => Signature.getStatusLine(text),
+      getUploadNames: (fileIds) => client.getUploadNames(fileIds),
       notifyFrom: settings.SLACK_NOTIFY_FROM.value,
       relay: {
         lease: () => client.getLease(teamId, lease, holder, 30),

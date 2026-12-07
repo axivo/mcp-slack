@@ -34,7 +34,6 @@ The helpers of `src/lib/`, which need no database and no Slack:
 | `procedure.test.ts` | Procedure rows are shaped into a preamble and numbered steps            |
 | `richText.test.ts`  | Slack blocks and Slack text come back as Markdown                       |
 | `search.test.ts`    | A search matches whole words, and a hit is cut to a snippet             |
-| `signature.test.ts` | The status line and the reader prefix of a post are read and taken off  |
 | `skill.test.ts`     | A skill row becomes a `SKILL.md` file with its front matter             |
 | `status.test.ts`    | The statuses are loaded and found by name, word and emoji               |
 | `time.test.ts`      | A UTC time is written with the offset of a timezone                     |

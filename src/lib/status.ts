@@ -87,17 +87,6 @@ export class Status {
   }
 
   /**
-   * Builds the alternatives of a pattern that reads the emoji of a status line
-   *
-   * @static
-   * @returns {string} Pattern source: each emoji, with a variation selector optional after it since some clients add one, and each Slack name
-   */
-  static getEmojiPattern(): string {
-    const escaped = (emoji: string) => `${[...emoji].filter((char) => char !== '\uFE0F').map((char) => `\\u{${(char.codePointAt(0) ?? 0).toString(16)}}`).join('')}\\uFE0F?`;
-    return [...Status.rows.flatMap((row) => [escaped(row.emoji), row.code]), ...Object.keys(Status.aliases)].join('|');
-  }
-
-  /**
    * Says what a status holds, so a wrong pick is seen when it is made
    *
    * @static
@@ -153,16 +142,6 @@ export class Status {
     }
     const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', minute: '2-digit', timeZone: zone }).format(until);
     return `${status.emoji} **${status.word}** \u25cb until ${time}`;
-  }
-
-  /**
-   * Builds the alternatives of a pattern that reads the word of a status line
-   *
-   * @static
-   * @returns {string} Pattern source: each word
-   */
-  static getWordPattern(): string {
-    return Status.rows.map((row) => row.word).join('|');
   }
 
   /**
