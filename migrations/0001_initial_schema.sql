@@ -112,7 +112,7 @@ create table agent (
   version           text,
   socket            text,
   status            text references status (name) on update cascade on delete set null,
-  whispers          boolean not null default true,
+  whisper           boolean not null default true,
   end_at            timestamptz,
   left_step         leave_step,
   push_interval_ms  int check (push_interval_ms is null or push_interval_ms >= 10000),

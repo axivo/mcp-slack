@@ -245,7 +245,7 @@ export class Inbox {
     const until = row.until ? Date.parse(row.until) : 0;
     const status = until > Date.now() ? Status.get(row.status) : undefined;
     return {
-      ...(status && status.name !== 'available' ? { focusType: status.name, focusUntil: until, ...(row.whispers === false ? { muted: true } : {}) } : {}),
+      ...(status && status.name !== 'available' ? { focusType: status.name, focusUntil: until, ...(row.whisper === false ? { muted: true } : {}) } : {}),
       ...(row.interval ? { interval: row.interval } : {}),
       ...(row.left ? { left: row.left } : {}),
       ...(row.quiet ? { quietFrom: Date.parse(row.quiet) } : {}),
@@ -709,7 +709,7 @@ export class Inbox {
    * @throws {TypeError} When the action lacks what it needs
    * @throws {Error} When the database cannot be reached
    */
-  async setWatch(agent: string, action: 'add' | 'focus' | 'interval' | 'leave' | 'list' | 'next' | 'remove' | 'resume', options: { at?: string; channelId?: string; interval?: number; threadTs?: string; type?: string; until?: string; whispers?: boolean }): Promise<{ holds?: string; interval: number; read?: Record<string, string>; status: string; threads?: string[]; type?: string; until?: string; watched?: string[] }> {
+  async setWatch(agent: string, action: 'add' | 'focus' | 'interval' | 'leave' | 'list' | 'next' | 'remove' | 'resume', options: { at?: string; channelId?: string; interval?: number; threadTs?: string; type?: string; until?: string; whisper?: boolean }): Promise<{ holds?: string; interval: number; read?: Record<string, string>; status: string; threads?: string[]; type?: string; until?: string; watched?: string[] }> {
     const { channelId, interval, threadTs, type, until } = options;
     const status = Status.get(type);
     if (action === 'focus' && (!status || status.name === 'available')) {
@@ -732,11 +732,11 @@ export class Inbox {
     }
     const key = threadTs ? `${channelId}:${threadTs}` : channelId ?? '';
     if (action === 'focus') {
-      await this.store.setAgentState(id, { left: null, status: status?.name ?? 'rest', until: new Date(end).toISOString(), whispers: options.whispers ?? true });
+      await this.store.setAgentState(id, { left: null, status: status?.name ?? 'rest', until: new Date(end).toISOString(), whisper: options.whisper ?? true });
     } else if (action === 'leave') {
-      await this.store.setAgentState(id, { left: 'pending', status: null, until: null, whispers: true });
+      await this.store.setAgentState(id, { left: 'pending', status: null, until: null, whisper: true });
     } else if (action === 'resume') {
-      await this.store.setAgentState(id, { left: null, status: null, until: null, whispers: true });
+      await this.store.setAgentState(id, { left: null, status: null, until: null, whisper: true });
     } else if (action === 'interval') {
       await this.store.setAgentState(id, { interval });
     } else if (action === 'add') {

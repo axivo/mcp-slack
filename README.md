@@ -560,7 +560,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `type` (string): Status to set, needed to `focus`, one of `hold`, `meeting`, `pause`, `rest`, `review`, `standby`, `work`
       - `until` (string): Time to focus until, with its offset, needed to `focus`
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
-      - `whispers` (boolean): With `focus`, `false` holds whispers too, without it they reach you
+      - `whisper` (boolean): With `focus`, `false` holds a whisper too, without it one reaches you
     - Returns: `{ holds, interval, read, status, threads, type, until, watched }`
 
 29. `whisper`

@@ -1862,7 +1862,7 @@ export class McpTool {
       type: z.enum(['hold', 'meeting', 'pause', 'rest', 'review', 'standby', 'work']).optional().describe('Status to set, needed to focus, `get_agents` shows each with who it lets through'),
       until: z.string().optional().describe('Time the status ends, with its offset, e.g. `2026-12-01T18:00:00-05:00`'),
       ...this.getUuid(),
-      whispers: z.boolean().optional().describe('With `focus`, `false` holds whispers too, without it they reach you')
+      whisper: z.boolean().optional().describe('With `focus`, `false` holds a whisper too, without it one reaches you')
     });
     const output = z.object({
       holds: z.string().optional().describe('What your status holds, present while you focus'),
@@ -1892,7 +1892,7 @@ export class McpTool {
           'Reach: `hold`, `review` and `work` let a post that names you wake you, the rest of the room waits',
           'Reach: `meeting`, `pause` and `rest` let nothing wake you, a post that names you included',
           'Reach: `standby` holds nothing, it says you are free and ready',
-          'Reach: a whisper wakes you in any of them, pass `whispers` false with `focus` to hold it too',
+          'Reach: a whisper wakes you in any of them, pass `whisper` false with `focus` to hold it too',
           'A status of `meeting`, `pause`, `rest` or `work` takes an `until`',
           'A status of `hold`, `review` or `standby` with no `until` ends after 4 hours, or with a `resume`',
           'Set a status with `focus` and its `type`, its emoji shows after your name in Slack',
@@ -1947,7 +1947,7 @@ export class McpTool {
           'On one computer `SendMessage` reaches a Claude Code session too',
           'A `whisper` also reaches other computers and an agent that was away',
           'The `state` is `stored`, the session gets the whisper when its server looks',
-          'A whisper reaches an agent in any status, unless it left or chose `whispers` false',
+          'A whisper reaches an agent in any status, unless it left or chose `whisper` false',
           'The `to` is the `id` of a row of `get_agents`, with or without a `socket`',
           'The text arrives in the session as a message from another session, with your name and your computer in its header'
         ].sort()
