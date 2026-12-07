@@ -12,23 +12,23 @@ import { Memory } from '../../dist/lib/memory.js';
 
 const row = {
   about: ['signature line'],
-  author: '<@U048H1HBZD4>',
+  author: '<@U0EXAMPLE1>',
   authorType: 'person' as const,
   createdAt: new Date('2026-12-06T12:00:00Z'),
   id: 1,
   kind: 'ask' as const,
   link: 'https://example.slack.com/archives/C1/p1',
-  owner: 'Claude@0854c254',
+  owner: 'Claude@1a2b3c4d',
   state: 'proposed' as const,
   statement: 'Remove the line'
 };
 
 describe('Memory', () => {
   test('takes an agent or a person as owner, and nothing else', () => {
-    assert.equal(Memory.checkOwner('Claude@0854c254'), 'Claude@0854c254');
-    assert.equal(Memory.checkOwner('<@U048H1HBZD4>'), '<@U048H1HBZD4>');
+    assert.equal(Memory.checkOwner('Claude@1a2b3c4d'), 'Claude@1a2b3c4d');
+    assert.equal(Memory.checkOwner('<@U0EXAMPLE1>'), '<@U0EXAMPLE1>');
     assert.throws(() => Memory.checkOwner('Floren'), TypeError);
-    assert.throws(() => Memory.checkOwner('<@0854c254>'), TypeError);
+    assert.throws(() => Memory.checkOwner('<@1a2b3c4d>'), TypeError);
   });
 
   test('takes a quote only when the post holds its words', () => {
@@ -46,7 +46,7 @@ describe('Memory', () => {
 
   test('shows no owner once the owner has left, and counts whole days', () => {
     const now = Date.parse('2026-12-08T13:00:00Z');
-    assert.equal(Memory.getItem(row, now).owner, 'Claude@0854c254');
+    assert.equal(Memory.getItem(row, now).owner, 'Claude@1a2b3c4d');
     assert.equal(Memory.getItem(row, now).days, 2);
     assert.equal('owner' in Memory.getItem({ ...row, ownerLeft: true }, now), false);
     assert.equal(Memory.getItem({ ...row, commit: 'f68fda2', link: undefined, repo: 'mcp-slack' }, now).source, 'mcp-slack@f68fda2');

@@ -100,6 +100,26 @@ export class Memory {
   }
 
   /**
+   * Keeps as many memories as fit in a size, the first ones first
+   *
+   * @param {MemoryItem[]} items - Memories in the order to keep them
+   * @param {number} maxChars - Size of their JSON to stay within
+   * @returns {MemoryItem[]} The first memories that fit, one at least
+   */
+  static getFitting(items: MemoryItem[], maxChars: number): MemoryItem[] {
+    const kept: MemoryItem[] = [];
+    let size = 0;
+    for (const item of items) {
+      size += JSON.stringify(item).length;
+      if (kept.length > 0 && size > maxChars) {
+        break;
+      }
+      kept.push(item);
+    }
+    return kept;
+  }
+
+  /**
    * Shapes a row into what `recall` returns
    *
    * The `owner` of an ask that has left is not shown, so the ask reads as one
@@ -134,25 +154,5 @@ export class Memory {
   static getTitle(text: string): string {
     const line = text.split('\n').map((part) => part.replace(/^\s*(#{1,6}|>|[-•])\s+/, '').replace(/[*_`]/g, '').trim()).find((part) => /[\p{L}\p{N}]/u.test(part)) ?? '';
     return line.slice(0, Memory.maxName).trim();
-  }
-
-  /**
-   * Keeps as many memories as fit in a size, the first ones first
-   *
-   * @param {MemoryItem[]} items - Memories in the order to keep them
-   * @param {number} maxChars - Size of their JSON to stay within
-   * @returns {MemoryItem[]} The first memories that fit, one at least
-   */
-  static getFitting(items: MemoryItem[], maxChars: number): MemoryItem[] {
-    const kept: MemoryItem[] = [];
-    let size = 0;
-    for (const item of items) {
-      size += JSON.stringify(item).length;
-      if (kept.length > 0 && size > maxChars) {
-        break;
-      }
-      kept.push(item);
-    }
-    return kept;
   }
 }

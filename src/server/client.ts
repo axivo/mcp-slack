@@ -98,9 +98,6 @@ type CalendarRow = {
 };
 
 /**
- * One change to a canvas
- */
-/**
  * Where a memory comes from: a post of the room, or a commit
  */
 type MemorySource = {
@@ -148,6 +145,9 @@ type MemoryFilter = {
   viewer: string;
 };
 
+/**
+ * One change to a canvas
+ */
 type CanvasChange = {
   operation: 'delete' | 'insert_after' | 'insert_at_end' | 'insert_at_start' | 'insert_before' | 'rename' | 'replace';
   sectionId?: string;
@@ -817,8 +817,6 @@ export class Client {
   private static readonly maxEvents = 1000;
   private static readonly maxFileBytes = 20 * 1024 * 1024;
   private static readonly maxHistory = 1000;
-  private static readonly memoryOwnerDays = 7;
-  private static readonly memoryRows = 100;
   private static readonly maxInlineBytes = 5 * 1024 * 1024;
   private static readonly maxMarks = 500;
   private static readonly maxMembers = 20;
@@ -838,6 +836,8 @@ export class Client {
   private static readonly maxTotalBytes = 10 * 1024 * 1024;
   private static readonly maxUserScan = 1000;
   private static readonly maxUsers = 200;
+  private static readonly memoryOwnerDays = 7;
+  private static readonly memoryRows = 100;
   private static readonly rateLimitRequests = 60;
   private static readonly rateLimitWindowMs = 60000;
   private static readonly requestTimeoutMs = 10000;
@@ -3174,8 +3174,8 @@ export class Client {
   /**
    * Reads the memories that stand, filtered, or the open asks and what was agreed
    *
-   * A memory that a later one replaced is left out, except an agreed one,
-   * which stays until a later one in its chain is agreed too. With no filter
+   * A memory that a later one replaced is left out, except an agreed one that
+   * is not an ask, which stays until a later one in its chain is agreed too. With no filter
    * the open asks come first, those of the viewer, then those nobody has,
    * then the others, and after them what is agreed, the newest first. An
    * owner agent not seen for `memoryOwnerDays` has left.
@@ -3206,7 +3206,7 @@ export class Client {
       join source c on c.id = s.source
       where not (
           exists (select 1 from later l where l.root = s.id)
-          and (s.state <> 'agreed' or exists (select 1 from later l join memory x on x.id = l.id where l.root = s.id and x.author_type = 'person' and x.quote is not null))
+          and (s.kind = 'ask' or s.state <> 'agreed' or exists (select 1 from later l join memory x on x.id = l.id where l.root = s.id and x.author_type = 'person' and x.quote is not null))
         )
         and (not ${bare} or (s.kind = 'ask' and s.state <> 'done') or s.state = 'agreed')
         and (${filter.about ?? null}::text is null or exists (select 1 from memory_node mn join node n on n.id = mn.node where mn.memory = s.id and lower(n.name) = lower(${filter.about ?? null})))
@@ -4492,9 +4492,12 @@ export class Client {
     try {
       return await sql.begin(async (tx) => {
         if (entry.replaces) {
-          const known = await tx`select 1 from memory where id = ${entry.replaces} and team_id = ${this.teamId}`;
+          const known = await tx<{ kind: MemoryKind }[]>`select kind from memory where id = ${entry.replaces} and team_id = ${this.teamId}`;
           if (known.length === 0) {
             throw new TypeError(`No memory has the id ${entry.replaces}, \`recall\` gives it`);
+          }
+          if (known[0].kind === 'ask' && entry.kind !== 'ask') {
+            throw new TypeError(`Memory ${entry.replaces} is an ask, correct it with another \`ask\`, or \`close\` it`);
           }
           const taken = await tx<{ id: string }[]>`select id from memory where replaces = ${entry.replaces}`;
           if (taken.length > 0) {
@@ -4517,6 +4520,11 @@ export class Client {
         }
         return Number(made[0].id);
       });
+    } catch (error) {
+      if ((error as { constraint_name?: string }).constraint_name === 'idx_memory_replaces') {
+        throw new TypeError(`Memory ${entry.replaces} was replaced just now, \`recall\` gives the one to replace`);
+      }
+      throw error;
     } finally {
       await sql.end({ timeout: 5 });
     }
