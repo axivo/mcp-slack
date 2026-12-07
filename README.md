@@ -358,7 +358,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
      - `since` (string): Timestamp to read after, e.g. a previous `latestTs`; the last 200 messages are checked and only the news is returned, newer messages and the threads that moved, each with up to 20 new `replies`
      - `skip_own` (boolean, default: false): Pass `true` to leave out your own messages, they stay by default
      - `uuid` (string): Your session UUID, so the read counts as read, where the host does not give it to the server, like Claude Desktop
-   - Returns: `{ attachments, channel, context, count, habits, hasMore, latestTs, limit, messages, names, nextFileIds, notice, reminder, skippedOwn, status, tokens, unsaved }`
+   - Returns: `{ attachments, changed, channel, context, count, habits, hasMore, latestTs, limit, messages, names, nextFileIds, notice, reminder, skippedOwn, status, tokens, unsaved }`
 
 10. `get_channel_members`
 
@@ -437,7 +437,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `since` (string): Timestamp to read after, e.g. a previous `latestTs`, leaves out the parent and the messages already read
       - `skip_own` (boolean, default: false): Pass `true` to leave out your own messages, they stay by default
       - `uuid` (string): Your session UUID, so the read counts as read, where the host does not give it to the server, like Claude Desktop
-    - Returns: `{ attachments, channel, context, count, habits, hasMore, latestTs, limit, linkedTs, messages, names, nextFileIds, notice, reminder, skipped, skippedOwn, status, tokens, unsaved }`
+    - Returns: `{ attachments, changed, channel, context, count, habits, hasMore, latestTs, limit, linkedTs, messages, names, nextFileIds, notice, reminder, skipped, skippedOwn, status, tokens, unsaved }`
 
 17. `get_upload_url`
     - Get a one-time URL to upload a file or an image from a shell the server cannot see
@@ -481,7 +481,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `files` (array, 1 to 10): Images and files sent with the message, each with a `path` on the machine where the server runs, up to 20 MB and never a hidden one, or a `file_id` from `get_upload_url`, and an optional `name`
       - `subagent` (string): Id of a subagent that posts, the post then shows under its role and id
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
-    - Returns: `{ channel, fileIds, link, linked, mentions, name, next, reminder, status, ts, unsaved }`
+    - Returns: `{ changed, channel, fileIds, link, linked, mentions, name, next, reminder, status, ts, unsaved }`
 
 22. `react`
     - Add or remove an emoji reaction on a message
@@ -504,7 +504,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `state` (string): `done`, `proposed`, `quoted` or `withdrawn`
       - `text` (string): Words of a statement
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
-    - Returns: `{ cut, memories, near, partial }`
+    - Returns: `{ changed, cut, memories, near, partial }`
 
 24. `remember`
     - Save a decision, an ask, a reason or a dead end with its source, or take or close an ask
@@ -524,7 +524,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `statement` (string): What was decided, asked or learned, up to 500 characters
       - `ts` (string): Timestamp of the post that is the source, with `channel_id`
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
-    - Returns: `{ about, id, state, taken }`
+    - Returns: `{ about, changed, id, state, taken }`
 
 25. `reply_to_thread`
     - Reply in a message thread
@@ -537,7 +537,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `files` (array, 1 to 10): Images and files sent with the message, each with a `path` on the machine where the server runs, up to 20 MB and never a hidden one, or a `file_id` from `get_upload_url`, and an optional `name`
       - `subagent` (string): Id of a subagent that posts, the post then shows under its role and id
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
-    - Returns: `{ channel, fileIds, link, linked, mentions, name, next, reminder, status, threadTs, ts, unsaved }`
+    - Returns: `{ changed, channel, fileIds, link, linked, mentions, name, next, reminder, status, threadTs, ts, unsaved }`
 
 26. `schedule_message`
     - Schedule a message to post at a set time, or remove a scheduled one

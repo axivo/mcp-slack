@@ -114,6 +114,7 @@ create table agent (
   hostname          text,
   machine_id        uuid,
   version           text,
+  served            text,
   socket            text,
   status            text references status (name) on update cascade on delete set null,
   whisper           boolean not null default true,

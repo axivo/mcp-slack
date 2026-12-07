@@ -630,6 +630,7 @@ export class McpTool {
         ...this.getUuid('Your session UUID, so the read counts as read')
       }),
       outputSchema: McpTool.getSorted(McpTool.messages.extend({
+        changed: z.string().optional().describe('Present once when tools you knew take other inputs now'),
         unsaved: z.string().optional().describe('Present when Slack did it and the database could not save your mark or thread')
       })),
       annotations: {
@@ -1088,6 +1089,7 @@ export class McpTool {
         ...this.getUuid('Your session UUID, so the read counts as read')
       }),
       outputSchema: McpTool.getSorted(McpTool.messages.extend({
+        changed: z.string().optional().describe('Present once when tools you knew take other inputs now'),
         linkedTs: z.string().optional().describe('Timestamp of the linked message, present on a read with `link`'),
         skipped: z.number().optional().describe('Replies between the opening message and the next one shown, present on a read with `link`'),
         unsaved: z.string().optional().describe('Present when Slack did it and the database could not save your mark or thread')
@@ -1336,6 +1338,7 @@ export class McpTool {
         ...this.getUuid()
       }),
       outputSchema: z.object({
+        changed: z.string().optional().describe('Present once when tools you knew take other inputs now'),
         channel: z.string().describe('Channel id'),
         fileIds: z.array(z.string()).optional().describe('File ids, inputs of `get_files`, present when files were sent'),
         link: z.string().optional().describe('Link to the message, present when Slack gave one'),
@@ -1440,6 +1443,7 @@ export class McpTool {
         ...this.getUuid()
       }),
       outputSchema: z.object({
+        changed: z.string().optional().describe('Present once when tools you knew take other inputs now'),
         cut: z.string().optional().describe('Present when not every memory fits, says how to get fewer'),
         memories: z.array(z.object({
           about: z.array(z.string()).describe('Subjects it is about'),
@@ -1502,6 +1506,7 @@ export class McpTool {
       }),
       outputSchema: z.object({
         about: z.array(z.string()).optional().describe('Subjects a new memory is about'),
+        changed: z.string().optional().describe('Present once when tools you knew take other inputs now'),
         id: z.number().describe('Id of the memory'),
         state: z.enum(['done', 'proposed', 'quoted', 'withdrawn']).optional().describe('Where it stands now, absent on a `take`'),
         taken: z.string().optional().describe('Who has the ask after a `take`')
@@ -1550,6 +1555,7 @@ export class McpTool {
         ...this.getUuid()
       }),
       outputSchema: z.object({
+        changed: z.string().optional().describe('Present once when tools you knew take other inputs now'),
         channel: z.string().describe('Channel id'),
         fileIds: z.array(z.string()).optional().describe('File ids, inputs of `get_files`, present when files were sent'),
         link: z.string().optional().describe('Link to the message, present when Slack gave one'),

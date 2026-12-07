@@ -59,3 +59,11 @@ test('the hash of a part is 8 characters and moves with the part', () => {
   assert.equal(one.identity, two.identity);
   assert.notEqual(one.usage, two.usage);
 });
+
+test('the notice names the tools that take other inputs, not a new one', () => {
+  const snapshot = (inputs: Record<string, string>) => ({ hashes: {}, inputs, usage: {} });
+  assert.equal(Habits.getNotice(snapshot({ recall: 'a', remember: 'b', react: 'c' }), snapshot({ recall: 'x', remember: 'y', react: 'c', watch: 'n' })), '`recall` and `remember` take other inputs now. `status` shows them, and the server takes a new one even if your list lacks it');
+  assert.match(Habits.getNotice(snapshot({ recall: 'a' }), snapshot({ recall: 'x' })) ?? '', /^`recall` takes other inputs now\./);
+  assert.equal(Habits.getNotice(snapshot({ recall: 'a' }), snapshot({ recall: 'a', watch: 'n' })), undefined);
+  assert.equal(Habits.getNotice({ hashes: {}, usage: {} }, snapshot({ recall: 'x' })), undefined);
+});

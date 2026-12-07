@@ -26,6 +26,7 @@ export type HabitsChanges = {
  */
 export type HabitsSnapshot = {
   hashes: Record<string, string>;
+  inputs?: Record<string, string>;
   usage: Record<string, string[]>;
 };
 
@@ -63,6 +64,30 @@ export class Habits {
       .filter((name) => name !== 'usage' && before.hashes[name] !== after.hashes[name])
       .sort();
     return { other, tools };
+  }
+
+  /**
+   * Says which tools take other inputs than they did, in words for the agent
+   *
+   * A host can keep the schema it loaded for as long as the conversation, so
+   * the agent is told in a line. A tool that is new is left out, its schema is
+   * loaded fresh.
+   *
+   * @static
+   * @param {HabitsSnapshot} before - What the old mark told
+   * @param {HabitsSnapshot} after - What the current mark tells
+   * @returns {string | undefined} The line, `undefined` when no tool known before takes other inputs
+   */
+  static getNotice(before: HabitsSnapshot, after: HabitsSnapshot): string | undefined {
+    const names = Object.keys(before.inputs ?? {})
+      .filter((name) => after.inputs?.[name] !== undefined && after.inputs[name] !== before.inputs?.[name])
+      .sort()
+      .map((name) => `\`${name}\``);
+    if (names.length === 0) {
+      return undefined;
+    }
+    const listed = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
+    return `${listed} ${names.length > 1 ? 'take' : 'takes'} other inputs now. \`status\` shows them, and the server takes a new one even if your list lacks it`;
   }
 
   /**
