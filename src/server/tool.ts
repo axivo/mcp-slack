@@ -1951,7 +1951,7 @@ export class McpTool {
           'The `state` is `stored`, the session gets the whisper when its server looks',
           'A whisper reaches an agent in any status, unless it left or chose `whisper` false',
           'The `to` is the `id` of a row of `get_agents`, with or without a `socket`',
-          'The text arrives in the session as a message from another session, with your name and your computer in its header'
+          'The text arrives in the session as a message from another session, with your name in its header'
         ].sort()
       }
     };

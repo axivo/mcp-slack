@@ -702,7 +702,6 @@ type UsersResult = {
 type WhisperRow = {
   body: string;
   from: string;
-  hostname?: string;
   id: string;
   waited: number;
 };
@@ -2269,11 +2268,11 @@ export class Client {
    *
    * @param {string} id - Session UUID of the agent
    * @param {number} limit - Whispers to claim at most
-   * @returns {Promise<WhisperRow[]>} Whispers claimed, each with the 8 characters of who wrote it, its computer and how long it waited by the clock of the database
+   * @returns {Promise<WhisperRow[]>} Whispers claimed, each with the 8 characters of who wrote it and how long it waited by the clock of the database
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async claimWhispers(id: string, limit: number): Promise<WhisperRow[]> {
-    const rows = await this.getKept()<{ body: string; from_short: string; id: string; hostname: string | null; waited_ms: number }[]>`
+    const rows = await this.getKept()<{ body: string; from_short: string; id: string; waited_ms: number }[]>`
       with claimed as (
         update whisper set delivered_at = now()
         where id in (
@@ -2281,12 +2280,12 @@ export class Client {
         )
         returning id, from_agent, body, created_at
       )
-      select c.id, c.body, a.short as from_short, a.hostname, round(extract(epoch from (now() - c.created_at)) * 1000)::int as waited_ms
+      select c.id, c.body, a.short as from_short, round(extract(epoch from (now() - c.created_at)) * 1000)::int as waited_ms
       from claimed c
       join agent a on a.id = c.from_agent
       order by c.created_at
     `;
-    return rows.map((row) => ({ body: row.body, from: row.from_short, id: row.id, ...(row.hostname ? { hostname: row.hostname } : {}), waited: row.waited_ms }));
+    return rows.map((row) => ({ body: row.body, from: row.from_short, id: row.id, waited: row.waited_ms }));
   }
 
   /**
@@ -3879,15 +3878,15 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async peekWhispers(id: string, limit: number): Promise<Omit<WhisperRow, 'body' | 'id'>[]> {
-    const rows = await this.getKept()<{ from_short: string; hostname: string | null; waited_ms: number }[]>`
-      select a.short as from_short, a.hostname, round(extract(epoch from (now() - w.created_at)) * 1000)::int as waited_ms
+    const rows = await this.getKept()<{ from_short: string; waited_ms: number }[]>`
+      select a.short as from_short, round(extract(epoch from (now() - w.created_at)) * 1000)::int as waited_ms
       from whisper w
       join agent a on a.id = w.from_agent
       where w.to_agent = ${id} and w.delivered_at is null
       order by w.created_at
       limit ${limit}
     `;
-    return rows.map((row) => ({ from: row.from_short, ...(row.hostname ? { hostname: row.hostname } : {}), waited: row.waited_ms }));
+    return rows.map((row) => ({ from: row.from_short, waited: row.waited_ms }));
   }
 
   /**

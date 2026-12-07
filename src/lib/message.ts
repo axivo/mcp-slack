@@ -15,7 +15,6 @@ export type MessageEnvelope = {
  */
 export type MessageSender = {
   id: string;
-  hostname?: string;
 } | {
   name: string;
 };
@@ -44,8 +43,6 @@ export class Message {
   private static readonly controlPattern = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
   private static readonly framePattern = /<(\/?)cross-session-message/gi;
   private static readonly idPattern = /^[0-9a-f]{8}$/;
-  private static readonly hostnamePattern = /^[A-Za-z0-9._-]+$/;
-  private static readonly nameMaxChars = 64;
   static readonly lateMs = 60000;
   static readonly maxChars = 4000;
 
@@ -107,8 +104,8 @@ export class Message {
   /**
    * Builds the body of a whisper, the words of the sender as they wrote them
    *
-   * The words start with the time they were written, with its offset, as a
-   * line of a push does. A whisper that waited `lateMs` or more says how long
+   * The words start with the time they were written, with its offset, and
+   * `Whisper:`, as a line of a push starts with its time and `Slack:`. A whisper that waited `lateMs` or more says how long
    * ago too, so a late one is not read as new. Nothing else is added: the
    * sender is in the header.
    *
@@ -120,7 +117,7 @@ export class Message {
    */
   static getBody(text: string, waitedMs = 0, at?: string): string {
     const clean = Message.clean(text).trim();
-    const stamp = at ? `${at} ` : '';
+    const stamp = at ? `${at} Whisper: ` : '';
     return waitedMs >= Message.lateMs ? `${stamp}Written ${Message.getAge(waitedMs)}.\n\n${clean}` : `${stamp}${clean}`;
   }
 
@@ -166,26 +163,19 @@ export class Message {
   /**
    * Gets the name a sender shows in the header of a frame
    *
-   * The label and the computer, like `Claude@70fd2cb3 on pallas.local`. The
-   * hostname is the one the system gives and is never altered: it is used as
-   * it is, or left out when it has a character outside letters, digits and
-   * `. _ -`, or when the name would pass `nameMaxChars`. The host keeps a
-   * name to that length, takes control characters and `"`, `<` and `>` out,
-   * and compares the frame it builds with the one it got, so a name it would
-   * change would make the frame plain text. A sender that is not an agent, the
-   * calendar, gives its own `name`, which has to be a plain word.
+   * The label of the agent, like `Claude@70fd2cb3`, its computer is a row of
+   * `get_agents` away. A sender that is not an agent, the calendar, gives its
+   * own `name`, which has to be a plain word: the host takes control
+   * characters and `"`, `<` and `>` out of a name and compares the frame it
+   * builds with the one it got, so a name it would change makes the frame
+   * plain text.
    *
    * @static
    * @param {MessageSender} sender - The agent that sends, or the name of a sender that is not one
    * @returns {string} Name for `from-name`
    */
   static getName(sender: MessageSender): string {
-    if ('name' in sender) {
-      return sender.name;
-    }
-    const label = Message.getLabel(sender.id);
-    const named = sender.hostname && Message.hostnamePattern.test(sender.hostname) ? `${label} on ${sender.hostname}` : label;
-    return named.length <= Message.nameMaxChars ? named : label;
+    return 'name' in sender ? sender.name : Message.getLabel(sender.id);
   }
 
   /**

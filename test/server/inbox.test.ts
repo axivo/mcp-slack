@@ -40,12 +40,12 @@ function build(rows: Row[], known = true) {
 /**
  * Takes the time off the start of each text, it moves with the clock
  */
-const bare = <Row extends { text?: string }>(rows: Row[]): Row[] => rows.map((row) => ({ ...row, text: row.text?.replace(/^\S+[+-]\d{2}:\d{2} /, '') }));
+const bare = <Row extends { text?: string }>(rows: Row[]): Row[] => rows.map((row) => ({ ...row, text: row.text?.replace(/^\S+[+-]\d{2}:\d{2} Whisper: /, '') }));
 
 test('a look gives who whispered and how long it waited, and never the text', async () => {
   const { calls, inbox, rows } = build([{ body: 'a secret thought', from: '7ff5759c', hostname: 'perses.local', id: 'a', waited: 3 * hour }]);
   const seen = await inbox.getWhispers(agent, true);
-  assert.deepEqual(seen, [{ from: 'Claude@7ff5759c on perses.local', waited: '3 hours ago' }]);
+  assert.deepEqual(seen, [{ from: 'Claude@7ff5759c', waited: '3 hours ago' }]);
   assert.equal(JSON.stringify(seen).includes('secret'), false);
   assert.equal(calls.claim, 0);
   assert.equal(rows.length, 1);
@@ -67,7 +67,7 @@ test('a look does not use up what the read then returns', async () => {
 test('a whisper that waited a minute or more says when it was written', async () => {
   const { inbox } = build([{ body: 'late news', from: '7ff5759c', id: 'a', waited: 3 * hour }]);
   const [held] = await inbox.getWhispers(agent, false);
-  assert.match(held.text ?? '', /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2} Written 3 hours ago\.\n\nlate news$/);
+  assert.match(held.text ?? '', /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2} Whisper: Written 3 hours ago\.\n\nlate news$/);
 });
 
 test('the text is cleaned like a pushed whisper, its frame made harmless', async () => {

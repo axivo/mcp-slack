@@ -413,7 +413,7 @@ export class Inbox {
    */
   private async pushWhispers(socketPath: string, sessionId: string): Promise<void> {
     for (const row of await this.store.claimWhispers(sessionId, Inbox.maxWhispers)) {
-      const envelope = Message.getEnvelope(socketPath, Message.getBody(row.body, row.waited, this.getWritten(row.waited)), row.id, { id: row.from, ...(row.hostname ? { hostname: row.hostname } : {}) });
+      const envelope = Message.getEnvelope(socketPath, Message.getBody(row.body, row.waited, this.getWritten(row.waited)), row.id, { id: row.from });
       this.writeOwed(socketPath, envelope, `whisper:${row.id}`, 'Whisper', () => this.store.releaseWhispers([row.id]));
     }
   }
@@ -578,12 +578,12 @@ export class Inbox {
     }
     if (peek) {
       return (await this.store.peekWhispers(id, Inbox.maxWhispers)).map((row) => ({
-        from: Message.getName({ ...(row.hostname ? { hostname: row.hostname } : {}), id: row.from }),
+        from: Message.getLabel(row.from),
         waited: Message.getAge(row.waited)
       }));
     }
     return (await this.store.claimWhispers(id, Inbox.maxWhispers)).map((row) => ({
-      from: Message.getName({ ...(row.hostname ? { hostname: row.hostname } : {}), id: row.from }),
+      from: Message.getLabel(row.from),
       text: Message.getBody(row.body, row.waited, this.getWritten(row.waited))
     }));
   }
