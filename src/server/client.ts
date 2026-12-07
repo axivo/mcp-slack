@@ -375,16 +375,26 @@ type PageOptions = {
 };
 
 /**
+ * A file sent with a post, by the id of an upload or the path of a file
+ */
+export type PostFile = {
+  fileId?: string;
+  name?: string;
+  path?: string;
+};
+
+/**
  * Result of a posted message or reply
  */
 type PostResult = {
   channel: string;
+  fileIds?: string[];
   link?: string;
   linked?: string[];
   mentions?: MentionRow[];
   name: string;
   threadTs?: string;
-  ts: string;
+  ts?: string;
 };
 
 /**
@@ -607,31 +617,6 @@ type UpdateResult = {
   applied: MigrationRecord[];
   currentVersion: number;
   latestVersion: number;
-};
-
-/**
- * Options of sharing an uploaded file
- */
-type UploadOptions = {
-  channelId: string;
-  fileId?: string;
-  name?: string;
-  path?: string;
-  text: string;
-  threadTs?: string;
-};
-
-/**
- * Result of sharing an uploaded file
- */
-type UploadResult = {
-  channel: string;
-  fileId: string;
-  link?: string;
-  linked?: string[];
-  mentions?: MentionRow[];
-  threadTs?: string;
-  ts?: string;
 };
 
 /**
@@ -909,6 +894,21 @@ export class Client {
       throw this.getCoded(new Error(`Rate limit reached for '${endpoint}', try again in a minute`), 'rate_limited');
     }
     counter.count++;
+  }
+
+  /**
+   * Throws a failure that a second try without the name would not mend
+   *
+   * @private
+   * @param {unknown} error - Failure of a request that carried a name
+   * @returns {void}
+   * @throws {unknown} The failure, unless Slack refused the request itself
+   */
+  private checkRefused(error: unknown): void {
+    const code = (error as { code?: string }).code;
+    if (!code || ['http', 'not_json', 'rate_limited', ...Client.inputCodes].includes(code)) {
+      throw error;
+    }
   }
 
   /**
@@ -1620,6 +1620,21 @@ export class Client {
   }
 
   /**
+   * Gives the name a post shows under
+   *
+   * @private
+   * @param {string} text - Message text, with its signature
+   * @param {string} [author] - Name to show when the text carries no signature
+   * @returns {Promise<string | undefined>} Name, `undefined` without the scope or an author
+   */
+  private async getPostName(text: string, author?: string): Promise<string | undefined> {
+    const signature = Signature.getSignature(text);
+    const shown = signature ? /^(\S+) \*\*([A-Za-z]+)\*\*/u.exec(Signature.getStatusLine(text) ?? '') : null;
+    const lamp = shown && shown[2] !== 'Available' ? Status.getByWord(shown[2])?.emoji ?? shown[1] : undefined;
+    return (await this.getCustomize()) ? (signature ? (lamp ? `${signature} ${lamp}` : signature) : author) : undefined;
+  }
+
+  /**
    * Says whether a person is at a device with Slack
    *
    * A failed read leaves the profile without it, with a warning.
@@ -1991,6 +2006,56 @@ export class Client {
   }
 
   /**
+   * Posts a message with files, in a channel or a thread
+   *
+   * Slack makes the message itself from an upload, so the text goes with it
+   * as a Markdown block and shows as a post does. Slack ignores `blocks`
+   * beside an `initial_comment`, so there is none. Slack shows the name on
+   * such a message and returns none when it is read, so the line under the
+   * text stays: it is how a reader knows who wrote, and it is added when the
+   * text has none. Every file is checked and uploaded before anything is
+   * posted.
+   *
+   * @private
+   * @param {string} channelId - Channel id
+   * @param {string} text - Message text in Markdown, with its signature
+   * @param {PostFile[]} files - Files to send with it
+   * @param {string} [threadTs] - Parent message timestamp of a reply
+   * @param {AbortSignal} [signal] - Cancellation signal
+   * @param {string} [author] - Name to show when the text carries no signature
+   * @returns {Promise<PostResult>} Posted message, without `ts` when Slack gave none
+   */
+  private async postFiles(channelId: string, text: string, files: PostFile[], threadTs?: string, signal?: AbortSignal, author?: string): Promise<PostResult> {
+    if (files.some((file) => (file.fileId === undefined) === (file.path === undefined))) {
+      throw new TypeError('Give each file the `path` of a file on the machine where the server runs, or the `file_id` of a file you uploaded, one of the two');
+    }
+    const own = /^Claude@([0-9a-f]{8})$/.exec(author ?? '')?.[1];
+    const signed = own && !Signature.getSignature(text) ? `${text.trimEnd()}\n\n> \u{1F7E2} **Available** \u25cb ${own}` : text;
+    const sent = await this.getChannelLinks(this.getPost(signed), signal);
+    const fileIds: string[] = [];
+    for (const file of files) {
+      fileIds.push(file.fileId ?? (await this.getUploadedFile(file.path ?? '', file.name, signal)));
+    }
+    const after = Math.floor(Date.now() / 1000) - 30;
+    const params = { blocks: [{ text: sent.text, type: 'markdown' }], channel_id: channelId, files: fileIds.map((id) => ({ id })), thread_ts: threadTs };
+    let name = await this.getPostName(signed, author);
+    if (name) {
+      try {
+        await this.request<SlackResponse>('files.completeUploadExternal', 'POST', { ...params, username: name }, signal);
+      } catch (error) {
+        this.checkRefused(error);
+        name = undefined;
+      }
+    }
+    if (!name) {
+      await this.request<SlackResponse>('files.completeUploadExternal', 'POST', params, signal);
+    }
+    const ts = await this.getShareTs(fileIds[0], channelId, after, signal);
+    const link = ts ? await this.getLink(channelId, ts, signal) : undefined;
+    return { channel: channelId, fileIds, ...(link ? { link } : {}), ...(sent.linked ? { linked: sent.linked } : {}), ...(await this.getMentions(sent.text, signal)), name: name ?? Client.botName, ...(threadTs ? { threadTs } : {}), ...(ts ? { ts } : {}) };
+  }
+
+  /**
    * Sends one request to the Slack Web API
    *
    * GET requests carry the params in the query string, POST requests in a
@@ -2091,19 +2156,14 @@ export class Client {
    */
   private async sendPost(params: Record<string, unknown>, text: string, signal?: AbortSignal, author?: string): Promise<PostedResponse> {
     const signature = Signature.getSignature(text);
-    const shown = signature ? /^(\S+) \*\*([A-Za-z]+)\*\*/u.exec(Signature.getStatusLine(text) ?? '') : null;
-    const lamp = shown && shown[2] !== 'Available' ? Status.getByWord(shown[2])?.emoji ?? shown[1] : undefined;
-    const name = (await this.getCustomize()) ? (signature ? (lamp ? `${signature} ${lamp}` : signature) : author) : undefined;
+    const name = await this.getPostName(text, author);
     if (name) {
       try {
         const bare = signature && typeof params.markdown_text === 'string' ? Signature.getUnsigned(params.markdown_text) : undefined;
         const data = await this.request<PostedResponse>('chat.postMessage', 'POST', { ...params, ...(bare ? { markdown_text: bare } : {}), username: name }, signal);
         return { ...data, name: data.message?.username ?? name };
       } catch (error) {
-        const code = (error as { code?: string }).code;
-        if (!code || ['http', 'not_json', 'rate_limited', ...Client.inputCodes].includes(code)) {
-          throw error;
-        }
+        this.checkRefused(error);
       }
     }
     const data = await this.request<PostedResponse>('chat.postMessage', 'POST', params, signal);
@@ -3554,7 +3614,7 @@ export class Client {
   /**
    * Asks Slack for a one-time URL to upload a file to
    *
-   * The agent posts the bytes to the URL itself, then `shareFile` shares the
+   * The agent posts the bytes to the URL itself, then a post shares the
    * file. Slack keeps only the length announced here. The URL is returned only
    * when it is `https` on the Slack file host.
    *
@@ -3808,9 +3868,13 @@ export class Client {
    * @param {string} text - Message text in Markdown, Slack formats it
    * @param {AbortSignal} [signal] - Cancellation signal
    * @param {string} [author] - Name to show when the text carries no signature
+   * @param {PostFile[]} [files] - Files to send with it
    * @returns {Promise<PostResult>} Posted message
    */
-  async postMessage(channelId: string, text: string, signal?: AbortSignal, author?: string): Promise<PostResult> {
+  async postMessage(channelId: string, text: string, signal?: AbortSignal, author?: string, files?: PostFile[]): Promise<PostResult> {
+    if (files?.length) {
+      return this.postFiles(channelId, text, files, undefined, signal, author);
+    }
     const sent = await this.getChannelLinks(this.getPost(text), signal);
     const data = await this.sendPost({ channel: channelId, markdown_text: sent.text, unfurl_links: false, unfurl_media: false }, text, signal, author);
     const link = await this.getLink(data.channel, data.ts, signal);
@@ -3826,9 +3890,16 @@ export class Client {
    * @param {boolean} broadcast - Also show the reply in the channel
    * @param {AbortSignal} [signal] - Cancellation signal
    * @param {string} [author] - Name to show when the text carries no signature
+   * @param {PostFile[]} [files] - Files to send with it, not with `broadcast`
    * @returns {Promise<PostResult>} Posted reply, with the parent timestamp Slack placed it under
    */
-  async postReply(channelId: string, threadTs: string, text: string, broadcast: boolean, signal?: AbortSignal, author?: string): Promise<PostResult> {
+  async postReply(channelId: string, threadTs: string, text: string, broadcast: boolean, signal?: AbortSignal, author?: string, files?: PostFile[]): Promise<PostResult> {
+    if (files?.length) {
+      if (broadcast) {
+        throw new TypeError('Slack cannot also show a reply with files in the channel, send it without `broadcast`. Nothing was sent');
+      }
+      return this.postFiles(channelId, text, files, threadTs, signal, author);
+    }
     const sent = await this.getChannelLinks(this.getPost(text), signal);
     const data = await this.sendPost(
       {
@@ -4345,55 +4416,6 @@ export class Client {
     } finally {
       await sql.end({ timeout: 5 });
     }
-  }
-
-  /**
-   * Shares an uploaded file in a channel or a thread, with a message
-   *
-   * With a `fileId` the file was announced with `getUploadUrl` and its bytes
-   * posted to the URL by the agent. With a `path` the server uploads the file
-   * itself first, see `getUploadedFile`. Slack shows it only after this call.
-   *
-   * The message goes as a Markdown block, so a heading, a divider and a list
-   * show as they do in a post. Slack ignores `blocks` beside an
-   * `initial_comment`, so there is none. A text too long is refused before
-   * anything is uploaded.
-   *
-   * @param {UploadOptions} options - Channel, optional thread, file id and the message
-   * @param {AbortSignal} [signal] - Cancellation signal
-   * @returns {Promise<UploadResult>} File id and where the file was shared
-   */
-  async shareFile(options: UploadOptions, signal?: AbortSignal): Promise<UploadResult> {
-    if ((options.fileId === undefined) === (options.path === undefined)) {
-      throw new TypeError('Give the `path` of a file on the machine where the server runs, or the `file_id` of a file you uploaded, one of the two');
-    }
-    const text = this.getPost(options.text);
-    const fileId = options.fileId ?? (await this.getUploadedFile(options.path ?? '', options.name, signal));
-    const sent = await this.getChannelLinks(text, signal);
-    const after = Math.floor(Date.now() / 1000) - 30;
-    await this.request<SlackResponse>(
-      'files.completeUploadExternal',
-      'POST',
-      { blocks: [{ text: sent.text, type: 'markdown' }], channel_id: options.channelId, files: [{ id: fileId }], thread_ts: options.threadTs },
-      signal
-    );
-    const result: UploadResult = { channel: options.channelId, fileId };
-    if (sent.linked) {
-      result.linked = sent.linked;
-    }
-    Object.assign(result, await this.getMentions(sent.text, signal));
-    const ts = await this.getShareTs(fileId, options.channelId, after, signal);
-    const link = ts ? await this.getLink(options.channelId, ts, signal) : undefined;
-    if (link) {
-      result.link = link;
-    }
-    if (options.threadTs) {
-      result.threadTs = options.threadTs;
-    }
-    if (ts) {
-      result.ts = ts;
-    }
-    return result;
   }
 
   /**

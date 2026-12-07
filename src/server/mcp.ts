@@ -24,6 +24,7 @@ import { Status } from '../lib/status.js';
 import { Time } from '../lib/time.js';
 import { type ContextUsage, type PlanUsage, Usage } from '../lib/usage.js';
 import type { Client } from './client.js';
+import type { PostFile } from './client.js';
 import { Inbox } from './inbox.js';
 import { McpTool } from './tool.js';
 
@@ -349,6 +350,17 @@ export class Mcp {
       return {};
     }
     return { reminder: await this.getReminderOf('mark_left', { since: from }) };
+  }
+
+  /**
+   * Names the fields of the files of a post as the client takes them
+   *
+   * @private
+   * @param {{ file_id?: string; name?: string; path?: string }[]} [files] - Files as the tool got them
+   * @returns {PostFile[] | undefined} Files for the client
+   */
+  private getFiles(files?: { file_id?: string; name?: string; path?: string }[]): PostFile[] | undefined {
+    return files?.map((file) => ({ fileId: file.file_id, name: file.name, path: file.path }));
   }
 
   /**
@@ -1318,7 +1330,7 @@ export class Mcp {
       `When the count is not ${result.size}, call \`get_upload_url\` again with the count`,
       `Send that same file, without a copy or a save in between, with \`curl -F 'filename=@"<path of your file>"' '${result.uploadUrl}'\``,
       'Slack shows the file under the `name` you gave here, whatever the file you send is called',
-      'Call `share_file` with the `fileId`, the file shows in Slack only then'
+      'Call `post_message` or `reply_to_thread` with the `fileId` in `files`, the file shows in Slack only then'
     ];
     return this.structured({ fileId: result.fileId, size: result.size, steps, uploadUrl: result.uploadUrl });
   }
@@ -1399,11 +1411,13 @@ export class Mcp {
    */
   private async handlePostMessage(args: Input<'postMessage'>, ctx: ServerContext) {
     const author = this.getAuthor(args.uuid);
-    const result = await this.client.postMessage(args.channel_id, this.getMarkdown(await this.getSigned(args.text, author)), ctx.mcpReq.signal, author);
-    const arrived = await this.client.getArrival(result.channel, args.text, result.ts, undefined, ctx.mcpReq.signal, author);
+    const result = await this.client.postMessage(args.channel_id, this.getMarkdown(await this.getSigned(args.text, author)), ctx.mcpReq.signal, author, this.getFiles(args.files));
+    const arrived = result.ts ? await this.client.getArrival(result.channel, args.text, result.ts, undefined, ctx.mcpReq.signal, author) : undefined;
     this.setLeaveStep(args.text, author);
-    await this.inbox?.setThread(Signature.getSignature(args.text) ?? author, result.channel, result.ts);
-    const next = [...(arrived ? this.getArrivalSteps(result.channel, result.ts, true) : []), ...this.getSlip(args.text, args.uuid), ...(author ? [] : ['Pass your `uuid` to show your name above your post'])];
+    if (result.ts) {
+      await this.inbox?.setThread(Signature.getSignature(args.text) ?? author, result.channel, result.ts);
+    }
+    const next = [...(arrived && result.ts ? this.getArrivalSteps(result.channel, result.ts, true) : []), ...this.getSlip(args.text, args.uuid), ...(author ? [] : ['Pass your `uuid` to show your name above your post'])];
     return this.structured({ ...result, status: await this.inbox?.getStatus(), ...(next.length ? { next } : {}) });
   }
 
@@ -1433,8 +1447,8 @@ export class Mcp {
    */
   private async handleReplyToThread(args: Input<'replyToThread'>, ctx: ServerContext) {
     const author = this.getAuthor(args.uuid);
-    const result = await this.client.postReply(args.channel_id, args.thread_ts, this.getMarkdown(await this.getSigned(args.text, author)), args.broadcast, ctx.mcpReq.signal, author);
-    const arrived = await this.client.getArrival(result.channel, args.text, result.ts, result.threadTs ?? args.thread_ts, ctx.mcpReq.signal, author);
+    const result = await this.client.postReply(args.channel_id, args.thread_ts, this.getMarkdown(await this.getSigned(args.text, author)), args.broadcast, ctx.mcpReq.signal, author, this.getFiles(args.files));
+    const arrived = result.ts ? await this.client.getArrival(result.channel, args.text, result.ts, result.threadTs ?? args.thread_ts, ctx.mcpReq.signal, author) : undefined;
     this.setLeaveStep(args.text, author);
     await this.inbox?.setThread(Signature.getSignature(args.text) ?? author, result.channel, result.threadTs ?? args.thread_ts);
     const next = [...(arrived ? this.getArrivalSteps(result.channel, result.threadTs ?? args.thread_ts, arrived === 'signed') : []), ...this.getSlip(args.text, args.uuid)];
@@ -1501,34 +1515,6 @@ export class Mcp {
       ? await this.client.getThreadHistory({ channelId: args.channel_id, from: args.from, full: args.full, limit: args.limit, since: args.since, text: args.text, threadTs: args.thread_ts }, ctx.mcpReq.signal)
       : await this.client.getChannelHistory({ before: args.before, channelId: args.channel_id, cursor: args.cursor, from: args.from, full: args.full, limit: args.limit, since: args.since, text: args.text, threads: args.threads }, ctx.mcpReq.signal);
     return this.structured({ ...result, matches: result.matches ?? 0, type: args.type });
-  }
-
-  /**
-   * Handles share file tool requests
-   *
-   * @private
-   * @param {object} args - Tool arguments
-   * @param {ServerContext} ctx - Request context
-   * @returns {Promise<object>} Tool response with text and structured content
-   */
-  private async handleShareFile(args: Input<'shareFile'>, ctx: ServerContext) {
-    const result = await this.client.shareFile(
-      {
-        channelId: args.channel_id,
-        fileId: args.file_id,
-        name: args.name,
-        path: args.path,
-        text: this.getMarkdown(await this.getSigned(args.text, this.getAuthor(args.uuid))),
-        threadTs: args.thread_ts
-      },
-      ctx.mcpReq.signal
-    );
-    this.setLeaveStep(args.text, this.getAuthor(args.uuid));
-    const thread = result.threadTs ?? result.ts;
-    if (thread) {
-      await this.inbox?.setThread(Signature.getSignature(args.text) ?? this.getAuthor(args.uuid), result.channel, thread);
-    }
-    return this.structured(result);
   }
 
   /**
@@ -1689,7 +1675,6 @@ export class Mcp {
     tools.reply_to_thread = server.registerTool('reply_to_thread', this.tool.replyToThread(), this.guard('reply_to_thread', this.handleReplyToThread.bind(this)));
     tools.schedule_message = server.registerTool('schedule_message', this.tool.scheduleMessage(), this.guard('schedule_message', this.handleScheduleMessage.bind(this)));
     tools.search = server.registerTool('search', this.tool.search(), this.guard('search', this.handleSearch.bind(this)));
-    tools.share_file = server.registerTool('share_file', this.tool.shareFile(), this.guard('share_file', this.handleShareFile.bind(this)));
     tools.status = server.registerTool('status', this.tool.status(), this.guard('status', (args: Input<'status'>, ctx: ServerContext) => this.handleStatus(tools, args, ctx)));
     tools.update = server.registerTool('update', this.tool.update(), this.guard('update', this.handleUpdate.bind(this)));
     if (this.inbox) {

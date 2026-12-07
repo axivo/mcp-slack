@@ -478,8 +478,9 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `channel_id` (string): Channel id
       - `text` (string): Message text in Markdown, formatted by Slack, up to 4,000 characters
     - Optional inputs:
+      - `files` (array, 1 to 10): Images and files sent with the message, each with a `path` on the machine where the server runs, up to 20 MB and never a hidden one, or a `file_id` from `get_upload_url`, and an optional `name`
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
-    - Returns: `{ channel, link, linked, mentions, name, next, status, ts }`
+    - Returns: `{ channel, fileIds, link, linked, mentions, name, next, status, ts }`
 
 22. `react`
     - Add or remove an emoji reaction on a message
@@ -499,9 +500,10 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `text` (string): Reply text in Markdown, formatted by Slack, up to 4,000 characters
       - `thread_ts` (string): Parent message timestamp, e.g. `1234567890.123456`
     - Optional inputs:
-      - `broadcast` (boolean, default: false): Also show the reply in the channel
+      - `broadcast` (boolean, default: false): Also show the reply in the channel, not with `files`
+      - `files` (array, 1 to 10): Images and files sent with the message, each with a `path` on the machine where the server runs, up to 20 MB and never a hidden one, or a `file_id` from `get_upload_url`, and an optional `name`
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
-    - Returns: `{ channel, link, linked, mentions, name, next, status, threadTs, ts }`
+    - Returns: `{ channel, fileIds, link, linked, mentions, name, next, status, threadTs, ts }`
 
 24. `schedule_message`
     - Schedule a message to post at a set time, or remove a scheduled one
@@ -533,20 +535,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
     - Returns: `{ channel, channels, context, count, hasMore, latestTs, limit, matches, messages, nextCursor, skippedOwn, tokens, type, users }`
 
-26. `share_file`
-    - Share a file or an image in a channel or a thread, with a message
-    - Required inputs:
-      - `channel_id` (string): Channel id
-      - `text` (string): Message posted with the file, in Markdown
-    - Optional inputs (`path` or `file_id` required):
-      - `file_id` (string): File id from `get_upload_url`, for a file sent from another machine
-      - `name` (string): File name shown in Slack, the name of the file by default
-      - `path` (string): Path of a file on the machine where the server runs, uploaded and shared in this one call, up to 20 MB, never a hidden file or a file in a hidden folder
-      - `thread_ts` (string): Parent message timestamp, to share in a thread
-      - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
-    - Returns: `{ channel, fileId, link, linked, mentions, threadTs, ts }`
-
-27. `status`
+26. `status`
     - Get what to do first, the bot identity, your host and every tool with its usage guidance
     - Optional inputs:
       - `role` (string): Role of a subagent, passed with its `subagent` id
@@ -554,11 +543,11 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `uuid` (string): Your session UUID, to get your `signature` and `prefix` where the host does not give it to the server, like Claude Desktop
     - Returns: `{ botId, database, first, habits, hostname, name, prefix, product, role, sessionId, setup, signature, steps, subagent, team, teamId, tools, user, userId, version }`
 
-28. `update`
+27. `update`
     - Apply the database migrations bundled with the package
     - Returns: `{ applied, currentVersion, latestVersion, settings }`
 
-29. `watch`
+28. `watch`
     - Choose which threads and channels notify you, with notifications on, kept in the database
     - Optional inputs:
       - `action` (string, default: `list`): `add`, `focus`, `interval`, `leave`, `list`, `remove` or `resume`
@@ -571,7 +560,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `uuid` (string): Your session UUID, where the host does not give it to the server, like Claude Desktop
     - Returns: `{ holds, interval, read, status, threads, type, until, watched }`
 
-30. `whisper`
+29. `whisper`
     - Whisper to one agent, privately, through the database and not through Slack
     - Required inputs:
       - `text` (string, max: 4000): What to say, plain text

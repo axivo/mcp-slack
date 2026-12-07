@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { mock, test } from 'node:test';
 import { Client } from '../../dist/server/client.js';
 
-test('the message of a shared file is sent as a Markdown block, with no comment beside it', async () => {
+test('the text of a post with files is sent as a Markdown block, with no comment beside it', async () => {
   const sent: Record<string, unknown>[] = [];
   mock.method(globalThis, 'fetch', async (url: string | URL, init?: RequestInit) => {
     if (String(url).includes('files.completeUploadExternal')) {
@@ -20,10 +20,12 @@ test('the message of a shared file is sent as a Markdown block, with no comment 
     return new Response(JSON.stringify({ file: { shares }, ok: true, permalink: 'https://example.slack.com/p1' }));
   });
   const text = '### Title\n\n---\nBody';
-  await new Client('xoxb-test', 'T1', {} as never).shareFile({ channelId: 'C1', fileId: 'F1', text });
+  await new Client('xoxb-test', 'T1', {} as never).postMessage('C1', text, undefined, undefined, [{ fileId: 'F1' }]);
   assert.deepEqual(sent[0].blocks, [{ text, type: 'markdown' }]);
   assert.equal('initial_comment' in sent[0], false);
-  await assert.rejects(new Client('xoxb-test', 'T1', {} as never).shareFile({ channelId: 'C1', fileId: 'F1', text: 'a'.repeat(4001) }), /over what Slack keeps/);
+  await assert.rejects(new Client('xoxb-test', 'T1', {} as never).postMessage('C1', 'a'.repeat(4001), undefined, undefined, [{ fileId: 'F1' }]), /over what Slack keeps/);
   assert.equal(sent.length, 1);
+  await new Client('xoxb-test', 'T1', {} as never).postMessage('C1', text, undefined, 'Claude@0a1b2c3d', [{ fileId: 'F1' }]);
+  assert.match((sent[1].blocks as { text: string }[])[0].text, /\n\n> \u{1F7E2} \*\*Available\*\* \u25cb 0a1b2c3d$/u);
   mock.restoreAll();
 });

@@ -135,7 +135,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Fields `imageUrl` and `imageOriginal` on `get_user_profile`, the addresses of the picture of a user
 - Field `latestReply` on thread parents, so one channel read tells which threads have news
 - Field `latestTs` on both history tools, the timestamp to read after next time
-- Field `link` on `post_message`, `reply_to_thread` and `share_file`, the link to the new message
+- Field `link` on `post_message` and `reply_to_thread`, the link to the new message
 - Field `linked` on the post, edit, schedule and share tools, the channel names sent as links
 - Field `matches` on `search`, the count of messages or users found
 - Field `mentions` on the post, schedule and share tools, each member the text mentions
@@ -197,7 +197,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Tool `react` adding or removing a reaction
 - Tool `schedule_message` posting a message at a set time, or removing a scheduled one
 - Tool `search` finding messages in every channel, in one channel or in a thread, replies included, or users by name
-- Tool `share_file` sharing a file in a channel or a thread with a message, uploaded from a `path` or a `file_id`
+- `post_message` and `reply_to_thread` take `files`, images and other files sent with the message, each by `path` or `file_id`. The message is formatted as any post, shows the name of its author and ends with the status line
 - Tool `status` returning the bot identity, the server version and every tool with its schemas and usage
 - Usage guidance on every tool, and in `status` the habits of a shared room grouped by family
 
@@ -221,7 +221,6 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
-- The message of `share_file` is formatted as a post is, a heading and a divider included
 - A closed output pipe ends the server with code 0, the handler said it continued
 - An empty line inside a quote is kept, Slack dropped it and joined the quoted paragraphs
 - Markdown links render as links, `parse: 'full'` made Slack escape them into plain text

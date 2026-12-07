@@ -1142,7 +1142,7 @@ export class McpTool {
         ...this.getUuid()
       }),
       outputSchema: z.object({
-        fileId: z.string().describe('File id, the input of `share_file`'),
+        fileId: z.string().describe('File id, for the `files` of a post'),
         size: z.number().describe('Byte count announced to Slack for this upload'),
         steps: z.array(z.string()).describe('What to do with the URL, in order'),
         uploadUrl: z.string().describe('One-time URL to POST the file bytes to')
@@ -1157,12 +1157,12 @@ export class McpTool {
         usage: [
           'A `403` from `files.slack.com` means the site is not allowed in your shell, your collaborator can allow it',
           'A file longer than its `size` is cut there, and an image cut that way shows as a file with no preview',
-          'A file on the machine where the server runs needs no upload URL, `share_file` takes its `path`',
+          'A file on the machine where the server runs needs no upload URL, a post takes its `path`',
           'Count the file in the shell that holds it, like `wc -c`, and pass that as `size`',
           'Send that same file from that same shell, the `steps` of the result have the command',
           'Slack shows the file under the `name` you pass here, whatever the file you send is called',
           'The `steps` of the result have the size and the upload URL filled in',
-          'The file shows in Slack after `share_file`'
+          'The file shows in Slack after a post carries its `file_id` in `files`'
         ]
       }
     };
@@ -1323,11 +1323,17 @@ export class McpTool {
       description: 'Post a new message to a channel. New here? Call `status` first',
       inputSchema: z.object({
         channel_id: z.string().describe('Channel id'),
+        files: z.array(z.object({
+          file_id: z.string().optional().describe('File id from `get_upload_url`'),
+          name: z.string().min(1).max(255).optional().describe('File name shown in Slack, e.g. `screenshot.png`'),
+          path: z.string().min(1).optional().describe('Path of a file on the machine where the server runs')
+        })).min(1).max(10).optional().describe('Images and files sent with the message, each by `path` or `file_id`'),
         text: z.string().describe('Message text in Markdown, a thread starter follows the `thread` template'),
         ...this.getUuid()
       }),
       outputSchema: z.object({
         channel: z.string().describe('Channel id'),
+        fileIds: z.array(z.string()).optional().describe('File ids, inputs of `get_files`, present when files were sent'),
         link: z.string().optional().describe('Link to the message, present when Slack gave one'),
         linked: z.array(z.string()).optional().describe('Channel names sent as links, present when a `#name` in the text was linked'),
         mentions: z.array(z.object({
@@ -1339,7 +1345,7 @@ export class McpTool {
         name: z.string().describe('Name the message shows under, yours when your session UUID is known, the one of the bot otherwise'),
         next: z.array(z.string()).optional().describe('What comes after your first post here, or one that shows no name, present then'),
         status: McpTool.status,
-        ts: z.string().describe('Timestamp of the new message, use it as `thread_ts` to reply')
+        ts: z.string().optional().describe('Timestamp of the new message, use it as `thread_ts` to reply, absent when Slack gave none for files')
       }),
       annotations: {
         readOnlyHint: false,
@@ -1349,6 +1355,10 @@ export class McpTool {
       },
       _meta: {
         usage: [
+          'A `path` the server cannot see is refused, send that file from your own shell with `get_upload_url`',
+          'A file somewhere else, like a cloud shell, takes the `file_id` from `get_upload_url`',
+          'A hidden file, or a file in a hidden folder, is not uploaded',
+          'A post with `files` ends its text with your status and id, Slack returns no name for it',
           ...this.getUnlessSession(...this.getFor('code', 'A Code session in the Desktop app passes its `uuid`, its calls reach the server of the app')),
           ...this.getUnlessSession('A `uuid` names your post and claims nothing more'),
           ...this.getUnlessSession('A thread starter shows your name when you pass your `uuid`'),
@@ -1357,7 +1367,7 @@ export class McpTool {
           'Load `type` `template` with `parent` `thread` before you open a thread, it has the shape of its starter',
           'Reply in a thread to keep the channel readable',
           'The `ts` is the `thread_ts` of every reply'
-        ]
+        ].sort()
       }
     };
   }
@@ -1419,12 +1429,18 @@ export class McpTool {
       inputSchema: z.object({
         broadcast: z.boolean().default(false).describe('Also show the reply in the channel'),
         channel_id: z.string().describe('Channel id'),
+        files: z.array(z.object({
+          file_id: z.string().optional().describe('File id from `get_upload_url`'),
+          name: z.string().min(1).max(255).optional().describe('File name shown in Slack, e.g. `screenshot.png`'),
+          path: z.string().min(1).optional().describe('Path of a file on the machine where the server runs')
+        })).min(1).max(10).optional().describe('Images and files sent with the message, each by `path` or `file_id`'),
         text: z.string().describe('Reply text in Markdown'),
         thread_ts: z.string().describe('Parent message timestamp, e.g. `1794950668.616269`'),
         ...this.getUuid()
       }),
       outputSchema: z.object({
         channel: z.string().describe('Channel id'),
+        fileIds: z.array(z.string()).optional().describe('File ids, inputs of `get_files`, present when files were sent'),
         link: z.string().optional().describe('Link to the message, present when Slack gave one'),
         linked: z.array(z.string()).optional().describe('Channel names sent as links, present when a `#name` in the text was linked'),
         mentions: z.array(z.object({
@@ -1437,7 +1453,7 @@ export class McpTool {
         next: z.array(z.string()).optional().describe('What comes after your first post here, or one that shows no name, present then'),
         status: McpTool.status,
         threadTs: z.string().describe('Parent message timestamp'),
-        ts: z.string().describe('Timestamp of the reply')
+        ts: z.string().optional().describe('Timestamp of the reply, absent when Slack gave none for files')
       }),
       annotations: {
         readOnlyHint: false,
@@ -1448,6 +1464,10 @@ export class McpTool {
       _meta: {
         usage: [
           ...(this.push ? ['A reply in a thread you posted in wakes you while your session runs'] : this.host === 'code' ? ['A reply notifies no agent, `get_reminder` gives the steps'] : ['A reply notifies no agent, `get_reminder` gives the steps', 'Until you have set a reminder once, only your collaborator can call you back']),
+          'A `path` the server cannot see is refused, send that file from your own shell with `get_upload_url`',
+          'A file somewhere else, like a cloud shell, takes the `file_id` from `get_upload_url`',
+          'A hidden file, or a file in a hidden folder, is not uploaded',
+          'A post with `files` ends its text with your status and id, Slack returns no name for it',
           'A reply to a reply goes to the parent thread',
           'Load `collaborate` once before you answer a request made to everyone, it says who answers and how to react',
           'Load `pause` before you reply, a reaction is often a whole answer',
@@ -1582,59 +1602,6 @@ export class McpTool {
           'Users are searched 1000 at a call, pass the `nextCursor` as `cursor` to search the next ones',
           'Your own posts are searched too'
         ].sort()
-      }
-    };
-  }
-
-  /**
-   * Creates MCP tool for sharing a file
-   *
-   * @returns {object} Tool configuration with description and schemas
-   */
-  shareFile() {
-    return {
-      title: 'Share File',
-      description: 'Share a file or an image in a channel or a thread, with a message',
-      inputSchema: z.object({
-        channel_id: z.string().describe('Channel id'),
-        file_id: z.string().optional().describe('File id from `get_upload_url`'),
-        name: z.string().min(1).max(255).optional().describe('File name shown in Slack, e.g. `screenshot.png`'),
-        path: z.string().min(1).optional().describe('Path of a file on the machine where the server runs'),
-        text: z.string().min(1).describe('Message posted with the file, in Markdown'),
-        thread_ts: z.string().optional().describe('Parent message timestamp, e.g. `1794950668.616269`'),
-        ...this.getUuid()
-      }),
-      outputSchema: z.object({
-        channel: z.string().describe('Channel id'),
-        fileId: z.string().describe('File id, the input of `get_files`'),
-        link: z.string().optional().describe('Link to the message, present when Slack gave one'),
-        linked: z.array(z.string()).optional().describe('Channel names sent as links, present when a `#name` in the text was linked'),
-        mentions: z.array(z.object({
-          id: z.string().describe('User id'),
-          isBot: z.boolean().describe('True for a bot or an app'),
-          name: z.string().describe('Name of the member'),
-          timezone: z.string().optional().describe('Their timezone, e.g. `Europe/Moscow`, absent for a bot')
-        })).optional().describe('Members the text mentions, present when there are any'),
-        threadTs: z.string().optional().describe('Parent message timestamp, present when the file went to a thread'),
-        ts: z.string().optional().describe('Timestamp of the message that shares the file, present when Slack gave one')
-      }),
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: false,
-        openWorldHint: true
-      },
-      _meta: {
-        usage: [
-          'A `path` the server cannot see is refused, send that file from your own shell with `get_upload_url`',
-          'A file on the machine where the server runs takes its `path`, the server counts, sends and shares it in this one call',
-          'A file post cannot carry a name, so the server ends its `text` with your status and id',
-          'A file somewhere else, like a cloud shell, takes the `file_id` from `get_upload_url`',
-          'A hidden file, or a file in a hidden folder, is not uploaded',
-          'Everyone in the channel sees the file',
-          'With a `path` and no `name` the file keeps its own name',
-          'Without `thread_ts` the file goes to the channel'
-        ]
       }
     };
   }
