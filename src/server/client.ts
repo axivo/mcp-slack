@@ -185,7 +185,7 @@ type CanvasContentResult = {
  */
 type DatabaseStatistics = {
   agents: number;
-  events: number;
+  calendar: number;
   memories: number;
   nodes: number;
   procedures: number;
@@ -3020,7 +3020,7 @@ export class Client {
    * holds of each kind. Creates nothing, and waits 2 seconds at most for a
    * connection, so `status` stays quick at the start of a session. A database,
    * schema or tracking table that is missing is version 0, for `update` to
-   * make. A database that cannot be reached is an error, as in `mcp-ccp`.
+   * make. A schema behind this package keeps its version and gives no counts. A database that cannot be reached is an error, as in `mcp-ccp`.
    *
    * @returns {Promise<DatabaseSnapshot>} Versions, and the counts when there is a schema
    * @throws {Error} When the database cannot be reached, with the host and port and without the password
@@ -3031,18 +3031,23 @@ export class Client {
     const sql = this.connect(settings.name, true, Client.statusTimeoutSeconds);
     try {
       const schemaVersion = await this.getCurrentVersion(sql);
-      const [statistics] = await sql<DatabaseStatistics[]>`
+      const rows = await sql<DatabaseStatistics[]>`
         select
           (select count(*)::int from agent) as agents,
-          (select count(*)::int from calendar) as events,
+          (select count(*)::int from calendar) as calendar,
           (select count(*)::int from memory) as memories,
           (select count(*)::int from node) as nodes,
           (select count(distinct parent)::int from observation where type = 'instruction' and is_active) as procedures,
           (select count(*)::int from reaction where is_active) as reactions,
           (select count(*)::int from status where is_active) as statuses,
           (select count(*)::int from template where is_active) as templates
-      `;
-      return { latestVersion, schemaVersion, statistics };
+      `.catch((error: unknown) => {
+        if ((error as { code?: string }).code !== '42P01') {
+          throw error;
+        }
+        return [];
+      });
+      return { latestVersion, schemaVersion, ...(rows[0] ? { statistics: rows[0] } : {}) };
     } catch (error) {
       const code = (error as { code?: string }).code;
       if (code === '3D000' || code === '42P01') {

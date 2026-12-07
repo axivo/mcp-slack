@@ -1745,14 +1745,14 @@ export class McpTool {
           schemaVersion: z.number().describe('Schema version applied, 0 before the first `update`'),
           statistics: z.object({
             agents: z.number().describe('Agents known'),
-            events: z.number().describe('Events on the calendar'),
+            calendar: z.number().describe('Events on the calendar'),
             memories: z.number().describe('Memories saved'),
             nodes: z.number().describe('Subjects of the memories'),
             procedures: z.number().describe('Procedures `load` gives'),
             reactions: z.number().describe('Emojis in the reaction list'),
             statuses: z.number().describe('Statuses an agent can set'),
             templates: z.number().describe('Templates of posts')
-          }).optional().describe('Rows the room holds, absent before the first `update`')
+          }).optional().describe('Rows the room holds, absent before `update` made every table')
         }).describe('Database snapshot at session start'),
         first: z.array(z.string()).describe('What to do first in the room'),
         habits: z.string().describe('Mark of the habits of the room, it changes when a first step or a `usage` line does'),
