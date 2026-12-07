@@ -32,6 +32,26 @@ export class Time {
   }
 
   /**
+   * Gets the first day on which a zone has another offset than now
+   *
+   * @static
+   * @param {string} timezone - IANA timezone (e.g., 'America/Toronto')
+   * @param {Date} now - Day to count from
+   * @returns {string | undefined} That day as `YYYY-MM-DD`, `undefined` for a zone whose clocks do not change within a year
+   */
+  static getClockChange(timezone: string, now: Date): string | undefined {
+    const offset = (date: Date): string | undefined => Time.toLocal(date, timezone)?.slice(-6);
+    const current = offset(now);
+    for (let day = 1; day <= 366; day++) {
+      const later = new Date(now.getTime() + day * 86400000);
+      if (offset(later) !== current) {
+        return Time.toLocal(later, timezone)?.slice(0, 10);
+      }
+    }
+    return undefined;
+  }
+
+  /**
    * Returns whether the given timezone is currently in daylight saving time
    *
    * Compares the offset of January 1 against July 1 of the current year.

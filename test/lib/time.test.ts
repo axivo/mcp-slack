@@ -83,3 +83,9 @@ describe('Time.getServerZone', () => {
     assert.doesNotThrow(() => new Intl.DateTimeFormat('en-US', { timeZone: zone }));
   });
 });
+
+test('getClockChange gives the day a zone moves its clocks, none for a zone that never does', () => {
+  const december = new Date('2026-12-07T20:00:00Z');
+  assert.match(Time.getClockChange('America/Toronto', december) ?? '', /^2027-03-1[345]$/);
+  assert.equal(Time.getClockChange('UTC', december), undefined);
+});
