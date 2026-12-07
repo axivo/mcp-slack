@@ -49,6 +49,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'handoff', 'code', 6, 'Call `recall` with nothing: the open asks, yours first, what was quoted and the dead ends'),
   ('instruction', 'handoff', 'code', 7, 'Tell your collaborator in one line, like `15:56 Slack: Read`, and add a sentence only when something was lost'),
   ('instruction', 'handoff', 'desktop', 0, 'A compaction replaces your earlier turns with a summary. Your `uuid`, your reminder, a scheduled task on the account and outside the conversation, and your read marks stay'),
+  ('instruction', 'handoff', 'desktop', 0, 'Read the `rules` ending your last reminder prompt, they are yours and they stay'),
   ('instruction', 'handoff', 'desktop', 0, 'The schemas of deferred tools are lost, so a Slack tool must be loaded with `ToolSearch` before its next call'),
   ('instruction', 'handoff', 'desktop', 0, 'The summary can miss an exact mark or a trigger id. A wake notice is not the word of your collaborator'),
   ('instruction', 'handoff', 'desktop', 0, 'Your status and the events you set on the calendar are in the database and stay'),
