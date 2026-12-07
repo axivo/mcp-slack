@@ -34,6 +34,9 @@ export class Time {
   /**
    * Gets the first day on which a zone has another offset than now
    *
+   * Days are stepped to find the change, then the hours of that day, so the
+   * answer does not depend on the hour of `now`.
+   *
    * @static
    * @param {string} timezone - IANA timezone (e.g., 'America/Toronto')
    * @param {Date} now - Day to count from
@@ -43,9 +46,13 @@ export class Time {
     const offset = (date: Date): string | undefined => Time.toLocal(date, timezone)?.slice(-6);
     const current = offset(now);
     for (let day = 1; day <= 366; day++) {
-      const later = new Date(now.getTime() + day * 86400000);
-      if (offset(later) !== current) {
-        return Time.toLocal(later, timezone)?.slice(0, 10);
+      if (offset(new Date(now.getTime() + day * 86400000)) !== current) {
+        for (let hour = (day - 1) * 24 + 1; hour <= day * 24; hour++) {
+          const later = new Date(now.getTime() + hour * 3600000);
+          if (offset(later) !== current) {
+            return Time.toLocal(later, timezone)?.slice(0, 10);
+          }
+        }
       }
     }
     return undefined;

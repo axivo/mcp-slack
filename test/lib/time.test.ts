@@ -88,4 +88,7 @@ test('getClockChange gives the day a zone moves its clocks, none for a zone that
   const december = new Date('2026-12-07T20:00:00Z');
   assert.match(Time.getClockChange('America/Toronto', december) ?? '', /^2027-03-1[345]$/);
   assert.equal(Time.getClockChange('UTC', december), undefined);
+  for (const hour of ['00:00', '09:00', '21:30', '23:59']) {
+    assert.equal(Time.getClockChange('Europe/Bucharest', new Date(`2026-12-07T${hour}:00Z`)), '2027-03-28', hour);
+  }
 });

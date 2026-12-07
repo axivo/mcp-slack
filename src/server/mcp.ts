@@ -619,7 +619,7 @@ export class Mcp {
     const offset = Time.toLocal(new Date(), timezone)?.slice(-6);
     const change = Time.getClockChange(timezone, new Date());
     const clock = host === 'desktop'
-      ? `Your collaborator's local time is the \`${timezone}\` zone, \`${offset}\` from UTC${change ? ` until the clocks change around ${change}` : ''}: the \`fire_at\` of your next reminder comes in UTC, shift it by that, no shell is needed.${change ? ' From that day, call \`get_reminder\` again.' : ''}`
+      ? `Your collaborator's local time is the \`${timezone}\` zone, \`${offset}\` from UTC${change ? ` until the clocks change on ${change}` : ''}: the \`fire_at\` of your next reminder comes in UTC, shift it by that, no shell is needed.${change ? ' From that day, call \`get_reminder\` again.' : ''}`
       : `Your collaborator's local time is the \`${timezone}\` zone: get it from \`TZ=${timezone} date\` in Bash, not from the clock of your shell.`;
     const plan = `every ${args.interval} minutes${end ? ` until ${end}` : ''}`;
     const who = `Your session UUID is \`${sessionId}\`, your posts go out as \`${identity.name}\`, and a part for you starts with \`${identity.prefix}\``;
