@@ -81,7 +81,7 @@ export class Mcp {
   private loaded = false;
   private machineId: string | undefined;
   private procedures: ProcedureRow[] | undefined;
-  private chatShown = new Map<string, number>();
+  private chatShown: Map<string, number> = new Map();
   private push: boolean;
   private reactions: Awaited<ReturnType<Client['getReactions']>> = [];
   private rowFailed = false;
