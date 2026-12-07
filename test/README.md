@@ -30,6 +30,7 @@ The helpers of `src/lib/`, which need no database and no Slack:
 | ------------------- | ----------------------------------------------------------------------- |
 | `calendar.test.ts`  | An event is checked, its note cleaned, and an alarm says how late it is |
 | `database.test.ts`  | A database error says what happened and what to do, others are left     |
+| `failure.test.ts`   | A call Slack did not answer says whether it may have gone through       |
 | `memory.test.ts`    | An owner and a quote are checked, a title is cut, a long answer fits    |
 | `habits.test.ts`    | Two marks of the habits are compared, lines added and removed by tool   |
 | `message.test.ts`   | A whisper is framed, an author left out of a read, readers of a post    |

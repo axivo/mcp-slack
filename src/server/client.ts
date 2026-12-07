@@ -20,6 +20,7 @@ import postgres, { type Sql, type TransactionSql } from 'postgres';
 import { Attachment } from '../lib/attachment.js';
 import { Calendar, type CalendarEvent } from '../lib/calendar.js';
 import { Database, type DatabaseAddress } from '../lib/database.js';
+import { Failure } from '../lib/failure.js';
 import type { HabitsSnapshot } from '../lib/habits.js';
 import { Memory, type MemoryKind, type MemoryPeer, type MemoryRow, type MemoryState } from '../lib/memory.js';
 import { RichText, type SlackBlock } from '../lib/richText.js';
@@ -863,6 +864,7 @@ export class Client {
   private static readonly maxUsers = 200;
   private static readonly memoryOwnerDays = 7;
   private static readonly memoryRows = 100;
+  private static readonly nameRefusals = ['invalid_arguments', 'invalid_username', 'missing_scope', 'not_allowed_token_type'];
   private static readonly rateLimitRequests = 60;
   private static readonly rateLimitWindowMs = 60000;
   private static readonly requestTimeoutMs = 10000;
@@ -973,14 +975,18 @@ export class Client {
   /**
    * Throws a failure that a second try without the name would not mend
    *
+   * Only an answer that refuses the request as it was made is tried again. A
+   * failure on the side of Slack may have posted the message already, so a
+   * second try would post it twice.
+   *
    * @private
    * @param {unknown} error - Failure of a request that carried a name
    * @returns {void}
-   * @throws {unknown} The failure, unless Slack refused the request itself
+   * @throws {unknown} The failure, unless Slack refused the name
    */
   private checkRefused(error: unknown): void {
     const code = (error as { code?: string }).code;
-    if (!code || ['http', 'not_json', 'rate_limited', ...Client.inputCodes].includes(code)) {
+    if (!code || !Client.nameRefusals.includes(code)) {
       throw error;
     }
   }
@@ -2143,7 +2149,13 @@ export class Client {
     } else {
       init.body = JSON.stringify(params);
     }
-    const response = await fetch(url, init);
+    const writes = method === 'POST';
+    const response = await fetch(url, init).catch((error: unknown) => {
+      if (signal?.aborted) {
+        throw error;
+      }
+      throw this.getCoded(new Error(Failure.getUnanswered(endpoint, error, writes), { cause: error }), 'unreachable');
+    });
     const limited = (): Error => {
       const seconds = Number(response.headers.get('retry-after'));
       const wait = Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds) : Client.rateLimitWindowMs / 1000;
@@ -2152,7 +2164,7 @@ export class Client {
     };
     if (!response.ok) {
       await response.body?.cancel().catch(() => undefined);
-      throw response.status === 429 ? limited() : this.getCoded(new Error(`Slack '${endpoint}' answered HTTP ${response.status}`), 'http');
+      throw response.status === 429 ? limited() : this.getCoded(new Error(Failure.getStatus(endpoint, response.status, writes)), 'http');
     }
     let data: T;
     try {
@@ -2169,7 +2181,7 @@ export class Client {
         return this.request<T>(endpoint, method, params, signal);
       }
       if (!Object.hasOwn(Client.hints, code)) {
-        throw this.getCoded(new Error(`Slack '${endpoint}' failed: ${code}`), code);
+        throw this.getCoded(new Error(Failure.getAnswered(endpoint, code, writes, (data as { needed?: string }).needed) ?? `Slack '${endpoint}' failed: ${code}`), code);
       }
       const message = `${Client.hints[code]} (Slack '${endpoint}': ${code})`;
       throw this.getCoded(Client.inputCodes.includes(code) ? new TypeError(message) : new Error(message), code);
