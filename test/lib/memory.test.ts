@@ -38,6 +38,13 @@ describe('Memory', () => {
     assert.throws(() => Memory.checkQuote('  ', 'Sure'), TypeError);
   });
 
+  test('tells a waking agent of its asks and the free ones, and of no others', () => {
+    const viewer = 'Claude@1a2b3c4d';
+    const other = { ...row, owner: 'Claude@5e6f7a8b' };
+    assert.equal(Memory.getAsks([row, { ...row, owner: undefined }, { ...other, ownerLeft: true }, other], viewer), "Open asks: 1 yours, 2 nobody's, `recall` shows them");
+    assert.equal(Memory.getAsks([other, { ...row, state: 'done' as const }], viewer), undefined);
+  });
+
   test('searches for any word only when there are several', () => {
     assert.equal(Memory.getAnyWord('mention notify'), 'mention or notify');
     assert.equal(Memory.getAnyWord('mention'), undefined);

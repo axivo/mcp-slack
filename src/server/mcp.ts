@@ -246,6 +246,29 @@ export class Mcp {
   }
 
   /**
+   * Gets the line of the asks that wait for an agent, for `status`
+   *
+   * Only where the room memory is, which needs the notifications. A database
+   * that cannot be read gives no line, `status` answers all the same.
+   *
+   * @private
+   * @param {string} [sessionId] - Session UUID of the caller
+   * @returns {Promise<string | undefined>} The line, `undefined` when nothing waits
+   */
+  private async getOpenAsks(sessionId?: string): Promise<string | undefined> {
+    if (!this.inbox || !sessionId) {
+      return undefined;
+    }
+    const viewer = `Claude@${sessionId.slice(0, 8)}`;
+    try {
+      return Memory.getAsks(await this.client.getMemories({ viewer }), viewer);
+    } catch (error) {
+      console.error('Open asks not read:', error instanceof Error ? error.message : error);
+      return undefined;
+    }
+  }
+
+  /**
    * Names who a post is from, and what it shows under
    *
    * An agent shows as `Claude@<id>`, a subagent as its role and id, each
@@ -1600,7 +1623,8 @@ export class Mcp {
     const version = await this.client.getDatabaseVersion();
     const database = { database: { latest: this.client.getLatest(), ...(version === undefined ? {} : { version }) } };
     const unheard = this.client.getUnheard();
-    return this.structured({ ...(unheard ? { setup: unheard } : {}), ...database, first: this.tool.getFirstSteps(args.subagent !== undefined), habits: this.habits, hostname: this.client.getComputer().name, ...identity, product: this.host, ...status, tools: this.getToolDefinitions(tools) }, true);
+    const asks = args.subagent === undefined ? await this.getOpenAsks(sessionId) : undefined;
+    return this.structured({ ...(asks ? { asks } : {}), ...(unheard ? { setup: unheard } : {}), ...database, first: this.tool.getFirstSteps(args.subagent !== undefined), habits: this.habits, hostname: this.client.getComputer().name, ...identity, product: this.host, ...status, tools: this.getToolDefinitions(tools) }, true);
   }
 
   /**

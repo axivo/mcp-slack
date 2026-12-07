@@ -1732,6 +1732,7 @@ export class McpTool {
         ...this.getUuid('Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, e.g. `70fd2cb3-eae0-4b6e-a7d9-b85bef5e7692`')
       }),
       outputSchema: z.object({
+        asks: z.string().optional().describe('Open asks that are yours or nobody\'s, present only when there are any'),
         botId: z.string().optional().describe('Bot id of the token, absent while `setup` is present'),
         database: z.object({
           latest: z.number().describe('Highest schema version bundled with this package'),

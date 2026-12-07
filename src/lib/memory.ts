@@ -107,6 +107,21 @@ export class Memory {
   }
 
   /**
+   * Gets the line that says which asks wait for an agent that wakes
+   *
+   * @param {MemoryRow[]} rows - What `recall` with no filter reads
+   * @param {string} viewer - Reader prefix of the agent
+   * @returns {string | undefined} One line, `undefined` when no open ask is theirs or free
+   */
+  static getAsks(rows: MemoryRow[], viewer: string): string | undefined {
+    const open = rows.filter((row) => row.kind === 'ask' && row.state !== 'done' && row.state !== 'withdrawn');
+    const mine = open.filter((row) => row.owner === viewer).length;
+    const free = open.filter((row) => !row.owner || row.ownerLeft).length;
+    const parts = [...(mine ? [`${mine} yours`] : []), ...(free ? [`${free} nobody's`] : [])];
+    return parts.length ? `Open asks: ${parts.join(', ')}, \`recall\` shows them` : undefined;
+  }
+
+  /**
    * Gets a search for any word of a text, to try when no memory holds them all
    *
    * @param {string} text - Words searched for

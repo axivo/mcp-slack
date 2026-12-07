@@ -574,7 +574,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `role` (string): Role of a subagent, passed with its `subagent` id
       - `subagent` (string): Id of a subagent, the 8 characters its agent gave it
       - `uuid` (string): Your session UUID, to get your `name` and `prefix` where the host does not give it to the server, like Claude Desktop
-    - Returns: `{ botId, database, first, habits, hostname, name, prefix, product, role, sessionId, setup, steps, subagent, team, teamId, tools, user, userId, version }`
+    - Returns: `{ asks, botId, database, first, habits, hostname, name, prefix, product, role, sessionId, setup, steps, subagent, team, teamId, tools, user, userId, version }`
 
 29. `update`
     - Apply the database migrations bundled with the package
