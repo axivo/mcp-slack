@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import postgres, { type Sql, type TransactionSql } from 'postgres';
 import { Attachment } from '../lib/attachment.js';
 import { Calendar, type CalendarEvent } from '../lib/calendar.js';
+import { Database, type DatabaseAddress } from '../lib/database.js';
 import type { HabitsSnapshot } from '../lib/habits.js';
 import { Memory, type MemoryKind, type MemoryPeer, type MemoryRow, type MemoryState } from '../lib/memory.js';
 import { RichText, type SlackBlock } from '../lib/richText.js';
@@ -869,7 +870,6 @@ export class Client {
   private static readonly shareDelayMs = 1000;
   private static readonly settingTimeoutMs = 5000;
   private static readonly statusTimeoutSeconds = 2;
-  private static readonly unreachable = ['CONNECT_TIMEOUT', 'CONNECTION_CLOSED', 'CONNECTION_DESTROYED', 'CONNECTION_ENDED', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH', 'ENETUNREACH', 'ENOTFOUND', 'ETIMEDOUT'];
   private static readonly uuidPattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
   /**
@@ -2995,6 +2995,16 @@ export class Client {
   }
 
   /**
+   * Gets where the database is
+   *
+   * @returns {DatabaseAddress} Host and port, with no password
+   */
+  getAddress(): DatabaseAddress {
+    const { host, port } = this.config.getDatabase();
+    return { host, port };
+  }
+
+  /**
    * Gets the context window of a session, from the settings file
    *
    * @returns {number} Context window size in tokens
@@ -3038,7 +3048,7 @@ export class Client {
       if (code === '3D000' || code === '42P01') {
         return { latestVersion, schemaVersion: 0 };
       }
-      if (code && Client.unreachable.includes(code)) {
+      if (code && Database.unreachable.includes(code)) {
         throw new Error(`The database at ${settings.host}:${settings.port} is not reachable (${code}), start it or check the settings file`, { cause: error });
       }
       throw error;
@@ -4068,7 +4078,7 @@ export class Client {
       const asked = !environment[name] || Settings.isSecret(name);
       const skipped = asked && unreachable !== undefined;
       const answer = asked ? (unreachable ?? (await this.getSetting(name))) : undefined;
-      if (answer && 'failed' in answer && (answer.failed === 'no connection' || Client.unreachable.includes(answer.failed))) {
+      if (answer && 'failed' in answer && (answer.failed === 'no connection' || Database.unreachable.includes(answer.failed))) {
         unreachable = answer;
       }
       rows[name] = Settings.resolve(name, environment[name], answer);
@@ -4878,7 +4888,7 @@ export class Client {
       }
     } catch (error) {
       const code = (error as { code?: string }).code;
-      if (code && Client.unreachable.includes(code)) {
+      if (code && Database.unreachable.includes(code)) {
         throw new Error(`The database at ${settings.host}:${settings.port} is not reachable (${code}), start it or check the settings file`, { cause: error });
       }
       if (code === '42501') {

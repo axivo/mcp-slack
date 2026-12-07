@@ -90,6 +90,7 @@ type Store = Pick<Client, 'claimAlarms' | 'claimWhispers' | 'getAgentId' | 'getA
  * @class Inbox
  */
 export class Inbox {
+  private unsaved?: unknown;
   private failures = new Map<string, number>();
   private ids = new Map<string, string>();
   private intervalMs: number;
@@ -627,6 +628,17 @@ export class Inbox {
   }
 
   /**
+   * Gives the last save of a read mark or a followed thread that failed, once
+   *
+   * @returns {unknown} What was thrown, `undefined` when nothing failed since it was last asked
+   */
+  takeUnsaved(): unknown {
+    const failed = this.unsaved;
+    this.unsaved = undefined;
+    return failed;
+  }
+
+  /**
    * Records that an agent read a thread or a channel up to a message
    *
    * The table moves a mark forward only. A timestamp ahead of now is not
@@ -677,6 +689,7 @@ export class Inbox {
         this.wake();
       }
     } catch (error) {
+      this.unsaved = error;
       console.error('Read mark not saved:', error instanceof Error ? error.message : error);
     }
     return undefined;
@@ -701,6 +714,7 @@ export class Inbox {
         await this.store.setFollows(id, { add: [{ key: `${channelId}:${threadTs}`, kind: 'followed' }], marks: {}, remove: [] });
       }
     } catch (error) {
+      this.unsaved = error;
       console.error('Thread not followed:', error instanceof Error ? error.message : error);
     }
   }

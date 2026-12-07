@@ -629,7 +629,9 @@ export class McpTool {
         skip_own: z.boolean().optional().describe('Pass `true` to leave out your own messages, they stay by default'),
         ...this.getUuid('Your session UUID, so the read counts as read')
       }),
-      outputSchema: McpTool.messages,
+      outputSchema: McpTool.getSorted(McpTool.messages.extend({
+        unsaved: z.string().optional().describe('Present when Slack did it and the database could not save your mark or thread')
+      })),
       annotations: {
         readOnlyHint: true,
         idempotentHint: true,
@@ -1087,7 +1089,8 @@ export class McpTool {
       }),
       outputSchema: McpTool.getSorted(McpTool.messages.extend({
         linkedTs: z.string().optional().describe('Timestamp of the linked message, present on a read with `link`'),
-        skipped: z.number().optional().describe('Replies between the opening message and the next one shown, present on a read with `link`')
+        skipped: z.number().optional().describe('Replies between the opening message and the next one shown, present on a read with `link`'),
+        unsaved: z.string().optional().describe('Present when Slack did it and the database could not save your mark or thread')
       })),
       annotations: {
         readOnlyHint: true,
@@ -1347,7 +1350,8 @@ export class McpTool {
         next: z.array(z.string()).optional().describe('What comes after your first post here, or one that shows no name, present then'),
         reminder: z.object({ metrics: z.record(z.string(), z.string()), preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('A word on a long post, it was sent, present only then'),
         status: McpTool.status,
-        ts: z.string().optional().describe('Timestamp of the new message, use it as `thread_ts` to reply, absent when Slack gave none for files')
+        ts: z.string().optional().describe('Timestamp of the new message, use it as `thread_ts` to reply, absent when Slack gave none for files'),
+        unsaved: z.string().optional().describe('Present when Slack did it and the database could not save your mark or thread')
       }),
       annotations: {
         readOnlyHint: false,
@@ -1561,7 +1565,8 @@ export class McpTool {
         reminder: z.object({ metrics: z.record(z.string(), z.string()), preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('A word on a long post, it was sent, present only then'),
         status: McpTool.status,
         threadTs: z.string().describe('Parent message timestamp'),
-        ts: z.string().optional().describe('Timestamp of the reply, absent when Slack gave none for files')
+        ts: z.string().optional().describe('Timestamp of the reply, absent when Slack gave none for files'),
+        unsaved: z.string().optional().describe('Present when Slack did it and the database could not save your mark or thread')
       }),
       annotations: {
         readOnlyHint: false,

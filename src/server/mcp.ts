@@ -14,6 +14,7 @@ import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { z } from 'zod';
 import { Calendar } from '../lib/calendar.js';
+import { Database } from '../lib/database.js';
 import { Habits, type HabitsSnapshot } from '../lib/habits.js';
 import { Memory } from '../lib/memory.js';
 import { Message } from '../lib/message.js';
@@ -95,6 +96,7 @@ export class Mcp {
   private static readonly linkedReplies = 5;
   private static readonly longPostChars = 800;
   private static readonly recallChars = 6000;
+  private static readonly writeTools = new Set(['edit_calendar', 'remember', 'update', 'watch', 'whisper']);
   private static readonly maxNameChars = 80;
   private static readonly maxReadFiles = 10;
   private static readonly maxReminderThreads = 5;
@@ -243,6 +245,24 @@ export class Mcp {
       'With a reminder already reading this thread, there is nothing to do',
       ...(named ? [] : ['Your post shows no name, \`get_agent_profile\` gives the steps to your \`uuid\`'])
     ].sort()];
+  }
+
+  /**
+   * Says what a call did in Slack and could not save, if anything
+   *
+   * A post or a read stands when the database fails, so the result says what
+   * was left unsaved in place of an error.
+   *
+   * @private
+   * @returns {{ unsaved?: string }} The problem, left out when everything was saved
+   */
+  private getUnsaved(): { unsaved?: string } {
+    const failed = this.inbox?.takeUnsaved();
+    if (!failed) {
+      return {};
+    }
+    const problem = Database.getProblem(failed, this.client.getAddress(), true) ?? (failed instanceof Error ? failed.message : String(failed));
+    return { unsaved: `Done in Slack, but your read mark or followed thread was not saved. ${problem}` };
   }
 
   /**
@@ -852,6 +872,10 @@ export class Mcp {
       try {
         return await handler(...args);
       } catch (error) {
+        const problem = Database.getProblem(error, this.client.getAddress(), Mcp.writeTools.has(name));
+        if (problem) {
+          throw new Error(problem, { cause: error });
+        }
         const label = Reminders.getLabel((error as { code?: string }).code ?? '');
         if (label && error instanceof Error) {
           throw new Error(`${error.message}\n\n${Reminders.getText(await this.getReminderOf(label))}`, { cause: error });
@@ -1174,7 +1198,7 @@ export class Mcp {
   private async handleGetChannelHistory(args: Input<'getChannelHistory'>, ctx: ServerContext) {
     const result = await this.client.getChannelHistory({ before: args.before, channelId: args.channel_id, limit: args.limit, since: args.since }, ctx.mcpReq.signal);
     const left = args.before ? undefined : await this.inbox?.setRead(result.channel, result.latestTs, undefined, args.uuid?.slice(0, 8), args.since);
-    return this.getReadResult({ ...this.getWithoutOwn(result, args.skip_own, args.uuid), ...(await this.getLeftReminder(left)), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
+    return this.getReadResult({ ...this.getWithoutOwn(result, args.skip_own, args.uuid), ...(await this.getLeftReminder(left)), ...this.getUnsaved(), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
   }
 
   /**
@@ -1298,7 +1322,7 @@ export class Mcp {
     }
     const result = await this.client.getThreadHistory({ channelId: args.channel_id, limit: args.limit ?? Mcp.threadReplies, since: args.since, threadTs: args.thread_ts }, ctx.mcpReq.signal);
     const left = await this.inbox?.setRead(result.channel, result.latestTs, args.thread_ts, args.uuid?.slice(0, 8), args.since);
-    return this.getReadResult({ ...this.getWithoutOwn(result, args.skip_own, args.uuid), ...(await this.getLeftReminder(left)), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
+    return this.getReadResult({ ...this.getWithoutOwn(result, args.skip_own, args.uuid), ...(await this.getLeftReminder(left)), ...this.getUnsaved(), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
   }
 
   /**
@@ -1405,7 +1429,7 @@ export class Mcp {
       await this.inbox?.setThread(author, result.channel, result.ts);
     }
     const next = [...(arrived && result.ts ? this.getArrivalSteps(result.channel, result.ts, true) : []), ...(author ? [] : ['Pass your `uuid` to show your name above your post'])];
-    return this.structured({ ...result, ...(await this.getLongReminder(args.text)), status: await this.inbox?.getStatus(), ...(next.length ? { next } : {}) });
+    return this.structured({ ...result, ...(await this.getLongReminder(args.text)), ...this.getUnsaved(), status: await this.inbox?.getStatus(), ...(next.length ? { next } : {}) });
   }
 
   /**
@@ -1532,7 +1556,7 @@ export class Mcp {
     this.setLeaveStep(author);
     await this.inbox?.setThread(author, result.channel, result.threadTs ?? args.thread_ts);
     const next = [...(arrived ? this.getArrivalSteps(result.channel, result.threadTs ?? args.thread_ts, arrived === 'named') : [])];
-    return this.structured({ ...result, ...(await this.getLongReminder(args.text)), status: await this.inbox?.getStatus(), ...(next.length ? { next } : {}) });
+    return this.structured({ ...result, ...(await this.getLongReminder(args.text)), ...this.getUnsaved(), status: await this.inbox?.getStatus(), ...(next.length ? { next } : {}) });
   }
 
   /**

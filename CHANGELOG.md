@@ -10,6 +10,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Added
 
 - Any 8 character id of an agent in a post names it, plain, bold, in backticks or in a mention, and the word `everyone` makes a post `for you` where an agent already listens
+- Every tool says what the database met: unreachable with its host and port, or the database's own words, and a post or a read that could not save its mark says so in `unsaved`
 - `status` gives a snapshot of the database, its versions and row counts, and fails when it cannot be reached. `recall` and `remember` need no app token
 - `status` says how many open asks are yours or nobody's, and the `handoff` procedure calls `recall`
 - A room memory: `remember` saves a decision, an ask, a reason or a dead end with its source, `recall` gives what stands, with the open asks first
