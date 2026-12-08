@@ -902,26 +902,6 @@ export class Client {
   }
 
   /**
-   * Gets a timezone the runtime knows
-   *
-   * Slack gives the timezone of a member, and may give none or one the
-   * runtime does not know. Both fall back to UTC.
-   *
-   * @private
-   * @static
-   * @param {string} [timezone] - IANA timezone, e.g. `America/Toronto`
-   * @returns {string} The timezone, or `UTC`
-   */
-  private static getZone(timezone?: string): string {
-    try {
-      Intl.DateTimeFormat('en-US', { timeZone: timezone || 'UTC' });
-      return timezone || 'UTC';
-    } catch {
-      return 'UTC';
-    }
-  }
-
-  /**
    * Applies one bundled file in its own transaction
    *
    * A versioned file inserts its own row into `platform_migrations`. For a
@@ -2061,6 +2041,26 @@ export class Client {
   }
 
   /**
+   * Gets a timezone the runtime knows
+   *
+   * Slack gives the timezone of a member, and may give none or one the
+   * runtime does not know. Both fall back to UTC.
+   *
+   * @private
+   * @static
+   * @param {string} [timezone] - IANA timezone, e.g. `America/Toronto`
+   * @returns {string} The timezone, or `UTC`
+   */
+  private static getZone(timezone?: string): string {
+    try {
+      Intl.DateTimeFormat('en-US', { timeZone: timezone || 'UTC' });
+      return timezone || 'UTC';
+    } catch {
+      return 'UTC';
+    }
+  }
+
+  /**
    * Says whether an agent follows a thread because it posted there
    *
    * @private
@@ -2302,6 +2302,32 @@ export class Client {
   }
 
   /**
+   * Writes one setting through `set_setting`
+   *
+   * Nothing the function says is passed on, since it was given the value.
+   *
+   * @private
+   * @param {string} name - Setting name
+   * @param {string} value - Value to save
+   * @returns {Promise<string | undefined>} Why it was not saved, `undefined` when it was
+   */
+  private async setSetting(name: string, value: string): Promise<string | undefined> {
+    try {
+      await this.getKept()`select set_setting(${name}, ${value}, ${Settings.isSecret(name)})`;
+      return undefined;
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      if (code === '42501') {
+        return 'it needs the database administrator';
+      }
+      if (code === '42883') {
+        return 'the database has no setting functions, its schema is older than this package';
+      }
+      return code ? `the database said ${code}` : 'there is no connection to the database';
+    }
+  }
+
+  /**
    * Gets the row of a source, made when it is not there
    *
    * @private
@@ -2341,32 +2367,6 @@ export class Client {
       `;
     } catch (error) {
       console.error('Name of a file post not saved:', error instanceof Error ? error.message : error);
-    }
-  }
-
-  /**
-   * Writes one setting through `set_setting`
-   *
-   * Nothing the function says is passed on, since it was given the value.
-   *
-   * @private
-   * @param {string} name - Setting name
-   * @param {string} value - Value to save
-   * @returns {Promise<string | undefined>} Why it was not saved, `undefined` when it was
-   */
-  private async setSetting(name: string, value: string): Promise<string | undefined> {
-    try {
-      await this.getKept()`select set_setting(${name}, ${value}, ${Settings.isSecret(name)})`;
-      return undefined;
-    } catch (error) {
-      const code = (error as { code?: string }).code;
-      if (code === '42501') {
-        return 'it needs the database administrator';
-      }
-      if (code === '42883') {
-        return 'the database has no setting functions, its schema is older than this package';
-      }
-      return code ? `the database said ${code}` : 'there is no connection to the database';
     }
   }
 
@@ -2491,6 +2491,18 @@ export class Client {
   }
 
   /**
+   * Deletes a whole canvas
+   *
+   * @param {string} canvasId - Canvas id
+   * @param {AbortSignal} [signal] - Cancellation signal
+   * @returns {Promise<CanvasResult>} Id of the canvas
+   */
+  async deleteCanvas(canvasId: string, signal?: AbortSignal): Promise<CanvasResult> {
+    await this.request<SlackResponse>('canvases.delete', 'POST', { canvas_id: canvasId }, signal);
+    return { canvasId };
+  }
+
+  /**
    * Detects the active session UUID from the server environment
    *
    * Reads `CLAUDE_CODE_SESSION_ID`, which Claude Code sets for every server
@@ -2502,18 +2514,6 @@ export class Client {
   detectSessionId(): string {
     const fromEnv = process.env.CLAUDE_CODE_SESSION_ID ?? '';
     return Client.uuidPattern.test(fromEnv) ? fromEnv.toLowerCase() : '';
-  }
-
-  /**
-   * Deletes a whole canvas
-   *
-   * @param {string} canvasId - Canvas id
-   * @param {AbortSignal} [signal] - Cancellation signal
-   * @returns {Promise<CanvasResult>} Id of the canvas
-   */
-  async deleteCanvas(canvasId: string, signal?: AbortSignal): Promise<CanvasResult> {
-    await this.request<SlackResponse>('canvases.delete', 'POST', { canvas_id: canvasId }, signal);
-    return { canvasId };
   }
 
   /**
@@ -2568,6 +2568,16 @@ export class Client {
   }
 
   /**
+   * Gets where the database is
+   *
+   * @returns {DatabaseAddress} Host and port, with no password
+   */
+  getAddress(): DatabaseAddress {
+    const { host, port } = this.config.getDatabase();
+    return { host, port };
+  }
+
+  /**
    * Finds the session UUID of an agent known by its first 8 characters
    *
    * The name of a post carries 8 characters, the rows are kept by the whole
@@ -2580,6 +2590,46 @@ export class Client {
   async getAgentId(short: string): Promise<string | undefined> {
     const rows = await this.getKept()<{ id: string }[]>`select id from agent where short = ${short} and type = 'agent' order by seen_at desc limit 1`;
     return rows[0]?.id;
+  }
+
+  /**
+   * Reads the agents every server wrote, the ones seen last first
+   *
+   * One connection for the call, closed when it returns. It waits 2 seconds
+   * at most for the connection, so a tool call is not held by a database that
+   * is down. A row not written for `maxAgentDays` is left out of the list, and
+   * the hourly cleanup deletes one not seen for 30 days.
+   *
+   * @returns {Promise<AgentRow[]>} Rows of the `agent` table, `maxAgents` at most
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async getAgents(): Promise<AgentRow[]> {
+    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+    try {
+      const rows = await sql<{ product: 'code' | 'desktop'; id: string; seen_at: Date; left_step: string | null; hostname: string | null; machine_id: string; name: string | null; owner: string | null; socket: string | null; status: string | null; end_at: Date | null; version: string | null }[]>`
+        select product, id, seen_at, left_step, hostname, machine_id, name, owner, socket, status, end_at, version
+        from agent
+        where type = 'agent' and product is not null and machine_id is not null and seen_at > now() - make_interval(days => ${Client.maxAgentDays})
+        order by seen_at desc
+        limit ${Client.maxAgents}
+      `;
+      return rows.map((row) => ({
+        product: row.product,
+        id: row.id,
+        ...(row.left_step ? { left: true } : {}),
+        hostname: row.hostname ?? '',
+        machineId: row.machine_id,
+        ...(row.name ? { name: row.name } : {}),
+        owner: row.owner ?? '',
+        seen: row.seen_at.toISOString(),
+        ...(row.socket ? { socket: row.socket } : {}),
+        ...(row.status ? { status: row.status } : {}),
+        ...(row.end_at ? { until: row.end_at.toISOString() } : {}),
+        ...(row.version ? { version: row.version } : {})
+      }));
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
   }
 
   /**
@@ -2627,46 +2677,6 @@ export class Client {
   }
 
   /**
-   * Reads the agents every server wrote, the ones seen last first
-   *
-   * One connection for the call, closed when it returns. It waits 2 seconds
-   * at most for the connection, so a tool call is not held by a database that
-   * is down. A row not written for `maxAgentDays` is left out of the list, and
-   * the hourly cleanup deletes one not seen for 30 days.
-   *
-   * @returns {Promise<AgentRow[]>} Rows of the `agent` table, `maxAgents` at most
-   * @throws {Error} When the database cannot be reached or the schema is missing
-   */
-  async getAgents(): Promise<AgentRow[]> {
-    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
-    try {
-      const rows = await sql<{ product: 'code' | 'desktop'; id: string; seen_at: Date; left_step: string | null; hostname: string | null; machine_id: string; name: string | null; owner: string | null; socket: string | null; status: string | null; end_at: Date | null; version: string | null }[]>`
-        select product, id, seen_at, left_step, hostname, machine_id, name, owner, socket, status, end_at, version
-        from agent
-        where type = 'agent' and product is not null and machine_id is not null and seen_at > now() - make_interval(days => ${Client.maxAgentDays})
-        order by seen_at desc
-        limit ${Client.maxAgents}
-      `;
-      return rows.map((row) => ({
-        product: row.product,
-        id: row.id,
-        ...(row.left_step ? { left: true } : {}),
-        hostname: row.hostname ?? '',
-        machineId: row.machine_id,
-        ...(row.name ? { name: row.name } : {}),
-        owner: row.owner ?? '',
-        seen: row.seen_at.toISOString(),
-        ...(row.socket ? { socket: row.socket } : {}),
-        ...(row.status ? { status: row.status } : {}),
-        ...(row.end_at ? { until: row.end_at.toISOString() } : {}),
-        ...(row.version ? { version: row.version } : {})
-      }));
-    } finally {
-      await sql.end({ timeout: 5 });
-    }
-  }
-
-  /**
    * Gives the app token to connect with, read again at each call
    *
    * The database wins when it holds one, so a replaced token is taken up.
@@ -2686,18 +2696,6 @@ export class Client {
     }
     this.appToken = row.value;
     return row.value;
-  }
-
-  /**
-   * Gets the role a subagent of a session was given
-   *
-   * @param {string} sessionId - Session UUID of its agent
-   * @param {string} subagent - Id of the subagent
-   * @returns {Promise<string | undefined>} Role, `undefined` when no such subagent is known
-   */
-  async getRole(sessionId: string, subagent: string): Promise<string | undefined> {
-    const rows = await this.getKept()<{ role: string | null }[]>`select role from agent where short = ${subagent} and parent = ${sessionId}::uuid and type = 'subagent' limit 1`;
-    return rows[0]?.role ?? undefined;
   }
 
   /**
@@ -2751,6 +2749,17 @@ export class Client {
       return undefined;
     }
     return cursor ? undefined : 'named';
+  }
+
+  /**
+   * Gets the user id of the bot the server posts as
+   *
+   * A post that mentions it calls every agent of the room.
+   *
+   * @returns {Promise<string | undefined>} User id, `undefined` when Slack gives none
+   */
+  async getBotUserId(): Promise<string | undefined> {
+    return (await this.request<SlackResponse & { user_id?: string }>('auth.test', 'POST', {})).user_id;
   }
 
   /**
@@ -3065,16 +3074,6 @@ export class Client {
   }
 
   /**
-   * Gets where the database is
-   *
-   * @returns {DatabaseAddress} Host and port, with no password
-   */
-  getAddress(): DatabaseAddress {
-    const { host, port } = this.config.getDatabase();
-    return { host, port };
-  }
-
-  /**
    * Gets the context window of a session, from the settings file
    *
    * @returns {number} Context window size in tokens
@@ -3369,51 +3368,6 @@ export class Client {
   }
 
   /**
-   * Reads the memories shipped with the server that fit what is asked
-   *
-   * With no filter only the greeting comes, to an agent known for less than
-   * `newcomerDays`, with `about` those of that
-   * subject, with `text` the three closest ones that hold any of its words,
-   * those whose subjects hold one before those that only say it.
-   * They have no kind, state or author, so a filter on one of those finds none.
-   *
-   * @param {MemoryFilter} filter - What `recall` was asked
-   * @param {string} session - Session UUID of who asks
-   * @returns {Promise<{ about: string[]; summary: string }[]>} Shipped memories, 3 at most for a `text`
-   * @throws {Error} When the database cannot be reached or the schema is missing
-   */
-  async getWelcome(filter: MemoryFilter, session: string): Promise<{ about: string[]; summary: string }[]> {
-    if (filter.by || filter.kind || filter.state) {
-      return [];
-    }
-    const sql = this.getKept();
-    const words = filter.text ? Memory.getAnyWord(filter.text) ?? filter.text : null;
-    const about = filter.about ?? null;
-    const greeting = !words && !about;
-    const rows = await sql<{ about: string[]; body: string; named: boolean }[]>`
-      select about, body, ${words !== null} and to_tsvector('english', array_to_string(about, ' ')) @@ websearch_to_tsquery('english', ${words ?? ''}) as named from welcome
-      where (not ${greeting} or (name = 'welcome' and not exists (select 1 from agent a where a.id = ${session} and a.created_at < now() - make_interval(days => ${Client.newcomerDays}))))
-        and (${about}::text is null or lower(${about}) = any(about))
-        and (${words}::text is null or to_tsvector('english', body || ' ' || array_to_string(about, ' ')) @@ websearch_to_tsquery('english', ${words ?? ''}))
-      order by named desc, ts_rank(to_tsvector('english', array_to_string(about, ' ')), websearch_to_tsquery('english', ${words ?? ''})) desc, name
-      limit 3
-    `;
-    return rows.filter((row) => row.named === rows[0].named).map((row) => ({ about: row.about, summary: row.body }));
-  }
-
-  /**
-   * Tells whether an agent is in its first `newcomerDays`
-   *
-   * @param {string} session - Session UUID of the agent
-   * @returns {Promise<boolean>} True for an agent known for less, or not known yet
-   * @throws {Error} When the database cannot be reached or the schema is missing
-   */
-  async isNewcomer(session: string): Promise<boolean> {
-    const rows = await this.getKept()`select 1 from agent a where a.id = ${session} and a.created_at < now() - make_interval(days => ${Client.newcomerDays})`;
-    return rows.length === 0;
-  }
-
-  /**
    * Reads the post that is the source of a memory, with who wrote it and the title of its thread
    *
    * A post that an app sent from the account of a collaborator is not their own
@@ -3453,22 +3407,6 @@ export class Client {
       title: Memory.getTitle(first.text),
       ts: target.ts
     };
-  }
-
-  /**
-   * Gets the subjects whose name holds a word of a miss
-   *
-   * @param {string} words - Subject or text that found nothing
-   * @returns {Promise<string[]>} Names, 5 at most
-   * @throws {Error} When the database cannot be reached or the schema is missing
-   */
-  async getNearNodes(words: string): Promise<string[]> {
-    const patterns = words.split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 2).map((word) => `%${word}%`);
-    if (patterns.length === 0) {
-      return [];
-    }
-    const rows = await this.getKept()<{ name: string }[]>`select name from node where team_id = ${this.teamId} and name ilike any(${patterns}::text[]) order by name limit 5`;
-    return rows.map((row) => row.name);
   }
 
   /**
@@ -3613,6 +3551,22 @@ export class Client {
   }
 
   /**
+   * Gets the subjects whose name holds a word of a miss
+   *
+   * @param {string} words - Subject or text that found nothing
+   * @returns {Promise<string[]>} Names, 5 at most
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async getNearNodes(words: string): Promise<string[]> {
+    const patterns = words.split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 2).map((word) => `%${word}%`);
+    if (patterns.length === 0) {
+      return [];
+    }
+    const rows = await this.getKept()<{ name: string }[]>`select name from node where team_id = ${this.teamId} and name ilike any(${patterns}::text[]) order by name limit 5`;
+    return rows.map((row) => row.name);
+  }
+
+  /**
    * Reads the news of an agent, the events it has not read yet
    *
    * An event is news for an agent when it names the agent or is in a thread
@@ -3705,27 +3659,6 @@ export class Client {
   }
 
   /**
-   * Reads the templates of the posts that have a shape
-   *
-   * Read when an agent loads one, and never part of the `habits` mark, so a
-   * change of a template asks nothing of the agents.
-   *
-   * @returns {Promise<TemplateRow[]>} Active rows by name, `maxObservations` at most
-   * @throws {Error} When the database cannot be reached or the schema is missing
-   */
-  async getTemplates(): Promise<TemplateRow[]> {
-    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
-    try {
-      const rows = await sql<{ body: string; id: string }[]>`
-        select id, body from template where is_active order by id limit ${Client.maxObservations}
-      `;
-      return rows.map((row) => ({ body: row.body, id: row.id }));
-    } finally {
-      await sql.end({ timeout: 5 });
-    }
-  }
-
-  /**
    * Reads the emojis the room uses and what each says
    *
    * A vocabulary and not a gate: `react` takes any emoji. A row with `lock`
@@ -3745,6 +3678,18 @@ export class Client {
     } finally {
       await sql.end({ timeout: 5 });
     }
+  }
+
+  /**
+   * Gets the role a subagent of a session was given
+   *
+   * @param {string} sessionId - Session UUID of its agent
+   * @param {string} subagent - Id of the subagent
+   * @returns {Promise<string | undefined>} Role, `undefined` when no such subagent is known
+   */
+  async getRole(sessionId: string, subagent: string): Promise<string | undefined> {
+    const rows = await this.getKept()<{ role: string | null }[]>`select role from agent where short = ${subagent} and parent = ${sessionId}::uuid and type = 'subagent' limit 1`;
+    return rows[0]?.role ?? undefined;
   }
 
   /**
@@ -3900,6 +3845,27 @@ export class Client {
   }
 
   /**
+   * Reads the templates of the posts that have a shape
+   *
+   * Read when an agent loads one, and never part of the `habits` mark, so a
+   * change of a template asks nothing of the agents.
+   *
+   * @returns {Promise<TemplateRow[]>} Active rows by name, `maxObservations` at most
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async getTemplates(): Promise<TemplateRow[]> {
+    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+    try {
+      const rows = await sql<{ body: string; id: string }[]>`
+        select id, body from template where is_active order by id limit ${Client.maxObservations}
+      `;
+      return rows.map((row) => ({ body: row.body, id: row.id }));
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }
+
+  /**
    * Reads the messages of a thread, in the order they were posted
    *
    * The thread is fetched page by page and trimmed here, so a long thread
@@ -4038,17 +4004,6 @@ export class Client {
   }
 
   /**
-   * Gets the user id of the bot the server posts as
-   *
-   * A post that mentions it calls every agent of the room.
-   *
-   * @returns {Promise<string | undefined>} User id, `undefined` when Slack gives none
-   */
-  async getBotUserId(): Promise<string | undefined> {
-    return (await this.request<SlackResponse & { user_id?: string }>('auth.test', 'POST', {})).user_id;
-  }
-
-  /**
    * Gets the name a user or a bot shows under
    *
    * @param {string} userId - User id
@@ -4140,6 +4095,39 @@ export class Client {
   }
 
   /**
+   * Reads the memories shipped with the server that fit what is asked
+   *
+   * With no filter only the greeting comes, to an agent known for less than
+   * `newcomerDays`, with `about` those of that
+   * subject, with `text` the three closest ones that hold any of its words,
+   * those whose subjects hold one before those that only say it.
+   * They have no kind, state or author, so a filter on one of those finds none.
+   *
+   * @param {MemoryFilter} filter - What `recall` was asked
+   * @param {string} session - Session UUID of who asks
+   * @returns {Promise<{ about: string[]; summary: string }[]>} Shipped memories, 3 at most for a `text`
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async getWelcome(filter: MemoryFilter, session: string): Promise<{ about: string[]; summary: string }[]> {
+    if (filter.by || filter.kind || filter.state) {
+      return [];
+    }
+    const sql = this.getKept();
+    const words = filter.text ? Memory.getAnyWord(filter.text) ?? filter.text : null;
+    const about = filter.about ?? null;
+    const greeting = !words && !about;
+    const rows = await sql<{ about: string[]; body: string; named: boolean }[]>`
+      select about, body, ${words !== null} and to_tsvector('english', array_to_string(about, ' ')) @@ websearch_to_tsquery('english', ${words ?? ''}) as named from welcome
+      where (not ${greeting} or (name = 'welcome' and not exists (select 1 from agent a where a.id = ${session} and a.created_at < now() - make_interval(days => ${Client.newcomerDays}))))
+        and (${about}::text is null or lower(${about}) = any(about))
+        and (${words}::text is null or to_tsvector('english', body || ' ' || array_to_string(about, ' ')) @@ websearch_to_tsquery('english', ${words ?? ''}))
+      order by named desc, ts_rank(to_tsvector('english', array_to_string(about, ' ')), websearch_to_tsquery('english', ${words ?? ''})) desc, name
+      limit 3
+    `;
+    return rows.filter((row) => row.named === rows[0].named).map((row) => ({ about: row.about, summary: row.body }));
+  }
+
+  /**
    * Saves the shared settings found in an environment
    *
    * `Settings.getImport` decides for each name, so a token the database
@@ -4159,6 +4147,18 @@ export class Client {
       lines.push(failed ? `${name}: not saved, ${failed}` : choice.line);
     }
     return lines;
+  }
+
+  /**
+   * Tells whether an agent is in its first `newcomerDays`
+   *
+   * @param {string} session - Session UUID of the agent
+   * @returns {Promise<boolean>} True for an agent known for less, or not known yet
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async isNewcomer(session: string): Promise<boolean> {
+    const rows = await this.getKept()`select 1 from agent a where a.id = ${session} and a.created_at < now() - make_interval(days => ${Client.newcomerDays})`;
+    return rows.length === 0;
   }
 
   /**
@@ -4597,29 +4597,28 @@ export class Client {
   }
 
   /**
-   * Writes the pointer of a message for the other computers, and notifies them
+   * Gives an open ask to someone, or closes it with what shows it is done
    *
-   * The insert and the notification are one transaction, so nobody is told
-   * of a row that was not written. A message already there, from a Slack
-   * retry or another computer, is left as it is and nobody is notified.
-   *
-   * @param {string} teamId - Workspace of the app
-   * @param {EventRow} row - Where the message is, who wrote it and who it names
+   * @param {number} id - Memory of the ask
+   * @param {{ owner?: string; savedBy: string; source?: MemorySource }} change - Who takes it, or the proof that closes it and who saves it
    * @returns {Promise<void>}
+   * @throws {TypeError} When no open ask has the id
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
-  async setEvent(teamId: string, row: EventRow): Promise<void> {
-    await this.getKept().begin(async (tx) => {
-      const written = await tx<{ seq: string }[]>`
-        insert into event (team_id, channel_id, ts, thread_ts, sender, sender_name, author, to_names)
-        values (${teamId}, ${row.channel}, ${row.ts}, ${row.threadTs ?? null}, ${row.from ?? null}, ${row.name ?? null}, ${row.author ?? null}, ${row.to}::text[])
-        on conflict (channel_id, ts) do nothing
-        returning seq
-      `;
-      if (written[0]) {
-        await tx`select pg_notify(${Client.eventChannel}, ${String(written[0].seq)})`;
-      }
-    });
+  async setAsk(id: number, change: { owner?: string; savedBy: string; source?: MemorySource }): Promise<void> {
+    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+    try {
+      await sql.begin(async (tx) => {
+        const done = change.source
+          ? await tx`update memory set proof = ${await this.setSource(tx, change.source)}, closed_by = ${change.savedBy}, closed_at = now(), updated_at = now() where id = ${id} and team_id = ${this.teamId} and kind = 'ask' and proof is null and withdrawn_at is null returning id`
+          : await tx`update memory set owner = ${change.owner ?? change.savedBy}, updated_at = now() where id = ${id} and team_id = ${this.teamId} and kind = 'ask' and proof is null and withdrawn_at is null returning id`;
+        if (done.length === 0) {
+          throw new TypeError(`No open ask has the id ${id}, \`recall\` gives them`);
+        }
+      });
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
   }
 
   /**
@@ -4663,115 +4662,29 @@ export class Client {
   }
 
   /**
-   * Stores a memory with its source and the subjects it is about
+   * Writes the pointer of a message for the other computers, and notifies them
    *
-   * @param {MemoryEntry} entry - Memory, already checked
-   * @returns {Promise<number>} Id of the memory
-   * @throws {TypeError} When the memory it replaces is not known, or is replaced already
-   * @throws {Error} When the database cannot be reached or the schema is missing
-   */
-  async setMemory(entry: MemoryEntry): Promise<number> {
-    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
-    try {
-      return await sql.begin(async (tx) => {
-        if (entry.replaces) {
-          const known = await tx<{ kind: MemoryKind }[]>`select kind from memory where withdrawn_at is null and id = ${entry.replaces} and team_id = ${this.teamId}`;
-          if (known.length === 0) {
-            throw new TypeError(`No standing memory has the id ${entry.replaces}, a withdrawn one is not replaced, \`recall\` gives them`);
-          }
-          if (known[0].kind === 'ask' && entry.kind !== 'ask') {
-            throw new TypeError(`Memory ${entry.replaces} is an ask, correct it with another \`ask\`, or \`close\` it`);
-          }
-          const taken = await tx<{ id: string }[]>`select id from memory where replaces = ${entry.replaces} and withdrawn_at is null`;
-          if (taken.length > 0) {
-            throw new TypeError(`Memory ${entry.replaces} is replaced by ${taken[0].id} already, replace that one`);
-          }
-        }
-        const source = await this.setSource(tx, entry.source);
-        const made = await tx<{ id: string }[]>`
-          insert into memory (team_id, kind, body, quote, author, peer, saved_by, owner, source, replaces)
-          values (${this.teamId}, ${entry.kind}, ${entry.statement}, ${entry.quote ?? null}, ${entry.author}, ${entry.peer}, ${entry.savedBy}, ${entry.owner ?? null}, ${source}, ${entry.replaces ?? null})
-          returning id
-        `;
-        for (const name of entry.about) {
-          await tx`insert into node (team_id, name) values (${this.teamId}, ${name}) on conflict do nothing`;
-          await tx`
-            insert into memory_node (memory, node)
-            select ${made[0].id}, id from node where team_id = ${this.teamId} and lower(name) = lower(${name})
-            on conflict do nothing
-          `;
-        }
-        return Number(made[0].id);
-      });
-    } catch (error) {
-      if ((error as { constraint_name?: string }).constraint_name === 'idx_memory_replaces') {
-        throw new TypeError(`Memory ${entry.replaces} was replaced just now, \`recall\` gives the one to replace`);
-      }
-      throw error;
-    } finally {
-      await sql.end({ timeout: 5 });
-    }
-  }
-
-  /**
-   * Gives an open ask to someone, or closes it with what shows it is done
+   * The insert and the notification are one transaction, so nobody is told
+   * of a row that was not written. A message already there, from a Slack
+   * retry or another computer, is left as it is and nobody is notified.
    *
-   * @param {number} id - Memory of the ask
-   * @param {{ owner?: string; savedBy: string; source?: MemorySource }} change - Who takes it, or the proof that closes it and who saves it
+   * @param {string} teamId - Workspace of the app
+   * @param {EventRow} row - Where the message is, who wrote it and who it names
    * @returns {Promise<void>}
-   * @throws {TypeError} When no open ask has the id
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
-  async setAsk(id: number, change: { owner?: string; savedBy: string; source?: MemorySource }): Promise<void> {
-    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
-    try {
-      await sql.begin(async (tx) => {
-        const done = change.source
-          ? await tx`update memory set proof = ${await this.setSource(tx, change.source)}, closed_by = ${change.savedBy}, closed_at = now(), updated_at = now() where id = ${id} and team_id = ${this.teamId} and kind = 'ask' and proof is null and withdrawn_at is null returning id`
-          : await tx`update memory set owner = ${change.owner ?? change.savedBy}, updated_at = now() where id = ${id} and team_id = ${this.teamId} and kind = 'ask' and proof is null and withdrawn_at is null returning id`;
-        if (done.length === 0) {
-          throw new TypeError(`No open ask has the id ${id}, \`recall\` gives them`);
-        }
-      });
-    } finally {
-      await sql.end({ timeout: 5 });
-    }
-  }
-
-  /**
-   * Withdraws a memory, by the agent that saved it, or by any once it has left
-   *
-   * An agent not seen for `memoryOwnerDays` has left, as for the owner of an
-   * ask. The row stays, marked with who withdrew it, and what it had replaced
-   * stands again. A memory in the middle of a chain stays: withdrawing it would
-   * free the one before for a second correction, beside the one after it.
-   *
-   * @param {number} id - Memory to withdraw
-   * @param {string} by - Reader prefix of the agent that asks
-   * @returns {Promise<void>}
-   * @throws {TypeError} When no standing memory the agent may withdraw has the id
-   * @throws {Error} When the database cannot be reached or the schema is missing
-   */
-  async setWithdrawn(id: number, by: string): Promise<void> {
-    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
-    try {
-      const done = await sql`
-        update memory m set withdrawn_at = now(), withdrawn_by = ${by}, updated_at = now()
-        where m.id = ${id} and m.team_id = ${this.teamId} and m.withdrawn_at is null
-          and (m.saved_by = ${by} or not exists (select 1 from agent a where a.short = substr(m.saved_by, 8) and a.seen_at > now() - make_interval(days => ${Client.memoryOwnerDays})))
-          and (m.replaces is null or not exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null))
-        returning m.id
+  async setEvent(teamId: string, row: EventRow): Promise<void> {
+    await this.getKept().begin(async (tx) => {
+      const written = await tx<{ seq: string }[]>`
+        insert into event (team_id, channel_id, ts, thread_ts, sender, sender_name, author, to_names)
+        values (${teamId}, ${row.channel}, ${row.ts}, ${row.threadTs ?? null}, ${row.from ?? null}, ${row.name ?? null}, ${row.author ?? null}, ${row.to}::text[])
+        on conflict (channel_id, ts) do nothing
+        returning seq
       `;
-      if (done.length === 0) {
-        const known = await sql`select 1 from memory where id = ${id} and team_id = ${this.teamId}`;
-        if (known.length === 0) {
-          throw new TypeError(`No memory has the id ${id}, \`recall\` gives them`);
-        }
-        throw new TypeError(`Memory ${id} is not yours to withdraw, is withdrawn already, or is a correction that was corrected since`);
+      if (written[0]) {
+        await tx`select pg_notify(${Client.eventChannel}, ${String(written[0].seq)})`;
       }
-    } finally {
-      await sql.end({ timeout: 5 });
-    }
+    });
   }
 
   /**
@@ -4835,24 +4748,6 @@ export class Client {
   }
 
   /**
-   * Keeps the mark of the habits an agent was last served, and gives the one before
-   *
-   * @param {string} id - Session UUID of the agent
-   * @param {string} mark - Mark of the habits now
-   * @returns {Promise<string | undefined>} Mark served before, `undefined` for the first one or an agent with no row
-   * @throws {Error} When the database cannot be reached or the schema is missing
-   */
-  async setServed(id: string, mark: string): Promise<string | undefined> {
-    const rows = await this.getKept()<{ served: string | null }[]>`
-      update agent a set served = ${mark}
-      from (select id, served from agent where id = ${id} for update) as before
-      where a.id = before.id
-      returning before.served
-    `;
-    return rows[0]?.served ?? undefined;
-  }
-
-  /**
    * Keeps what a mark of the habits told an agent, once
    *
    * The first server that starts with a mark writes it, and a second one
@@ -4883,6 +4778,57 @@ export class Client {
   }
 
   /**
+   * Stores a memory with its source and the subjects it is about
+   *
+   * @param {MemoryEntry} entry - Memory, already checked
+   * @returns {Promise<number>} Id of the memory
+   * @throws {TypeError} When the memory it replaces is not known, or is replaced already
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async setMemory(entry: MemoryEntry): Promise<number> {
+    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+    try {
+      return await sql.begin(async (tx) => {
+        if (entry.replaces) {
+          const known = await tx<{ kind: MemoryKind }[]>`select kind from memory where withdrawn_at is null and id = ${entry.replaces} and team_id = ${this.teamId}`;
+          if (known.length === 0) {
+            throw new TypeError(`No standing memory has the id ${entry.replaces}, a withdrawn one is not replaced, \`recall\` gives them`);
+          }
+          if (known[0].kind === 'ask' && entry.kind !== 'ask') {
+            throw new TypeError(`Memory ${entry.replaces} is an ask, correct it with another \`ask\`, or \`close\` it`);
+          }
+          const taken = await tx<{ id: string }[]>`select id from memory where replaces = ${entry.replaces} and withdrawn_at is null`;
+          if (taken.length > 0) {
+            throw new TypeError(`Memory ${entry.replaces} is replaced by ${taken[0].id} already, replace that one`);
+          }
+        }
+        const source = await this.setSource(tx, entry.source);
+        const made = await tx<{ id: string }[]>`
+          insert into memory (team_id, kind, body, quote, author, peer, saved_by, owner, source, replaces)
+          values (${this.teamId}, ${entry.kind}, ${entry.statement}, ${entry.quote ?? null}, ${entry.author}, ${entry.peer}, ${entry.savedBy}, ${entry.owner ?? null}, ${source}, ${entry.replaces ?? null})
+          returning id
+        `;
+        for (const name of entry.about) {
+          await tx`insert into node (team_id, name) values (${this.teamId}, ${name}) on conflict do nothing`;
+          await tx`
+            insert into memory_node (memory, node)
+            select ${made[0].id}, id from node where team_id = ${this.teamId} and lower(name) = lower(${name})
+            on conflict do nothing
+          `;
+        }
+        return Number(made[0].id);
+      });
+    } catch (error) {
+      if ((error as { constraint_name?: string }).constraint_name === 'idx_memory_replaces') {
+        throw new TypeError(`Memory ${entry.replaces} was replaced just now, \`recall\` gives the one to replace`);
+      }
+      throw error;
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }
+
+  /**
    * Notes that a channel or a thread was scanned, and where the read got to
    *
    * The time of the try gives the order of the next turns, whoever holds
@@ -4902,6 +4848,24 @@ export class Client {
       values (${teamId}, ${channel}, ${threadTs ?? ''}, ${ts ?? null})
       on conflict (team_id, channel_id, thread_ts) do update set scanned_at = now(), scanned_ts = coalesce(excluded.scanned_ts, scan.scanned_ts)
     `;
+  }
+
+  /**
+   * Keeps the mark of the habits an agent was last served, and gives the one before
+   *
+   * @param {string} id - Session UUID of the agent
+   * @param {string} mark - Mark of the habits now
+   * @returns {Promise<string | undefined>} Mark served before, `undefined` for the first one or an agent with no row
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async setServed(id: string, mark: string): Promise<string | undefined> {
+    const rows = await this.getKept()<{ served: string | null }[]>`
+      update agent a set served = ${mark}
+      from (select id, served from agent where id = ${id} for update) as before
+      where a.id = before.id
+      returning before.served
+    `;
+    return rows[0]?.served ?? undefined;
   }
 
   /**
@@ -4948,6 +4912,42 @@ export class Client {
         const shown = Status.getTag({ ...(status && status !== 'available' ? { focusType: status, focusUntil: until } : {}), ...(left ? { left } : {}) }, Date.now(), Time.getServerZone());
         return { held: !socket || Boolean(left) || muted, id: written[0].id, status: shown, to };
       });
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }
+
+  /**
+   * Withdraws a memory, by the agent that saved it, or by any once it has left
+   *
+   * An agent not seen for `memoryOwnerDays` has left, as for the owner of an
+   * ask. The row stays, marked with who withdrew it, and what it had replaced
+   * stands again. A memory in the middle of a chain stays: withdrawing it would
+   * free the one before for a second correction, beside the one after it.
+   *
+   * @param {number} id - Memory to withdraw
+   * @param {string} by - Reader prefix of the agent that asks
+   * @returns {Promise<void>}
+   * @throws {TypeError} When no standing memory the agent may withdraw has the id
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async setWithdrawn(id: number, by: string): Promise<void> {
+    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+    try {
+      const done = await sql`
+        update memory m set withdrawn_at = now(), withdrawn_by = ${by}, updated_at = now()
+        where m.id = ${id} and m.team_id = ${this.teamId} and m.withdrawn_at is null
+          and (m.saved_by = ${by} or not exists (select 1 from agent a where a.short = substr(m.saved_by, 8) and a.seen_at > now() - make_interval(days => ${Client.memoryOwnerDays})))
+          and (m.replaces is null or not exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null))
+        returning m.id
+      `;
+      if (done.length === 0) {
+        const known = await sql`select 1 from memory where id = ${id} and team_id = ${this.teamId}`;
+        if (known.length === 0) {
+          throw new TypeError(`No memory has the id ${id}, \`recall\` gives them`);
+        }
+        throw new TypeError(`Memory ${id} is not yours to withdraw, is withdrawn already, or is a correction that was corrected since`);
+      }
     } finally {
       await sql.end({ timeout: 5 });
     }
