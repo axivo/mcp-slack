@@ -49,7 +49,9 @@ With the database down, a server that already has its settings still reads Slack
 │   │   ├── attachment.ts             Attachment class - whether a URL may receive the token, how a file type is shown
 │   │   ├── calendar.ts               Calendar class - the checks, the shape and the words of an event
 │   │   ├── database.ts               Database class - words a database error for who called a tool
+│   │   ├── failure.ts                Failure class - what a call that failed on the way, or in Slack, means
 │   │   ├── habits.ts                 Habits class - the mark of the habits of the room and what changed since one
+│   │   ├── memory.ts                 Memory class - the checks and the shape of what the room keeps
 │   │   ├── message.ts                Message class - the label, the limit, the cleaning and the frame of a message
 │   │   ├── procedure.ts              Procedure class - shapes the procedure rows an agent loads
 │   │   ├── reminder.ts               Reminders class - the words said when a call is refused
@@ -70,7 +72,8 @@ With the database down, a server that already has its settings still reads Slack
 ├── test/
 │   ├── lib/                          tests of `src/lib/`, run by `npm test`
 │   ├── server/                       tests of `src/server/` that need no database
-│   └── migrations.test.ts            checks of the numbered migrations
+│   ├── migrations.test.ts            checks of the migrations
+│   └── readme.test.ts                checks the tool list of the README
 ├── CHANGELOG.md                      Keep a Changelog format, semver
 ├── LICENSE                           BSD-3-Clause
 ├── package.json                      npm metadata, runtime deps: @modelcontextprotocol/server, postgres, zod

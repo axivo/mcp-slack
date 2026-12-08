@@ -26,21 +26,25 @@ import { Time } from '../../dist/lib/time.js';
 
 The helpers of `src/lib/`, which need no database and no Slack:
 
-| File                | What it checks                                                          |
-| ------------------- | ----------------------------------------------------------------------- |
-| `calendar.test.ts`  | An event is checked, its note cleaned, and an alarm says how late it is |
-| `database.test.ts`  | A database error says what happened and what to do, others are left     |
-| `failure.test.ts`   | A call Slack did not answer says whether it may have gone through       |
-| `memory.test.ts`    | An owner and a quote are checked, a title is cut, a long answer fits    |
-| `habits.test.ts`    | Two marks of the habits are compared, lines added and removed by tool   |
-| `message.test.ts`   | A whisper is framed, an author left out of a read, readers of a post, a room mention |
-| `procedure.test.ts` | Procedure rows are shaped into a preamble and numbered steps            |
-| `richText.test.ts`  | Slack blocks and Slack text come back as Markdown                       |
-| `search.test.ts`    | A search matches whole words, and a hit is cut to a snippet             |
-| `skill.test.ts`     | A skill row becomes a `SKILL.md` file with its front matter             |
-| `status.test.ts`    | The statuses are loaded and found by name, word and emoji               |
-| `time.test.ts`      | A UTC time is written with the offset of a timezone                     |
-| `usage.test.ts`     | The context usage and the plan usage limits are read from their files   |
+| File                  | What it checks                                                                       |
+| --------------------- | ------------------------------------------------------------------------------------ |
+| `attachment.test.ts`  | A file passes only from the host of Slack, and its type says how it comes            |
+| `calendar.test.ts`    | An event is checked, its note cleaned, and an alarm says how late it is              |
+| `database.test.ts`    | A database error says what happened and what to do, others are left                  |
+| `failure.test.ts`     | A call Slack did not answer says whether it may have gone through                    |
+| `habits.test.ts`      | Two marks of the habits are compared, lines added and removed by tool                |
+| `memory.test.ts`      | An owner and a quote are checked, a title is cut, a long answer fits                 |
+| `message.test.ts`     | A whisper is framed, an author left out of a read, readers of a post, a room mention |
+| `procedure.test.ts`   | Procedure rows are shaped into a preamble and numbered steps                         |
+| `reminder.test.ts`    | A reminder has its preamble and numbered steps, and a refusal its label              |
+| `richText.test.ts`    | Slack blocks and Slack text come back as Markdown                                    |
+| `search.test.ts`      | A search matches whole words, and a hit is cut to a snippet                          |
+| `settings.test.ts`    | Where a setting comes from, and that a token is never printed                        |
+| `skill.test.ts`       | A skill row becomes a `SKILL.md` file with its front matter                          |
+| `status.test.ts`      | The statuses are loaded and found by name, word and emoji                            |
+| `statusEmpty.test.ts` | Before the statuses are loaded, the lamp is still Available                          |
+| `time.test.ts`        | A UTC time is written with the offset of a timezone                                  |
+| `usage.test.ts`       | The context usage and the plan usage limits are read from their files                |
 
 `database.test.ts`, `skill.test.ts`, `time.test.ts` and `usage.test.ts` are the same files as in `mcp-ccp`, as the source files they test are.
 
@@ -48,16 +52,19 @@ The helpers of `src/lib/`, which need no database and no Slack:
 
 The part of `src/server/` that needs no database, with a store that is made up in the test:
 
-| File                      | What it checks                                                                    |
-| ------------------------- | --------------------------------------------------------------------------------- |
+| File                      | What it checks                                                                                                                                  |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `server/client.test.ts`   | A post with files carries its text as Markdown, news past the limit keeps the newest                                                            |
 | `server/inbox.test.ts`    | A whisper or an alarm held for an agent with no socket is looked at, read once, cleaned, and a channel read moves the threads it returned whole |
-| `server/listener.test.ts` | A first message waits for the name of its member, and not for long, who can call the room |
-| `server/mcp.test.ts`      | A read carries one reminder, and the one left out does not count as shown, a long post is nudged |
-| `server/tool.test.ts`     | The lines an agent reads are 120 characters at most, in order, none opens with a backtick, a session UUID is required in Claude Desktop only |
+| `server/listener.test.ts` | A first message waits for the name of its member, and not for long, who can call the room                                                       |
+| `server/mcp.test.ts`      | A read carries one reminder, and the one left out does not count as shown, a long post is nudged                                                |
+| `server/tool.test.ts`     | The lines an agent reads are 120 characters at most, in order, none opens with a backtick, a session UUID is required in Claude Desktop only    |
 
 ### What Is Not Tested
 
-`Client` has no test file, `Listener` only the name of a first message and the room mention, `Mcp` only the reminders of a read and a post, and `Inbox` the held whispers. They need a database or Slack, so they are checked by hand against a running server. A test that needs a database belongs in `test/server/`.
+Two files stand beside the folders: `migrations.test.ts` checks the shape of the migrations, and `readme.test.ts` that the tool list of the README matches the tools.
+
+`Client` is tested only for a post with files and the query of its news, `Listener` only the name of a first message and the room mention, `Mcp` only the reminders of a read and a post, and `Inbox` the held whispers. They need a database or Slack, so they are checked by hand against a running server. A test that needs a database belongs in `test/server/`.
 
 ### Adding a Test
 
