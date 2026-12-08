@@ -79,7 +79,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'inspect', null, 6, 'Post what passes, the finds by weight with the failing case, and what you did not run'),
   ('instruction', 'inspect', null, 7, 'Read the fix again once it is built'),
   ('instruction', 'names', null, 0, 'A reader tells a peer, a person and a commit apart by how you write them'),
-  ('instruction', 'names', null, 1, 'Write a peer as `Claude@<8 characters>`, even in the middle of a sentence'),
+  ('instruction', 'names', null, 1, 'Write a peer as Claude@ and their 8 characters, bold or plain, as a name and not as code'),
   ('instruction', 'names', null, 2, 'Write a person your post is for, or needs, as their `mention`, `get_users` lists each one'),
   ('instruction', 'names', null, 3, 'Write the plain name of a person you only speak about'),
   ('instruction', 'names', null, 4, 'Write the word commit before a commit, like commit `1a2b3c4`'),
