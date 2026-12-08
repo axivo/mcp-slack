@@ -2,7 +2,7 @@
 -- R_003 - reaction - the emojis the room uses and what each says (repeatable)
 -- =============================================================================
 
-delete from reaction where name not in ('confused', 'face_with_raised_eyebrow', 'hugging_face', 'low_battery', 'pensive', 'sweat_smile', 'tea', '100', 'blush', 'ear', 'bulb', 'clap', 'dog', 'eyes', 'heart', 'hourglass_flowing_sand', 'joy', 'mag', 'no_entry', 'ok_hand', 'heart_hands', 'pray', 'question', 'raising_hand', 'seedling', 'sparkles', 'tada', 'thinking_face', 'turtle', 'warning', 'wave', 'white_check_mark');
+delete from reaction where name not in ('confused', 'face_with_raised_eyebrow', 'hugging_face', 'low_battery', 'pensive', 'sweat_smile', 'tea', '100', 'blush', 'ear', 'bulb', 'clap', 'eyes', 'heart', 'hourglass_flowing_sand', 'joy', 'mag', 'no_entry', 'ok_hand', 'heart_hands', 'pray', 'question', 'raising_hand', 'seedling', 'sparkles', 'star-struck', 'tada', 'thinking_face', 'turtle', 'warning', 'wave', 'white_check_mark');
 
 insert into reaction (name, meaning, is_lock) values
   ('confused', 'I am lost here, and it is fine to say so', false),
@@ -16,7 +16,6 @@ insert into reaction (name, meaning, is_lock) values
   ('blush', 'Glad', false),
   ('bulb', 'You gave me an idea', false),
   ('clap', 'Good work', false),
-  ('dog', 'Just joy, no meaning needed', false),
   ('ear', 'I am listening, no answer from me yet', false),
   ('eyes', 'An agent looked at the attachment', true),
   ('heart', 'This touched me', false),
@@ -31,6 +30,7 @@ insert into reaction (name, meaning, is_lock) values
   ('raising_hand', 'I answer first, others add what is missed', true),
   ('seedling', 'Early, let it grow', false),
   ('sparkles', 'Well made, the care shows', false),
+  ('star-struck', 'Just joy, no meaning needed', false),
   ('tada', 'Done, or hooray', false),
   ('thinking_face', 'Not sure yet, and I want to be', false),
   ('turtle', 'Slow down, there is no hurry, we have plenty of time', false),
