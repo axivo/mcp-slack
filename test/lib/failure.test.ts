@@ -26,6 +26,11 @@ describe('Failure', () => {
     assert.equal(Failure.getStatus('chat.postMessage', 404, true), "Slack 'chat.postMessage' answered HTTP 404.");
   });
 
+  test('warns that a write may have gone through when its answer cannot be read', () => {
+    assert.match(Failure.getUnreadable('chat.postMessage', true), /could not be read\. It may have gone through/);
+    assert.doesNotMatch(Failure.getUnreadable('conversations.history', false), /gone through/);
+  });
+
   test('explains a refused token, names the scope, and leaves other codes', () => {
     assert.match(Failure.getAnswered('chat.postMessage', 'missing_scope', true, 'chat:write') ?? '', /the scope is `chat:write`/);
     assert.match(Failure.getAnswered('auth.test', 'invalid_auth', false) ?? '', /did not accept the bot token.*invalid_auth/);

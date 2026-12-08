@@ -2196,8 +2196,11 @@ export class Client {
     let data: T;
     try {
       data = (await response.json()) as T;
-    } catch {
-      throw this.getCoded(new Error(`Slack '${endpoint}' answered something that is not JSON`), 'not_json');
+    } catch (error) {
+      if (signal?.aborted) {
+        throw error;
+      }
+      throw this.getCoded(new Error(Failure.getUnreadable(endpoint, writes), { cause: error }), 'not_json');
     }
     if (!data.ok) {
       const code = data.error ?? 'unknown_error';

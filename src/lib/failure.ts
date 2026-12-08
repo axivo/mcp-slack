@@ -104,6 +104,20 @@ export class Failure {
   }
 
   /**
+   * Gets the message for an answer that could not be read
+   *
+   * The answer is not JSON, or the time ran out while it arrived. Slack took
+   * the request either way.
+   *
+   * @param {string} endpoint - Slack Web API method
+   * @param {boolean} writes - True for a call that changes something
+   * @returns {string} Message
+   */
+  static getUnreadable(endpoint: string, writes: boolean): string {
+    return `The answer of Slack '${endpoint}' could not be read.${Failure.getAdvice(writes)}`;
+  }
+
+  /**
    * Gets the message for a call that got no answer
    *
    * A connection that was never made sent nothing. One lost on the way, or
