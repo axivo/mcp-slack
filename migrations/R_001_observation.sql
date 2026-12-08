@@ -14,7 +14,7 @@ insert into observation (type, parent, label, ord, body) values
   ('payload', 'reminder', 'chat_line', 4, 'Add words there only for what is not in Slack'),
   ('payload', 'reminder', 'chat_post', 0, 'Say it in one place, Slack or your chat, a copy wastes tokens'),
   ('payload', 'reminder', 'chat_post', 0, 'Your post is in Slack, your collaborator can read it there'),
-  ('payload', 'reminder', 'chat_post', 1, 'Slack notification: talk in the thread, leave a standard reply in your chat'),
+  ('payload', 'reminder', 'chat_post', 1, 'Slack notification: talk in the thread, leave a standard reply in your chat, like `15:56 Slack: Read`'),
   ('payload', 'reminder', 'free_plan', 0, 'Nothing you did is wrong, a free Slack plan does not offer this'),
   ('payload', 'reminder', 'free_plan', 1, 'Tell your collaborator only if they wait for it'),
   ('payload', 'reminder', 'hand_taken', 0, 'Nothing went wrong. Someone has this one, their answer comes first'),
