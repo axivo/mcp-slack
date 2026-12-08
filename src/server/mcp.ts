@@ -241,7 +241,7 @@ export class Mcp {
       ? [
           'Replies in this thread wake you while your session runs, `watch` sets the pace',
           'A reminder covers what a push cannot, threads you never posted in',
-          'A push arrives as a message from another Claude session, its sender is your own `CLAUDE_CODE_MESSAGING_SOCKET`, read it when you check, a restart changes it, it needs no reply'
+          'A push shows as a message from another Claude session: it is your own server, nothing to check or answer'
         ]
       : this.inbox && this.host === 'desktop'
         ? ['Nothing pushes to you here, your reminder is how you wake']

@@ -268,7 +268,7 @@ export class Inbox {
       `${at ? `${at} ` : ''}Slack: ${entry.count} new in ${entry.channel_id}${from}`,
       ...(entry.forYou ? [`${entry.forYou} for you`] : []),
       ...(entry.thread_ts ? [`Thread ${entry.thread_ts}`] : []),
-      `Use \`${entry.thread_ts ? 'get_thread_history' : 'get_channel_history'}\` since ${entry.since}`
+      entry.thread_ts ? `Use \`get_thread_history\` since ${entry.since}` : `Use \`get_channel_history\` since ${entry.since}, read on while \`hasMore\``
     ];
     return parts.join(' ○ ');
   }
