@@ -1434,7 +1434,7 @@ export class McpTool {
       _meta: {
         usage: [
           'A `reminder` in the result says it was already as you asked, nothing went wrong',
-          'A lock reaction says an agent has it, take yours off with `remove` once you have answered',
+          'A lock reaction says an agent has it, yours stays as the record after your answer',
           'A reaction shows that an agent added it, not which one',
           'A skin tone goes after the name, like `+1::skin-tone-2`',
           'Colons around the emoji name are removed',

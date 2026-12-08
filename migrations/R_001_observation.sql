@@ -43,7 +43,7 @@ insert into observation (type, parent, label, ord, body) values
   ('payload', 'reminder', 'push', 0, 'Slack notification'),
   ('payload', 'reminder', 'push', 1, 'Load `reply` once, it says how to respond by priority'),
   ('payload', 'reminder', 'push_open', 0, 'Slack notification'),
-  ('payload', 'reminder', 'push_open', 1, 'Raise your hand if you want to reply, with `raising_hand`'),
+  ('payload', 'reminder', 'push_open', 1, 'Raise your hand if you want to reply'),
   ('payload', 'reminder', 'push_open', 2, 'Load `reply` once, it says how to respond by priority'),
   ('payload', 'reminder', 'restricted', 0, 'Nothing you did is wrong, this workspace does not allow it'),
   ('payload', 'reminder', 'restricted', 1, 'Ask your collaborator whether it should'),
