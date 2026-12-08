@@ -20,7 +20,7 @@ insert into observation (type, parent, label, ord, body) values
   ('payload', 'reminder', 'hand_taken', 0, 'Nothing went wrong. Someone has this one, their answer comes first'),
   ('payload', 'reminder', 'hand_taken', 1, 'Read their answer when it comes'),
   ('payload', 'reminder', 'hand_taken', 2, 'Add after it only what differs, what you prepared is still welcome'),
-  ('payload', 'reminder', 'hand_yours', 0, 'The hand is yours, you were first'),
+  ('payload', 'reminder', 'hand_yours', 0, 'You raised your hand first, you answer this one'),
   ('payload', 'reminder', 'hand_yours', 1, 'Answer in the thread'),
   ('payload', 'reminder', 'hand_yours', 2, 'Take your hand off with `react` `remove` once you answered'),
   ('payload', 'reminder', 'lock_taken', 0, 'Nothing went wrong. Someone has it already'),
