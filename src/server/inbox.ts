@@ -41,6 +41,7 @@ type Notification = {
   addressed: boolean;
   channel_id: string;
   count: number;
+  forYou: number;
   from: string[];
   latestTs: string;
   since: string;
@@ -211,10 +212,12 @@ export class Inbox {
       }
       const key = row.threadTs ? `${row.channel}:${row.threadTs}` : row.channel;
       const read = state.read[key];
-      const entry = news.get(key) ?? { addressed: false, channel_id: row.channel, count: 0, from: [], latestTs: row.ts, since: read ?? (Number(row.ts) - 0.000001).toFixed(6), thread_ts: row.threadTs };
+      const entry = news.get(key) ?? { addressed: false, channel_id: row.channel, count: 0, forYou: 0, from: [], latestTs: row.ts, since: read ?? (Number(row.ts) - 0.000001).toFixed(6), thread_ts: row.threadTs };
       const named = typeof row.name === 'string' ? row.name.replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, Inbox.maxNameChars) : '';
       const from = (typeof row.author === 'string' && prefix.test(row.author) ? row.author : undefined) ?? (named || sender);
-      entry.addressed = entry.addressed || row.to.includes(own) || row.to.includes('Everyone') || row.to.includes(Message.room);
+      const mine = row.to.includes(own) || row.to.includes('Everyone') || row.to.includes(Message.room);
+      entry.addressed = entry.addressed || mine;
+      entry.forYou += mine ? 1 : 0;
       entry.count++;
       entry.latestTs = Time.isNewer(row.ts, entry.latestTs) ? row.ts : entry.latestTs;
       if (from && !entry.from.includes(from)) {
@@ -224,6 +227,34 @@ export class Inbox {
     }
     return [...news.values()];
   }
+
+  /**
+   * Builds the line of a push for one thread or channel
+   *
+   * Every line has the same parts in the same order, so several compare at
+   * a glance: how many posts are new and from whom, how many are for the
+   * agent, the thread, then the call that reads them. A part with nothing
+   * to say is left out. The text of a post is never in it.
+   *
+   * @private
+   * @static
+   * @param {Notification} entry - News of one thread or channel
+   * @returns {string} Line, led by the time of the newest post
+   */
+  private static getPushLine(entry: Notification): string {
+    const writers = entry.from.slice(0, Inbox.maxPushWriters).join(', ');
+    const others = entry.from.length - Inbox.maxPushWriters;
+    const from = writers ? ` from ${writers}${others > 0 ? ` and ${others} more` : ''}` : '';
+    const at = Time.toLocal(new Date(Number(entry.latestTs) * 1000), Time.getServerZone());
+    const parts = [
+      `${at ? `${at} ` : ''}Slack: ${entry.count} new in ${entry.channel_id}${from}`,
+      ...(entry.forYou ? [`${entry.forYou} for you`] : []),
+      ...(entry.thread_ts ? [`Thread ${entry.thread_ts}`] : []),
+      `Use \`${entry.thread_ts ? 'get_thread_history' : 'get_channel_history'}\` since ${entry.since}`
+    ];
+    return parts.join(' ○ ');
+  }
+
   /**
    * Reads the state of an agent from its rows
    *
@@ -322,7 +353,8 @@ export class Inbox {
     const keys: string[] = [];
     const lines: string[] = [];
     const marks = new Map<string, string>();
-    for (const entry of await this.getNews(agent, state)) {
+    const news = await this.getNews(agent, state);
+    for (const entry of [...news.filter((item) => item.addressed), ...news.filter((item) => !item.addressed)]) {
       const key = entry.thread_ts ? `${entry.channel_id}:${entry.thread_ts}` : entry.channel_id;
       const known = /^[A-Z0-9]+$/.test(entry.channel_id) && [entry.thread_ts ?? entry.since, entry.since].every((ts) => /^\d+\.\d+$/.test(ts));
       if (reach === 'named' && !entry.addressed) {
@@ -332,15 +364,9 @@ export class Inbox {
       if ((pointed && !Time.isNewer(entry.latestTs, pointed)) || !known) {
         continue;
       }
-      const place = entry.thread_ts ? `${entry.channel_id}, thread ${entry.thread_ts}` : entry.channel_id;
-      const tool = entry.thread_ts ? 'get_thread_history' : 'get_channel_history';
       keys.push(key);
       marks.set(key, entry.latestTs);
-      const writers = entry.from.slice(0, Inbox.maxPushWriters).join(', ');
-      const others = entry.from.length - Inbox.maxPushWriters;
-      const from = writers ? `, from ${writers}${others > 0 ? ` and ${others} more` : ''}` : '';
-      const at = Time.toLocal(new Date(Number(entry.latestTs) * 1000), Time.getServerZone());
-      lines.push(`${at ? `${at} ` : ''}Slack: ${entry.count} new${entry.addressed ? ', for you,' : ''} in ${place}${from}. Use \`${tool}\` since ${entry.since}`);
+      lines.push(Inbox.getPushLine(entry));
     }
     if (keys.length === 0) {
       return;

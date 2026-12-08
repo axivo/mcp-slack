@@ -954,9 +954,10 @@ export class McpTool {
         })).optional().describe('Events of your calendar that rang, present when there are any'),
         nextDueAt: z.string().optional().describe('The earliest event of yours with `wake`, a whole minute with its offset'),
         notifications: z.array(z.object({
-          addressed: z.boolean().describe('True when a message starts a part for you'),
+          addressed: z.boolean().describe('True when a message is for you'),
           channel_id: z.string().describe('Channel id'),
           count: z.number().describe('Unread messages'),
+          forYou: z.number().describe('Unread messages that are for you'),
           from: z.array(z.string()).describe('Reader prefixes or user ids of who wrote'),
           latestTs: z.string().describe('Newest unread message'),
           since: z.string().describe('Pass as `since` to the history tool'),
