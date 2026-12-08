@@ -1286,6 +1286,11 @@ export class Mcp {
   private async handleGetChannelHistory(args: Input<'getChannelHistory'>, ctx: ServerContext) {
     const result = await this.client.getChannelHistory({ before: args.before, channelId: args.channel_id, limit: args.limit, since: args.since }, ctx.mcpReq.signal);
     const left = args.before ? undefined : await this.inbox?.setRead(result.channel, result.latestTs, undefined, args.uuid?.slice(0, 8), args.since);
+    if (args.since && !args.before) {
+      const whole = result.messages.filter((message) => message.replies?.length && !message.moreReplies);
+      const threads = whole.map((message) => ({ latest: (message.replies ?? []).reduce((newest, reply) => (Number(reply.ts) > Number(newest) ? reply.ts : newest), message.ts), threadTs: message.ts }));
+      await this.inbox?.setThreadsRead(result.channel, threads, args.since, args.uuid?.slice(0, 8));
+    }
     const shown = this.getWithoutOwn(result, args.skip_own ?? args.since !== undefined, args.uuid);
     return this.getReadResult({ ...shown, ...(await this.getReadReminder(left, shown.messages.length, args.since, args.uuid)), ...this.getUnsaved(), ...(await this.getChanged(args.uuid)), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
   }

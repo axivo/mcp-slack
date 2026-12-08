@@ -295,3 +295,20 @@ test('a read that moves the mark keeps what the push pointed at', async () => {
   assert.deepEqual(kept, [{ [channel]: at(100) }]);
   assert.equal(pushed.get(channel), at(150));
 });
+
+test('a channel read moves a thread only forward, from at or before its mark', async () => {
+  const saved: Record<string, string>[] = [];
+  const inbox = Object.assign(new Inbox({ setFollows: async (_id: string, change: { marks: Record<string, string> }) => { saved.push(change.marks); } } as never), {
+    getId: async () => session,
+    getNews: async () => [{ channel_id: 'C0', since: '1790000000.000300', thread_ts: '1790000000.000003' }],
+    getState: async () => ({ read: { 'C0:1790000000.000001': '1790000000.000500', 'C0:1790000000.000002': '1790000000.000100' } }),
+    wake: () => undefined
+  });
+  await inbox.setThreadsRead('C0', [
+    { latest: '1790000000.000900', threadTs: '1790000000.000001' },
+    { latest: '1790000000.000900', threadTs: '1790000000.000002' },
+    { latest: '1790000000.000900', threadTs: '1790000000.000003' },
+    { latest: '1790000000.000900', threadTs: '1790000000.000004' }
+  ], '1790000000.000200', agent);
+  assert.deepEqual(saved, [{ 'C0:1790000000.000001': '1790000000.000900', 'C0:1790000000.000003': '1790000000.000900' }]);
+});

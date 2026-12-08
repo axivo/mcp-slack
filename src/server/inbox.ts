@@ -696,6 +696,50 @@ export class Inbox {
   }
 
   /**
+   * Moves the marks of the threads a channel read returned whole
+   *
+   * Only a thread with a mark or with news moves, only forward, and only when
+   * the read started at or before it, so a reply the read jumped over stays
+   * news. A thread left where it was is not pushed again for this.
+   *
+   * @param {string} channelId - Channel id
+   * @param {{ latest: string; threadTs: string }[]} threads - Parent and newest reply of each thread returned whole
+   * @param {string} since - Where the channel read started
+   * @param {string} [agent] - First 8 characters of the session UUID, the agent of this process by default
+   * @returns {Promise<void>}
+   */
+  async setThreadsRead(channelId: string, threads: { latest: string; threadTs: string }[], since: string, agent = this.sessionId?.slice(0, 8)): Promise<void> {
+    if (!agent || threads.length === 0 || !/^\d+\.\d+$/.test(since)) {
+      return;
+    }
+    try {
+      const id = await this.getId(agent);
+      if (!id) {
+        return;
+      }
+      const state = await this.getState(agent);
+      const news = await this.getNews(agent, state);
+      const marks: Record<string, string> = {};
+      for (const { latest, threadTs } of threads) {
+        const key = `${channelId}:${threadTs}`;
+        const start = state.read[key] ?? news.find((entry) => entry.channel_id === channelId && entry.thread_ts === threadTs)?.since;
+        if (start !== undefined && !Time.isNewer(since, start) && Time.isNewer(latest, start) && Time.isMark(key, latest, Date.now(), Inbox.markAheadSeconds)) {
+          marks[key] = latest;
+        }
+      }
+      if (Object.keys(marks).length === 0) {
+        return;
+      }
+      await this.store.setFollows(id, { add: [], marks, remove: [] });
+      Object.keys(marks).forEach((key) => this.failures.delete(key));
+      this.wake();
+    } catch (error) {
+      this.unsaved = error;
+      console.error('Read marks not saved:', error instanceof Error ? error.message : error);
+    }
+  }
+
+  /**
    * Follows the thread an agent posted in
    *
    * @param {string | undefined} author - Reader prefix of the post, only `Claude@<id>` is followed
