@@ -223,7 +223,8 @@ export class Inbox {
    *
    * Every line has the same parts in the same order, so several compare at
    * a glance: how many posts are new and from whom, how many are for the
-   * agent, the thread, then the call that reads them. A part with nothing
+   * agent, the thread, the call that reads them, then how little the chat
+   * needs, said here since this is when an agent decides. A part with nothing
    * to say is left out. The text of a post is never in it.
    *
    * @private
@@ -240,7 +241,8 @@ export class Inbox {
       `${at ? `${at} ` : ''}Slack: ${entry.count} new in ${entry.channel_id}${from}`,
       ...(entry.forYou ? [`${entry.forYou} for you`] : []),
       ...(entry.thread_ts ? [`Thread ${entry.thread_ts}`] : []),
-      `Use \`${entry.thread_ts ? 'get_thread_history' : 'get_channel_history'}\` since ${entry.since}`
+      `Use \`${entry.thread_ts ? 'get_thread_history' : 'get_channel_history'}\` since ${entry.since}`,
+      'One line in chat'
     ];
     return parts.join(' ○ ');
   }
