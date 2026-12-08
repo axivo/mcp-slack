@@ -28,13 +28,26 @@ export class Search {
    *
    * @static
    * @param {string} text - Text to look for
-   * @returns {Function} Test that gives where a text contains it, or -1
+   * @returns {Function} Test that gives where a text contains it, counted in the text as it is written, or -1
    */
   static getMatch(text: string): (candidate: string) => number {
     const fold = (value: string): string => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
     const needle = fold(text).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const pattern = new RegExp(`(?<![\\p{L}\\p{N}])${needle}(?![\\p{L}\\p{N}])`, 'u');
-    return (candidate) => fold(candidate).search(pattern);
+    return (candidate) => {
+      let folded = '';
+      const places: number[] = [];
+      let place = 0;
+      for (const character of candidate) {
+        for (const unit of fold(character).split('')) {
+          folded += unit;
+          places.push(place);
+        }
+        place += character.length;
+      }
+      const found = folded.search(pattern);
+      return found < 0 ? -1 : places[found] ?? candidate.length;
+    };
   }
 
   /**

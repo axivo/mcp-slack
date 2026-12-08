@@ -1294,9 +1294,12 @@ export class Client {
         await Promise.resolve();
         this.checkRateLimit('auth.test');
         const response = await fetch(`${Client.apiUrl}/auth.test`, { headers: this.headers, method: 'POST', signal: AbortSignal.timeout(Client.requestTimeoutMs) });
-        await response.body?.cancel();
         if (!response.ok) {
+          await response.body?.cancel();
           throw new Error(`Slack 'auth.test' answered HTTP ${response.status}`);
+        }
+        if (!((await response.json()) as SlackResponse).ok) {
+          throw new Error(`Slack refused 'auth.test'`);
         }
         return (response.headers.get('x-oauth-scopes') ?? '').split(',').some((scope) => scope.trim() === 'chat:write.customize');
       } catch {
@@ -4634,7 +4637,7 @@ export class Client {
         await tx`insert into agent (id) values (${agent}) on conflict (id) do nothing`;
         const held = await tx<{ total: number }[]>`select count(*)::int as total from calendar where agent = ${agent}`;
         if (held[0].total >= Calendar.maxEvents) {
-          throw new TypeError(`You hold ${Calendar.maxEvents} events, remove one with \`calendar\` before you set another`);
+          throw new TypeError(`You hold ${Calendar.maxEvents} events, remove one with \`edit_calendar\` before you set another`);
         }
         const made = await tx<{ due_at: Date; id: string }[]>`
           insert into calendar (agent, due_at, every, unit, zone, wake, note)

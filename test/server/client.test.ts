@@ -46,3 +46,15 @@ test('news past the limit keeps the newest events, given oldest first', async ()
   assert.match(query, /min\(e\.ts::numeric\) over \(partition by e\.channel_id, coalesce\(e\.thread_ts, ''\)\)::text as first_ts/);
   mock.restoreAll();
 });
+
+test('a refused auth.test is not kept as no custom names', async () => {
+  const answers = [{ body: { error: 'invalid_auth', ok: false }, scopes: '' }, { body: { ok: true }, scopes: 'chat:write.customize' }];
+  mock.method(globalThis, 'fetch', async () => {
+    const answer = answers.shift() ?? { body: { ok: false }, scopes: '' };
+    return new Response(JSON.stringify(answer.body), { headers: answer.scopes ? { 'x-oauth-scopes': answer.scopes } : {} });
+  });
+  const client = new Client('xoxb-test', 'T1', {} as never) as unknown as { getCustomize: () => Promise<boolean> };
+  assert.equal(await client.getCustomize(), false);
+  assert.equal(await client.getCustomize(), true);
+  mock.restoreAll();
+});

@@ -22,6 +22,15 @@ test('case and accents are folded', () => {
   assert.equal(Search.getMatch('RÉSUMÉ')('a resume'), 2);
 });
 
+test('the place is counted in the text as written, past emoji and letters that fold into several', () => {
+  for (const before of ['\u2764\uFE0F'.repeat(300), '한'.repeat(300), 'é'.repeat(300)]) {
+    const text = `${before} needle ${'x'.repeat(300)}`;
+    const index = Search.getMatch('needle')(text);
+    assert.equal(index, text.indexOf('needle'));
+    assert.ok(Search.getSnippet({ text }, index).text.includes('needle'));
+  }
+});
+
 test('several words are matched as that phrase', () => {
   const match = Search.getMatch('good to have you');
   assert.equal(match('It is good to have you here'), 6);

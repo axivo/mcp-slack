@@ -340,3 +340,10 @@ test('a thread read leaves the channel mark when an older post of the channel is
     assert.deepEqual(kept, []);
   }
 });
+
+test('a thread read moves the channel mark over its opener past a post the push does not count', async () => {
+  const silent = post(600, { from: 'UOTHER' });
+  const { inbox, kept } = buildMarks([silent, post(500, { from: 'UNOTIFY' })], {}, 'UNOTIFY');
+  await inbox.setOpenerRead(channel, thread, agent);
+  assert.deepEqual(kept, [{ [channel]: thread }]);
+});

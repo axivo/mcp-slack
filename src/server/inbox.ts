@@ -174,6 +174,45 @@ export class Inbox {
   }
 
   /**
+   * Reads the unread events that count for an agent
+   *
+   * A row is input like any other, one of the wrong shape or ahead of now is
+   * left out. With `SLACK_NOTIFY_FROM` set, so is a post of another sender:
+   * the push says nothing of it, so no read waits for it either.
+   *
+   * @private
+   * @param {string} agent - First 8 characters of the session UUID
+   * @param {string} id - Session UUID of the agent
+   * @returns {Promise<Awaited<ReturnType<Store['getNews']>>>} Events, oldest first
+   * @throws {Error} When the database cannot be reached
+   */
+  private async getRows(agent: string, id: string): Promise<Awaited<ReturnType<Store['getNews']>>> {
+    const stamp = /^\d+\.\d+$/;
+    const ahead = Date.now() / 1000 + Inbox.markAheadSeconds;
+    return (await this.store.getNews(id, `Claude@${agent}`)).filter((row) => {
+      if (typeof row?.channel !== 'string' || !/^[A-Z0-9]+$/.test(row.channel) || typeof row.ts !== 'string' || !stamp.test(row.ts) || !Array.isArray(row.to) || Number(row.ts) > ahead) {
+        return false;
+      }
+      if (row.threadTs !== undefined && (typeof row.threadTs !== 'string' || !stamp.test(row.threadTs) || Number(row.threadTs) > ahead)) {
+        return false;
+      }
+      return this.notifyFrom.length === 0 || this.notifyFrom.includes(Inbox.getSender(row.from) ?? '');
+    });
+  }
+
+  /**
+   * Gets the sender of an event, when it has the shape of an id of Slack
+   *
+   * @private
+   * @static
+   * @param {unknown} from - Sender as the row holds it
+   * @returns {string | undefined} Id of a user or of a bot
+   */
+  private static getSender(from: unknown): string | undefined {
+    return typeof from === 'string' && /^[A-Z0-9]+$/.test(from) ? from : undefined;
+  }
+
+  /**
    * Groups the unread messages of an agent by thread
    *
    * The events come from the table, where any computer that can write can
@@ -194,22 +233,12 @@ export class Inbox {
     if (!id) {
       return [];
     }
-    const own = `Claude@${agent}`;
     const prefix = /^[A-Z][A-Za-z ]*@[0-9a-f]{8}$/;
     const stamp = /^\d+\.\d+$/;
-    const ahead = Date.now() / 1000 + Inbox.markAheadSeconds;
+    const own = `Claude@${agent}`;
     const news = new Map<string, Notification>();
-    for (const row of await this.store.getNews(id, own)) {
-      if (typeof row?.channel !== 'string' || !/^[A-Z0-9]+$/.test(row.channel) || typeof row.ts !== 'string' || !stamp.test(row.ts) || !Array.isArray(row.to) || Number(row.ts) > ahead) {
-        continue;
-      }
-      if (row.threadTs !== undefined && (typeof row.threadTs !== 'string' || !stamp.test(row.threadTs) || Number(row.threadTs) > ahead)) {
-        continue;
-      }
-      const sender = typeof row.from === 'string' && /^[A-Z0-9]+$/.test(row.from) ? row.from : undefined;
-      if (this.notifyFrom.length > 0 && !this.notifyFrom.includes(sender ?? '')) {
-        continue;
-      }
+    for (const row of await this.getRows(agent, id)) {
+      const sender = Inbox.getSender(row.from);
       const key = row.threadTs ? `${row.channel}:${row.threadTs}` : row.channel;
       const read = state.read[key];
       const entry = news.get(key) ?? { addressed: false, channel_id: row.channel, count: 0, forYou: 0, from: [], latestTs: row.ts, since: read ?? (Number(typeof row.first === 'string' && stamp.test(row.first) ? row.first : row.ts) - 0.000001).toFixed(6), thread_ts: row.threadTs };
@@ -743,7 +772,7 @@ export class Inbox {
       if (!id) {
         return;
       }
-      const oldest = (await this.store.getNews(id, `Claude@${agent}`)).find((row) => row.channel === channelId && !row.threadTs);
+      const oldest = (await this.getRows(agent, id)).find((row) => row.channel === channelId && !row.threadTs);
       if ((oldest?.first ?? oldest?.ts) !== threadTs) {
         return;
       }
