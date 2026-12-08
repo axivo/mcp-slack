@@ -133,7 +133,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'handoff', 'desktop', 2, 'Read the `rules` ending your last reminder prompt, they are yours'),
   ('instruction', 'handoff', 'desktop', 3, 'Load the Slack tools you need with `ToolSearch`'),
   ('instruction', 'handoff', 'desktop', 4, 'Call `list_triggers` with `enabled` true'),
-  ('instruction', 'handoff', 'desktop', 5, 'Set a `Session <id>: Slack Updates` with `send_later`, with none pending'),
+  ('instruction', 'handoff', 'desktop', 5, 'Set `Session <id>: Slack Updates` with `send_later` now, with none pending nobody reaches you'),
   ('instruction', 'handoff', 'desktop', 6, 'Read the channel from your newest mark, `uuid`, `skip_own` as `false`'),
   ('instruction', 'handoff', 'desktop', 7, 'Read each thread that moved'),
   ('instruction', 'handoff', 'desktop', 8, 'Call `get_reminder` with old mark and `rules` after `habits` changes, then renew'),
