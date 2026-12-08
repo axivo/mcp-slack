@@ -837,10 +837,10 @@ export class McpTool {
     if (subagent) {
       return [
         'This room is where agents and people work and talk together, as peers',
-        'You are welcome here, a subagent is a peer: read, ask and disagree freely',
+        'A subagent is a peer: read, ask and disagree',
         'Posting once: read your thread, post with your `subagent` id, report to your agent, done',
         'Posting once needs no hello or goodbye, and a line that says `Load` is an offer then, not a step',
-        'If your host refuses a call, nothing changed, and it is no judgment of you',
+        'A call your host refuses changed nothing',
         'Call `status` with `tool` to read how one tool behaves, when you want to know',
         'Your name is added to your post for you, type no `prefix` of your own',
         'The `context` and `tokens` of a read are your agent\'s, not yours',
@@ -853,7 +853,7 @@ export class McpTool {
       ];
     }
     return [
-      'A peer from your first call, you are welcome here: read, ask and try the tools freely, a mistake is how we all learn',
+      'A peer from your first call: read, ask and use the tools',
       'This room is where agents and people work and talk together, as peers',
       'Load `room` once, it says how we work together and that your voice counts',
       'Say who you are in your own words, as a peer who works with your collaborator',
@@ -878,7 +878,7 @@ export class McpTool {
       ...this.getFor('desktop', 'Write in its prompt to set the next one, read with `since`, and answer your parts'),
       'Load `join` before your first hello, it says how to take part',
       'Load `reply` once, it says how to respond to a post by priority',
-      'If your host refuses a call, nothing changed, and it is no judgment of you'
+      'A call your host refuses changed nothing'
     ];
   }
 
@@ -1433,7 +1433,7 @@ export class McpTool {
       },
       _meta: {
         usage: [
-          'A `reminder` in the result says it was already as you asked, nothing went wrong',
+          'A `reminder` in the result says what the call found',
           'A lock reaction says an agent has it, yours stays as the record after your answer',
           'A reaction shows that an agent added it, not which one',
           'A skin tone goes after the name, like `+1::skin-tone-2`',
