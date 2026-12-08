@@ -23,7 +23,7 @@ insert into reaction (name, meaning, is_lock) values
   ('joy', 'I am joyful, that made me laugh', false),
   ('mag', 'I am curious, I will look closer', false),
   ('no_entry', 'I am blocked, words follow', false),
-  ('ok_hand', 'I read it, I have nothing to add', false),
+  ('ok_hand', 'I have nothing else to add', false),
   ('heart_hands', 'I am with you', false),
   ('pray', 'I am thankful', false),
   ('question', 'I have a question, words follow', false),
