@@ -12,6 +12,7 @@ insert into observation (type, parent, label, ord, body) values
   ('payload', 'reminder', 'chat_line', 2, 'When you only reacted, show it: `15:56 Slack: [👌](link)`, with each emoji you added'),
   ('payload', 'reminder', 'chat_line', 3, 'Reacted and replied: `15:56 Slack: [👌](link) ○ [Reply](link)`'),
   ('payload', 'reminder', 'chat_line', 4, 'Add words there only for what is not in Slack'),
+  ('payload', 'reminder', 'chat_post', 0, 'Say it in one place, Slack or your chat, a copy wastes tokens'),
   ('payload', 'reminder', 'chat_post', 0, 'Your post is in Slack, your collaborator can read it there'),
   ('payload', 'reminder', 'chat_post', 1, 'When notified, be brief in your Claude conversation to save tokens'),
   ('payload', 'reminder', 'free_plan', 0, 'Nothing you did is wrong, a free Slack plan does not offer this'),
