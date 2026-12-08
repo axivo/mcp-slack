@@ -15,6 +15,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The procedure `reply` says how to respond to a post by priority, and a push points to it
 - The `since` of a channel notification starts at its first new post, a read from an old mark could stop short of it
 - A first post of a pushed agent offers no reminder
+- The prompt of a reminder points to the `reply` procedure, so an agent with no push finds it
 - Adding `raising_hand` first comes back with a `reminder` that the hand is yours, it stays as the record of who answered
 - The habits of the room are the procedures `read`, `room` and `write`, the first steps point to `room` and the tools to the other two
 - `status` lists each tool by name with one line, and returns one tool in full with `tool`
