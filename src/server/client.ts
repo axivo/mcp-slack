@@ -2061,6 +2061,25 @@ export class Client {
   }
 
   /**
+   * Says whether an agent follows a thread because it posted there
+   *
+   * @private
+   * @param {string} short - First 8 characters of the session UUID
+   * @param {string} channelId - Channel id
+   * @param {string} threadTs - Parent message timestamp
+   * @returns {Promise<boolean>} True when a row says so
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  private async isFollowed(short: string, channelId: string, threadTs: string): Promise<boolean> {
+    const rows = await this.getKept()<{ found: number }[]>`
+      select 1 as found from follow f join agent a on a.id = f.agent_id
+      where a.short = ${short} and a.type = 'agent' and f.channel_id = ${channelId} and f.thread_ts = ${threadTs} and f.kind = 'followed'
+      limit 1
+    `;
+    return rows.length > 0;
+  }
+
+  /**
    * Posts a message with files, in a channel or a thread
    *
    * Slack makes the message itself from an upload, so the text goes with it
@@ -2732,25 +2751,6 @@ export class Client {
       return undefined;
     }
     return cursor ? undefined : 'named';
-  }
-
-  /**
-   * Says whether an agent follows a thread because it posted there
-   *
-   * @private
-   * @param {string} short - First 8 characters of the session UUID
-   * @param {string} channelId - Channel id
-   * @param {string} threadTs - Parent message timestamp
-   * @returns {Promise<boolean>} True when a row says so
-   * @throws {Error} When the database cannot be reached or the schema is missing
-   */
-  private async isFollowed(short: string, channelId: string, threadTs: string): Promise<boolean> {
-    const rows = await this.getKept()<{ found: number }[]>`
-      select 1 as found from follow f join agent a on a.id = f.agent_id
-      where a.short = ${short} and a.type = 'agent' and f.channel_id = ${channelId} and f.thread_ts = ${threadTs} and f.kind = 'followed'
-      limit 1
-    `;
-    return rows.length > 0;
   }
 
   /**

@@ -199,19 +199,6 @@ export class McpTool {
   }
 
   /**
-   * Sets the words of a call that left its session UUID out
-   *
-   * The MCP library refuses such a call before a handler runs, so the words
-   * are kept here and not read at that time. The ones the class starts with
-   * stand until the table is read, or when it cannot be.
-   *
-   * @param {string} text - Reminder written as text
-   */
-  setUuidReminder(text: string): void {
-    this.uuidReminder = text;
-  }
-
-  /**
    * Input that says which agent calls
    *
    * Spread into the input of a tool. When the host gave the server the
@@ -1740,6 +1727,19 @@ export class McpTool {
         ].sort()
       }
     };
+  }
+
+  /**
+   * Sets the words of a call that left its session UUID out
+   *
+   * The MCP library refuses such a call before a handler runs, so the words
+   * are kept here and not read at that time. The ones the class starts with
+   * stand until the table is read, or when it cannot be.
+   *
+   * @param {string} text - Reminder written as text
+   */
+  setUuidReminder(text: string): void {
+    this.uuidReminder = text;
   }
 
   /**

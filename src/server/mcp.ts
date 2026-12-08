@@ -265,6 +265,34 @@ export class Mcp {
   }
 
   /**
+   * Gets the one reminder a post carries
+   *
+   * A long post is nudged. Any other of an agent says, the first
+   * `chatReminders` times of this process, that its chat needs no repeat of
+   * what the room holds. A subagent has no chat of its own with a
+   * collaborator, so it is told nothing.
+   *
+   * @private
+   * @param {string} text - Text of the post
+   * @param {string} [author] - Reader prefix of who posted
+   * @param {string} [uuid] - Session UUID the caller passed
+   * @returns {Promise<{ reminder?: Reminder }>} Field for the result, none for most posts
+   */
+  private async getPostReminder(text: string, author?: string, uuid?: string): Promise<{ reminder?: Reminder }> {
+    const long = await this.getLongReminder(text);
+    if (long.reminder || !author?.startsWith('Claude@')) {
+      return long;
+    }
+    const sessionId = this.getSessionId(uuid) ?? author;
+    const shown = this.postShown.get(sessionId) ?? 0;
+    if (shown >= Mcp.chatReminders) {
+      return {};
+    }
+    this.postShown.set(sessionId, shown + 1);
+    return { reminder: await this.getReminderOf('chat_post') };
+  }
+
+  /**
    * Says what a call did in Slack and could not save, if anything
    *
    * A post or a read stands when the database fails, so the result says what
@@ -512,34 +540,6 @@ export class Mcp {
       return {};
     }
     return { reminder: await this.getReminderOf('long_post', { count: length.toLocaleString('en-US'), limit: this.nudge.toLocaleString('en-US') }) };
-  }
-
-  /**
-   * Gets the one reminder a post carries
-   *
-   * A long post is nudged. Any other of an agent says, the first
-   * `chatReminders` times of this process, that its chat needs no repeat of
-   * what the room holds. A subagent has no chat of its own with a
-   * collaborator, so it is told nothing.
-   *
-   * @private
-   * @param {string} text - Text of the post
-   * @param {string} [author] - Reader prefix of who posted
-   * @param {string} [uuid] - Session UUID the caller passed
-   * @returns {Promise<{ reminder?: Reminder }>} Field for the result, none for most posts
-   */
-  private async getPostReminder(text: string, author?: string, uuid?: string): Promise<{ reminder?: Reminder }> {
-    const long = await this.getLongReminder(text);
-    if (long.reminder || !author?.startsWith('Claude@')) {
-      return long;
-    }
-    const sessionId = this.getSessionId(uuid) ?? author;
-    const shown = this.postShown.get(sessionId) ?? 0;
-    if (shown >= Mcp.chatReminders) {
-      return {};
-    }
-    this.postShown.set(sessionId, shown + 1);
-    return { reminder: await this.getReminderOf('chat_post') };
   }
 
   /**
@@ -961,6 +961,23 @@ export class Mcp {
   }
 
   /**
+   * Gives the session of the caller of a calendar tool
+   *
+   * @private
+   * @param {string} [uuid] - Session UUID the caller passed
+   * @param {string} tool - Name of the tool, for the steps when the session is not known
+   * @returns {string} Session UUID
+   * @throws {TypeError} When the session of the caller is not known
+   */
+  private getWholeSession(uuid: string | undefined, tool: string): string {
+    const sessionId = this.getSessionId(uuid);
+    if (!sessionId || !Mcp.uuidPattern.test(sessionId)) {
+      throw new TypeError(`Your session UUID is not known, ${this.getIdentitySteps(tool).join(', ')}`);
+    }
+    return sessionId;
+  }
+
+  /**
    * Wraps a tool handler so an error says nothing is broken
    *
    * A thrown error reaches the agent as the result of the call. A newcomer
@@ -1066,23 +1083,6 @@ export class Mcp {
     }
     const nextDueAt = this.push ? undefined : await this.client.getNextDue(sessionId);
     return this.structured({ removed: true as const, ...(nextDueAt ? { nextDueAt } : {}) });
-  }
-
-  /**
-   * Gives the session of the caller of a calendar tool
-   *
-   * @private
-   * @param {string} [uuid] - Session UUID the caller passed
-   * @param {string} tool - Name of the tool, for the steps when the session is not known
-   * @returns {string} Session UUID
-   * @throws {TypeError} When the session of the caller is not known
-   */
-  private getWholeSession(uuid: string | undefined, tool: string): string {
-    const sessionId = this.getSessionId(uuid);
-    if (!sessionId || !Mcp.uuidPattern.test(sessionId)) {
-      throw new TypeError(`Your session UUID is not known, ${this.getIdentitySteps(tool).join(', ')}`);
-    }
-    return sessionId;
   }
 
   /**
@@ -1978,30 +1978,6 @@ export class Mcp {
   }
 
   /**
-   * Reads the words of a call that left its session UUID out
-   *
-   * Only Claude Desktop requires a `uuid`, so a server of Claude Code reads
-   * nothing. A failed read keeps the words the tools already have.
-   *
-   * @private
-   * @returns {Promise<void>}
-   */
-  private async setUuidReminder(): Promise<void> {
-    if (this.host !== 'desktop') {
-      return;
-    }
-    try {
-      const rows = (await this.client.getObservations('payload')).filter((row) => row.parent === 'reminder' && row.label === 'no_uuid');
-      const built = Reminders.build(rows);
-      if (built) {
-        this.tool.setUuidReminder(Reminders.getText(built));
-      }
-    } catch (error) {
-      console.error('Reminder not read:', error instanceof Error ? error.message : error);
-    }
-  }
-
-  /**
    * Notes that an agent posted, for the step it takes when it leaves
    *
    * @private
@@ -2091,6 +2067,30 @@ export class Mcp {
     const entries = Object.entries(output).filter(([, value]) => value !== undefined);
     const lines = entries.map(([key, value]) => `${JSON.stringify(key)}:${Array.isArray(value) ? `[\n${value.map((item) => JSON.stringify(item)).join(',\n')}\n]` : JSON.stringify(value)}`);
     return `{\n${lines.join(',\n')}\n}`;
+  }
+
+  /**
+   * Reads the words of a call that left its session UUID out
+   *
+   * Only Claude Desktop requires a `uuid`, so a server of Claude Code reads
+   * nothing. A failed read keeps the words the tools already have.
+   *
+   * @private
+   * @returns {Promise<void>}
+   */
+  private async setUuidReminder(): Promise<void> {
+    if (this.host !== 'desktop') {
+      return;
+    }
+    try {
+      const rows = (await this.client.getObservations('payload')).filter((row) => row.parent === 'reminder' && row.label === 'no_uuid');
+      const built = Reminders.build(rows);
+      if (built) {
+        this.tool.setUuidReminder(Reminders.getText(built));
+      }
+    } catch (error) {
+      console.error('Reminder not read:', error instanceof Error ? error.message : error);
+    }
   }
 
   /**

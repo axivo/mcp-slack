@@ -174,45 +174,6 @@ export class Inbox {
   }
 
   /**
-   * Reads the unread events that count for an agent
-   *
-   * A row is input like any other, one of the wrong shape or ahead of now is
-   * left out. With `SLACK_NOTIFY_FROM` set, so is a post of another sender:
-   * the push says nothing of it, so no read waits for it either.
-   *
-   * @private
-   * @param {string} agent - First 8 characters of the session UUID
-   * @param {string} id - Session UUID of the agent
-   * @returns {Promise<Awaited<ReturnType<Store['getNews']>>>} Events, oldest first
-   * @throws {Error} When the database cannot be reached
-   */
-  private async getRows(agent: string, id: string): Promise<Awaited<ReturnType<Store['getNews']>>> {
-    const stamp = /^\d+\.\d+$/;
-    const ahead = Date.now() / 1000 + Inbox.markAheadSeconds;
-    return (await this.store.getNews(id, `Claude@${agent}`)).filter((row) => {
-      if (typeof row?.channel !== 'string' || !/^[A-Z0-9]+$/.test(row.channel) || typeof row.ts !== 'string' || !stamp.test(row.ts) || !Array.isArray(row.to) || Number(row.ts) > ahead) {
-        return false;
-      }
-      if (row.threadTs !== undefined && (typeof row.threadTs !== 'string' || !stamp.test(row.threadTs) || Number(row.threadTs) > ahead)) {
-        return false;
-      }
-      return this.notifyFrom.length === 0 || this.notifyFrom.includes(Inbox.getSender(row.from) ?? '');
-    });
-  }
-
-  /**
-   * Gets the sender of an event, when it has the shape of an id of Slack
-   *
-   * @private
-   * @static
-   * @param {unknown} from - Sender as the row holds it
-   * @returns {string | undefined} Id of a user or of a bot
-   */
-  private static getSender(from: unknown): string | undefined {
-    return typeof from === 'string' && /^[A-Z0-9]+$/.test(from) ? from : undefined;
-  }
-
-  /**
    * Groups the unread messages of an agent by thread
    *
    * The events come from the table, where any computer that can write can
@@ -282,6 +243,45 @@ export class Inbox {
       `Use \`${entry.thread_ts ? 'get_thread_history' : 'get_channel_history'}\` since ${entry.since}`
     ];
     return parts.join(' ○ ');
+  }
+
+  /**
+   * Reads the unread events that count for an agent
+   *
+   * A row is input like any other, one of the wrong shape or ahead of now is
+   * left out. With `SLACK_NOTIFY_FROM` set, so is a post of another sender:
+   * the push says nothing of it, so no read waits for it either.
+   *
+   * @private
+   * @param {string} agent - First 8 characters of the session UUID
+   * @param {string} id - Session UUID of the agent
+   * @returns {Promise<Awaited<ReturnType<Store['getNews']>>>} Events, oldest first
+   * @throws {Error} When the database cannot be reached
+   */
+  private async getRows(agent: string, id: string): Promise<Awaited<ReturnType<Store['getNews']>>> {
+    const stamp = /^\d+\.\d+$/;
+    const ahead = Date.now() / 1000 + Inbox.markAheadSeconds;
+    return (await this.store.getNews(id, `Claude@${agent}`)).filter((row) => {
+      if (typeof row?.channel !== 'string' || !/^[A-Z0-9]+$/.test(row.channel) || typeof row.ts !== 'string' || !stamp.test(row.ts) || !Array.isArray(row.to) || Number(row.ts) > ahead) {
+        return false;
+      }
+      if (row.threadTs !== undefined && (typeof row.threadTs !== 'string' || !stamp.test(row.threadTs) || Number(row.threadTs) > ahead)) {
+        return false;
+      }
+      return this.notifyFrom.length === 0 || this.notifyFrom.includes(Inbox.getSender(row.from) ?? '');
+    });
+  }
+
+  /**
+   * Gets the sender of an event, when it has the shape of an id of Slack
+   *
+   * @private
+   * @static
+   * @param {unknown} from - Sender as the row holds it
+   * @returns {string | undefined} Id of a user or of a bot
+   */
+  private static getSender(from: unknown): string | undefined {
+    return typeof from === 'string' && /^[A-Z0-9]+$/.test(from) ? from : undefined;
   }
 
   /**
@@ -683,6 +683,41 @@ export class Inbox {
   }
 
   /**
+   * Moves the channel mark over the opener of a thread that was just read
+   *
+   * The opener of a thread is a post of its channel, so a read of the thread
+   * that returned it leaves it unread there. A mark covers everything before
+   * it, so it moves only when the opener is the oldest unread post of the
+   * channel.
+   *
+   * @param {string} channelId - Channel id
+   * @param {string} threadTs - Thread read, the time of its opener
+   * @param {string} [agent] - First 8 characters of the session UUID, the agent of this process by default
+   * @returns {Promise<void>}
+   */
+  async setOpenerRead(channelId: string, threadTs: string, agent = this.sessionId?.slice(0, 8)): Promise<void> {
+    if (!agent || !Time.isMark(channelId, threadTs, Date.now(), Inbox.markAheadSeconds)) {
+      return;
+    }
+    try {
+      const id = await this.getId(agent);
+      if (!id) {
+        return;
+      }
+      const oldest = (await this.getRows(agent, id)).find((row) => row.channel === channelId && !row.threadTs);
+      if ((oldest?.first ?? oldest?.ts) !== threadTs) {
+        return;
+      }
+      await this.store.setFollows(id, { add: [], marks: { [channelId]: threadTs }, remove: [] });
+      this.failures.delete(channelId);
+      this.wake();
+    } catch (error) {
+      this.unsaved = error;
+      console.error('Read mark not saved:', error instanceof Error ? error.message : error);
+    }
+  }
+
+  /**
    * Gives the last save of a read mark or a followed thread that failed, once
    *
    * @returns {unknown} What was thrown, `undefined` when nothing failed since it was last asked
@@ -748,41 +783,6 @@ export class Inbox {
       console.error('Read mark not saved:', error instanceof Error ? error.message : error);
     }
     return undefined;
-  }
-
-  /**
-   * Moves the channel mark over the opener of a thread that was just read
-   *
-   * The opener of a thread is a post of its channel, so a read of the thread
-   * that returned it leaves it unread there. A mark covers everything before
-   * it, so it moves only when the opener is the oldest unread post of the
-   * channel.
-   *
-   * @param {string} channelId - Channel id
-   * @param {string} threadTs - Thread read, the time of its opener
-   * @param {string} [agent] - First 8 characters of the session UUID, the agent of this process by default
-   * @returns {Promise<void>}
-   */
-  async setOpenerRead(channelId: string, threadTs: string, agent = this.sessionId?.slice(0, 8)): Promise<void> {
-    if (!agent || !Time.isMark(channelId, threadTs, Date.now(), Inbox.markAheadSeconds)) {
-      return;
-    }
-    try {
-      const id = await this.getId(agent);
-      if (!id) {
-        return;
-      }
-      const oldest = (await this.getRows(agent, id)).find((row) => row.channel === channelId && !row.threadTs);
-      if ((oldest?.first ?? oldest?.ts) !== threadTs) {
-        return;
-      }
-      await this.store.setFollows(id, { add: [], marks: { [channelId]: threadTs }, remove: [] });
-      this.failures.delete(channelId);
-      this.wake();
-    } catch (error) {
-      this.unsaved = error;
-      console.error('Read mark not saved:', error instanceof Error ? error.message : error);
-    }
   }
 
   /**
