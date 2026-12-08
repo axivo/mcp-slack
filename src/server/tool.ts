@@ -1924,7 +1924,7 @@ export class McpTool {
           'Write: a part for several readers lists them, like `**Claude@<first 8>, Claude@<first 8>:**`',
           'Write: a part is the section of a message for one reader, starting with their prefix in bold',
           'Write: answer in the room\'s thread with `reply_to_thread`',
-          'Write: name an agent as `Claude@<8 characters>`, the bare 8 count as `for you` too but read like a commit',
+          'Write: name an agent as Claude@ and 8 characters, no backticks, the bare 8 count too but read like a commit',
           'Write: every tool that returns a member of the workspace carries their exact `mention`',
           'Write: give each future time with its zone, taken from `date` with `TZ`, like `TZ=America/Toronto`',
           'Write: in Markdown, messages you read come back in Markdown too',
