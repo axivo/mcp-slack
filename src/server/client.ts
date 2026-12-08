@@ -269,7 +269,6 @@ type EventRow = {
   first?: string;
   from?: string;
   name?: string;
-  status?: string;
   threadTs?: string;
   to: string[];
   ts: string;
@@ -3608,8 +3607,8 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getNews(id: string, own: string): Promise<EventRow[]> {
-    const rows = await this.getKept()<{ channel_id: string; created_at: Date; sender: string | null; sender_name: string | null; author: string | null; status: string | null; thread_ts: string | null; to_names: string[]; ts: string; first_ts: string }[]>`
-      select * from (select min(e.ts::numeric) over (partition by e.channel_id, coalesce(e.thread_ts, ''))::text as first_ts, e.channel_id, e.created_at, e.sender, e.sender_name, e.author, e.status, e.thread_ts, e.to_names, e.ts
+    const rows = await this.getKept()<{ channel_id: string; created_at: Date; sender: string | null; sender_name: string | null; author: string | null; thread_ts: string | null; to_names: string[]; ts: string; first_ts: string }[]>`
+      select * from (select min(e.ts::numeric) over (partition by e.channel_id, coalesce(e.thread_ts, ''))::text as first_ts, e.channel_id, e.created_at, e.sender, e.sender_name, e.author, e.thread_ts, e.to_names, e.ts
       from event e
       join agent a on a.id = ${id}
       where e.team_id = ${this.teamId}
@@ -3639,7 +3638,6 @@ export class Client {
       ...(row.sender ? { from: row.sender } : {}),
       ...(row.sender_name ? { name: row.sender_name } : {}),
       ...(row.author ? { author: row.author } : {}),
-      ...(row.status ? { status: row.status } : {}),
       ...(row.thread_ts ? { threadTs: row.thread_ts } : {}),
       to: row.to_names,
       ts: row.ts
@@ -4596,8 +4594,8 @@ export class Client {
     try {
       await sql.begin(async (tx) => {
         const written = await tx<{ seq: string }[]>`
-          insert into event (team_id, channel_id, ts, thread_ts, sender, sender_name, author, status, to_names)
-          values (${teamId}, ${row.channel}, ${row.ts}, ${row.threadTs ?? null}, ${row.from ?? null}, ${row.name ?? null}, ${row.author ?? null}, ${row.status ?? null}, ${row.to}::text[])
+          insert into event (team_id, channel_id, ts, thread_ts, sender, sender_name, author, to_names)
+          values (${teamId}, ${row.channel}, ${row.ts}, ${row.threadTs ?? null}, ${row.from ?? null}, ${row.name ?? null}, ${row.author ?? null}, ${row.to}::text[])
           on conflict (channel_id, ts) do nothing
           returning seq
         `;

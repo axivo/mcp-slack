@@ -14,7 +14,6 @@
  */
 
 import { Message } from '../lib/message.js';
-import { Status } from '../lib/status.js';
 
 /**
  * What the listener needs to run
@@ -66,7 +65,6 @@ type EventRecord = {
   channel: string;
   from?: string;
   name?: string;
-  status?: string;
   threadTs?: string;
   to: string[];
   ts: string;
@@ -395,13 +393,11 @@ export class Listener {
     const named = this.getNamed?.(event.username, event.bot_id);
     const caller = named !== undefined || (event.user !== undefined && !event.bot_id);
     const to = caller && this.botId && Message.isRoomMention(text, this.botId) ? [Message.room, ...readers] : readers;
-    const shown = named ? (event.username === named ? Status.get('available') : Status.getByEmoji((event.username ?? '').slice(named.length + 1))) : undefined;
     return {
       author: named,
       channel,
       from,
       name: this.getSender(event.user),
-      status: shown ? `${shown.emoji} **${shown.word}**` : undefined,
       threadTs: event.thread_ts && event.thread_ts !== ts ? event.thread_ts : undefined,
       to,
       ts

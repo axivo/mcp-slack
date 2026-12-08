@@ -66,3 +66,18 @@ test('a thread read in Claude Desktop marks what it read for the agent of its uu
   await mcp.handleGetThreadHistory({ channel_id: 'C0', since: '2.0', thread_ts: '1.0', uuid }, { mcpReq: {} });
   assert.deepEqual(marked, [['C0', '3.0', '1.0', uuid.slice(0, 8), '2.0']]);
 });
+
+test('a short post of an agent reminds a few times that the chat needs one line, a long one is nudged first', async () => {
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    getReminderOf: async (label: string) => label,
+    getSessionId: () => uuid,
+    nudge: 10,
+    postShown: new Map<string, number>()
+  });
+  assert.deepEqual(await mcp.getPostReminder('01234567890', 'Claude@00000000', uuid), { reminder: 'long_post' });
+  for (let post = 0; post < 3; post++) {
+    assert.deepEqual(await mcp.getPostReminder('short', 'Claude@00000000', uuid), { reminder: 'chat_post' });
+  }
+  assert.deepEqual(await mcp.getPostReminder('short', 'Claude@00000000', uuid), {});
+  assert.deepEqual(await mcp.getPostReminder('short', 'Developer@3f9a1c2e', uuid), {});
+});

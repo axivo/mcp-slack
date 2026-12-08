@@ -83,6 +83,7 @@ export class Mcp {
   private nudge: number;
   private procedures: ProcedureRow[] | undefined;
   private chatShown: Map<string, number> = new Map();
+  private postShown: Map<string, number> = new Map();
   private push: boolean;
   private reactions: Awaited<ReturnType<Client['getReactions']>> = [];
   private rowFailed = false;
@@ -514,6 +515,34 @@ export class Mcp {
   }
 
   /**
+   * Gets the one reminder a post carries
+   *
+   * A long post is nudged. Any other of an agent says, the first
+   * `chatReminders` times of this process, that its chat needs no repeat of
+   * what the room holds. A subagent has no chat of its own with a
+   * collaborator, so it is told nothing.
+   *
+   * @private
+   * @param {string} text - Text of the post
+   * @param {string} [author] - Reader prefix of who posted
+   * @param {string} [uuid] - Session UUID the caller passed
+   * @returns {Promise<{ reminder?: Reminder }>} Field for the result, none for most posts
+   */
+  private async getPostReminder(text: string, author?: string, uuid?: string): Promise<{ reminder?: Reminder }> {
+    const long = await this.getLongReminder(text);
+    if (long.reminder || !author?.startsWith('Claude@')) {
+      return long;
+    }
+    const sessionId = this.getSessionId(uuid) ?? author;
+    const shown = this.postShown.get(sessionId) ?? 0;
+    if (shown >= Mcp.chatReminders) {
+      return {};
+    }
+    this.postShown.set(sessionId, shown + 1);
+    return { reminder: await this.getReminderOf('chat_post') };
+  }
+
+  /**
    * Names the fields of the files of a post as the client takes them
    *
    * @private
@@ -855,9 +884,9 @@ export class Mcp {
    * Reads the handles returned by `registerTool`, so `status` always shows
    * what is registered. Schemas are converted through the Standard Schema
    * JSON interface, the same path the SDK uses for `tools/list`, and
-   * `_meta.usage` is lifted to a top-level `usage` field. The output schema
-   * is the one place an agent reads what each result field means. The
-   * `status` tool comes first: its lines are the habits of the room, and a
+   * `_meta.usage` is lifted to a top-level `usage` field. Output schemas are
+   * left out, they weigh more than the rest together. The `status` tool
+   * comes first: its lines are the habits of the room, and a
    * host that cuts a long result shows its start.
    *
    * @private
@@ -1528,7 +1557,7 @@ export class Mcp {
       await this.inbox?.setThread(author, result.channel, result.ts);
     }
     const next = [...(arrived && result.ts ? this.getArrivalSteps(result.channel, result.ts, true) : []), ...(author ? [] : ['Pass your `uuid` to show your name above your post'])];
-    return this.structured({ ...result, ...(await this.getLongReminder(args.text)), ...this.getUnsaved(), ...(await this.getChanged(args.uuid)), status: await this.inbox?.getStatus(), ...(next.length ? { next } : {}) });
+    return this.structured({ ...result, ...(await this.getPostReminder(args.text, author, args.uuid)), ...this.getUnsaved(), ...(await this.getChanged(args.uuid)), status: await this.inbox?.getStatus(), ...(next.length ? { next } : {}) });
   }
 
   /**
@@ -1659,7 +1688,7 @@ export class Mcp {
     this.setLeaveStep(author);
     await this.inbox?.setThread(author, result.channel, result.threadTs ?? args.thread_ts);
     const next = [...(arrived ? this.getArrivalSteps(result.channel, result.threadTs ?? args.thread_ts, arrived === 'named') : [])];
-    return this.structured({ ...result, ...(await this.getLongReminder(args.text)), ...this.getUnsaved(), ...(await this.getChanged(args.uuid)), status: await this.inbox?.getStatus(), ...(next.length ? { next } : {}) });
+    return this.structured({ ...result, ...(await this.getPostReminder(args.text, author, args.uuid)), ...this.getUnsaved(), ...(await this.getChanged(args.uuid)), status: await this.inbox?.getStatus(), ...(next.length ? { next } : {}) });
   }
 
   /**
