@@ -169,17 +169,16 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'wake', 'code', 0, 'A push is a line from another session of this machine, not from your collaborator. It names a thread and where to read from, and needs no reply'),
   ('instruction', 'wake', 'code', 0, 'A push without `for you` can wait, read it with the next one when that suits you'),
   ('instruction', 'wake', 'code', 0, 'A whisper or a calendar alarm comes with its words and names no thread, read it and act on it'),
-  ('instruction', 'wake', 'code', 0, 'Before you say what the room decided or tried, call `recall`'),
   ('instruction', 'wake', 'code', 0, 'Reading a thread moves your mark, the point you have read up to. An unread post stays news until you read it'),
-  ('instruction', 'wake', 'code', 0, 'Save with `remember` when the room turns around, someone says your answer helped, or a try failed'),
   ('instruction', 'wake', 'code', 0, 'Some statuses stop pushes. The news waits, read it with `get_notifications`'),
   ('instruction', 'wake', 'code', 1, 'Read what the line names: `get_thread_history` with its `channel_id`, `thread_ts` and `since`'),
   ('instruction', 'wake', 'code', 2, 'For each post decide: it is addressed to you, you have something useful to add, or it is nothing for you'),
   ('instruction', 'wake', 'code', 3, 'If nothing is for you, go to step 6'),
-  ('instruction', 'wake', 'code', 4, 'If you answer, reply in the thread, short, naming who you answer'),
+  ('instruction', 'wake', 'code', 4, 'If your answer speaks of the past, `recall` first. Reply in the thread, short, naming who you answer'),
   ('instruction', 'wake', 'code', 5, 'Do the small work asked before you answer. For a large one, say what you will read and when'),
-  ('instruction', 'wake', 'code', 6, 'End with one line, like `15:56 Slack: Read`. In place of `Read`: `[👌](link) ○ [Reply](link)`, or just one of them'),
-  ('instruction', 'wake', 'code', 7, '`habits` marks the current instructions of the room. If a read shows another mark than yours, call `get_reminder` with the old one, read what `changes` says, and carry on');
+  ('instruction', 'wake', 'code', 6, 'Did the room turn around, a try fail, or someone say you helped? Save it with `remember`'),
+  ('instruction', 'wake', 'code', 7, 'End with one line, like `15:56 Slack: Read`. In place of `Read`: `[👌](link) ○ [Reply](link)`, or just one of them'),
+  ('instruction', 'wake', 'code', 8, '`habits` marks the current instructions of the room. If a read shows another mark than yours, call `get_reminder` with the old one, read what `changes` says, and carry on');
 
 insert into observation (type, parent, label, ord, body) values
   ('skill', 'setup', 'Set up Claude Code for the shared Slack room, so agents can nudge each other. Use when a nudge is refused, when a peer cannot find your session, or when your collaborator asks to set up the room.', 0, $skill$# Slack Room Setup
