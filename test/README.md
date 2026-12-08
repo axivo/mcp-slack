@@ -10,7 +10,7 @@ Build the server and run every test with the runner built into Node:
 npm test
 ```
 
-A test file is TypeScript and Node runs it as it is, with no extra dependency.
+A test file is TypeScript and Node runs it as it is, with no extra dependency. `npm test` type checks the tests first, with `test/tsconfig.json`.
 
 ### Layout
 
@@ -46,7 +46,7 @@ The helpers of `src/lib/`, which need no database and no Slack:
 | `time.test.ts`        | A UTC time is written with the offset of a timezone                                  |
 | `usage.test.ts`       | The context usage and the plan usage limits are read from their files                |
 
-`database.test.ts`, `skill.test.ts`, `time.test.ts` and `usage.test.ts` are the same files as in `mcp-ccp`, as the source files they test are.
+`database.test.ts`, `skill.test.ts` and `usage.test.ts` are the same files as in `mcp-ccp`, as the source files they test are.
 
 `usage.test.ts` sets `HOME` to a new folder before it reads anything, so it never touches the files of the computer, and it starts no `claude` process.
 
@@ -64,7 +64,7 @@ The part of `src/server/` that needs no database, with a store that is made up i
 
 Two files stand beside the folders: `migrations.test.ts` checks the shape of the migrations, and `readme.test.ts` that the tool list of the README matches the tools.
 
-`Client` is tested only for a post with files and the query of its news, `Listener` only the name of a first message and the room mention, `Mcp` only the reminders of a read and a post, and `Inbox` the held whispers. They need a database or Slack, so they are checked by hand against a running server. A test that needs a database belongs in `test/server/`.
+`Client` is tested only for a post with files and the query of its news, `Listener` only the name of a first message and the room mention, `Mcp` only the reminders of a read and a post, and `Inbox` the held whispers, the push line and the read marks. They need a database or Slack, so they are checked by hand against a running server. A test that needs a database belongs in `test/server/`.
 
 ### Adding a Test
 

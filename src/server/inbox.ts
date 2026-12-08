@@ -648,7 +648,7 @@ export class Inbox {
   /**
    * Notes the session UUID of an agent this process serves
    *
-   * The files and the news go by 8 characters, the rows of the store by the
+   * The news goes by 8 characters, the rows of the store by the
    * whole UUID, so an agent is stored only once a call gave it.
    *
    * @param {string} id - Session UUID

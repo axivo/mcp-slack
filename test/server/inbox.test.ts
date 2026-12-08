@@ -1,5 +1,5 @@
 /**
- * Tests of the whispers held for an agent that takes no push
+ * Tests of the inbox: held whispers and alarms, the push line and the read marks
  *
  * @module test/inbox
  * @author AXIVO
@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Inbox } from '../../dist/server/inbox.js';
 
-type Row = { body: string; from: string; hostname?: string; id: string; waited: number };
+type Row = { body: string; from: string; id: string; waited: number };
 
 const agent = '0854c254';
 const hour = 60 * 60 * 1000;
@@ -31,7 +31,7 @@ function build(rows: Row[], known = true) {
     getAgentId: async () => (known ? session : undefined),
     peekWhispers: async () => {
       calls.peek += 1;
-      return rows.map(({ from, hostname, waited }) => ({ from, ...(hostname ? { hostname } : {}), waited }));
+      return rows.map(({ from, waited }) => ({ from, waited }));
     }
   };
   return { calls, inbox: new Inbox(store as never), rows };
@@ -50,7 +50,7 @@ test('a push line keeps its parts in one order and leaves out what it has not', 
 });
 
 test('a look gives who whispered and how long it waited, and never the text', async () => {
-  const { calls, inbox, rows } = build([{ body: 'a secret thought', from: '7ff5759c', hostname: 'perses.local', id: 'a', waited: 3 * hour }]);
+  const { calls, inbox, rows } = build([{ body: 'a secret thought', from: '7ff5759c', id: 'a', waited: 3 * hour }]);
   const seen = await inbox.getWhispers(agent, true);
   assert.deepEqual(seen, [{ from: 'Claude@7ff5759c', waited: '3 hours ago' }]);
   assert.equal(JSON.stringify(seen).includes('secret'), false);

@@ -1,3 +1,11 @@
+/**
+ * Tests of the reminder helpers
+ *
+ * @module test/reminder
+ * @author AXIVO
+ * @license BSD-3-Clause
+ */
+
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Reminders } from '../../dist/lib/reminder.js';

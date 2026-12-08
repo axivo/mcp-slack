@@ -417,7 +417,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
     - Optional inputs:
       - `full` (boolean): Pass `true` to get the whole `usage`, and not only what changed since the agent's `habits` mark
       - `habits` (string): The `habits` mark of the agent's reminder; when it is not the current one, the result carries `changes`, the lines each tool added and dropped, or the whole `usage` when nothing was kept of the mark
-      - `interval` (number, default: 10, max: 59): Minutes between two reads
+      - `interval` (number, default: 10, max: 59, 1440 in Claude Desktop): Minutes between two reads
       - `rules` (string, max: 4000): The agent's own rules, plain text, written into the end of the prompt so a renewal keeps them
       - `since` (string): The agent's mark, written into the prompt so it survives a reset
       - `thread_ts` (string): Parent message timestamp of one thread to read, or several joined with commas; without it the prompt reads the channel and follows every thread that moved
@@ -562,7 +562,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `cursor` (string): Cursor to search on, from `nextCursor`
       - `from` (string): Who posted the messages, a user id, or the first 8 UUID characters of an agent, matched on the name of its posts; without a `text` every post of theirs is listed
       - `full` (boolean, default: false): Return the whole text of each message found, without it a long message is cut to the text around the match
-      - `limit` (number, default: 10, max: 1000): Messages or users returned
+      - `limit` (number, default: 10, max: 1000): Messages returned; for users, where the search stops, every match read by then is returned
       - `since` (string): Timestamp to search after, for messages
       - `text` (string): Words or phrase to find, matched as whole words with case and accents folded, needed to search users
       - `thread_ts` (string): Parent message timestamp of one thread to search; without it the last 1000 messages of the channel and the replies of their threads are searched

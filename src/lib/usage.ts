@@ -58,7 +58,7 @@ export interface WindowUsage {
  * usage limits is spent, so an agent can slow down or stop before a
  * compaction or a limit. Both figures come from files Claude Code writes,
  * and the usage cache is refreshed in the background when it is old.
- * Static static methods, no instance required.
+ * Static methods, no instance required.
  *
  * @class Usage
  */

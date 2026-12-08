@@ -1,7 +1,8 @@
 /**
- * @fileoverview Guards the shape of the versioned migration, which the other
- * tests never run: a database that is already at this version skips the file,
- * so damage to it shows only on a fresh install.
+ * @fileoverview Guards the shape of the migrations, which the other tests never
+ * run: a database already at a version skips its file, so damage to the first
+ * one shows only on a fresh install. The rows of the repeatable ones are
+ * checked for order and for what they point at.
  */
 
 import assert from 'node:assert/strict';

@@ -834,8 +834,8 @@ export class Mcp {
    *
    * A session in the Code section of the Desktop app is shown only the server
    * the app starts, which speaks for Claude Desktop. This is a server of the Code host
-   * built beside it, with push on as that session has it, from the same
-   * state folder, and the calls of such a session are answered by it, so it reads
+   * built beside it, with push on as that session has it, over the same
+   * inbox, and the calls of such a session are answered by it, so it reads
    * `product: code`, the Code lines and the Code status, not those of Desktop.
    *
    * @private

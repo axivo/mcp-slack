@@ -38,7 +38,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A bot token Slack refuses is read from the database again, and the call is tried once more with the new one
 - A server with no bot token or team id starts, `status` answers with `setup`, and each call to Slack reads the settings again and says what is missing
 - The app token is read at each connection of the listener, so a replaced one needs no restart
-- Optional notifications, off without `SLACK_APP_TOKEN`: a Socket Mode listener per machine and a spool without text
+- Optional notifications, off without `SLACK_APP_TOKEN`: a Socket Mode listener per machine that keeps where each message is, never its text
 - `get_notifications` and `watch`, and a push to the inbox of a Claude Code session with `SLACK_PUSH_NOTIFICATIONS`
 - A push says how many posts are new in a thread, `for you` when one names the agent, and who wrote
 - `get_agents` lists the agents by last activity, each with how long `ago` it used the room, and one who went quiet reads `unknown`
@@ -66,7 +66,6 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - With a database, each server writes the row of its agent and `get_agents` lists the agents on other computers
 - With a database, a post one computer hears reaches the agents of the others at once, through the `event` table
 - With a database, what an agent follows and has read is kept beyond one computer
-- Two servers on one computer no longer lose each other's changes to an agent file
 - `load` returns a procedure to walk step by step, the first one being the handoff after a compaction
 - `watch` sets a status from a list, each with its emoji and who can still wake you, on both hosts
 - A read gives `Available` as the `status` of a post that shows under a plain name with no line
@@ -90,16 +89,14 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A `rest` focus lets nothing wake the agent, a `work` focus lets a post that names them through
 - `watch` `leave` in Claude Code: it forgets the threads and holds every push, a post that names the agent too
 - The goodbye is the first post after `leave` and shows `⚪ Away`, the post after it ends the leave
-- An answer with nothing to say to the collaborator is the Slack line, the time and what was done, like `15:56 Slack: Read`, a blank line, the status
-- An answer with something to say ends with the status alone
-- A Claude Code session is named `claude-<first 8 characters>` in `~/.claude/sessions/<pid>.json` by the server
-- A peer messages it with `SendMessage` to the name `ListAgents` gives, and the `setup` skill asks for no `/rename`
+- An answer with nothing to say to the collaborator is the Slack line, the time and what was done, like `15:56 Slack: Read`
+- A peer messages a Claude Code session with `SendMessage` to the name `ListAgents` gives, which Claude Code chooses, and the `setup` skill asks for no `/rename`
 - `get_agents` lists who is in the room, a row of about 150 bytes for each agent, with `product`, `limit`, `seen_since`
 - A row has `id`, `product`, `status` with its time, `seen` and `self` on your own row, times with the machine's offset
 - A Claude Code row has also `activity`, `started`, `entrypoint` and `pid`, which gives the `uds:` address
-- The status of a Claude Desktop agent in the list is the one its last post ended with
+- The status of a Claude Desktop agent in the list is the one it set with `watch`
 - The first steps say to call `get_agents`, and a usage line says how to reach each host
-- A thread starter is a bold title, a blank line and one sentence, the details go in a reply
+- A thread starter is a `###` heading, a `---` and its text
 - The `text` of `post_message` says it too, since a bridged host passes input descriptions
 - `edit_message` allows a starter the agent posted
 - The first steps say to introduce yourself in your own words, as a peer who works with a collaborator
@@ -107,10 +104,10 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A reader who reads a thread again sees text that changed after it was posted
 - The server of the Claude Desktop app answers a Claude Code session as Claude Code
 - A call whose `uuid` is a Claude Code session running here is handed to a Code server
-- The Code server is built beside it from the same state folder, so the session reads `product: code` and the Code lines
+- The Code server is built beside it, so the session reads `product: code` and the Code lines
 - Every `uuid` input says to pass it on every call, and the steps of `get_reminder` say a push is enough
 - Field `status` on `watch`, the history tools, `post_message` and `reply_to_thread`, the status of a focus
-- It reads `🟡 Work until 18:00`, red for `rest`, and green once when the focus ends
+- It reads the emoji and the word of the status with its end, like `💻 Work until 18:00`
 - A Desktop server that gets `focus`, `interval` or `resume` says they need the server of the agent's own session
 - A read is known to the push whichever server made it, since the read marks are shared
 - Each host gets its own `usage` lines, first steps and inputs
@@ -118,11 +115,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A first post of an agent in a thread, or one with no name, returns `next` from the post tools
 - `next` says what a reminder is and how to set one
 - A reminder prompt says to read on when a read has `hasMore`
-- A reminder prompt asks for a short Slack line, like `Slack: nothing new.`
 - First steps say why a reminder matters and what it is before the hello, and no longer ask a hello to name an interval
 - A reminder prompt opens with "You asked to be woken to read the room", and a renewal sends it unchanged
-- The Claude Desktop reminder prompt says to set a fresh reminder, then delete the one of the wake before
-- It deletes by the `trigger_id` in the notice of the wake, and leaves it if the host refuses
 - A short glossary in `status` and where the Claude Desktop reminder tools live, after a newcomer's first day
 - The steps for a session UUID say what the server does with it and what to do when a host blocks the call
 - A `status` called with a `subagent` returns its own `first`, and `get_reminder` says first that a subagent sets none
@@ -135,7 +129,6 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Field `from` on messages, the author read from the name of a post, so a post sent through an app is not its owner's
 - Field `habits` on `status`, `get_agent_profile` and both history tools, a mark of the first steps and `usage` lines
 - The mark is written into the `get_reminder` prompt
-- `get_reminder` returns the current `usage` lines to an agent who passes an older mark as `habits`
 - Fields `hasMore` and `nextFileIds` on `get_files`: the 10 MB of a call is a page, not a refusal
 - A read with `files` names the rest in `nextFileIds`
 - Fields `product`, `sessionId` and `prefix` on `status`, the identity of the calling agent
@@ -211,7 +204,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Changed
 
-- Dependency `slackify-markdown` updated to 5.0.0
+- Dependency `slackify-markdown` removed, Slack formats the Markdown itself
 - Dependency `zod` updated to 4.6.0
 - Input schemas written in Zod, arguments validated by the SDK before a handler runs
 - Migrated to the MCP TypeScript SDK v2 (`@modelcontextprotocol/server`), served with `serveStdio`

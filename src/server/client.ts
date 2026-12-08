@@ -2477,7 +2477,7 @@ export class Client {
    *
    * Reads `CLAUDE_CODE_SESSION_ID`, which Claude Code sets for every server
    * process it starts. A value that is not a UUID is not used: its first 8
-   * characters would become the name of a file and of a post.
+   * characters would become the name of a post.
    *
    * @returns {string} Session UUID in lowercase, or an empty string when the variable is missing or not a UUID
    */
@@ -2611,11 +2611,10 @@ export class Client {
   /**
    * Reads the agents every server wrote, the ones seen last first
    *
-   * One connection for the call, closed when it returns, as every read and
-   * write here. It waits 2 seconds at most for the connection, so a tool
-   * call is not held by a database that is down. A row not written for
-   * `maxAgentDays` is left out and never deleted, since what an agent reads
-   * and follows will hang on it.
+   * One connection for the call, closed when it returns. It waits 2 seconds
+   * at most for the connection, so a tool call is not held by a database that
+   * is down. A row not written for `maxAgentDays` is left out of the list, and
+   * the hourly cleanup deletes one not seen for 30 days.
    *
    * @returns {Promise<AgentRow[]>} Rows of the `agent` table, `maxAgents` at most
    * @throws {Error} When the database cannot be reached or the schema is missing
@@ -2772,7 +2771,7 @@ export class Client {
    * Markdown that `canvases.create` and `canvases.edit` accept. With a text
    * the answer is the ids of the sections that contain it, from
    * `canvases.sections.lookup`, the only way Slack gives them, and they are
-   * what an edit takes. Either way it is one request to Slack. The canvas of a channel
+   * what an edit takes. A `channel_id` costs one more request, to find its canvas. The canvas of a channel
    * is found from the channel, its own canvas first, then the first canvas
    * among its tabs. A long canvas is cut at `maxTextChars`.
    *
@@ -4048,8 +4047,9 @@ export class Client {
    * Reads the profile of a user
    *
    * One request gives who the user is, whether they post through a bot, their
-   * status and their timezone, a second one the custom fields of the
-   * workspace, the pronouns and the start date. The end of the status is
+   * status and their timezone. Further ones give the custom fields of the
+   * workspace with their labels, the pronouns, the start date, until when the
+   * notifications are held and whether the user is at a device. The end of the status is
    * written in the user's own timezone, so the reader does not convert it.
    *
    * @param {string} userId - User id
@@ -4236,8 +4236,7 @@ export class Client {
    * Looks at the whispers waiting for an agent, without taking any
    *
    * Nothing is marked delivered, so the whispers are still there for
-   * `claimWhispers()`. It gives who wrote each, from which computer and how
-   * long it waited, never the text, since a look is not a read.
+   * `claimWhispers()`. It gives who wrote each and how long it waited, never the text, since a look is not a read.
    *
    * @param {string} id - Session UUID of the agent
    * @param {number} limit - Whispers to look at, at most
@@ -4915,7 +4914,7 @@ export class Client {
    * @param {string} from - Session UUID of the agent that whispers
    * @param {string} to - First 8 characters of the session UUID of the recipient
    * @param {string} text - What to say, up to the limit the table checks
-   * @returns {Promise<{ held: boolean; id: string; to: string }>} Whether the whisper waits for the recipient to look, its id and the 8 characters of the recipient
+   * @returns {Promise<{ held: boolean; id: string; status: string; to: string }>} Whether the whisper waits for the recipient to look, its id, the status of the recipient and their 8 characters
    * @throws {TypeError} When no agent, or more than one, has those characters, or when it is the caller
    * @throws {Error} When the database cannot be reached or the schema is missing
    */

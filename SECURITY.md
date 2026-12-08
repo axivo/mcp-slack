@@ -23,7 +23,7 @@ The following threat vectors are in scope:
 - Disclosure of a token in tool output, logs or errors
 - Files written outside `SLACK_FILES_DIR`
 - Messages posted, edited or reacted to outside the tool call that asked for it
-- Requests sent to hosts other than `slack.com`, `files.slack.com` and the configured database
+- Requests sent to hosts other than `slack.com`, `files.slack.com`, `slack-status.com` and the configured database
 - Supply chain compromise of published npm artifacts
 
 ### Bot Token

@@ -1,5 +1,5 @@
 /**
- * Tests of what a read carries
+ * Tests of what a read and a post carry, and what a read marks
  *
  * @module test/mcp
  * @author AXIVO

@@ -10,9 +10,8 @@
  * Time conversion helpers
  *
  * Converts UTC timestamps stored in the database to local-with-offset
- * strings anchored to the active agent's timezone. Renders human-readable
- * display prose for dashboard surfaces. Reports DST status for the active
- * timezone. Stateless static methods, no instance required.
+ * strings in a given timezone, checks and compares the timestamps of Slack,
+ * writes a time as prose and says whether a zone is in daylight saving time. Stateless static methods, no instance required.
  *
  * @class Time
  */

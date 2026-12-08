@@ -1,8 +1,8 @@
 /**
  * Slack MCP Server configuration
  *
- * Reads the optional settings file and validates it. Without a file there is
- * no database: the server keeps its state in files, as before.
+ * Reads the optional settings file and validates it. Without a file the
+ * defaults apply, a database on this computer.
  *
  * @module server/config
  * @author AXIVO

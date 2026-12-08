@@ -1,6 +1,7 @@
 /**
- * @fileoverview The words said to an agent when a call is refused, built from
- * rows of `observation`, with no database and no Slack.
+ * @fileoverview The words of a reminder to an agent, after a refused call, a
+ * long post or a read, built from rows of `observation`, with no database and
+ * no Slack.
  */
 
 /** A reminder, in the shape of a procedure: what is true, then what to do */
