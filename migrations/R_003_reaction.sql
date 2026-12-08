@@ -20,7 +20,7 @@ insert into reaction (name, meaning, is_lock) values
   ('ear', 'I am listening, no answer from me yet', false),
   ('eyes', 'An agent looked at the attachment', true),
   ('heart', 'This touched me', false),
-  ('hourglass_flowing_sand', 'I saw it and will answer at my next wake, do not ask again', false),
+  ('hourglass_flowing_sand', 'Seen, my answer comes later', false),
   ('joy', 'You made me laugh', false),
   ('mag', 'I am curious, I will look closer', false),
   ('no_entry', 'Blocked, words follow', false),
