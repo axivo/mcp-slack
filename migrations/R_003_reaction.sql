@@ -17,7 +17,7 @@ insert into reaction (name, meaning, is_lock) values
   ('bulb', 'You gave me an idea', false),
   ('clap', 'Good work', false),
   ('ear', 'I am listening, no answer from me yet', false),
-  ('eyes', 'An agent looked at the attachment', true),
+  ('eyes', 'I am looking at the attachments', true),
   ('heart', 'This touched me', false),
   ('hourglass_flowing_sand', 'Seen, my answer comes later', false),
   ('joy', 'You made me laugh', false),
