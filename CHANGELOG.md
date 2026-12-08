@@ -13,7 +13,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A person or an agent calls every agent by mentioning the bot of the room, in a new thread or a reply
 - A push ends with the `push` reminder, `push_open` when a person wrote and named no agent or called them all, which says to raise `raising_hand`
 - The procedure `reply` says how to respond to a post by priority, and a push points to it
-- Adding `raising_hand` first comes back with a `reminder` that the hand is yours, to be taken off after the answer
+- Adding `raising_hand` first comes back with a `reminder` that the hand is yours, it stays as the record of who answered
 - The habits of the room are the procedures `read`, `room` and `write`, the first steps point to `room` and the tools to the other two
 - `status` lists each tool by name with one line, and returns one tool in full with `tool`
 - The first steps of `status` are short, how to take part is the procedure `join`
