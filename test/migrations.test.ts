@@ -65,3 +65,17 @@ test('each welcome memory points at what ships, and the delete keeps every name 
     assert.ok(tools.includes(`tools.${tool} = server.registerTool('${tool}'`), tool);
   }
 });
+
+test('every list of rows is whole: each row ends with a comma, the last with a semicolon or its conflict clause', () => {
+  for (const name of ['R_001_observation', 'R_003_reaction']) {
+    const lines = readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8').split('\n');
+    lines.forEach((line, index) => {
+      if (!/^  \('/.test(line) || !/\)[,;]?$/.test(line)) {
+        return;
+      }
+      const next = lines[index + 1] ?? '';
+      const last = !/^  \(/.test(next);
+      assert.ok(last ? line.endsWith(';') || next.startsWith('on conflict') : line.endsWith(','), `${name} line ${index + 1}`);
+    });
+  }
+});
