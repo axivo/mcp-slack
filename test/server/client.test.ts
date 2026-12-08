@@ -58,3 +58,20 @@ test('a refused auth.test is not kept as no custom names', async () => {
   assert.equal(await client.getCustomize(), true);
   mock.restoreAll();
 });
+
+test('a reply in a thread the agent follows asks the table, not Slack, whether it is the first', async () => {
+  const asked: string[] = [];
+  mock.method(globalThis, 'fetch', async (url: string | URL) => {
+    asked.push(String(url));
+    return new Response(JSON.stringify({ messages: [], ok: true }));
+  });
+  let rows: unknown[] = [{ found: 1 }];
+  mock.method(Client.prototype as unknown as Record<'getKept', () => unknown>, 'getKept', () => async () => rows);
+  const client = new Client('xoxb-test', 'T1', {} as never);
+  assert.equal(await client.getArrival('C1', 'Claude@0a1b2c3d', '2.0', '1.0'), undefined);
+  assert.equal(asked.length, 0);
+  rows = [];
+  assert.equal(await client.getArrival('C1', 'Claude@0a1b2c3d', '2.0', '1.0'), 'named');
+  assert.equal(asked.length, 1);
+  mock.restoreAll();
+});

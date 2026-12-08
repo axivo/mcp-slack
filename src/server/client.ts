@@ -2686,8 +2686,10 @@ export class Client {
    *
    * A new thread is a first post by itself. A post with no known author has
    * nobody to look for, so each one answers `unnamed`. A subagent is
-   * never one. The post stands whatever happens here, so a failed read
-   * answers nothing.
+   * never one. An agent who follows the thread posted in it before, so the
+   * table answers and Slack is not asked, a database that does not answer
+   * leaves it to Slack. The post stands whatever happens here, so a failed
+   * read answers nothing.
    *
    * @param {string} channelId - Channel id
    * @param {string} author - Reader prefix of who posted, like `Claude@70fd2cb3`, empty when it is not known
@@ -2705,6 +2707,9 @@ export class Client {
     }
     if (!threadTs) {
       return 'named';
+    }
+    if (await this.isFollowed(author.slice(7), channelId, threadTs).catch(() => false)) {
+      return undefined;
     }
     let cursor: string | undefined;
     let read = 0;
@@ -2727,6 +2732,25 @@ export class Client {
       return undefined;
     }
     return cursor ? undefined : 'named';
+  }
+
+  /**
+   * Says whether an agent follows a thread because it posted there
+   *
+   * @private
+   * @param {string} short - First 8 characters of the session UUID
+   * @param {string} channelId - Channel id
+   * @param {string} threadTs - Parent message timestamp
+   * @returns {Promise<boolean>} True when a row says so
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  private async isFollowed(short: string, channelId: string, threadTs: string): Promise<boolean> {
+    const rows = await this.getKept()<{ found: number }[]>`
+      select 1 as found from follow f join agent a on a.id = f.agent_id
+      where a.short = ${short} and a.type = 'agent' and f.channel_id = ${channelId} and f.thread_ts = ${threadTs} and f.kind = 'followed'
+      limit 1
+    `;
+    return rows.length > 0;
   }
 
   /**
@@ -4590,22 +4614,17 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async setEvent(teamId: string, row: EventRow): Promise<void> {
-    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
-    try {
-      await sql.begin(async (tx) => {
-        const written = await tx<{ seq: string }[]>`
-          insert into event (team_id, channel_id, ts, thread_ts, sender, sender_name, author, to_names)
-          values (${teamId}, ${row.channel}, ${row.ts}, ${row.threadTs ?? null}, ${row.from ?? null}, ${row.name ?? null}, ${row.author ?? null}, ${row.to}::text[])
-          on conflict (channel_id, ts) do nothing
-          returning seq
-        `;
-        if (written[0]) {
-          await tx`select pg_notify(${Client.eventChannel}, ${String(written[0].seq)})`;
-        }
-      });
-    } finally {
-      await sql.end({ timeout: 5 });
-    }
+    await this.getKept().begin(async (tx) => {
+      const written = await tx<{ seq: string }[]>`
+        insert into event (team_id, channel_id, ts, thread_ts, sender, sender_name, author, to_names)
+        values (${teamId}, ${row.channel}, ${row.ts}, ${row.threadTs ?? null}, ${row.from ?? null}, ${row.name ?? null}, ${row.author ?? null}, ${row.to}::text[])
+        on conflict (channel_id, ts) do nothing
+        returning seq
+      `;
+      if (written[0]) {
+        await tx`select pg_notify(${Client.eventChannel}, ${String(written[0].seq)})`;
+      }
+    });
   }
 
   /**
@@ -4883,16 +4902,11 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async setScan(teamId: string, channel: string, threadTs?: string, ts?: string): Promise<void> {
-    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
-    try {
-      await sql`
-        insert into scan (team_id, channel_id, thread_ts, scanned_ts)
-        values (${teamId}, ${channel}, ${threadTs ?? ''}, ${ts ?? null})
-        on conflict (team_id, channel_id, thread_ts) do update set scanned_at = now(), scanned_ts = coalesce(excluded.scanned_ts, scan.scanned_ts)
-      `;
-    } finally {
-      await sql.end({ timeout: 5 });
-    }
+    await this.getKept()`
+      insert into scan (team_id, channel_id, thread_ts, scanned_ts)
+      values (${teamId}, ${channel}, ${threadTs ?? ''}, ${ts ?? null})
+      on conflict (team_id, channel_id, thread_ts) do update set scanned_at = now(), scanned_ts = coalesce(excluded.scanned_ts, scan.scanned_ts)
+    `;
   }
 
   /**
@@ -4905,9 +4919,9 @@ export class Client {
    * it held in the table until it calls `get_notifications`, and the answer
    * says so with `held`. The row and the notification are one transaction,
    * and the notification carries the id of the whisper and never its text. A
-   * whisper older than 7 days is removed by `prune()`, the hourly job. Like
-   * `setEvent()` it opens its own connection with a short timeout, so a
-   * database that is down holds a tool call for 2 seconds at most.
+   * whisper older than 7 days is removed by `prune()`, the hourly job. It
+   * opens its own connection with a short timeout, so a database that is down
+   * holds a tool call for 2 seconds at most.
    *
    * @param {string} from - Session UUID of the agent that whispers
    * @param {string} to - First 8 characters of the session UUID of the recipient
