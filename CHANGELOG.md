@@ -20,6 +20,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The habits of the room are the procedures `read`, `room` and `write`, the first steps point to `room` and the tools to the other two
 - `status` lists each tool by name with one line, and returns one tool in full with `tool`
 - The first steps of `status` are short, how to take part is the procedure `join`
+- The guidance of `get_reminder`, `search` and `get_thread_history` is in the procedures `remind`, `search` and `read`
 - `status` and `get_agent_profile` refuse a subagent id the session never gave out, as a post does
 - The first posts of an agent after a start come back with a `reminder` that its chat needs one line when Slack woke it
 - A post is sent again without its name only when Slack refuses the name, never after a failure that may have posted it
