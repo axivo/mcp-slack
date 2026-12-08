@@ -23,7 +23,8 @@ export class Search {
    * Builds the test for messages that contain a text
    *
    * The text is matched as whole words, so `back` does not find
-   * `background`, with case and accents folded, so `resume` finds `Résumé`.
+   * `background`, with case and accents folded, so `resume` finds `Résumé`. The two
+   * small forms of the Greek sigma are one letter.
    * A text of several words is matched as that phrase.
    *
    * @static
@@ -31,7 +32,7 @@ export class Search {
    * @returns {Function} Test that gives where a text contains it, counted in the text as it is written, or -1
    */
   static getMatch(text: string): (candidate: string) => number {
-    const fold = (value: string): string => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    const fold = (value: string): string => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/ς/g, 'σ');
     const needle = fold(text).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const pattern = new RegExp(`(?<![\\p{L}\\p{N}])${needle}(?![\\p{L}\\p{N}])`, 'u');
     return (candidate) => {

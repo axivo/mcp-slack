@@ -289,7 +289,7 @@ export class Inbox {
    *
    * A status that ended is not carried, so the lamp is never older than the
    * clock. A status that is not timed, like `hold`, ends after its minutes
-   * and shows no end. An agent with no row follows nothing, and its news
+   * when it was given no end of its own. An agent with no row follows nothing, and its news
    * starts now, so nobody wakes to every event of the room.
    *
    * @private

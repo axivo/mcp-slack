@@ -31,6 +31,12 @@ test('the place is counted in the text as written, past emoji and letters that f
   }
 });
 
+test('the two small forms of the Greek sigma are one letter', () => {
+  assert.equal(Search.getMatch('ΟΔΟΣ')('η ΟΔΟΣ'), 2);
+  assert.equal(Search.getMatch('ΟΔΟΣ')('η οδος'), 2);
+  assert.equal(Search.getMatch('οδος')('η ΟΔΟΣ'), 2);
+});
+
 test('several words are matched as that phrase', () => {
   const match = Search.getMatch('good to have you');
   assert.equal(match('It is good to have you here'), 6);
