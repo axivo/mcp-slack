@@ -11,7 +11,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 - Any 8 character id of an agent in a post names it, plain, bold, in backticks or in a mention
 - A person or an agent calls every agent by mentioning the bot of the room, in a new thread or a reply
-- A push says to raise `raising_hand` before replying, when a person wrote and named no agent, or called them all
+- A push ends with the `push` reminder, `push_open` when a person wrote and named no agent or called them all, which says to raise `raising_hand`
 - The habits of the room are the procedures `read`, `room` and `write`, the first steps point to `room` and the tools to the other two
 - `status` lists each tool by name with one line, and returns one tool in full with `tool`
 - `status` and `get_agent_profile` refuse a subagent id the session never gave out, as a post does

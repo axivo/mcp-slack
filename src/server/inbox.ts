@@ -14,6 +14,7 @@ import { randomUUID } from 'node:crypto';
 import { createConnection } from 'node:net';
 import { Calendar } from '../lib/calendar.js';
 import { Message, type MessageEnvelope } from '../lib/message.js';
+import { Reminders } from '../lib/reminder.js';
 import { Status } from '../lib/status.js';
 import { Time } from '../lib/time.js';
 import type { Client } from './client.js';
@@ -77,7 +78,7 @@ export type HeldWhisper = {
 /**
  * What keeps the state of the agents, the database in practice
  */
-type Store = Pick<Client, 'claimAlarms' | 'claimWhispers' | 'getAgentId' | 'getAgentState' | 'getNews' | 'getNextDue' | 'getTime' | 'listen' | 'peekAlarms' | 'peekWhispers' | 'releaseAlarms' | 'releaseWhispers' | 'setAgentLeave' | 'setAgentState' | 'setFollows'>;
+type Store = Pick<Client, 'claimAlarms' | 'claimWhispers' | 'getAgentId' | 'getAgentState' | 'getNews' | 'getNextDue' | 'getObservations' | 'getTime' | 'listen' | 'peekAlarms' | 'peekWhispers' | 'releaseAlarms' | 'releaseWhispers' | 'setAgentLeave' | 'setAgentState' | 'setFollows'>;
 
 /**
  * Notifications of the agents a server process serves
@@ -92,8 +93,6 @@ type Store = Pick<Client, 'claimAlarms' | 'claimWhispers' | 'getAgentId' | 'getA
  * @class Inbox
  */
 export class Inbox {
-  private static readonly handNote = 'Want to reply? Raise your hand first, with the `raising_hand` reaction';
-  private static readonly pushNote = 'Slack notification: answer in the thread, one line in your chat, like `15:56 Slack: Read`. First time? `load` `room`';
   private unsaved?: unknown;
   private failures = new Map<string, number>();
   private ids = new Map<string, string>();
@@ -136,6 +135,27 @@ export class Inbox {
     this.store = store;
     if (sessionId) {
       this.setAgent(sessionId);
+    }
+  }
+
+  /**
+   * Builds the guidance that ends a push, from the rows of the `push` reminder
+   *
+   * A push with a post of a person for anyone takes `push_open`, which says to
+   * raise a hand. With the rows not read, the push goes without guidance.
+   *
+   * @private
+   * @param {boolean} open - Whether such a post is in the push
+   * @returns {Promise<string>} Lines, each ended, or nothing
+   */
+  private async getFooter(open: boolean): Promise<string> {
+    const label = open ? 'push_open' : 'push';
+    try {
+      const reminder = Reminders.build((await this.store.getObservations('payload')).filter((row) => row.parent === 'reminder' && row.label === label));
+      return reminder ? `${Reminders.getText(reminder)}\n` : '';
+    } catch (error) {
+      console.error('Reminder not read:', error instanceof Error ? error.message : error);
+      return '';
     }
   }
 
@@ -413,7 +433,8 @@ export class Inbox {
     }
     this.lastPush = Date.now();
     const from = `uds:${socketPath}`;
-    const message = { msgV: 1, msg_id: randomUUID(), type: 'user', message: { role: 'user', content: `<cross-session-message from="${from}">\n${lines.join('\n')}\n${unnamed ? `${Inbox.handNote}\n` : ''}${Inbox.pushNote}\n</cross-session-message>` }, priority: 'next', from };
+    const footer = await this.getFooter(unnamed);
+    const message = { msgV: 1, msg_id: randomUUID(), type: 'user', message: { role: 'user', content: `<cross-session-message from="${from}">\n${lines.join('\n')}\n${footer}</cross-session-message>` }, priority: 'next', from };
     const socket = createConnection(socketPath, () => {
       for (const key of keys) {
         this.failures.delete(key);
