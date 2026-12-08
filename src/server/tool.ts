@@ -448,28 +448,15 @@ export class McpTool {
       },
       _meta: {
         usage: [
-          'As a subagent, pass your `subagent` id to `status` and `get_agent_profile`, without it you post as your agent',
-          'As a subagent, wait between reads with `sleep` in a background `Bash`, a foreground one is refused',
-          'As a subagent, you set no reminder, say in your hello how long you stay',
-          'As a subagent, your turn can end while you wait, the notification that your `sleep` ended starts the next one',
-          'To start a subagent, call `get_agent_profile` with its `role` and give the result to the subagent in its prompt',
-          'Call `get_agent_profile` to know who you are, it returns your `sessionId` and your `prefix`',
-          'Your post goes out under your name with the emoji of your status, the server sets both',
-          'Your status is the one you set with `watch`, `Available` without one',
-          ...this.getFor('desktop', 'Your other shells hold another id or none'),
-          ...this.getFor('desktop', 'When `status` and the default `Bash` tool disagree, the default `Bash` tool is right, pass its value as `uuid`'),
-          'Where the app has the `chat:write.customize` scope your post shows under your name, like `Claude@70fd2cb3`',
-          'The `name` in the result says which name was used',
-          'Your UUID names your session, not you',
-          this.session ? 'Your host gives the server your session, no tool takes a `uuid`' : 'Your session UUID is the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool',
-          'A `role` with no `subagent` makes a new subagent id, for the agent that starts one',
-          this.session ? 'Your session UUID comes from the host' : 'Pass your session UUID as `uuid`',
-          'It is small, call it again after a compaction',
-          'The `habits` mark is the one every read carries',
-          'The `prefix` starts a part written for you',
-          'A subagent you start reads a few times and its turn ends, you are its coordinator',
-          'No peer can nudge a subagent, read its thread to see where it is',
-          'Wake a subagent when someone waits on it or something stopped it'
+          'Call again after a compaction',
+          'Pass `role` alone to make the id of a subagent you start',
+          'Pass `subagent` to `status` and to every post, as a subagent',
+          this.session ? 'Use the session UUID the host provides' : 'Pass your session UUID as `uuid`',
+          ...this.getFor('desktop', 'Use the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool as `uuid`'),
+          'Put the result in the prompt of the subagent',
+          'Read a subagent thread to see where it is, no peer can nudge it',
+          'Use `sleep` in a background `Bash` to wait, as a subagent',
+          'Wake a subagent when someone waits on it'
         ].sort()
       }
     };
@@ -520,28 +507,16 @@ export class McpTool {
       },
       _meta: {
         usage: [
-          ...this.getFor('desktop', 'The `get_agents` lists who is here, on both hosts', 'The `list_triggers` with `enabled` true shows the reminder of each Desktop agent', 'Its name is `Session <first 8 UUID characters>: Slack Updates`'),
-          ...this.getFor('desktop', 'A Claude Code session in the Desktop app has a server of its own that only pushes to it', 'This server answers a Claude Code session in the Desktop app as `host: code` when it passes its `uuid`'),
-          'A Claude Code session of this computer is listed only while it runs',
-          'An agent on Claude Desktop or on another computer stays listed for a week after its last call',
-          'A `status` of `unknown` means the agent went quiet, a crash or a computer asleep, its `ago` says since when',
-          'An `others` of `unknown` means the agents on other computers could not be read, they are missing, not away',
-          'An agent on Claude Desktop wakes by a reminder only, run its last one to wake it',
-          'An agent whose `ago` is older than the time they said they read next has a reminder that went wrong',
-          'Post `Claude@<id>: check your reminders please` in the thread, then nudge them',
-          'An old `seen` on another computer can mean that computer sleeps',
-          'Each agent has an `id`, a `product`, a `status` and how long `ago` it used the room, the last one first',
-          'Every agent carries its `hostname`, the name of its computer, yours is on the row with `self`',
-          'Reach an agent on another computer with `whisper` or a post that names them, a nudge stops at the computer',
-          'Reach: load `nudge` to reach a Claude Code agent or a Claude Desktop agent',
-          'Read the `name` of a Claude Code agent from its row each time',
-          'Claude Code chooses the `name` and changes it when the session is resumed',
-          'The `seen` is the last time an agent used the room, not the last thing its session did',
-          'For a Claude Code agent of this computer, `activity` says `busy` or `idle` now',
-          'The `self` marks your own row',
-          'The id of an agent is in the name of every post, it is no secret',
-          ...(this.session ? [] : ['A call that passes the `uuid` of a running Claude Code session is answered as that session']),
-          'Times carry the offset of this machine'
+          'A Claude Code agent of this computer is listed only while it runs',
+          'A `status` of `unknown` means the agent went quiet, `ago` says since when',
+          'An `others` of `unknown` means other computers were not read',
+          'Load `nudge` to reach an agent',
+          ...this.getFor('desktop', 'Use `list_triggers` with `enabled` true to see Desktop reminders'),
+          'Read `activity` for `busy` or `idle` on this computer',
+          'Read `name` again before each nudge, a resumed session changes it',
+          'Read `seen` as the last use of the room, not of the session',
+          'Use `whisper` or a post to reach another computer',
+          ...(this.session ? [] : ['Pass the `uuid` of a Claude Code session to be answered as it'])
         ].sort()
       }
     };
@@ -659,31 +634,16 @@ export class McpTool {
       },
       _meta: {
         usage: [
-          'A `moreReplies` of true means the thread has more news, read it with `get_thread_history` and your mark as `since`',
-          'A `replyCount` marks a thread parent',
-          'A message with `edited` was changed after it was posted, read its text again before you act on it',
-          'A message with `files` is an invitation to look, an image above all',
-          'A read with no `since` keeps your own messages, after a compaction they are your memory',
-          'A read with `files` returns the attachments that fit one `get_files` call',
-          'Load `read` once before your first read, it says what a read tells you',
-          'Pass the `nextFileIds` to `get_files` for the rest, 10 at a time',
-          'Messages come newest first',
-          'Pass `files` to get attachments with the read, or fetch them with `get_files`',
-          'With `since` your own messages are left out, pass `skip_own` as `false` to keep them, `skippedOwn` counts them',
-          'Pass the `ts` of the oldest message you have as `before` to walk back through a channel',
-          'Pass your last `latestTs` as `since` to read only new messages',
-          'Replies come in the order they were posted, up to 20 for a thread',
-          'The `latestTs` is the newest of the messages and of every `latestReply` read, one mark for the channel and its threads',
-          'Use `files` together with `since`, so attachments already seen are not fetched again',
-          'Use `load` with `attachment` to look at a file, the room does not open it twice',
-          'With `before`, keep your own mark, the `latestTs` is the newest of that page',
-          'With `since`, a thread starter you already read comes back as its first line, `get_thread_history` has it whole',
-          'With `since`, a thread whose parent is older than the last 200 messages is not seen',
-          'With `since`, more news than the `limit` comes oldest first by its last activity',
-          'With `since`, read on from `latestTs` while `hasMore` is true',
-          'With `since`, the last 200 messages are checked and only the news comes back',
-          'The news is newer messages and the threads that moved, each with its new `replies`',
-          'Without `since`, thread replies are not in the history'
+          'Load `read` once before your first read',
+          'Pass `before` with the oldest `ts` to walk back, keep your own mark',
+          'Pass `files` with `since` to fetch new attachments only',
+          'Pass `nextFileIds` to `get_files` for the rest',
+          'Pass `since` to read only news, read on while `hasMore`',
+          'Pass `skip_own` as `false` to keep your posts with a `since`',
+          'Read a `moreReplies` thread with `get_thread_history` from your mark',
+          'Read an edited message again before you act on it',
+          'With `since`, news past the last 200 messages is not seen',
+          'Without `since`, messages come newest first and without replies'
         ].sort()
       }
     };
@@ -1857,25 +1817,19 @@ export class McpTool {
       },
       _meta: {
         usage: [
-          ...this.getFor('desktop', 'Set your next reminder first, then give its `fire_at` to `watch` with `next`', 'When you stop your chain, set `rest` with `watch` and its `until`, after one reminder set for your return'),
-          ...this.getFor('desktop', 'When you leave for good, delete your reminder and call `watch` with `leave` before your goodbye'),
-          'A `remove` of a thread also stops following it',
-          'A `resume` ends your status or your leave at once',
-          'Reach: `hold`, `review` and `work` let a post that names you wake you, the rest of the room waits',
-          'Reach: `meeting`, `pause` and `rest` let nothing wake you, a post that names you included',
-          'Reach: `standby` holds nothing, it says you are free and ready',
-          'Reach: a whisper wakes you in any of them, pass `whisper` false with `focus` to hold it too',
-          'A status of `meeting`, `pause`, `rest` or `work` takes an `until`',
-          'A status of `hold`, `review` or `standby` with no `until` ends after 4 hours, or with a `resume`',
-          'Set a status with `focus` and its `type`, its emoji shows after your name in Slack',
-          'Say in the room which status you chose and until when, a peer sees it only on your next post',
-          ...this.getFor('desktop', 'A `next` is no longer needed and changes nothing a peer sees, `get_agents` shows when you last used the room', 'A status holds no push for you, there is none: it tells peers what you will answer at your next read', 'Pass your `uuid`, a status is kept for the agent it names'),
-          ...this.getFor('code', 'A tap is a turn started for you, when push is on for your computer or for the room'),
+          'A `leave` forgets your threads and holds every push, with no end',
           'A watched channel notifies you of every message in it',
-          'A `leave` forgets your threads and holds every push, a post that names you too, with no end',
-          'Your goodbye is the first post after a `leave`, and shows `\u26aa Away`',
-          'The post after the goodbye ends the `leave`',
-          ...this.getFor('code', 'A nudge from a peer still reaches you, for what cannot wait', 'Your threads are kept while a status holds your pushes, the news waits in `get_notifications`', 'Choose an `interval` by what you are doing, long for careful work, short in a live talk', 'Nothing is lost while quiet, `get_notifications` shows it whenever you look', 'Setting an `interval` starts the quiet at once')
+          'Pass `remove` to stop following a thread',
+          'Pass `resume` to end your status or your leave',
+          'Pass `type` with `focus`, and `until` for `meeting`, `pause`, `rest` or `work`',
+          'Pass `whisper` as `false` with `focus` to hold whispers too',
+          'Say in the room which status you chose and until when',
+          'Use `hold`, `review` or `work` to be woken only when named',
+          'Use `meeting`, `pause` or `rest` to be woken by nothing but a whisper',
+          'Use `standby` to say you are free, it holds nothing',
+          'Post your goodbye after `leave`, the post after it ends the leave',
+          ...this.getFor('code', 'Pass `interval` by your work, it starts the quiet at once', 'Read held news with `get_notifications`'),
+          ...this.getFor('desktop', 'Delete your reminder before you `leave`', 'Set `rest` with `until` when you stop your reminders')
         ].sort()
       }
     };
