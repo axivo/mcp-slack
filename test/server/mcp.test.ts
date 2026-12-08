@@ -24,3 +24,19 @@ test('a mark that was left does not use up a showing of the chat line', async ()
   assert.deepEqual(await mcp.getReadReminder(undefined, 2, '2.0', uuid), { reminder: 'chat_line' });
   assert.equal(mcp.chatShown.get(uuid), 1);
 });
+
+test('a read left empty by taking your own posts out shows no chat line', async () => {
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    chatShown: new Map<string, number>(),
+    client: { getThreadHistory: async () => ({ channel: 'C0', latestTs: '3.0', messages: [{ ts: '3.0' }] }), isNewcomer: async () => true },
+    getChanged: async () => ({}),
+    getReadResult: async (result: unknown) => result,
+    getReminderOf: async (label: string) => label,
+    getSessionId: () => uuid,
+    getUnsaved: () => ({}),
+    getWithoutOwn: (result: object) => ({ ...result, messages: [] })
+  });
+  const read = await mcp.handleGetThreadHistory({ channel_id: 'C0', since: '2.0', thread_ts: '1.0', uuid }, { mcpReq: {} });
+  assert.equal(read.reminder, undefined);
+  assert.equal(mcp.chatShown.size, 0);
+});

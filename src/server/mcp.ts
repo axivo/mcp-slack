@@ -438,7 +438,7 @@ export class Mcp {
    * then never. A failure says nothing.
    *
    * @private
-   * @param {number} count - Messages the read returned
+   * @param {number} count - Messages the read gives, your own left out when they are
    * @param {string} [since] - Where the read started
    * @param {string} [uuid] - Session UUID the caller passed
    * @returns {Promise<{ reminder?: Reminder }>} Field for the result, none for most reads
@@ -469,7 +469,7 @@ export class Mcp {
    *
    * @private
    * @param {string | undefined} left - Where the mark was left, when it was
-   * @param {number} count - Messages the read returned
+   * @param {number} count - Messages the read gives, your own left out when they are
    * @param {string} [since] - Where the read started
    * @param {string} [uuid] - Session UUID the caller passed
    * @returns {Promise<{ reminder?: Reminder }>} Field for the result, none for most reads
@@ -1286,7 +1286,8 @@ export class Mcp {
   private async handleGetChannelHistory(args: Input<'getChannelHistory'>, ctx: ServerContext) {
     const result = await this.client.getChannelHistory({ before: args.before, channelId: args.channel_id, limit: args.limit, since: args.since }, ctx.mcpReq.signal);
     const left = args.before ? undefined : await this.inbox?.setRead(result.channel, result.latestTs, undefined, args.uuid?.slice(0, 8), args.since);
-    return this.getReadResult({ ...this.getWithoutOwn(result, args.skip_own ?? args.since !== undefined, args.uuid), ...(await this.getReadReminder(left, result.messages.length, args.since, args.uuid)), ...this.getUnsaved(), ...(await this.getChanged(args.uuid)), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
+    const shown = this.getWithoutOwn(result, args.skip_own ?? args.since !== undefined, args.uuid);
+    return this.getReadResult({ ...shown, ...(await this.getReadReminder(left, shown.messages.length, args.since, args.uuid)), ...this.getUnsaved(), ...(await this.getChanged(args.uuid)), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
   }
 
   /**
@@ -1410,7 +1411,8 @@ export class Mcp {
     }
     const result = await this.client.getThreadHistory({ channelId: args.channel_id, limit: args.limit ?? Mcp.threadReplies, since: args.since, threadTs: args.thread_ts }, ctx.mcpReq.signal);
     const left = await this.inbox?.setRead(result.channel, result.latestTs, args.thread_ts, args.uuid?.slice(0, 8), args.since);
-    return this.getReadResult({ ...this.getWithoutOwn(result, args.skip_own ?? args.since !== undefined, args.uuid), ...(await this.getReadReminder(left, result.messages.length, args.since, args.uuid)), ...this.getUnsaved(), ...(await this.getChanged(args.uuid)), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
+    const shown = this.getWithoutOwn(result, args.skip_own ?? args.since !== undefined, args.uuid);
+    return this.getReadResult({ ...shown, ...(await this.getReadReminder(left, shown.messages.length, args.since, args.uuid)), ...this.getUnsaved(), ...(await this.getChanged(args.uuid)), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
   }
 
   /**
