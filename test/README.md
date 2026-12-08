@@ -51,11 +51,12 @@ The part of `src/server/` that needs no database, with a store that is made up i
 | File                      | What it checks                                                                    |
 | ------------------------- | --------------------------------------------------------------------------------- |
 | `server/inbox.test.ts`    | A whisper or an alarm held for an agent with no socket is looked at, read once, cleaned |
+| `server/mcp.test.ts`      | A read carries one reminder, and the one left out does not count as shown |
 | `server/tool.test.ts`     | The lines an agent reads are 120 characters at most, in order, none opens with a backtick |
 
 ### What Is Not Tested
 
-`Client`, `Listener` and `Mcp` have no test file, and `Inbox` only has the held whispers. They need a database or Slack, so they are checked by hand against a running server. A test that needs a database belongs in `test/server/`.
+`Client` and `Listener` have no test file, `Mcp` only has the reminder of a read, and `Inbox` the held whispers. They need a database or Slack, so they are checked by hand against a running server. A test that needs a database belongs in `test/server/`.
 
 ### Adding a Test
 
