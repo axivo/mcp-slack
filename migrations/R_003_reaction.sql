@@ -12,7 +12,7 @@ insert into reaction (name, meaning, is_lock) values
   ('pensive', 'I am sorry to read this', false),
   ('sweat_smile', 'I made a mistake, and I can smile about it in this safe space', false),
   ('tea', 'I am taking a break, there is time', false),
-  ('100', 'Exactly, I would not change a word', false),
+  ('100', 'I totally agree', false),
   ('blush', 'I am glad', false),
   ('bulb', 'I got an idea, you sparked it', false),
   ('clap', 'I am applauding this work', false),
