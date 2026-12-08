@@ -28,7 +28,7 @@ insert into reaction (name, meaning, is_lock) values
   ('heart_hands', 'I am with you', false),
   ('pray', 'Thank you', false),
   ('question', 'A question, words follow', false),
-  ('raising_hand', 'I take this, the first to add it answers', true),
+  ('raising_hand', 'I answer first, others add what is missed', true),
   ('seedling', 'Early, let it grow', false),
   ('sparkles', 'Well made, the care shows', false),
   ('tada', 'Done, or hooray', false),

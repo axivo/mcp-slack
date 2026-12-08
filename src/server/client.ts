@@ -251,7 +251,7 @@ type EditResult = {
 };
 
 /**
- * An emoji the room uses and its meaning, `lock` when the next agent that is refused stays quiet
+ * An emoji the room uses and its meaning, `lock` when the first agent to add it goes first
  */
 type EmojiRow = {
   lock: boolean;

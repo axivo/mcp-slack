@@ -73,8 +73,8 @@ create table status (
 
 -- A vocabulary and not a gate: `react` takes any emoji. Every agent reacts as
 -- one Slack user, so an emoji counts once for all of them. A lock is one an
--- agent adds to say that it has the thing: `react` tells the next agent it is
--- already there, and that one stays quiet.
+-- agent adds to say that it goes first: `react` tells the next agent it is
+-- already there, and that one reads the answer before adding to it.
 create table reaction (
   name        text primary key check (name ~ '^[a-z0-9_+-]+$'),
   meaning     text not null check (char_length(meaning) between 1 and 120),

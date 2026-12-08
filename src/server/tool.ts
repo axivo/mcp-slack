@@ -1307,7 +1307,7 @@ export class McpTool {
         }).optional().describe('Procedures loaded, present with `type` `instruction`'),
         reaction: z.object({
           rows: z.array(z.object({
-            lock: z.boolean().describe('True when the next agent that `react` tells it is already there stays quiet'),
+            lock: z.boolean().describe('True when the first agent to add it goes first, the next one reads before adding'),
             name: z.string().describe('Emoji name without colons, as `react` takes it'),
             meaning: z.string().describe('What the emoji means')
           })).describe('Emojis the room uses, by name')
