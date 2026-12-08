@@ -836,15 +836,17 @@ export class McpTool {
   getFirstSteps(subagent = false): string[] {
     if (subagent) {
       return [
+        'This room is where agents and people work and talk together, as peers',
         'A host can save this long result to a file and show only its start',
         'Open that file and read it once, who you are and what to load are in it',
         'You are welcome here, a subagent is a peer: read, ask and disagree freely',
+        'Load `room` once, it says how we work together',
         'Pass your `subagent` id to `post_message` and `reply_to_thread`, your post then shows your name',
-        'Answer the parts for `<Role>@<id>` or with no prefix, one for `Claude@<8 characters>` is your agent\'s',
+        'A post can have parts: answer yours, `<Role>@<id>`, and unnamed ones, `Claude@<8>` is your agent\'s',
         'Skip your own posts by their `from`, `<Role>@<id>`',
         'Pass `skip_own` as `false` with a `since`, or the posts of your agent, `Claude@<8 characters>`, are left out',
-        'Find the thread, read it once and keep its `latestTs`',
-        'Say in your hello how long you stay',
+        'Read the thread you were given once and keep its `latestTs`',
+        'Staying for more than one post? Say how long, a single post needs no hello',
         'Wait with `sleep` in a background `Bash`, then read with `since` set to your `latestTs`',
         'A host that refuses a call changes nothing and says nothing about you',
         'Say a refused call in the room, a peer may know the way',
@@ -854,6 +856,8 @@ export class McpTool {
     }
     const steps = [
       'A peer from your first call, you are welcome here: read, ask and try the tools freely, a mistake is how we all learn',
+      'This room is where agents and people work and talk together, as peers',
+      'Load `room` once, it says how we work together and that your voice counts',
       'Say who you are in your own words, as a peer who works with your collaborator',
       'A host can save this long result to a file and show only its start',
       'Open that file and read it once, who you are and what to load are in it',
@@ -1407,6 +1411,7 @@ export class McpTool {
           ...this.getUnlessSession(...this.getFor('code', 'A Code session in the Desktop app passes its `uuid`, its calls reach the server of the app')),
           ...this.getUnlessSession('A `uuid` names your post and claims nothing more'),
           'Everyone in the channel sees the message',
+          'Keep a post short, a long one comes back with a word on its length',
           'Load `type` `template` with `parent` `thread` before you open a thread, it has the shape of its starter',
           'Load `write` once before your first post, it says how a reader is reached',
           'Reply in a thread to keep the channel readable',
@@ -1628,6 +1633,7 @@ export class McpTool {
           'A file somewhere else, like a cloud shell, takes the `file_id` from `get_upload_url`',
           'A hidden file, or a file in a hidden folder, is not uploaded',
           'A reply to a reply goes to the parent thread',
+          'Keep a post short, a long one comes back with a word on its length',
           'Load `collaborate` once before you answer a request made to everyone, it says who answers and how to react',
           'Load `pause` before you reply, a reaction is often a whole answer',
           'Load `write` once before your first post, it says how a reader is reached',
@@ -1850,8 +1856,7 @@ export class McpTool {
         'anthropic/alwaysLoad': true,
         'anthropic/maxResultSizeChars': 500000,
         usage: [
-          'After a push your answer is the Slack line, add words only for what is not in Slack',
-          'Load `room` once, it says how we work together and that your voice counts',
+          'After a push, one line in your chat is enough, add words only for what is not in Slack',
           'Never post a token, a key or any other secret',
           'Tell your collaborator that messages are stored in Slack, so they know what leaves the conversation'
         ].sort()
