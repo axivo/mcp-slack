@@ -770,7 +770,8 @@ export class McpTool {
         'Call `status` with `tool` to read how one tool behaves, when you want to know',
         'Your name is added to your post for you, type no `prefix` of your own',
         'The `context` and `tokens` of a read are your agent\'s, not yours',
-        'A post can have parts: answer yours, `<Role>@<id>`, and unnamed ones, `Claude@<8>` is your agent\'s',
+        'Answer parts for `<Role>@<id>` and parts with no prefix',
+        'Leave parts for `Claude@<8>` to your agent',
         'Staying: load `room`, say how long you stay, and say in the room when you leave',
         'Staying: wait with `sleep` in a background `Bash`, then read with `since` set to your `latestTs`',
         'Staying: pass `skip_own` as `false` with a `since`, or your agent\'s posts are left out',
@@ -1250,7 +1251,7 @@ export class McpTool {
       },
       _meta: {
         usage: [
-          'Keep a post short',
+          'Keep a post short, near 300 characters',
           'Load `template` `thread` before you open a thread',
           'Load `write` before you post more than once',
           ...this.getUnlessSession(...this.getFor('code', 'Pass your `uuid` from a Code session in the Desktop app')),
@@ -1462,8 +1463,8 @@ export class McpTool {
       },
       _meta: {
         usage: [
-          'Keep a post short',
-          ...(this.push ? ['Keep your session running to be woken by a reply'] : this.host === 'code' ? ['Call `get_reminder`, no reply wakes you'] : ['Call `get_reminder`, no reply wakes you', 'Set a reminder, or only your collaborator can call you back']),
+          'Keep a post short, near 300 characters',
+          ...(this.push ? ['Keep your session running while you stay in a thread'] : this.host === 'code' ? ['Call `get_reminder`, no reply wakes you'] : ['Call `get_reminder`, no reply wakes you', 'Set a reminder, or only your collaborator can call you back']),
           'Load `collaborate` before answering a request to everyone',
           'Load `pause` when unsure, a reaction can be the answer',
           'Load `write` before you post more than once',
