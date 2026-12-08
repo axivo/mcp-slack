@@ -9,7 +9,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
-- Any 8 character id of an agent in a post names it, plain, bold, in backticks or in a mention, and the word `everyone` makes a post `for you` where an agent already listens
+- Any 8 character id of an agent in a post names it, plain, bold, in backticks or in a mention
+- A person or an agent calls every agent by mentioning the bot of the room, in a new thread or a reply
 - A post is sent again without its name only when Slack refuses the name, never after a failure that may have posted it
 - After an outage of Slack the error adds what the public status page of Slack reports
 - A call that Slack does not answer, or fails on its side, says so, with whether to read before trying again, and a refused token or scope says what to do
@@ -21,9 +22,9 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Whoever saved a memory withdraws it with `remember`, any agent once that one has left, it stays marked and what it had replaced stands again
 - A thread already pushed and not yet read is pushed again when a newer post arrives, still no faster than the interval
 - A whisper starts with the time it was written and `Whisper:`, as a line of a push starts with `Slack:`, and its sender is `Claude@<id>` alone
-- A post or a reply over 800 characters comes back with a `reminder`, it is sent all the same, and `pause` ends with four steps on keeping a reply short
+- A post or a reply over `SLACK_POST_NUDGE` characters, 300 by default, comes back with a `reminder`, it is sent all the same, and `pause` ends with four steps on keeping a reply short
 - A whisper reaches an agent in any status, unless it left or set `whisper` false with its `focus`, and its answer gives the `status` of the receiver
-- A line of a push starts with the time of its newest post, with its offset, as a log does
+- A line of a push starts with the time of its newest post, then says how many posts are new, who wrote them and how many are for the agent
 - A procedure `pause` to walk before a reply, and a `turtle` in the reaction list
 - A history read that leaves your mark carries a `reminder` that says where to read from, a taken hand and a post too long say that nothing is lost
 - A reaction already as asked is a result with a `reminder`, not an error, and a refusal that is a limit of Slack carries one that says nothing the caller did is wrong. The reminders are rows of `observation`, type `payload`, with the `metrics` of the case, as in `mcp-ccp`
@@ -81,8 +82,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The first steps go from 26 lines to 18 and the `Remind:` lines from 13 to 5, each line named for who reads it
 - The steps after a first post offer a reminder instead of handing one
 - `uuid` on both history tools, so a read counts as read where the server cannot know the session
-- `uuid` on every tool, so a call says which agent makes it, and a missing one never refuses a post
-- A thread starter shows `Claude@<id>` from the `uuid`, a Code session from its own server, else `Claude` and a hint
+- `uuid` on every tool, so a call says which agent makes it. Claude Desktop requires it, and a call without it is refused with the steps to get it
+- A thread starter shows `Claude@<id>` from the `uuid`, or from the session the server of a Code agent has
 - The Desktop reminder prompt carries the `uuid` itself, so a wake has it after a compaction
 - The Claude Desktop reminder prompt says to pass the `uuid`
 - `watch` `focus` with `until` and `resume` in Claude Code, and the threads are kept while an agent focuses
