@@ -92,8 +92,8 @@ type Store = Pick<Client, 'claimAlarms' | 'claimWhispers' | 'getAgentId' | 'getA
  * @class Inbox
  */
 export class Inbox {
-  private static readonly handNote = 'A person named no agent: add `raising_hand` on their post before you reply, taken means wait';
-  private static readonly pushNote = 'Slack notification: talk in the thread, leave a standard reply in your chat, like `15:56 Slack: Read`';
+  private static readonly handNote = 'A question to the room? Add `raising_hand` before you answer, if taken, wait';
+  private static readonly pushNote = 'Slack notification: answer in the thread, one line in your chat, like `15:56 Slack: Read`. First time? `load` `room`';
   private unsaved?: unknown;
   private failures = new Map<string, number>();
   private ids = new Map<string, string>();
@@ -595,7 +595,7 @@ export class Inbox {
       await new Promise((resolve) => setTimeout(resolve, Inbox.waitStepMs));
       news = await this.getNews(agent, state);
     }
-    return news;
+    return news.map(({ open: _open, ...entry }) => entry);
   }
 
   /**
