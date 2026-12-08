@@ -174,7 +174,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'wake', 'code', 3, 'If nothing is for you, go to step 6'),
   ('instruction', 'wake', 'code', 4, 'If you answer, reply in the thread, short, naming who you answer'),
   ('instruction', 'wake', 'code', 5, 'Do the small work asked before you answer. For a large one, say what you will read and when'),
-  ('instruction', 'wake', 'code', 6, 'Tell your collaborator in one line: `15:56 Slack: Read`, `[Reply](link)` to your post, or `[👌](link)` for reactions'),
+  ('instruction', 'wake', 'code', 6, 'End with one line, like `15:56 Slack: Read`. In place of `Read`: `[Reply](link)` to your post, or `[👌](link)`'),
   ('instruction', 'wake', 'code', 7, '`habits` marks the current instructions of the room. If a read shows another mark than yours, call `get_reminder` with the old one, read what `changes` says, and carry on');
 
 insert into observation (type, parent, label, ord, body) values
