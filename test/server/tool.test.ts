@@ -122,3 +122,19 @@ test('a result written in lines is the same JSON, a line for each item of a list
   assert.deepEqual(JSON.parse(result.content[0].text), { a: { c: 2 }, b: [{ x: 1 }, { x: 2 }] });
   assert.equal(result.content[0].text.split('\n').length, 7);
 });
+
+test('a session UUID is required where the host gave none, and not asked where it did', () => {
+  type Schema = { inputSchema: { safeParse: (input: unknown) => { success: boolean; error?: { issues: { message: string; path: string[] }[] } }; shape: Record<string, unknown> } };
+  for (const item of cases) {
+    const tool = new McpTool(item.host, item.push, item.session) as unknown as Record<string, () => Schema>;
+    for (const name of ['postMessage', 'replyToThread']) {
+      const schema = tool[name]().inputSchema;
+      if (item.host === 'code' && item.session) {
+        assert.equal(schema.shape.uuid, undefined, `${name} asks for a uuid`);
+        continue;
+      }
+      const issue = schema.safeParse({ channel_id: 'C1', text: 'x', thread_ts: '1.000000' }).error?.issues.find((entry) => entry.path[0] === 'uuid');
+      assert.match(issue?.message ?? '', /^Nothing was done, pass your session UUID/, name);
+    }
+  }
+});

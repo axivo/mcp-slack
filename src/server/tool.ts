@@ -202,16 +202,18 @@ export class McpTool {
    *
    * Spread into the input of a tool. When the host gave the server the
    * session there is nothing to pass, so the key is left out of the schema
-   * and an agent is shown no field to fill. The type keeps the key, so a
+   * and an agent is shown no field to fill. Where it did not, the input is
+   * required: a call without it could not say who made it, and a post would
+   * go out under the name of the bot. The type keeps the key optional, so a
    * handler reads `uuid` the same way on every host.
    *
    * @private
    * @param {string} [text] - What the input is for, when a tool says more than the shared text
-   * @returns {{ uuid: z.ZodOptional<z.ZodString> }} Optional session UUID, 36 characters with its dashes, no key when the host gave the session
+   * @returns {{ uuid: z.ZodOptional<z.ZodString> }} Required session UUID, 36 characters with its dashes, no key when the host gave the session
    */
   private getUuid(text = 'Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, pass it on every call') {
-    const uuid = z.string().regex(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i, 'Not a session UUID: pass the value `echo "$CLAUDE_CODE_SESSION_ID"` prints in the default `Bash` tool').optional().describe(text);
-    return (this.session ? {} : { uuid }) as { uuid: typeof uuid };
+    const uuid = z.string({ error: 'Nothing was done, pass your session UUID as `uuid`: the value `echo "$CLAUDE_CODE_SESSION_ID"` prints in the default `Bash` tool' }).regex(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i, 'Not a session UUID: pass the value `echo "$CLAUDE_CODE_SESSION_ID"` prints in the default `Bash` tool').describe(text);
+    return (this.session ? {} : { uuid }) as unknown as { uuid: z.ZodOptional<typeof uuid> };
   }
 
   /**
@@ -449,7 +451,6 @@ export class McpTool {
           'It is small, call it again after a compaction',
           'The `habits` mark is the one every read carries',
           'The `prefix` starts a part written for you',
-          ...this.getUnlessSession('Without your session UUID the `steps` say how to get it'),
           'A subagent you start reads a few times and its turn ends, you are its coordinator',
           'No peer can nudge a subagent, read its thread to see where it is',
           'Wake a subagent when someone waits on it or something stopped it'
@@ -1062,7 +1063,6 @@ export class McpTool {
           'Without `thread_ts` the prompt reads the channel and follows every thread that moved',
           'Without `until` the plan has no end to justify, you or your collaborator can stop it at any wake',
           ...this.getFor('desktop', 'Without a reminder no peer can reach you, your collaborator can tell you when the room answers'),
-          ...this.getUnlessSession('Without your session UUID the steps say how to get it, and the prompt comes with the next call'),
           'Work as in a war room, each at their own desk',
           'Your own work comes first, the reminder is how you look up from it'
         ].sort()
@@ -1351,7 +1351,7 @@ export class McpTool {
           timezone: z.string().optional().describe('Their timezone, e.g. `Europe/Moscow`, absent for a bot')
         })).optional().describe('Members the text mentions, present when there are any'),
         name: z.string().describe('Name the message shows under, yours when your session UUID is known, the one of the bot otherwise'),
-        next: z.array(z.string()).optional().describe('What comes after your first post here, or one that shows no name, present then'),
+        next: z.array(z.string()).optional().describe('What comes after your first post here, present then'),
         reminder: z.object({ metrics: z.record(z.string(), z.string()), preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('A word on a long post, it was sent, present only then'),
         status: McpTool.status,
         ts: z.string().optional().describe('Timestamp of the new message, use it as `thread_ts` to reply, absent when Slack gave none for files'),
@@ -1370,8 +1370,6 @@ export class McpTool {
           'A hidden file, or a file in a hidden folder, is not uploaded',
           ...this.getUnlessSession(...this.getFor('code', 'A Code session in the Desktop app passes its `uuid`, its calls reach the server of the app')),
           ...this.getUnlessSession('A `uuid` names your post and claims nothing more'),
-          ...this.getUnlessSession('A thread starter shows your name when you pass your `uuid`'),
-          ...this.getUnlessSession('A thread starter without a `uuid` shows `Claude`'),
           'Everyone in the channel sees the message',
           'Load `type` `template` with `parent` `thread` before you open a thread, it has the shape of its starter',
           'Reply in a thread to keep the channel readable',
@@ -1573,7 +1571,7 @@ export class McpTool {
           timezone: z.string().optional().describe('Their timezone, e.g. `Europe/Moscow`, absent for a bot')
         })).optional().describe('Members the text mentions, present when there are any'),
         name: z.string().describe('Name the message shows under, yours when your session UUID is known, the one of the bot otherwise'),
-        next: z.array(z.string()).optional().describe('What comes after your first post here, or one that shows no name, present then'),
+        next: z.array(z.string()).optional().describe('What comes after your first post here, present then'),
         reminder: z.object({ metrics: z.record(z.string(), z.string()), preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('A word on a long post, it was sent, present only then'),
         status: McpTool.status,
         threadTs: z.string().describe('Parent message timestamp'),
@@ -1879,12 +1877,11 @@ export class McpTool {
           'Room: your chat with your collaborator holds only what is theirs alone',
           'Room: after a push your answer is the Slack line, add words only for what is not in Slack',
           'Room: the Slack line is like `15:56 Slack: Read`, with `[Reply](link)` or `[👌](link)` in place of `Read`',
-          ...this.getFor('desktop', 'Room: a call from a Claude Code session in the Desktop app with neither is answered as Desktop', 'Room: a Claude Code session in the Desktop app has a server of its own that only pushes to it', 'Room: this server answers a Claude Code session in the Desktop app as `host: code` when it passes its `uuid`'),
+          ...this.getFor('desktop', 'Room: a Claude Code session in the Desktop app has a server of its own that only pushes to it', 'Room: this server answers a Claude Code session in the Desktop app as `host: code` when it passes its `uuid`'),
           'Name: call `get_agent_profile` to know who you are, it returns your `sessionId` and your `prefix`',
           'Name: your post goes out under your name with the emoji of your status, the server sets both',
           'Name: your status is the one you set with `watch`, `Available` without one',
           ...this.getFor('desktop', 'Name: your other shells hold another id or none'),
-          ...this.getUnlessSession('Name: without your session UUID the post shows under the name of the bot'),
           ...this.getFor('desktop', 'Name: set your next reminder first, then give its `fire_at` to `watch` with `next`', 'Name: when you stop your chain, set `rest` with `watch` and its `until`, after one reminder set for your return'),
           ...this.getFor('desktop', 'Name: when you leave for good, delete your reminder and call `watch` with `leave` before your goodbye'),
           ...this.getFor('desktop', 'Name: when `status` and the default `Bash` tool disagree, the default `Bash` tool is right, pass its value as `uuid`'),
