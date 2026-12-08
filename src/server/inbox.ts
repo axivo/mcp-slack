@@ -856,7 +856,7 @@ export class Inbox {
       const marks: Record<string, string> = {};
       for (const { latest, threadTs } of threads) {
         const key = `${channelId}:${threadTs}`;
-        const start = state.read[key] ?? news.find((entry) => entry.channel_id === channelId && entry.thread_ts === threadTs)?.since;
+        const start = news.find((entry) => entry.channel_id === channelId && entry.thread_ts === threadTs)?.since ?? state.read[key];
         if (start !== undefined && !Time.isNewer(since, start) && Time.isNewer(latest, start) && Time.isMark(key, latest, Date.now(), Inbox.markAheadSeconds)) {
           marks[key] = latest;
         }

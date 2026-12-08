@@ -377,3 +377,9 @@ test('the push of a thread starts at its first new post too, so a post of your o
   const [listed] = await inbox.getNotifications('7ff5759c', 0, new AbortController().signal);
   assert.equal(listed?.since, before(at(100)));
 });
+
+test('a channel read moves the mark of a thread past a post of your own that the news does not count', async () => {
+  const { inbox, kept } = buildMarks([post(100, { threadTs: thread })], { [key]: at(300) });
+  await inbox.setThreadsRead(channel, [{ latest: at(100), threadTs: thread }], before(at(100)), '7ff5759c');
+  assert.deepEqual(kept, [{ [key]: at(100) }]);
+});
