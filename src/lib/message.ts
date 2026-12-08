@@ -204,8 +204,8 @@ export class Message {
    * plain, bold, in backticks, in a quoted line or as a mention. A writer who
    * slips on the form still reaches the reader. An id that is nobody's, like
    * a commit, matches no agent and does nothing. A part of a whole session
-   * UUID or of a longer word is not taken. The word `everyone`, in any case and
-   * anywhere, names `Everyone`. A subagent by its role is read from the bold
+   * UUID or of a longer word is not taken. No word calls
+   * everybody, a mention of the bot of the room does that. A subagent by its role is read from the bold
    * prefix of a part.
    *
    * @param {string} text - Text of the post
@@ -217,8 +217,7 @@ export class Message {
       .map((name) => name.trim())
       .filter((name) => /^[A-Z][A-Za-z ]*@[0-9a-f]{8}$/.test(name));
     const ids = [...text.matchAll(/(?<![0-9A-Za-z-])[0-9a-f]{8}(?![0-9A-Za-z-])/g)].map((match) => Message.getLabel(match[0]));
-    const everyone = /(?<![\p{L}\p{N}_])everyone(?![\p{L}\p{N}_])/iu.test(text) ? ['Everyone'] : [];
-    return [...new Set([...everyone, ...parts, ...ids])].slice(0, Message.maxReaders);
+    return [...new Set([...parts, ...ids])].slice(0, Message.maxReaders);
   }
 
   /**

@@ -233,9 +233,9 @@ test('getReaders leaves out a part of a longer word or of a session UUID, and a 
   }
 });
 
-test('getReaders names Everyone by the word, in any case and anywhere', () => {
+test('getReaders takes no word for everybody', () => {
   for (const text of ['**Everyone:** hi', 'good morning everyone.', 'EVERYONE, look', 'is everyone here?']) {
-    assert.deepEqual(Message.getReaders(text), ['Everyone'], text);
+    assert.deepEqual(Message.getReaders(text), [], text);
   }
 });
 
