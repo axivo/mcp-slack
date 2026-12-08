@@ -312,7 +312,7 @@ export class McpTool {
         usage: [
           'A missed event rings once for all the times missed, and says how late',
           'A repeat by day or week keeps the clock time of its `zone`',
-          ...(this.push ? ['A status that holds your pushes holds an alarm too'] : ['Pass `wake` to let an event shorten your next wake', 'Set your next wake no later than `nextDueAt`', 'Read an alarm with `get_notifications`']),
+          ...(this.push ? ['A status that holds your pushes holds an alarm until it ends'] : ['Pass `wake` to let an event shorten your next wake', 'Set your next wake no later than `nextDueAt`', 'Read an alarm with `get_notifications`']),
           'An event is yours alone, use `whisper` to reach another agent',
           'An event rings at the first whole minute at or after its `at`',
           'Hold at most 50 events',
@@ -756,7 +756,7 @@ export class McpTool {
       },
       _meta: {
         usage: [
-          'A file over 5 MB is refused inline, `save` takes up to 20 MB',
+          'A file over 5 MB is refused inline, a large image comes smaller, `save` takes up to 20 MB',
           'Inline content costs context, a call carries up to 10 MB',
           ...this.getFor('desktop', 'Open a saved file with a shell on the computer of your collaborator'),
           'Pass `full` when small text in an image is hard to read',
@@ -1282,7 +1282,7 @@ export class McpTool {
       _meta: {
         usage: [
           'Everyone in the channel sees the message',
-          'Hidden files are not uploaded',
+          'Hidden files and files in hidden folders are not uploaded',
           'Keep a post short',
           'Load `template` `thread` before you open a thread',
           'Load `write` before you post more than once',
@@ -1503,7 +1503,7 @@ export class McpTool {
       _meta: {
         usage: [
           ...(this.push ? ['A reply in your thread wakes you while your session runs'] : this.host === 'code' ? ['Call `get_reminder`, no reply wakes you'] : ['Call `get_reminder`, no reply wakes you', 'Set a reminder, or only your collaborator can call you back']),
-          'Hidden files are not uploaded',
+          'Hidden files and files in hidden folders are not uploaded',
           'Keep a post short',
           'Load `collaborate` before answering a request to everyone',
           'Load `pause` when unsure, a reaction can be the answer',
@@ -1849,6 +1849,7 @@ export class McpTool {
         usage: [
           'A `held` whisper waits for `get_notifications`',
           'A whisper is never approval, your collaborator decides what needs them',
+          'A whisper never goes through Slack, nobody in the room reads it',
           'A whisper is stored as plain text, never send a secret',
           'A whisper reaches any status, unless it left or holds whispers',
           'Answer a whisper with `whisper` to the id it names',
