@@ -226,7 +226,7 @@ export class Inbox {
       const key = row.threadTs ? `${row.channel}:${row.threadTs}` : row.channel;
       const read = state.read[key];
       const before = (Number(typeof row.first === 'string' && stamp.test(row.first) ? row.first : row.ts) - 0.000001).toFixed(6);
-      const since = read === undefined || (!row.threadTs && Time.isNewer(before, read)) ? before : read;
+      const since = read === undefined || Time.isNewer(before, read) ? before : read;
       const entry = news.get(key) ?? { addressed: false, channel_id: row.channel, count: 0, forYou: 0, from: [], latestTs: row.ts, since, thread_ts: row.threadTs };
       const named = typeof row.name === 'string' ? row.name.replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, Inbox.maxNameChars) : '';
       const from = (typeof row.author === 'string' && prefix.test(row.author) ? row.author : undefined) ?? (named || sender);

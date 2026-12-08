@@ -371,3 +371,9 @@ test('the push of a channel starts at its first new post, not at an old mark tha
   assert.equal(listed?.since, before(at(100)));
   assert.deepEqual(kept, []);
 });
+
+test('the push of a thread starts at its first new post too, so a post of your own in between pins nothing', async () => {
+  const { inbox } = buildMarks([post(100, { threadTs: thread })], { [key]: at(300) });
+  const [listed] = await inbox.getNotifications('7ff5759c', 0, new AbortController().signal);
+  assert.equal(listed?.since, before(at(100)));
+});
