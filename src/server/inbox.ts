@@ -44,6 +44,7 @@ type Notification = {
   forYou: number;
   from: string[];
   latestTs: string;
+  open?: boolean;
   since: string;
   thread_ts?: string;
 };
@@ -91,6 +92,7 @@ type Store = Pick<Client, 'claimAlarms' | 'claimWhispers' | 'getAgentId' | 'getA
  * @class Inbox
  */
 export class Inbox {
+  private static readonly handNote = 'A person named no agent: add `raising_hand` on their post before you reply, taken means wait';
   private static readonly pushNote = 'Slack notification: talk in the thread, leave a standard reply in your chat, like `15:56 Slack: Read`';
   private unsaved?: unknown;
   private failures = new Map<string, number>();
@@ -208,6 +210,9 @@ export class Inbox {
       const from = (typeof row.author === 'string' && prefix.test(row.author) ? row.author : undefined) ?? (named || sender);
       const mine = row.to.includes(own) || row.to.includes(Message.room);
       entry.addressed = entry.addressed || mine;
+      if (row.to.length === 0 && !row.author && /^[UW]/.test(sender ?? '')) {
+        entry.open = true;
+      }
       entry.forYou += mine ? 1 : 0;
       entry.count++;
       entry.latestTs = Time.isNewer(row.ts, entry.latestTs) ? row.ts : entry.latestTs;
@@ -384,6 +389,7 @@ export class Inbox {
     const lines: string[] = [];
     const marks = new Map<string, string>();
     const news = await this.getNews(agent, state);
+    let unnamed = false;
     for (const entry of [...news.filter((item) => item.addressed), ...news.filter((item) => !item.addressed)]) {
       const key = entry.thread_ts ? `${entry.channel_id}:${entry.thread_ts}` : entry.channel_id;
       const known = /^[A-Z0-9]+$/.test(entry.channel_id) && [entry.thread_ts ?? entry.since, entry.since].every((ts) => /^\d+\.\d+$/.test(ts));
@@ -397,6 +403,7 @@ export class Inbox {
       keys.push(key);
       marks.set(key, entry.latestTs);
       lines.push(Inbox.getPushLine(entry));
+      unnamed = unnamed || entry.open === true;
     }
     if (keys.length === 0) {
       return;
@@ -406,7 +413,7 @@ export class Inbox {
     }
     this.lastPush = Date.now();
     const from = `uds:${socketPath}`;
-    const message = { msgV: 1, msg_id: randomUUID(), type: 'user', message: { role: 'user', content: `<cross-session-message from="${from}">\n${lines.join('\n')}\n${Inbox.pushNote}\n</cross-session-message>` }, priority: 'next', from };
+    const message = { msgV: 1, msg_id: randomUUID(), type: 'user', message: { role: 'user', content: `<cross-session-message from="${from}">\n${lines.join('\n')}\n${unnamed ? `${Inbox.handNote}\n` : ''}${Inbox.pushNote}\n</cross-session-message>` }, priority: 'next', from };
     const socket = createConnection(socketPath, () => {
       for (const key of keys) {
         this.failures.delete(key);

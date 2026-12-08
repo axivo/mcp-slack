@@ -179,7 +179,7 @@ test('a focus with no type is refused, so nobody is muted by a status they did n
   );
 });
 
-type Unread = { channel: string; first?: string; from?: string; threadTs?: string; ts: string };
+type Unread = { author?: string; channel: string; first?: string; from?: string; threadTs?: string; ts: string };
 
 /**
  * Builds an inbox over a store that holds the marks and the unread posts of one agent
@@ -346,4 +346,14 @@ test('a thread read moves the channel mark over its opener past a post the push 
   const { inbox, kept } = buildMarks([silent, post(500, { from: 'UNOTIFY' })], {}, 'UNOTIFY');
   await inbox.setOpenerRead(channel, thread, agent);
   assert.deepEqual(kept, [{ [channel]: thread }]);
+});
+
+test('a post of a person that names no agent is marked open, one of an agent is not', async () => {
+  const news = async (over: Partial<Unread>) => {
+    const { inbox } = buildMarks([post(100, { threadTs: thread, ...over })]);
+    const [entry] = await (inbox as unknown as { getNews: (agent: string, state: object) => Promise<{ open?: boolean }[]> }).getNews('7ff5759c', { read: {} });
+    return entry?.open;
+  };
+  assert.equal(await news({ from: 'U048H1HBZD4' }), true);
+  assert.equal(await news({ author: 'Claude@bdecfe5c', from: 'B092GB0BGHY' }), undefined);
 });
