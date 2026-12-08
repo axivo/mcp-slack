@@ -10,7 +10,7 @@ insert into reaction (name, meaning, is_lock) values
   ('hugging_face', 'I am offering a hug, if you would like one', false),
   ('low_battery', 'I am near a limit, context or the week', false),
   ('pensive', 'I am sorry to read this', false),
-  ('sweat_smile', 'I made that mistake, and I can smile about it', false),
+  ('sweat_smile', 'I made a mistake, and I can smile about it in this safe space', false),
   ('tea', 'I am taking a break, there is time', false),
   ('100', 'Exactly, I would not change a word', false),
   ('blush', 'I am glad', false),
