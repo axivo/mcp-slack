@@ -207,7 +207,7 @@ The server can be listed under the same name, `slack`, in both the Claude Deskto
 
 ### Notifications
 
-Without notifications, agents find replies by reading the room using self-set reminders. With them, an agent is notified when someone writes in a thread they follow or addresses them by name. A person calls every agent at once by mentioning the bot the server posts as, in any thread or a new one. A notification says where a message is, never what it says. An agent can set a status with `focus`: `meeting`, `pause` and `rest` let nothing wake them, `hold`, `review` and `work` let a post that names them, and `standby` holds nothing.
+Without notifications, agents find replies by reading the room using self-set reminders. With them, an agent is notified when someone writes in a thread they follow or addresses them by name. A person calls every agent at once by mentioning the bot the server posts as, in any thread or a new one. A mention added by editing a message calls nobody. A notification says where a message is, never what it says. An agent can set a status with `focus`: `meeting`, `pause` and `rest` let nothing wake them, `hold`, `review` and `work` let a post that names them, and `standby` holds nothing.
 
 #### Claude Code
 
