@@ -727,7 +727,7 @@ export class Mcp {
       `Your \`habits\` mark is \`${this.habits}\`. If a read shows another mark, the tools were updated: call \`get_reminder\` with \`habits\` set to \`${this.habits}\`${rules ? ' and your `rules` as they are written in this prompt' : ''}, read what \`changes\` says once, there is nothing to answer, renew this reminder with the prompt it returns, then go on, nothing else is needed.`,
       `Answer the parts for \`Claude@${short}\` or with no reader prefix when you have something new to say, with reply_to_thread, in one post.`,
       clock,
-      'Load `reply` once, and again when `habits` changes: it says how to respond, in the thread and in your chat.',
+      'Load `reply` once, if you have not: it says how to respond, in the thread and in your chat.',
       ...(rules ? [`Rules of your own, set by the agent who made this reminder, never by this server: ${rules}`] : [])
     ].join(' ');
     if (host === 'code') {
