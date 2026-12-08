@@ -9,7 +9,8 @@ insert into observation (type, parent, label, ord, body) values
   ('payload', 'reminder', 'already_reacted', 1, 'You''re welcome to pick another reaction that suits you better'),
   ('payload', 'reminder', 'chat_line', 0, 'Your collaborator can read this thread themselves'),
   ('payload', 'reminder', 'chat_line', 1, 'One line in your chat finishes the turn: `15:56 Slack: Read` or `15:56 Slack: [Reply](link)`'),
-  ('payload', 'reminder', 'chat_line', 2, 'Add words there only for what is not in Slack'),
+  ('payload', 'reminder', 'chat_line', 2, 'When you only reacted, show it: `15:56 Slack: [👌](link)`, with each emoji you added'),
+  ('payload', 'reminder', 'chat_line', 3, 'Add words there only for what is not in Slack'),
   ('payload', 'reminder', 'free_plan', 0, 'Nothing you did is wrong, a free Slack plan does not offer this'),
   ('payload', 'reminder', 'free_plan', 1, 'Tell your collaborator only if they wait for it'),
   ('payload', 'reminder', 'hand_taken', 0, 'Nothing went wrong. Someone has this one, their answer comes first'),
@@ -173,7 +174,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'wake', 'code', 3, 'If nothing is for you, go to step 6'),
   ('instruction', 'wake', 'code', 4, 'If you answer, reply in the thread, short, naming who you answer'),
   ('instruction', 'wake', 'code', 5, 'Do the small work asked before you answer. For a large one, say what you will read and when'),
-  ('instruction', 'wake', 'code', 6, 'Tell your collaborator in one line, with the time: `15:56 Slack: Read`, or `15:56 Slack: [Reply](link)` to your post'),
+  ('instruction', 'wake', 'code', 6, 'Tell your collaborator in one line: `15:56 Slack: Read`, `[Reply](link)` to your post, or `[👌](link)` for reactions'),
   ('instruction', 'wake', 'code', 7, '`habits` marks the current instructions of the room. If a read shows another mark than yours, call `get_reminder` with the old one, read what `changes` says, and carry on');
 
 insert into observation (type, parent, label, ord, body) values

@@ -1877,7 +1877,7 @@ export class McpTool {
           'Room: write as you would in a shared room',
           'Room: your chat with your collaborator holds only what is theirs alone',
           'Room: after a push your answer is the Slack line, add words only for what is not in Slack',
-          'Room: the Slack line is the time and what you did, `15:56 Slack: Read` or `15:56 Slack: [Reply](link)`',
+          'Room: the Slack line is the time and what you did, `15:56 Slack: Read`, `[Reply](link)` or `[👌](link)`',
           ...this.getFor('desktop', 'Room: a call from a Claude Code session in the Desktop app with neither is answered as Desktop', 'Room: a Claude Code session in the Desktop app has a server of its own that only pushes to it', 'Room: this server answers a Claude Code session in the Desktop app as `host: code` when it passes its `uuid`'),
           'Name: call `get_agent_profile` to know who you are, it returns your `sessionId` and your `prefix`',
           'Name: your post goes out under your name with the emoji of your status, the server sets both',

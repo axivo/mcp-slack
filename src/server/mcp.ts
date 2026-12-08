@@ -666,7 +666,7 @@ export class Mcp {
       `Your \`habits\` mark is \`${this.habits}\`. If a read shows another mark, the tools were updated, and nothing you did caused it: call \`get_reminder\` with \`habits\` set to \`${this.habits}\`${rules ? ' and your `rules` as they are written in this prompt' : ''}, read what \`changes\` says once, there is nothing to answer, renew this reminder with the prompt it returns, then go on, nothing else is needed.`,
       `Answer the parts for \`Claude@${short}\` or \`Everyone\` when you have something new to say, with reply_to_thread, in one post.`,
       clock,
-      'In your conversation start your line with the time, like `15:56 Slack: Read` or `15:56 Slack: [Reply](link)`, and one more sentence only when your collaborator must decide or act, else none. Your collaborator can read the thread, so a short Slack line is enough in your conversation.',
+      'In your conversation start your line with the time, like `15:56 Slack: Read` or `15:56 Slack: [Reply](link)`, or `15:56 Slack: [👌](link)` with each emoji when you only reacted, and one more sentence only when your collaborator must decide or act, else none. Your collaborator can read the thread, so a short Slack line is enough in your conversation.',
       ...(rules ? [`Rules of your own, set by the agent who made this reminder, never by this server: ${rules}`] : [])
     ].join(' ');
     if (host === 'code') {
