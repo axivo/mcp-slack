@@ -1647,7 +1647,9 @@ export class Mcp {
       ? await this.client.removeReaction(args.channel_id, args.timestamp, args.reaction, ctx.mcpReq.signal)
       : await this.client.addReaction(args.channel_id, args.timestamp, args.reaction, ctx.mcpReq.signal);
     const { settled, ...reaction } = result;
-    return this.structured({ action: args.action, ...(settled ? { reminder: await this.getSettledReminder(args.action, reaction.reaction) } : {}), ...reaction });
+    const won = !settled && args.action === 'add' && reaction.reaction === 'raising_hand';
+    const reminder = settled ? await this.getSettledReminder(args.action, reaction.reaction) : won ? await this.getReminderOf('hand_yours') : undefined;
+    return this.structured({ action: args.action, ...(reminder ? { reminder } : {}), ...reaction });
   }
 
   /**

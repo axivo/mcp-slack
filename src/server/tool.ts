@@ -1439,7 +1439,7 @@ export class McpTool {
         action: z.enum(['add', 'remove']).describe('Action done'),
         channel: z.string().describe('Channel id'),
         reaction: z.string().describe('Emoji name as sent to Slack'),
-        reminder: z.object({ metrics: z.record(z.string(), z.string()), preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('What it means that it was already as asked, present only then'),
+        reminder: z.object({ metrics: z.record(z.string(), z.string()), preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('What it means, when the emoji was already as asked or a hand is now yours'),
         ts: z.string().describe('Message timestamp')
       }),
       annotations: {
