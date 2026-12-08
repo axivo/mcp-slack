@@ -886,7 +886,7 @@ export class Mcp {
    * JSON interface, the same path the SDK uses for `tools/list`, and
    * `_meta.usage` is lifted to a top-level `usage` field. Output schemas are
    * left out, they weigh more than the rest together. The `status` tool
-   * comes first: its lines are the habits of the room, and a
+   * comes first: its lines point to what to load, and a
    * host that cuts a long result shows its start.
    *
    * @private
