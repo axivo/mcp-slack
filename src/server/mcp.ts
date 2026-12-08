@@ -1053,11 +1053,10 @@ export class Mcp {
   }
 
   /**
-   * Wraps a tool handler so an error says nothing is broken
+   * Wraps a tool handler so an input error says what to do next
    *
-   * A thrown error reaches the agent as the result of the call. A newcomer
-   * reads a bare error as something they broke, so an error about the
-   * input ends with one line that says otherwise. The server throws a
+   * A thrown error reaches the agent as the result of the call, so an error
+   * about the input ends with the step to take. The server throws a
    * `TypeError` for what a different input would cure, and an `Error` for
    * the rest, like the rate limit, a channel the bot is not in, an HTTP
    * status or a timeout, which are left as they are.
@@ -1093,7 +1092,7 @@ export class Mcp {
         if (!(error instanceof TypeError)) {
           throw error;
         }
-        throw new TypeError(`${error.message}. Nothing is broken, correct the input and call again`, { cause: error });
+        throw new TypeError(`${error.message}. Correct the input and call again`, { cause: error });
       }
     };
     this.handlers.set(name, guarded as unknown as (...args: never[]) => Promise<unknown>);

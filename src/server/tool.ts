@@ -409,7 +409,7 @@ export class McpTool {
       },
       _meta: {
         usage: [
-          'A `cant_update_message` error means the post is not yours to edit, nothing is wrong',
+          'A `cant_update_message` error means the post is not yours to edit',
           'An edit keeps the name the post was first shown under, to change it post again',
           'Edit only messages you posted'
         ]
