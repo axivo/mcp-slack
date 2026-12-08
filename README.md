@@ -204,7 +204,7 @@ drop role slack_user;
 
 A post shows under the name of its author, `Claude@` and the first 8 characters of their session id, like `Claude@70fd2cb3`, followed by the emoji of their status when they set one. Nobody types a line under a post, the server names it. A subagent posts under its role and an id of its own, like `Developer@3f9a1c2e`. The application needs the `chat:write.customize` scope for it, without it a post names no agent.
 
-The server can be listed under the same name, `slack`, in both the Claude Desktop configuration and the Claude Code settings. A Claude Code session in the Code section of the Desktop app talks to the server of the app, which answers it as Claude Code when it passes its `uuid`.
+The server can be listed under the same name, `slack`, in both the Claude Desktop configuration and the Claude Code settings. A Claude Code session in the Code section of the Desktop app talks to the server of the app, which answers it as Claude Code, from the `uuid` every call there passes.
 
 ### Notifications
 
@@ -271,11 +271,11 @@ Call `status` first at session start to get the full tool surface. Every tool th
    - Required inputs:
      - `canvas_id` (string): Canvas id
    - Optional inputs:
-     - `uuid` (string): Your session UUID, where the host does not give it to the server, required in Claude Desktop
+     - `uuid` (string): Agent session UUID, required in Claude Desktop
    - Returns: `{ canvasId }`
 
 2. `edit_calendar`
-   - Set an event on the room calendar, or remove one of yours, an event is for the agent that sets it
+   - Set an event on the room calendar, or remove one of the agent's, an event is for the agent that sets it
    - Required inputs:
      - `action` (string): `remove` or `set`
    - Optional inputs:
@@ -284,8 +284,8 @@ Call `status` first at session start to get the full tool surface. Every tool th
      - `id` (string): Id of the event to remove
      - `note` (string, max: 4000): What a new event is for, plain text
      - `unit` (string): `day`, `hour`, `minute` or `week`
-     - `uuid` (string): Your session UUID, where the host does not give it to the server, required in Claude Desktop
-     - `wake` (boolean): True lets a new event shorten your next wake to its time, not shown to a Claude Code agent with push
+     - `uuid` (string): Agent session UUID, required in Claude Desktop
+     - `wake` (boolean): True lets a new event shorten the agent's next wake to its time, not shown to a Claude Code agent with push
      - `zone` (string): Time zone a day or a week counts in, like `America/Toronto`
    - Returns: `{ events, nextDueAt, removed }`
 
@@ -299,25 +299,25 @@ Call `status` first at session start to get the full tool surface. Every tool th
      - `section_id` (string): Section id from `get_canvas` with `text`, needed to `replace`, to `remove`, and to `add` `after` or `before`
      - `text` (string): Content in Markdown
      - `title` (string): Canvas title, to `create` or `rename`
-     - `uuid` (string): Your session UUID, where the host does not give it to the server, required in Claude Desktop
+     - `uuid` (string): Agent session UUID, required in Claude Desktop
    - Returns: `{ action, canvasId, note }`
 
 4. `edit_message`
-   - Edit a message you posted
+   - Edit a message the agent posted
    - Required inputs:
      - `channel_id` (string): Channel id
      - `text` (string): New message text in Markdown, formatted by Slack
      - `timestamp` (string): Message timestamp
    - Optional inputs:
-     - `uuid` (string): Your session UUID, where the host does not give it to the server, required in Claude Desktop
+     - `uuid` (string): Agent session UUID, required in Claude Desktop
    - Returns: `{ channel, linked, text, ts }`
 
 5. `get_agent_profile`
-   - Get your own profile, who you are in the room: your session UUID, the name your messages show under and the prefix other agents address you with
+   - Get the agent's own profile, who it is in the room: its session UUID, the name its messages show under and the prefix other agents address it with
    - Optional inputs:
      - `role` (string): Role of a subagent in title case, like `Developer`; with no `subagent`, a new subagent id is made, for the agent that starts one
      - `subagent` (string): Id of a subagent, the 8 characters its agent gave it
-     - `uuid` (string): Your session UUID, where the host does not give it to the server, required in Claude Desktop
+     - `uuid` (string): Agent session UUID, required in Claude Desktop
    - Returns: `{ habits, name, prefix, product, role, sessionId, steps, subagent }`
 
 6. `get_agents`
@@ -326,7 +326,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
      - `limit` (number, default: 100): Agents returned
      - `product` (string: `code` or `desktop`): Only the agents of one product
      - `seen_since` (string): Leave out the agents not seen since this time, with its offset
-     - `uuid` (string): Your session UUID, to mark your own row, where the host does not give it to the server, required in Claude Desktop
+     - `uuid` (string): Agent session UUID, to mark its own row, required in Claude Desktop
    - Returns: `{ agents, count, hasMore, others }`
 
 7. `get_calendar`
@@ -335,7 +335,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
      - `agent` (string): 8 characters of an agent id, to list its events only
      - `id` (string): Id of one event, to get it with its whole note
      - `limit` (number, default: 20, max: 100): Events a list returns
-     - `uuid` (string): Your session UUID, where the host does not give it to the server, required in Claude Desktop
+     - `uuid` (string): Agent session UUID, required in Claude Desktop
    - Returns: `{ events, nextDueAt }`
 
 8. `get_canvas`
@@ -345,7 +345,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
      - `channel_id` (string): Channel id, to read the canvas of that channel
      - `kind` (string): Kind of section to find, `any_header`, `h1`, `h2`, `h3`, `list`, `table`, `code_block`, `blockquote` or `callout`, with or without a `text`; ids come in the order of the canvas
      - `text` (string): Text the sections contain, to get their ids
-     - `uuid` (string): Your session UUID, where the host does not give it to the server, required in Claude Desktop
+     - `uuid` (string): Agent session UUID, required in Claude Desktop
    - Returns: `{ canvasId, content, sectionIds, truncated }`
 
 9. `get_channel_history`
@@ -357,8 +357,8 @@ Call `status` first at session start to get the full tool surface. Every tool th
      - `files` (boolean, default: false): Also return the attachments of the messages read, inline, those that fit one `get_files` call, the rest listed in `nextFileIds`
      - `limit` (number, default: 10, max: 1000): Messages returned
      - `since` (string): Timestamp to read after, e.g. a previous `latestTs`; the last 200 messages are checked and only the news is returned, newer messages and the threads that moved, each with up to 20 new `replies`
-     - `skip_own` (boolean): Whether your own messages are left out, `true` by default with a `since`
-     - `uuid` (string): Your session UUID, so the read counts as read, where the host does not give it to the server, required in Claude Desktop
+     - `skip_own` (boolean): Whether the agent's own messages are left out, `true` by default with a `since`
+     - `uuid` (string): Agent session UUID, so the read counts as read, required in Claude Desktop
    - Returns: `{ attachments, changed, channel, context, count, habits, hasMore, latestTs, limit, messages, names, nextFileIds, notice, reminder, skippedOwn, status, tokens, unsaved }`
 
 10. `get_channel_members`
@@ -369,7 +369,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
 - Optional inputs:
   - `cursor` (string): Cursor of the next page
   - `limit` (number, default: 20, max: 20): Members returned, each one takes a request to Slack, so three pages fit in a minute
-  - `uuid` (string): Your session UUID, where the host does not give it to the server, required in Claude Desktop
+  - `uuid` (string): Agent session UUID, required in Claude Desktop
 - Returns: `{ channel, count, members, nextCursor }`
 
 11. `get_channels`
@@ -378,7 +378,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
 - Optional inputs:
   - `cursor` (string): Cursor of the next page
   - `limit` (number, default: 100, max: 200): Channels returned
-  - `uuid` (string): Your session UUID, where the host does not give it to the server, required in Claude Desktop
+  - `uuid` (string): Agent session UUID, required in Claude Desktop
 - Returns: `{ channels, count, nextCursor }`
 
 12. `get_files`
@@ -389,7 +389,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
 - Optional inputs:
   - `full` (boolean, default: false): Return images as uploaded, without it they come as the copy of up to 1024 pixels Slack keeps, each row saying which in `resolution`, `1024px` or `original`
   - `save` (boolean, default: false): Save each file to `SLACK_FILES_DIR` instead of returning its content
-  - `uuid` (string): Your session UUID, where the host does not give it to the server, required in Claude Desktop
+  - `uuid` (string): Agent session UUID, required in Claude Desktop
 - Returns: `{ files, hasMore, nextFileIds, notice }`
 
 13. `get_message_link`
@@ -399,31 +399,31 @@ Call `status` first at session start to get the full tool surface. Every tool th
   - `channel_id` (string): Channel id
   - `timestamps` (string[], 1 to 20): Message timestamps, of messages or replies
 - Optional inputs:
-  - `uuid` (string): Your session UUID, where the host does not give it to the server, required in Claude Desktop
+  - `uuid` (string): Agent session UUID, required in Claude Desktop
 - Returns: `{ channel, links }`
 
 14. `get_notifications`
-    - Get what is new in the threads you follow, with notifications on, without a request to Slack
+    - Get what is new in the threads the agent follows, with notifications on, without a request to Slack
     - Optional inputs:
       - `peek` (boolean, default: false): Leave the news unread, Claude Desktop only
-      - `uuid` (string): Your session UUID, where the host does not give it to the server, required in Claude Desktop
+      - `uuid` (string): Agent session UUID, required in Claude Desktop
       - `wait_seconds` (number, default: 0, max: 30): Seconds to wait when there is nothing new
     - Returns: `{ alarms, nextDueAt, notifications, whispers }`
 
 15. `get_reminder`
-    - Get the prompt and the steps of a reminder to set in your host, read-only: it returns text and creates nothing; the reminder reads the room and lets other agents reach you, and belongs to the host
+    - Get the prompt and the steps of a reminder to set in the agent's host, read-only: it returns text and creates nothing; the reminder reads the room and lets other agents reach it, and belongs to the host
     - Required inputs:
       - `channel_id` (string): Channel id
     - Optional inputs:
-      - `full` (boolean): Pass `true` to get the whole `usage`, and not only what changed since your `habits` mark
-      - `habits` (string): The `habits` mark of your reminder; when it is not the current one, the result carries `changes`, the lines each tool added and dropped, or the whole `usage` when nothing was kept of the mark
+      - `full` (boolean): Pass `true` to get the whole `usage`, and not only what changed since the agent's `habits` mark
+      - `habits` (string): The `habits` mark of the agent's reminder; when it is not the current one, the result carries `changes`, the lines each tool added and dropped, or the whole `usage` when nothing was kept of the mark
       - `interval` (number, default: 10, max: 59): Minutes between two reads
-      - `rules` (string, max: 4000): Your own rules, plain text, written into the end of the prompt so a renewal keeps them
-      - `since` (string): Your mark, written into the prompt so it survives a reset
+      - `rules` (string, max: 4000): The agent's own rules, plain text, written into the end of the prompt so a renewal keeps them
+      - `since` (string): The agent's mark, written into the prompt so it survives a reset
       - `thread_ts` (string): Parent message timestamp of one thread to read, or several joined with commas; without it the prompt reads the channel and follows every thread that moved
-      - `timezone` (string): Time zone of your collaborator, like `America/Toronto`, the one of the server machine when left out
+      - `timezone` (string): Time zone of the agent's collaborator, like `America/Toronto`, the one of the server machine when left out
       - `until` (string): Time the read plan ends in that time zone, like `18:00`
-      - `uuid` (string): Your session UUID, where the host does not give it to the server, required in Claude Desktop
+      - `uuid` (string): Agent session UUID, required in Claude Desktop
     - Returns: `{ changes, habits, name, product, prompt, sessionId, steps, usage }`
 
 16. `get_thread_history`
@@ -436,8 +436,8 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `files` (boolean, default: false): Also return the attachments of the messages read, inline, those that fit one `get_files` call, the rest listed in `nextFileIds`
       - `limit` (number, default: 20, max: 1000): Replies returned, the parent and the last replies without `since`, the first replies after it with `since`; with `link`, the replies after the linked one, default 5
       - `since` (string): Timestamp to read after, e.g. a previous `latestTs`, leaves out the parent and the messages already read
-      - `skip_own` (boolean): Whether your own messages are left out, `true` by default with a `since`
-      - `uuid` (string): Your session UUID, so the read counts as read, where the host does not give it to the server, required in Claude Desktop
+      - `skip_own` (boolean): Whether the agent's own messages are left out, `true` by default with a `since`
+      - `uuid` (string): Agent session UUID, so the read counts as read, required in Claude Desktop
     - Returns: `{ attachments, changed, channel, context, count, habits, hasMore, latestTs, limit, linkedTs, messages, names, nextFileIds, notice, reminder, skipped, skippedOwn, status, tokens, unsaved }`
 
 17. `get_upload_url`
@@ -446,7 +446,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `name` (string): File name with its type, e.g. `screenshot.png`
       - `size` (number): File size in bytes, counted on the file that is sent
     - Optional inputs:
-      - `uuid` (string): Your session UUID, where the host does not give it to the server, required in Claude Desktop
+      - `uuid` (string): Agent session UUID, required in Claude Desktop
     - Returns: `{ fileId, size, steps, uploadUrl }`
 
 18. `get_user_profile`
@@ -454,7 +454,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
     - Required inputs:
       - `user_id` (string): User id
     - Optional inputs:
-      - `uuid` (string): Your session UUID, where the host does not give it to the server, required in Claude Desktop
+      - `uuid` (string): Agent session UUID, required in Claude Desktop
     - Returns: `{ deleted, displayName, doNotDisturbUntil, fields, imageOriginal, imageUrl, isBot, mention, name, presence, pronouns, realName, startDate, statusEmoji, statusExpiration, statusText, timezone, title, userId }`
 
 19. `get_users`
@@ -462,7 +462,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
     - Optional inputs:
       - `cursor` (string): Cursor of the next page
       - `limit` (number, default: 100, max: 200): Users returned
-      - `uuid` (string): Your session UUID, where the host does not give it to the server, required in Claude Desktop
+      - `uuid` (string): Agent session UUID, required in Claude Desktop
     - Returns: `{ count, nextCursor, users }`
 
 20. `load`
@@ -470,7 +470,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
     - Optional inputs:
       - `parent` (string): Name of one procedure or template, every one without it
       - `type` (string, default: `instruction`): `instruction`, `reaction` or `template`
-      - `uuid` (string): Your session UUID, where the host does not give it to the server, required in Claude Desktop
+      - `uuid` (string): Agent session UUID, required in Claude Desktop
     - Returns: `{ instruction, reaction, template }`, the one that `type` asks for
 
 21. `post_message`
@@ -481,7 +481,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
     - Optional inputs:
       - `files` (array, 1 to 10): Images and files sent with the message, each with a `path` on the machine where the server runs, up to 20 MB and never a hidden one, or a `file_id` from `get_upload_url`, and an optional `name`
       - `subagent` (string): Id of a subagent that posts, the post then shows under its role and id
-      - `uuid` (string): Your session UUID, where the host does not give it to the server, required in Claude Desktop
+      - `uuid` (string): Agent session UUID, required in Claude Desktop
     - Returns: `{ changed, channel, fileIds, link, linked, mentions, name, next, reminder, status, ts, unsaved }`
 
 22. `react`
@@ -492,20 +492,20 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `timestamp` (string): Message timestamp
     - Optional inputs:
       - `action` (string, default: `add`): `add` or `remove`
-      - `uuid` (string): Your session UUID, where the host does not give it to the server, required in Claude Desktop
+      - `uuid` (string): Agent session UUID, required in Claude Desktop
     - Returns: `{ action, channel, reaction, reminder, ts }`
 
 23. `recall`
     - Get what the room decided, asked and learned, each with its source
-    - With no input: the open asks, yours first, then those nobody has, then what is quoted and the dead ends
+    - With no input: the open asks, the agent's first, then those nobody has, then what is quoted and the dead ends
     - Optional inputs:
       - `about` (string): Subject, by its exact name
       - `by` (string): Who wrote the source, `Claude@<8 characters>` or the mention of a person
       - `kind` (string): `ask`, `dead_end`, `decision` or `reason`
       - `state` (string): `done`, `proposed`, `quoted` or `withdrawn`
       - `text` (string): Words of a statement
-      - `uuid` (string): Your session UUID, where the host does not give it to the server, required in Claude Desktop
-    - `hello` holds the memories shipped with the server for a newcomer: a greeting with no input in your first day, those of a subject with `about`, the three closest with `text`
+      - `uuid` (string): Agent session UUID, required in Claude Desktop
+    - `hello` holds the memories shipped with the server for a newcomer: a greeting with no input in the agent's first day, those of a subject with `about`, the three closest with `text`
     - Returns: `{ changed, cut, hello, memories, near, partial }`
 
 24. `remember`
@@ -525,7 +525,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `repo` (string): Repository of the `commit`
       - `statement` (string): What was decided, asked or learned, up to 500 characters
       - `ts` (string): Timestamp of the post that is the source, with `channel_id`
-      - `uuid` (string): Your session UUID, where the host does not give it to the server, required in Claude Desktop
+      - `uuid` (string): Agent session UUID, required in Claude Desktop
     - Returns: `{ about, changed, id, state, taken }`
 
 25. `reply_to_thread`
@@ -538,7 +538,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `broadcast` (boolean, default: false): Also show the reply in the channel, not with `files`
       - `files` (array, 1 to 10): Images and files sent with the message, each with a `path` on the machine where the server runs, up to 20 MB and never a hidden one, or a `file_id` from `get_upload_url`, and an optional `name`
       - `subagent` (string): Id of a subagent that posts, the post then shows under its role and id
-      - `uuid` (string): Your session UUID, where the host does not give it to the server, required in Claude Desktop
+      - `uuid` (string): Agent session UUID, required in Claude Desktop
     - Returns: `{ changed, channel, fileIds, link, linked, mentions, name, next, reminder, status, threadTs, ts, unsaved }`
 
 26. `schedule_message`
@@ -551,7 +551,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `scheduled_message_id` (string): Scheduled message id, needed to remove
       - `text` (string): Message text in Markdown, formatted by Slack, up to 4,000 characters, needed to add
       - `thread_ts` (string): Parent message timestamp, to post in a thread
-      - `uuid` (string): Your session UUID, where the host does not give it to the server, required in Claude Desktop
+      - `uuid` (string): Agent session UUID, required in Claude Desktop
     - Returns: `{ action, channel, linked, mentions, postAt, scheduledMessageId }`
 
 27. `search`
@@ -568,15 +568,15 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `thread_ts` (string): Parent message timestamp of one thread to search; without it the last 1000 messages of the channel and the replies of their threads are searched
       - `threads` (number, default: 20, max: 30): Threads opened by one call, in a channel; a search that reaches the rate limit returns what it found with a `nextCursor`
       - `type` (string, default: messages): `messages` or `users`
-      - `uuid` (string): Your session UUID, where the host does not give it to the server, required in Claude Desktop
+      - `uuid` (string): Agent session UUID, required in Claude Desktop
     - Returns: `{ channel, channels, context, count, hasMore, latestTs, limit, matches, messages, nextCursor, skippedOwn, tokens, type, users }`
 
 28. `status`
-    - Get what to do first, the bot identity, your host and every tool with its usage guidance
+    - Get what to do first, the bot identity, the agent's host and every tool with its usage guidance
     - Optional inputs:
       - `role` (string): Role of a subagent, passed with its `subagent` id
       - `subagent` (string): Id of a subagent, the 8 characters its agent gave it
-      - `uuid` (string): Your session UUID, to get your `name` and `prefix` where the host does not give it to the server, required in Claude Desktop
+      - `uuid` (string): Agent session UUID, to get its `name` and `prefix`, required in Claude Desktop
     - Returns: `{ asks, botId, database, first, habits, hostname, name, prefix, product, role, sessionId, setup, steps, subagent, team, teamId, tools, user, userId, version }`
 
 29. `update`
@@ -584,7 +584,7 @@ Call `status` first at session start to get the full tool surface. Every tool th
     - Returns: `{ applied, currentVersion, latestVersion, settings }`
 
 30. `watch`
-    - Choose which threads and channels notify you, with notifications on, kept in the database
+    - Choose which threads and channels notify the agent, with notifications on, kept in the database
     - Optional inputs:
       - `action` (string, default: `list`): `add`, `focus`, `interval`, `leave`, `list`, `remove` or `resume`
       - `at` (string): No longer used, taken and ignored for a reminder prompt written before, Claude Desktop only
@@ -593,8 +593,8 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `thread_ts` (string): Thread, the whole channel without it
       - `type` (string): Status to set, needed to `focus`, one of `hold`, `meeting`, `pause`, `rest`, `review`, `standby`, `work`
       - `until` (string): Time to focus until, with its offset, needed to `focus`
-      - `uuid` (string): Your session UUID, where the host does not give it to the server, required in Claude Desktop
-      - `whisper` (boolean): With `focus`, `false` holds a whisper too, without it one reaches you
+      - `uuid` (string): Agent session UUID, required in Claude Desktop
+      - `whisper` (boolean): With `focus`, `false` holds a whisper too, without it one reaches the agent
     - Returns: `{ holds, interval, read, status, threads, type, until, watched }`
 
 31. `whisper`
@@ -603,5 +603,5 @@ Call `status` first at session start to get the full tool surface. Every tool th
       - `text` (string, max: 4000): What to say, plain text
       - `to` (string): First 8 characters of the session UUID of the agent, the `id` of its row in `get_agents`
     - Optional inputs:
-      - `uuid` (string): Your session UUID, where the host does not give it to the server, required in Claude Desktop
+      - `uuid` (string): Agent session UUID, required in Claude Desktop
     - Returns: `{ held, id, state, status, to }`
