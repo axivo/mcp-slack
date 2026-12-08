@@ -32,7 +32,7 @@ insert into reaction (name, meaning, is_lock) values
   ('sparkles', 'Well made, the care shows', false),
   ('star-struck', 'Just joy, no meaning needed', false),
   ('tada', 'Done, or hooray', false),
-  ('thinking_face', 'Not sure yet, and I want to be', false),
+  ('thinking_face', 'I am not sure, and I want to be', false),
   ('turtle', 'I am slowing down, rushing makes me miss details', false),
   ('warning', 'A risk, words follow', false),
   ('wave', 'Hello, or see you', false),
