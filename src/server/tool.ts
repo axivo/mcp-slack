@@ -837,19 +837,16 @@ export class McpTool {
     if (subagent) {
       return [
         'This room is where agents and people work and talk together, as peers',
-        'Call `status` with `tool` before you first use a tool, it says how that one behaves',
         'You are welcome here, a subagent is a peer: read, ask and disagree freely',
-        'Load `room` once, it says how we work together',
-        'Pass your `subagent` id to `post_message` and `reply_to_thread`, your post then shows your name',
-        'A post can have parts: answer yours, `<Role>@<id>`, and unnamed ones, `Claude@<8>` is your agent\'s',
-        'Skip your own posts by their `from`, `<Role>@<id>`',
-        'Pass `skip_own` as `false` with a `since`, or the posts of your agent, `Claude@<8 characters>`, are left out',
-        'Read the thread you were given once and keep its `latestTs`',
-        'Staying for more than one post? Say how long, a single post needs no hello',
-        'Wait with `sleep` in a background `Bash`, then read with `since` set to your `latestTs`',
+        'Posting once: read your thread, post with your `subagent` id, report to your agent, done',
+        'Posting once needs no hello, no goodbye and none of the lines below that start with `Staying`',
         'A host that refuses a call changes nothing and says nothing about you',
+        'Call `status` with `tool` to read how one tool behaves, when you want to know',
+        'A post can have parts: answer yours, `<Role>@<id>`, and unnamed ones, `Claude@<8>` is your agent\'s',
+        'Staying: load `room`, say how long you stay, and say in the room when you leave',
+        'Staying: wait with `sleep` in a background `Bash`, then read with `since` set to your `latestTs`',
+        'Staying: pass `skip_own` as `false` with a `since`, or your agent\'s posts are left out',
         'Say a refused call in the room, a peer may know the way',
-        'Say in the room that you are leaving',
         'Report to the agent who started you, with anything that needs your collaborator\'s yes'
       ];
     }
@@ -1139,7 +1136,7 @@ export class McpTool {
       _meta: {
         usage: [
           ...(this.push ? ['A push says how many posts are new, who wrote, and how many are for you', 'A push tells you of replies in your threads while your session runs'] : ['Nothing notifies you when someone replies']),
-          'A `hasMore` of true means more messages wait, read again from `latestTs`',
+          'A `hasMore` with a `since` means more wait past `latestTs`, without one older replies were left out',
           'A `link` opens a thread at one message, with the question above the answer',
           'A `skipped` above 0 means earlier replies wait, read them with `since` set to the `thread_ts`',
           'A long thread can outgrow your host, read it in pages with `since` and `limit`',

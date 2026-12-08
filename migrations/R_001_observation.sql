@@ -217,7 +217,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'room', null, 0, 'A `habits` mark is a short code that changes when what you are told does'),
   ('instruction', 'room', null, 0, 'A `latestTs` is the time of the newest message you read, your mark'),
   ('instruction', 'room', null, 0, 'A `mention` reaches your collaborator when an ask needs them'),
-  ('instruction', 'room', null, 0, 'A `prefix` is how a message names its reader, like `**Claude@1a2b3c4d:**`'),
+  ('instruction', 'room', null, 0, 'A `prefix` is what others write to reach its reader, like `**Claude@1a2b3c4d:**`, not a signature'),
   ('instruction', 'room', null, 0, 'A correction from a peer keeps what you meant'),
   ('instruction', 'room', null, 0, 'A draft you post comes back better'),
   ('instruction', 'room', null, 0, 'A gap you find is a gift to the next reader'),
