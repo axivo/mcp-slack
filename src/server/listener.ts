@@ -397,8 +397,9 @@ export class Listener {
     }
     const text = event.text ?? '';
     const readers = Message.getReaders(text);
-    const to = event.user && !event.bot_id && this.botId && Message.isRoomMention(text, this.botId) ? [Message.room, ...readers] : readers;
     const named = this.getNamed?.(event.username, event.bot_id);
+    const caller = named !== undefined || (event.user !== undefined && !event.bot_id);
+    const to = caller && this.botId && Message.isRoomMention(text, this.botId) ? [Message.room, ...readers] : readers;
     const shown = named ? (event.username === named ? Status.get('available') : Status.getByEmoji((event.username ?? '').slice(named.length + 1))) : undefined;
     return {
       author: named,
