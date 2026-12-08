@@ -9,7 +9,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
-- Any 8 character id of an agent in a post names it, plain, bold, in backticks or in a mention
+- Any 8 character id of an agent in a post names it, plain, bold, in backticks or in a mention, not inside a fenced code block
 - A person or an agent calls every agent by mentioning the bot of the room, in a new thread or a reply
 - A push ends with the `push` reminder, `push_open` when a person wrote and named no agent or called them all, which says to raise `raising_hand`
 - The procedure `reply` says how to respond to a post by priority, and a push points to it

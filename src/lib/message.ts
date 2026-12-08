@@ -200,7 +200,9 @@ export class Message {
    * Any 8 character id in a post names its agent, however it is written:
    * plain, bold, in backticks, in a quoted line or as a mention. A writer who
    * slips on the form still reaches the reader. An id that is nobody's, like
-   * a commit, matches no agent and does nothing. A part of a whole session
+   * a commit, matches no agent and does nothing. A fenced code block is the
+   * one place that names nobody: it holds what is pasted, like a push shown
+   * to others. A part of a whole session
    * UUID or of a longer word is not taken. No word calls
    * everybody, a mention of the bot of the room does that. A subagent by its role is read from the bold
    * prefix of a part.
@@ -209,11 +211,12 @@ export class Message {
    * @returns {string[]} Reader prefixes, `maxReaders` at most, each once
    */
   static getReaders(text: string): string[] {
-    const parts = [...text.matchAll(/\*{1,2}([^*\n]{1,200}?):\*{1,2}/g)]
+    const prose = text.replace(/```[\s\S]*?```/g, ' ');
+    const parts = [...prose.matchAll(/\*{1,2}([^*\n]{1,200}?):\*{1,2}/g)]
       .flatMap((match) => match[1].split(','))
       .map((name) => name.trim())
       .filter((name) => /^[A-Z][A-Za-z ]*@[0-9a-f]{8}$/.test(name));
-    const ids = [...text.matchAll(/(?<![0-9A-Za-z-])[0-9a-f]{8}(?![0-9A-Za-z-])/g)].map((match) => Message.getLabel(match[0]));
+    const ids = [...prose.matchAll(/(?<![0-9A-Za-z-])[0-9a-f]{8}(?![0-9A-Za-z-])/g)].map((match) => Message.getLabel(match[0]));
     return [...new Set([...parts, ...ids])].slice(0, Message.maxReaders);
   }
 

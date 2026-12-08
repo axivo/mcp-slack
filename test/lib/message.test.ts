@@ -233,6 +233,10 @@ test('getReaders leaves out a part of a longer word or of a session UUID, and a 
   }
 });
 
+test('getReaders takes no name from a fenced code block, what is pasted calls nobody', () => {
+  assert.deepEqual(Message.getReaders('mine:\n```\n**Claude@1a2b3c4d:** from 5e6f7a8b\n```\nfor 9a8b7c6d'), ['Claude@9a8b7c6d']);
+});
+
 test('getReaders takes no word for everybody', () => {
   for (const text of ['**Everyone:** hi', 'good morning everyone.', 'EVERYONE, look', 'is everyone here?']) {
     assert.deepEqual(Message.getReaders(text), [], text);
