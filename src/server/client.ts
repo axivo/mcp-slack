@@ -3594,15 +3594,17 @@ export class Client {
    * row of the agent was made, and is newer than the read mark of its thread
    * or channel. One query on the kept connection, since the push asks at
    * each notification. The channels of `SLACK_CHANNEL_IDS` apply when set.
+   * With more unread than `maxEvents` the newest are kept: a backlog never
+   * hides what just arrived.
    *
    * @param {string} id - Session UUID of the agent
    * @param {string} own - Reader prefix of the agent, like `Claude@70fd2cb3`
-   * @returns {Promise<EventRow[]>} Events oldest first, `maxEvents` at most
+   * @returns {Promise<EventRow[]>} Events oldest first, the newest `maxEvents` at most
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getNews(id: string, own: string): Promise<EventRow[]> {
     const rows = await this.getKept()<{ channel_id: string; created_at: Date; sender: string | null; sender_name: string | null; author: string | null; status: string | null; thread_ts: string | null; to_names: string[]; ts: string }[]>`
-      select e.channel_id, e.created_at, e.sender, e.sender_name, e.author, e.status, e.thread_ts, e.to_names, e.ts
+      select * from (select e.channel_id, e.created_at, e.sender, e.sender_name, e.author, e.status, e.thread_ts, e.to_names, e.ts
       from event e
       join agent a on a.id = ${id}
       where e.team_id = ${this.teamId}
@@ -3621,8 +3623,9 @@ export class Client {
           select 1 from mark m
           where m.agent_id = a.id and m.channel_id = e.channel_id and m.thread_ts = coalesce(e.thread_ts, '') and m.ts::numeric >= e.ts::numeric
         )
-      order by e.ts::numeric
-      limit ${Client.maxEvents}
+      order by e.ts::numeric desc
+      limit ${Client.maxEvents}) newest
+      order by ts::numeric
     `;
     return rows.map((row) => ({
       channel: row.channel_id,
