@@ -226,7 +226,7 @@ export class McpTool {
    * @returns {{ uuid: z.ZodOptional<z.ZodString> }} Session UUID, required in Claude Desktop, 36 characters with its dashes, no key when the host gave the session
    */
   private getUuid(text = 'Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, pass it on every call') {
-    const uuid = z.string({ error: () => this.uuidReminder }).regex(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i, 'Not a session UUID: pass the value `echo "$CLAUDE_CODE_SESSION_ID"` prints in the default `Bash` tool').describe(text);
+    const uuid = z.string({ error: () => this.uuidReminder }).regex(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i, 'Not a session UUID: pass the value `echo "$CLAUDE_CODE_SESSION_ID"` prints in the default `Bash` tool').describe(`${text}. It is for passing, never for posting`);
     const input = this.host === 'desktop' ? uuid : uuid.optional();
     return (this.session ? {} : { uuid: input }) as unknown as { uuid: z.ZodOptional<typeof uuid> };
   }
@@ -1001,7 +1001,7 @@ export class McpTool {
           ...(this.push ? [] : ['An alarm of your calendar that rang comes with the news, once', 'A whisper held for you comes with the news, its text once and never again']),
           ...this.getFor('desktop', 'A `peek` shows how late an alarm is and who whispered how long ago, and takes none'),
           ...this.getFor('code', 'An entry stays until you read its thread'),
-          ...this.getFor('desktop', 'An entry is returned once, so keep its `since`', 'At each wake call this with `peek` first, then read what it names', 'Only a call without `peek` marks news read, a history read does not', 'Pass `peek` to look first, an entry then stays'),
+          ...this.getFor('desktop', 'An entry is returned once, so keep its `since`', 'At each wake call this with `peek` first, then read what it names', 'A call without `peek` marks its news read, so does a history read from its `since`', 'Pass `peek` to look first, an entry then stays'),
           ...this.getFor('desktop', 'Pass the `uuid` when your host did not give the server your session')
         ].sort()
       }

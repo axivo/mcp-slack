@@ -147,3 +147,10 @@ test('the words of a missing session UUID can be changed after the tools are bui
   const issue = schema.safeParse({ channel_id: 'C1', text: 'x', thread_ts: '1.000000' }).error?.issues.find((entry) => entry.path[0] === 'uuid');
   assert.equal(issue?.message, 'Other words');
 });
+
+test('every session UUID input says it is not for a post', () => {
+  const tool = new McpTool('desktop', false, false) as unknown as Record<string, () => { inputSchema?: { shape?: { uuid?: { description?: string } } } }>;
+  for (const name of ['getAgents', 'postMessage', 'replyToThread', 'status']) {
+    assert.match(tool[name]().inputSchema?.shape?.uuid?.description ?? '', /\. It is for passing, never for posting$/, name);
+  }
+});

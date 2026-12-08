@@ -50,3 +50,19 @@ test('a post longer than the nudge brings a reminder with both counts, code left
   assert.deepEqual(await mcp.getLongReminder('short```a long draft here```'), {});
   assert.deepEqual(await mcp.getLongReminder('01234567890'), { reminder: { label: 'long_post', count: '11', limit: '10' } });
 });
+
+test('a thread read in Claude Desktop marks what it read for the agent of its uuid, from its since', async () => {
+  const marked: unknown[] = [];
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    client: { getThreadHistory: async () => ({ channel: 'C0', latestTs: '3.0', messages: [{ ts: '3.0' }] }) },
+    getChanged: async () => ({}),
+    getReadReminder: async () => ({}),
+    getReadResult: async (result: unknown) => result,
+    getUnsaved: () => ({}),
+    getWithoutOwn: (result: object) => result,
+    host: 'desktop',
+    inbox: { getStatus: async () => undefined, setRead: async (...args: unknown[]) => { marked.push(args); } }
+  });
+  await mcp.handleGetThreadHistory({ channel_id: 'C0', since: '2.0', thread_ts: '1.0', uuid }, { mcpReq: {} });
+  assert.deepEqual(marked, [['C0', '3.0', '1.0', uuid.slice(0, 8), '2.0']]);
+});
