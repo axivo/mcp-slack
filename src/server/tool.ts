@@ -508,6 +508,7 @@ export class McpTool {
       _meta: {
         usage: [
           'A Claude Code agent of this computer is listed only while it runs',
+          'A Desktop agent or one of another computer stays listed a week after its last call',
           'A `status` of `unknown` means the agent went quiet, `ago` says since when',
           'An `others` of `unknown` means other computers were not read',
           'Load `nudge` to reach an agent',
@@ -635,6 +636,8 @@ export class McpTool {
       _meta: {
         usage: [
           'Load `read` once before your first read',
+          'With `since`, a thread starter you read comes back as its first line',
+          'With `since`, news over the `limit` comes oldest first',
           'Pass `before` with the oldest `ts` to walk back, keep your own mark',
           'Pass `files` with `since` to fetch new attachments only',
           'Pass `nextFileIds` to `get_files` for the rest',
@@ -1819,6 +1822,7 @@ export class McpTool {
         usage: [
           'A `leave` forgets your threads and holds every push, with no end',
           'A watched channel notifies you of every message in it',
+          'A `hold`, `review` or `standby` with no `until` ends after 4 hours',
           'Pass `remove` to stop following a thread',
           'Pass `resume` to end your status or your leave',
           'Pass `type` with `focus`, and `until` for `meeting`, `pause`, `rest` or `work`',
