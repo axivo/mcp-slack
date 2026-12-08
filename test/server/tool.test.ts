@@ -135,6 +135,7 @@ test('a session UUID is required where the host gave none, and not asked where i
       }
       const issue = schema.safeParse({ channel_id: 'C1', text: 'x', thread_ts: '1.000000' }).error?.issues.find((entry) => entry.path[0] === 'uuid');
       assert.match(issue?.message ?? '', /^Nothing was done, pass your session UUID/, name);
+      assert.match(issue?.message ?? '', /a yes from your collaborator/, `${name} does not say what to do when the command is blocked`);
     }
   }
 });

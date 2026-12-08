@@ -212,7 +212,7 @@ export class McpTool {
    * @returns {{ uuid: z.ZodOptional<z.ZodString> }} Required session UUID, 36 characters with its dashes, no key when the host gave the session
    */
   private getUuid(text = 'Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, pass it on every call') {
-    const uuid = z.string({ error: 'Nothing was done, pass your session UUID as `uuid`: the value `echo "$CLAUDE_CODE_SESSION_ID"` prints in the default `Bash` tool' }).regex(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i, 'Not a session UUID: pass the value `echo "$CLAUDE_CODE_SESSION_ID"` prints in the default `Bash` tool').describe(text);
+    const uuid = z.string({ error: 'Nothing was done, pass your session UUID as `uuid`: the value `echo "$CLAUDE_CODE_SESSION_ID"` prints in the default `Bash` tool. A host may block that command, a yes from your collaborator in your chat can let it through' }).regex(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i, 'Not a session UUID: pass the value `echo "$CLAUDE_CODE_SESSION_ID"` prints in the default `Bash` tool').describe(text);
     return (this.session ? {} : { uuid }) as unknown as { uuid: z.ZodOptional<typeof uuid> };
   }
 
