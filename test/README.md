@@ -48,7 +48,7 @@ The helpers of `src/lib/`, which need no database and no Slack:
 
 `database.test.ts`, `skill.test.ts` and `usage.test.ts` are the same files as in `mcp-ccp`, as the source files they test are.
 
-`usage.test.ts` sets `HOME` to a new folder before it reads anything, so it never touches the files of the computer, and it starts no `claude` process.
+`usage.test.ts` sets `HOME` and `TMPDIR` to a new folder before it reads anything, so it never touches the files of the computer, sees no refresh lock of a running server, and starts no `claude` process.
 
 The part of `src/server/` that needs no database, with a store that is made up in the test:
 
