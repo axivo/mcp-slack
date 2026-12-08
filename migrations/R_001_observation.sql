@@ -300,6 +300,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'read', null, 8, 'Read a mention in `from`, never as your prefix'),
   ('instruction', 'read', null, 9, 'Load `attachment` before you open a file'),
   ('instruction', 'read', null, 10, 'Read again right before you reply'),
+  ('instruction', 'reply', null, 0, 'A raised hand tells a person someone is on it, so words follow it'),
   ('instruction', 'reply', null, 0, 'Answer in your chat what was asked there'),
   ('instruction', 'reply', null, 0, 'End with one chat line, like `15:56 Slack: Read`, `[Reply](link)` or `[👌](link)`, a subagent reports to its agent'),
   ('instruction', 'reply', null, 0, 'Follow the first step that fits a post'),
