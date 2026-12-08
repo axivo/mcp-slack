@@ -123,17 +123,18 @@ test('a result written in lines is the same JSON, a line for each item of a list
   assert.equal(result.content[0].text.split('\n').length, 7);
 });
 
-test('a session UUID is required where the host gave none, and not asked where it did', () => {
+test('a session UUID is required in Claude Desktop only, with the words of the reminder', () => {
   type Schema = { inputSchema: { safeParse: (input: unknown) => { success: boolean; error?: { issues: { message: string; path: string[] }[] } }; shape: Record<string, unknown> } };
   for (const item of cases) {
     const tool = new McpTool(item.host, item.push, item.session) as unknown as Record<string, () => Schema>;
     for (const name of ['postMessage', 'replyToThread']) {
       const schema = tool[name]().inputSchema;
-      if (item.host === 'code' && item.session) {
-        assert.equal(schema.shape.uuid, undefined, `${name} asks for a uuid`);
+      const issue = schema.safeParse({ channel_id: 'C1', text: 'x', thread_ts: '1.000000' }).error?.issues.find((entry) => entry.path[0] === 'uuid');
+      if (item.host === 'code') {
+        assert.equal(issue, undefined, `${name} requires a uuid in Claude Code`);
+        assert.equal(schema.shape.uuid === undefined, item.session, `${name} asks for a uuid the host gave`);
         continue;
       }
-      const issue = schema.safeParse({ channel_id: 'C1', text: 'x', thread_ts: '1.000000' }).error?.issues.find((entry) => entry.path[0] === 'uuid');
       assert.equal(issue?.message, 'Desktop environment requires session UUID\n1. Run `echo "$CLAUDE_CODE_SESSION_ID"` in the default `Bash` tool\n2. Call the tool again with that value as `uuid`', name);
     }
   }

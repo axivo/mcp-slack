@@ -1953,14 +1953,14 @@ export class Mcp {
   /**
    * Reads the words of a call that left its session UUID out
    *
-   * A server whose host gave it the session asks no `uuid`, so it reads
+   * Only Claude Desktop requires a `uuid`, so a server of Claude Code reads
    * nothing. A failed read keeps the words the tools already have.
    *
    * @private
    * @returns {Promise<void>}
    */
   private async setUuidReminder(): Promise<void> {
-    if (this.host === 'code' && this.sessionId) {
+    if (this.host !== 'desktop') {
       return;
     }
     try {

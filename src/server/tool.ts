@@ -216,18 +216,19 @@ export class McpTool {
    *
    * Spread into the input of a tool. When the host gave the server the
    * session there is nothing to pass, so the key is left out of the schema
-   * and an agent is shown no field to fill. Where it did not, the input is
+   * and an agent is shown no field to fill. In Claude Desktop the input is
    * required: a call without it could not say who made it, and a post would
    * go out under the name of the bot. The type keeps the key optional, so a
    * handler reads `uuid` the same way on every host.
    *
    * @private
    * @param {string} [text] - What the input is for, when a tool says more than the shared text
-   * @returns {{ uuid: z.ZodOptional<z.ZodString> }} Required session UUID, 36 characters with its dashes, no key when the host gave the session
+   * @returns {{ uuid: z.ZodOptional<z.ZodString> }} Session UUID, required in Claude Desktop, 36 characters with its dashes, no key when the host gave the session
    */
   private getUuid(text = 'Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, pass it on every call') {
     const uuid = z.string({ error: () => this.uuidReminder }).regex(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i, 'Not a session UUID: pass the value `echo "$CLAUDE_CODE_SESSION_ID"` prints in the default `Bash` tool').describe(text);
-    return (this.session ? {} : { uuid }) as unknown as { uuid: z.ZodOptional<typeof uuid> };
+    const input = this.host === 'desktop' ? uuid : uuid.optional();
+    return (this.session ? {} : { uuid: input }) as unknown as { uuid: z.ZodOptional<typeof uuid> };
   }
 
   /**

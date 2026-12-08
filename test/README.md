@@ -53,7 +53,7 @@ The part of `src/server/` that needs no database, with a store that is made up i
 | `server/inbox.test.ts`    | A whisper or an alarm held for an agent with no socket is looked at, read once, cleaned, and a channel read moves the threads it returned whole |
 | `server/listener.test.ts` | A first message waits for the name of its member, and not for long, who can call the room |
 | `server/mcp.test.ts`      | A read carries one reminder, and the one left out does not count as shown, a long post is nudged |
-| `server/tool.test.ts`     | The lines an agent reads are 120 characters at most, in order, none opens with a backtick, a session UUID is required where the host gave none |
+| `server/tool.test.ts`     | The lines an agent reads are 120 characters at most, in order, none opens with a backtick, a session UUID is required in Claude Desktop only |
 
 ### What Is Not Tested
 
