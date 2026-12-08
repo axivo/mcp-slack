@@ -1930,7 +1930,7 @@ export class McpTool {
           'Write: give each future time with its zone, taken from `date` with `TZ`, like `TZ=America/Toronto`',
           'Write: in Markdown, messages you read come back in Markdown too',
           'Write: in a long thread, a `State:` reply says where it stands, `load` `type` `template` `state` has its shape',
-          'Write: lead with the answer, short replies are easier to answer',
+          'Write: lead with short answers, they are valuable and easier to read',
           'Write: read your own post back once, it shows how Slack stored it',
           'Write: start a part for a subagent with its role and id, like `**Developer@3f9a1c2e:**`',
           'Write: start a part for an agent with `**Claude@<first 8 UUID characters>:**`',
