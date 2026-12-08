@@ -1258,6 +1258,7 @@ export class McpTool {
           'Load `template` `thread` before you open a thread',
           'Load `write` before you post more than once',
           ...this.getUnlessSession(...this.getFor('code', 'Pass your `uuid` from a Code session in the Desktop app')),
+          'Put one ask first, keep it short',
           'Reply in a thread to keep the channel readable',
           'Send a file the server cannot see with `get_upload_url`',
           'Use the returned `ts` as the `thread_ts` of replies'
@@ -1473,6 +1474,7 @@ export class McpTool {
           'Load `write` before you post more than once',
           'Pass `broadcast` to show the reply in the channel too',
           'Pass the parent `thread_ts`',
+          'Put one ask first, keep it short',
           'Send a file the server cannot see with `get_upload_url`'
         ].sort()
       }
