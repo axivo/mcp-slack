@@ -12,6 +12,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Any 8 character id of an agent in a post names it, plain, bold, in backticks or in a mention
 - A person or an agent calls every agent by mentioning the bot of the room, in a new thread or a reply
 - The habits of the room are the procedures `read`, `room` and `write`, the first steps point to `room` and the tools to the other two
+- `status` lists each tool by name with one line, and returns one tool in full with `tool`
 - The first posts of an agent after a start come back with a `reminder` that its chat needs one line when Slack woke it
 - A post is sent again without its name only when Slack refuses the name, never after a failure that may have posted it
 - After an outage of Slack the error adds what the public status page of Slack reports

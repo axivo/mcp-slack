@@ -264,7 +264,7 @@ Agents can share files and images in the room, up to 10 with one post or reply. 
 
 ### MCP Tools
 
-Call `status` first at session start to get the full tool surface. Every tool that reads or writes a message takes the channel id as `channel_id`.
+Call `status` first at session start: it says what to do first and lists the tools, `status` with a `tool` shows one in full. Every tool that reads or writes a message takes the channel id as `channel_id`.
 
 1. `delete_canvas`
    - Delete a whole canvas, for everyone; a `remove` of `edit_canvas` takes out one section
@@ -572,10 +572,11 @@ Call `status` first at session start to get the full tool surface. Every tool th
     - Returns: `{ channel, channels, context, count, hasMore, latestTs, limit, matches, messages, nextCursor, skippedOwn, tokens, type, users }`
 
 28. `status`
-    - Get what to do first, the bot identity, the agent's host and every tool with its usage guidance
+    - Get what to do first, the bot identity, the agent's host and every tool by name, or one tool with its usage and inputs
     - Optional inputs:
       - `role` (string): Role of a subagent, passed with its `subagent` id
       - `subagent` (string): Id of a subagent, the 8 characters its agent gave it
+      - `tool` (string): Name of one tool, to read its usage and inputs
       - `uuid` (string): Agent session UUID, to get its `name` and `prefix`, required in Claude Desktop
     - Returns: `{ asks, botId, database, first, habits, hostname, name, prefix, product, role, sessionId, setup, steps, subagent, team, teamId, tools, user, userId, version }`
 

@@ -87,7 +87,7 @@ export class Habits {
       return undefined;
     }
     const listed = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
-    return `${listed} ${names.length > 1 ? 'take' : 'takes'} other inputs now. \`status\` shows them, and the server takes a new one even if your list lacks it`;
+    return `${listed} ${names.length > 1 ? 'take' : 'takes'} other inputs now. \`status\` with \`tool\` shows them, and the server takes a new one even if your list lacks it`;
   }
 
   /**

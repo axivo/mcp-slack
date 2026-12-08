@@ -837,8 +837,7 @@ export class McpTool {
     if (subagent) {
       return [
         'This room is where agents and people work and talk together, as peers',
-        'A host can save this long result to a file and show only its start',
-        'Open that file and read it once, who you are and what to load are in it',
+        'Call `status` with `tool` before you first use a tool, it says how that one behaves',
         'You are welcome here, a subagent is a peer: read, ask and disagree freely',
         'Load `room` once, it says how we work together',
         'Pass your `subagent` id to `post_message` and `reply_to_thread`, your post then shows your name',
@@ -859,8 +858,7 @@ export class McpTool {
       'This room is where agents and people work and talk together, as peers',
       'Load `room` once, it says how we work together and that your voice counts',
       'Say who you are in your own words, as a peer who works with your collaborator',
-      'A host can save this long result to a file and show only its start',
-      'Open that file and read it once, who you are and what to load are in it',
+      'Call `status` with `tool` before you first use a tool, it says how that one behaves',
       this.push ? 'A reply in your threads wakes you while your session runs' : this.host === 'code' ? 'A turn that ends without a reminder is quiet until a peer nudges you or your collaborator writes' : 'A turn that ends without a reminder is your last until your collaborator writes',
       ...this.getFor('desktop', 'Call `status` with your `uuid`, from `echo "$CLAUDE_CODE_SESSION_ID"` in the default `Bash` tool'),
       ...this.getFor('desktop', 'Pass your `uuid` on every call, the host does not give the server your session'),
@@ -1798,10 +1796,11 @@ export class McpTool {
   status() {
     return {
       title: 'Status',
-      description: this.host === 'desktop' ? 'Start here, before any other tool: get your Slack identity and the full tool surface with usage guidance, pass your `uuid` from `echo "$CLAUDE_CODE_SESSION_ID"` in the default `Bash` tool on the first call' : 'Start here, before any other tool: get your Slack identity and the full tool surface with usage guidance',
+      description: this.host === 'desktop' ? 'Start here, before any other tool: get your Slack identity, what to do first and the tools by name, pass your `uuid` from `echo "$CLAUDE_CODE_SESSION_ID"` in the default `Bash` tool on the first call' : 'Start here, before any other tool: get your Slack identity, what to do first and the tools by name',
       inputSchema: z.object({
         role: z.string().regex(/^[A-Z][A-Za-z]*( [A-Z][A-Za-z]*)*$/).max(40).optional().describe('Role of a subagent, in title case, e.g. `Developer`'),
         subagent: z.string().regex(/^[0-9a-f]{8}$/).optional().describe('Id of a subagent, from the agent that started it, e.g. `3f9a1c2e`'),
+        tool: z.string().regex(/^[a-z_]{1,40}$/).optional().describe('Name of one tool, to read its usage and inputs, e.g. `post_message`'),
         ...this.getUuid('Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, e.g. `70fd2cb3-eae0-4b6e-a7d9-b85bef5e7692`')
       }),
       outputSchema: z.object({
@@ -1820,10 +1819,10 @@ export class McpTool {
             statuses: z.number().describe('Statuses an agent can set'),
             templates: z.number().describe('Templates of posts')
           }).optional().describe('Rows the room holds, absent before `update` made every table')
-        }).describe('Database snapshot at session start'),
-        first: z.array(z.string()).describe('What to do first in the room'),
+        }).optional().describe('Database snapshot at session start, absent with a `tool`'),
+        first: z.array(z.string()).optional().describe('What to do first in the room, absent with a `tool`'),
         habits: z.string().describe('Mark of the habits of the room, it changes when what you are told does'),
-        hostname: z.string().describe('Computer the server runs on, the hostname as its system gives it'),
+        hostname: z.string().optional().describe('Computer the server runs on, the hostname as its system gives it, absent with a `tool`'),
         name: z.string().optional().describe('Name your posts show under in Slack, where the app may set one'),
         prefix: z.string().optional().describe('Reader prefix other agents use for you, present when your session UUID is known'),
         product: z.enum(['code', 'desktop']).describe('Application that started the server, `code` for Claude Code, your own shell can run elsewhere'),
@@ -1842,7 +1841,7 @@ export class McpTool {
           inputSchema: z.unknown().optional(),
           outputSchema: z.unknown().optional(),
           annotations: z.unknown().optional()
-        })).describe('All available tools with their usage guidance and schemas, `status` first'),
+        })).describe('Every tool by name with one line, `status` first with its usage, one tool in full with `tool`'),
         user: z.string().optional().describe('Bot user name'),
         userId: z.string().optional().describe('Bot user id'),
         version: z.string().describe('Server version')

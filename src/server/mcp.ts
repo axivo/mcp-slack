@@ -265,6 +265,31 @@ export class Mcp {
   }
 
   /**
+   * Gets the tools as `status` lists them
+   *
+   * With no name, each tool is its name and one line, so a newcomer reads a
+   * short result, and `status` keeps its usage, the lines that protect. With a
+   * name, that tool alone is returned whole, its usage and its inputs.
+   *
+   * @private
+   * @param {Record<string, RegisteredTool>} tools - Registered tools by name
+   * @param {string} [name] - Name of one tool
+   * @returns {object[]} Tool rows
+   * @throws {TypeError} When no tool has the name
+   */
+  private getListed(tools: Record<string, RegisteredTool>, name?: string): Record<string, unknown>[] {
+    const definitions = this.getToolDefinitions(tools);
+    if (name !== undefined) {
+      const found = definitions.filter((definition) => definition.name === name);
+      if (found.length === 0) {
+        throw new TypeError(`No tool is named \`${name}\`, \`status\` without \`tool\` lists them`);
+      }
+      return found;
+    }
+    return definitions.map(({ description, name: tool, title, usage }) => ({ name: tool, title, description, ...(tool === 'status' ? { usage } : {}) }));
+  }
+
+  /**
    * Gets the one reminder a post carries
    *
    * A long post is nudged. Any other of an agent says, the first
@@ -1767,6 +1792,9 @@ export class Mcp {
    * @returns {Promise<object>} Tool response with text and structured content
    */
   private async handleStatus(tools: Record<string, RegisteredTool>, args: Input<'status'>, ctx: ServerContext) {
+    if (args.tool !== undefined) {
+      return this.structured({ habits: this.habits, product: this.host, tools: this.getListed(tools, args.tool), version: this.client.getVersion() }, true);
+    }
     if (args.role && !args.subagent) {
       throw new TypeError('A subagent passes the `subagent` id its agent gave it with its `role`, the agent gets one from `get_agent_profile` with the `role`');
     }
@@ -1778,7 +1806,7 @@ export class Mcp {
     const database = { database: await this.client.getDatabase() };
     const unheard = this.client.getUnheard();
     const asks = args.subagent === undefined ? await this.getOpenAsks(sessionId) : undefined;
-    return this.structured({ ...(asks ? { asks } : {}), ...(unheard ? { setup: unheard } : {}), ...database, first: this.tool.getFirstSteps(args.subagent !== undefined), habits: this.habits, hostname: this.client.getComputer().name, ...identity, product: this.host, ...status, tools: this.getToolDefinitions(tools) }, true);
+    return this.structured({ ...(asks ? { asks } : {}), ...(unheard ? { setup: unheard } : {}), ...database, first: this.tool.getFirstSteps(args.subagent !== undefined), habits: this.habits, hostname: this.client.getComputer().name, ...identity, product: this.host, ...status, tools: this.getListed(tools, args.tool) }, true);
   }
 
   /**

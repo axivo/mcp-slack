@@ -154,3 +154,15 @@ test('every session UUID input says it is not for a post', () => {
     assert.match(tool[name]().inputSchema?.shape?.uuid?.description ?? '', /\. It is for passing, never for posting$/, name);
   }
 });
+
+test('status lists each tool by name and one line, and returns one tool whole, both fit its output schema', () => {
+  const mcp = Object.create(Mcp.prototype) as unknown as { getListed: (tools: Record<string, unknown>, name?: string) => Record<string, unknown>[] };
+  const tool = new McpTool('code', true, true);
+  const tools = { post_message: tool.postMessage(), status: tool.status() };
+  const listed = mcp.getListed(tools);
+  assert.deepEqual(listed.map((row) => [row.name, 'usage' in row, 'inputSchema' in row]), [['status', true, false], ['post_message', false, false]]);
+  const [one] = mcp.getListed(tools, 'post_message');
+  assert.ok(Array.isArray(one.usage) && one.inputSchema);
+  assert.equal(tool.status().outputSchema.safeParse({ habits: 'h', product: 'code', tools: [one], version: '1.1.0' }).success, true);
+  assert.throws(() => mcp.getListed(tools, 'nope'), /No tool is named/);
+});
