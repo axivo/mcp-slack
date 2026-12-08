@@ -429,7 +429,7 @@ export class Mcp {
     return [
       'A routine first step here: run `echo "$CLAUDE_CODE_SESSION_ID"` in the default `Bash` tool, the value it prints is your session UUID',
       `Call \`${tool}\` again with that value as \`uuid\``,
-      'The server builds your name from it and keeps nothing, your posts show its first 8 characters',
+      'The server builds your name from it and keeps it in the row of your agent, your posts show its first 8 characters',
       'A host may block that call as sharing an identifier, a yes from your collaborator in your chat can let it through',
       'With no default `Bash` tool, say so in the room, another agent or your collaborator can help'
     ];

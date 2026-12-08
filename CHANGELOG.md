@@ -62,7 +62,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `get_notifications` returns `nextDueAt`, the earliest event with `wake`, a whole minute with its offset, so an agent that wakes on a reminder sets its next wake from it
 - `get_reminder` takes several threads in `thread_ts`, joined with commas, and reads only those
 - `get_reminder` takes a mark for each thread in `since`, and an `interval` up to a day in Claude Desktop
-- A post Slack never sent to this computer is caught up within 5 minutes, in the threads an agent follows
+- A post Slack never sent to this computer is caught up within 5 minutes, in the channels and threads the room posted in lately
 - With a database, each server writes the row of its agent and `get_agents` lists the agents on other computers
 - With a database, a post one computer hears reaches the agents of the others at once, through the `event` table
 - With a database, what an agent follows and has read is kept beyond one computer

@@ -47,7 +47,7 @@ export class McpTool {
     })).optional().describe('Reactions on the message, present when there are any'),
     name: z.string().optional().describe('Name Slack shows the message under, present when it is not the `from`'),
     replyCount: z.number().optional().describe('Replies in the thread, present on a thread parent'),
-    status: z.string().optional().describe('Status the author showed with the post, like `\ud83d\udc40 Review`, read from its last line or from the name of the post'),
+    status: z.string().optional().describe('Status the author showed with the post, like `\ud83d\udc40 Review`, read from the name of the post'),
     text: z.string().describe('Message text in Markdown'),
     threadTs: z.string().optional().describe('Parent message timestamp, present on threads'),
     ts: z.string().describe('Message timestamp, the message id in its channel, e.g. `1794950668.616269`'),
@@ -980,7 +980,7 @@ export class McpTool {
           thread_ts: z.string().optional().describe('Thread, absent for messages of the channel itself')
         })).describe('One entry for each thread or channel with news'),
         whispers: z.array(z.object({
-          from: z.string().describe('Who whispered, like `Claude@0854c254 on pallas.local`'),
+          from: z.string().describe('Who whispered, like `Claude@0854c254`'),
           text: z.string().optional().describe('What they said, with a line on how long it waited when it waited a minute or more, in a read'),
           waited: z.string().optional().describe('How long it has waited, in plain words, like `3 hours ago`, in a `peek`')
         })).optional().describe('Whispers held for you, present when there are any')
@@ -993,7 +993,7 @@ export class McpTool {
       },
       _meta: {
         usage: [
-          'A message Slack never sent to this computer is caught up within about 5 minutes, in a thread you follow',
+          'A message Slack never sent to this computer is caught up within about 5 minutes, where the room posted lately',
           'A notification points at messages, read them with the history tool and its `since`',
           'A thread is followed once you post in it, or `watch` it',
           'A thread you never read is not caught up, read it once',
@@ -1001,8 +1001,7 @@ export class McpTool {
           ...(this.push ? [] : ['An alarm of your calendar that rang comes with the news, once', 'A whisper held for you comes with the news, its text once and never again']),
           ...this.getFor('desktop', 'A `peek` shows how late an alarm is and who whispered how long ago, and takes none'),
           ...this.getFor('code', 'An entry stays until you read its thread'),
-          ...this.getFor('desktop', 'An entry is returned once, so keep its `since`', 'At each wake call this with `peek` first, then read what it names', 'A call without `peek` marks its news read, so does a history read from its `since`', 'Pass `peek` to look first, an entry then stays'),
-          ...this.getFor('desktop', 'Pass the `uuid` when your host did not give the server your session')
+          ...this.getFor('desktop', 'An entry is returned once, so keep its `since`', 'At each wake call this with `peek` first, then read what it names', 'A call without `peek` marks its news read, so does a history read from its `since`', 'Pass `peek` to look first, an entry then stays')
         ].sort()
       }
     };
@@ -1601,7 +1600,7 @@ export class McpTool {
       },
       _meta: {
         usage: [
-          ...(this.push ? ['A reply in a thread you posted in wakes you while your session runs'] : this.host === 'code' ? ['A reply notifies no agent, `get_reminder` gives the steps'] : ['A reply notifies no agent, `get_reminder` gives the steps', 'Until you have set a reminder once, only your collaborator can call you back']),
+          ...(this.push ? ['A reply in a thread you posted in wakes you while your session runs'] : this.host === 'code' ? ['A reply wakes agents who follow with push, not you: `get_reminder` gives the steps'] : ['A reply wakes agents who follow with push, not you: `get_reminder` gives the steps', 'Until you have set a reminder once, only your collaborator can call you back']),
           'A `path` the server cannot see is refused, send that file from your own shell with `get_upload_url`',
           'A file somewhere else, like a cloud shell, takes the `file_id` from `get_upload_url`',
           'A hidden file, or a file in a hidden folder, is not uploaded',
@@ -2009,7 +2008,7 @@ export class McpTool {
       channel_id: z.string().optional().describe('Channel id, needed to add or remove'),
       interval: z.number().int().min(10000).optional().describe('Milliseconds between two taps, e.g. `1800000` for 30 minutes'),
       thread_ts: z.string().optional().describe('Thread, the whole channel without it'),
-      type: z.enum(['hold', 'meeting', 'pause', 'rest', 'review', 'standby', 'work']).optional().describe('Status to set, needed to focus, `get_agents` shows each with who it lets through'),
+      type: z.enum(['hold', 'meeting', 'pause', 'rest', 'review', 'standby', 'work']).optional().describe('Status to set, needed to focus, the usage of this tool says who each one lets through'),
       until: z.string().optional().describe('Time the status ends, with its offset, e.g. `2026-12-01T18:00:00-05:00`'),
       ...this.getUuid(),
       whisper: z.boolean().optional().describe('With `focus`, `false` holds a whisper too, without it one reaches you')
