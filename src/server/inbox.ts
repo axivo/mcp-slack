@@ -225,7 +225,9 @@ export class Inbox {
       const sender = Inbox.getSender(row.from);
       const key = row.threadTs ? `${row.channel}:${row.threadTs}` : row.channel;
       const read = state.read[key];
-      const entry = news.get(key) ?? { addressed: false, channel_id: row.channel, count: 0, forYou: 0, from: [], latestTs: row.ts, since: read ?? (Number(typeof row.first === 'string' && stamp.test(row.first) ? row.first : row.ts) - 0.000001).toFixed(6), thread_ts: row.threadTs };
+      const before = (Number(typeof row.first === 'string' && stamp.test(row.first) ? row.first : row.ts) - 0.000001).toFixed(6);
+      const since = read === undefined || (!row.threadTs && Time.isNewer(before, read)) ? before : read;
+      const entry = news.get(key) ?? { addressed: false, channel_id: row.channel, count: 0, forYou: 0, from: [], latestTs: row.ts, since, thread_ts: row.threadTs };
       const named = typeof row.name === 'string' ? row.name.replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, Inbox.maxNameChars) : '';
       const from = (typeof row.author === 'string' && prefix.test(row.author) ? row.author : undefined) ?? (named || sender);
       const mine = row.to.includes(own) || row.to.includes(Message.room);
@@ -784,7 +786,7 @@ export class Inbox {
       if (id && since !== undefined) {
         const state = await this.getState(agent);
         const entry = (await this.getNews(agent, state)).find((news) => (news.thread_ts ? `${news.channel_id}:${news.thread_ts}` : news.channel_id) === key);
-        const start = state.read[key] ?? entry?.since;
+        const start = entry?.since ?? state.read[key];
         if (start !== undefined && Time.isNewer(since, start)) {
           this.pushed.delete(key);
           this.wake();

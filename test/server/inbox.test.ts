@@ -363,3 +363,11 @@ test('a post of a person that names no agent is marked open, one of an agent is 
   const [listed] = await inbox.getNotifications('7ff5759c', 0, new AbortController().signal);
   assert.equal(listed !== undefined && 'open' in listed, false);
 });
+
+test('the push of a channel starts at its first new post, not at an old mark that would page past it', async () => {
+  const old = at(9000);
+  const { inbox, kept } = buildMarks([post(100)], { [channel]: old });
+  const [listed] = await inbox.getNotifications('7ff5759c', 0, new AbortController().signal);
+  assert.equal(listed?.since, before(at(100)));
+  assert.deepEqual(kept, []);
+});
