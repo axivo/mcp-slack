@@ -241,8 +241,7 @@ export class Listener {
    * up to `maxCatchUpMs`, only when Slack limits the requests or every thread
    * failed. A channel with more missed posts than one request returns keeps
    * the newest, said once in the log.
-   * Known limit: a reply in a thread of a watched channel is caught up only
-   * when that thread is followed too.
+   * What is scanned goes by what the room wrote in lately, not by who follows.
    *
    * @private
    * @returns {Promise<void>}

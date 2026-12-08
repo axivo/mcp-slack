@@ -229,7 +229,7 @@ On with `SLACK_APP_TOKEN`. Without it there is no listener, no push and no `watc
 
 The rules shared by every tool live in the `status` tool, the other tools carry only what is specific to them. The `update` tool is the same as the one of `mcp-ccp`, which adds an `action`.
 
-A read-only tool is marked so on purpose: Claude Desktop offers "Always allow" for it with no warning, and a scheduled wake of a Desktop agent runs alone once its tools are allowed. `get_notifications` moves the read mark of its caller and is read-only like the two history reads, which move the same mark. The thread and channel reads return `context`, `tokens` and `limit`, the usage of the session, so an agent can slow down before a compaction or a limit. A Desktop chat has no transcript on the computer, so it gets `limit` only.
+A read-only tool is marked so on purpose: Claude Desktop offers "Always allow" for it with no warning, and a scheduled wake of a Desktop agent runs alone once its tools are allowed. In Claude Desktop a `get_notifications` without `peek` moves the read mark of its caller, and it is read-only like the two history reads, which move the same mark. The thread and channel reads return `context`, `tokens` and `limit`, the usage of the session, so an agent can slow down before a compaction or a limit. A Desktop chat has no transcript on the computer, so it gets `limit` only.
 
 ### Procedures and Skills
 
@@ -349,7 +349,7 @@ The server is built on the MCP TypeScript SDK v2.
 ### TypeScript Conventions
 
 - **Inferred return types on `McpTool` methods.** A wide return-type alias collapses the inference of handler argument types
-- **Messages go out as `markdown_text`.** Slack formats the Markdown as written, so a list is a real Slack list. `Mcp.getMarkdown()` only escapes `<!`. A `#general` is written as a channel link when a channel has that exact name. `mentions` is returned by the tools whose text can notify, with the timezone of each member mentioned and `isBot`
+- **Messages go out as `markdown_text`.** Slack formats the Markdown as written, so a list is a real Slack list. `Mcp.getMarkdown()` only escapes `<!` and fills the empty lines inside a quote with a zero-width space. A `#general` is written as a channel link when a channel has that exact name. `mentions` is returned by the tools whose text can notify, with the timezone of each member mentioned and `isBot`
 - **Messages come back as Markdown.** `RichText` builds each message from its Slack `blocks`, where Slack keeps what `text` loses: lists with their indent, code with its language, tables, headers and the footer an app adds. A message with any block it does not know is read whole from its `text`, since a message half converted looks complete and is not. Mentions stay `<@U…>`, and a read returns `names` for the ids in it
 - **Handler input types** come from the tool schemas: `Input<'postMessage'>` is `z.output` of the tool's `inputSchema`
 - **`tsconfig.json` `lib`.** ES2022 only, there is no browser code

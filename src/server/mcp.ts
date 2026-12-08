@@ -1847,11 +1847,9 @@ export class Mcp {
    *
    * Each call wires a tool definition from `McpTool` to its handler and
    * keeps the returned handle, which the `status` tool reads. The `habits`
-   * mark is computed here, from the first steps, every `usage` line, the
-   * name form and the reminder of this host built for a sample, so
-   * any change to what the agents of this host are told moves it, and the
-   * lines are kept
-   * for `get_reminder`, which returns them to an agent whose mark is old. The SDK
+   * mark is computed here, by `setHabits()`, so any change to what the agents
+   * of this host are told moves it, and the lines are kept for
+   * `get_reminder`, which tells an agent with an old mark what changed since. The SDK
    * validates incoming arguments against the tool's `inputSchema` and the
    * tool's response against its `outputSchema`.
    *
@@ -1909,9 +1907,9 @@ export class Mcp {
   /**
    * Computes the mark of what an agent is told
    *
-   * The first steps, the usage lines of every tool, the identity texts, the
-   * reminder and the procedures `load` returns for this host, hashed into 8
-   * characters. It is computed again each time the procedures of the table
+   * The first steps, the usage lines and input schemas of every tool, the
+   * identity texts, the reminder, the reactions and the procedures `load`
+   * returns for this host, hashed into 8 characters. It is computed again each time the procedures of the table
    * are read, at start, at each `load` and every `procedureMs`, so a
    * procedure changed in the table moves the mark without a restart, as a
    * changed line does with one.
