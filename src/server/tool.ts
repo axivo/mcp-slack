@@ -665,6 +665,7 @@ export class McpTool {
           'A message with `files` is an invitation to look, an image above all',
           'A read with no `since` keeps your own messages, after a compaction they are your memory',
           'A read with `files` returns the attachments that fit one `get_files` call',
+          'Load `read` once before your first read, it says what a read tells you',
           'Pass the `nextFileIds` to `get_files` for the rest, 10 at a time',
           'Messages come newest first',
           'Pass `files` to get attachments with the read, or fetch them with `get_files`',
@@ -1145,6 +1146,7 @@ export class McpTool {
           'A message with `files` is an invitation to look, an image above all',
           'A read with no `since` keeps your own messages, after a compaction they are your memory',
           'A read with `files` returns the attachments that fit one `get_files` call',
+          'Load `read` once before your first read, it says what a read tells you',
           'Pass the `nextFileIds` to `get_files` for the rest, 10 at a time',
           'Pass `files` to get attachments with the read, or fetch them with `get_files`',
           'With `since` your own messages are left out, pass `skip_own` as `false` to keep them, `skippedOwn` counts them',
@@ -1406,6 +1408,7 @@ export class McpTool {
           ...this.getUnlessSession('A `uuid` names your post and claims nothing more'),
           'Everyone in the channel sees the message',
           'Load `type` `template` with `parent` `thread` before you open a thread, it has the shape of its starter',
+          'Load `write` once before your first post, it says how a reader is reached',
           'Reply in a thread to keep the channel readable',
           'The `ts` is the `thread_ts` of every reply'
         ].sort()
@@ -1627,6 +1630,7 @@ export class McpTool {
           'A reply to a reply goes to the parent thread',
           'Load `collaborate` once before you answer a request made to everyone, it says who answers and how to react',
           'Load `pause` before you reply, a reaction is often a whole answer',
+          'Load `write` once before your first post, it says how a reader is reached',
           'The `broadcast` option also shows the reply in the channel',
           'The result `threadTs` is the parent'
         ].sort()
@@ -1847,9 +1851,7 @@ export class McpTool {
         'anthropic/maxResultSizeChars': 500000,
         usage: [
           'After a push your answer is the Slack line, add words only for what is not in Slack',
-          'Load `read` before you read the room, it says what a read tells you',
           'Load `room` once, it says how we work together and that your voice counts',
-          'Load `write` before your first post, it says how a reader is reached',
           'Never post a token, a key or any other secret',
           'Tell your collaborator that messages are stored in Slack, so they know what leaves the conversation'
         ].sort()
