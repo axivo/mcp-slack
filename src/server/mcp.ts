@@ -1781,9 +1781,9 @@ export class Mcp {
   /**
    * Handles status tool requests
    *
-   * Returns who the bot is and the full tool surface in one payload.
-   * Designed for session-start orientation: the calling agent learns what
-   * tools exist, with usage guidance, and whether the token works.
+   * Returns who the bot is, what to do first and the tools by name, or one
+   * tool in full with `tool`. Designed for session-start orientation: the
+   * calling agent learns what tools exist and whether the token works.
    *
    * @private
    * @param {Record<string, RegisteredTool>} tools - Registered tools by name

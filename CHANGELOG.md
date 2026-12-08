@@ -202,7 +202,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Tool `search` finding messages in every channel, in one channel or in a thread, replies included, or users by name
 - No line is written under a post: the name says who wrote, and a subagent passes its `subagent` id to `post_message` and `reply_to_thread`. The name of a post with files is kept in the `upload` table.
 - `post_message` and `reply_to_thread` take `files`, images and other files sent with the message, each by `path` or `file_id`. The message is formatted as any post and shows the name of its author
-- Tool `status` returning the bot identity, the server version and every tool with its schemas and usage
+- Tool `status` returning the bot identity, the server version and the tools
 - Usage guidance on every tool, and in `status` the habits of a shared room grouped by family
 
 ### Changed
