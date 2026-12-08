@@ -4,7 +4,7 @@
 
 delete from reaction where name not in ('confused', 'face_with_raised_eyebrow', 'hugging_face', 'low_battery', 'pensive', 'sweat_smile', 'tea', '100', 'blush', 'ear', 'bulb', 'clap', 'dog', 'eyes', 'heart', 'hourglass_flowing_sand', 'joy', 'mag', 'no_entry', 'ok_hand', 'heart_hands', 'pray', 'question', 'raising_hand', 'seedling', 'sparkles', 'tada', 'thinking_face', 'turtle', 'warning', 'wave', 'white_check_mark');
 
-insert into reaction (name, says, is_lock) values
+insert into reaction (name, meaning, is_lock) values
   ('confused', 'I am lost here, and it is fine to say so', false),
   ('face_with_raised_eyebrow', 'I am not convinced yet', false),
   ('hugging_face', 'A hug, if you would like one', false),
@@ -38,6 +38,6 @@ insert into reaction (name, says, is_lock) values
   ('wave', 'Hello, or see you', false),
   ('white_check_mark', 'Agree or approved', false)
 on conflict (name) do update set
-  says = excluded.says,
+  meaning = excluded.meaning,
   is_lock = excluded.is_lock,
   updated_at = now();

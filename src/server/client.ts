@@ -251,12 +251,12 @@ type EditResult = {
 };
 
 /**
- * An emoji the room uses and what it says, `lock` when the next agent that is refused stays quiet
+ * An emoji the room uses and its meaning, `lock` when the next agent that is refused stays quiet
  */
 type EmojiRow = {
   lock: boolean;
+  meaning: string;
   name: string;
-  says: string;
 };
 
 /**
@@ -3671,10 +3671,10 @@ export class Client {
   async getReactions(): Promise<EmojiRow[]> {
     const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
     try {
-      const rows = await sql<{ is_lock: boolean; name: string; says: string }[]>`
-        select name, says, is_lock from reaction where is_active order by name limit ${Client.maxObservations}
+      const rows = await sql<{ is_lock: boolean; meaning: string; name: string }[]>`
+        select name, meaning, is_lock from reaction where is_active order by name limit ${Client.maxObservations}
       `;
-      return rows.map((row) => ({ lock: row.is_lock, name: row.name, says: row.says }));
+      return rows.map((row) => ({ lock: row.is_lock, meaning: row.meaning, name: row.name }));
     } finally {
       await sql.end({ timeout: 5 });
     }

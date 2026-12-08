@@ -1326,7 +1326,7 @@ export class McpTool {
           rows: z.array(z.object({
             lock: z.boolean().describe('True when the next agent that `react` tells it is already there stays quiet'),
             name: z.string().describe('Emoji name without colons, as `react` takes it'),
-            says: z.string().describe('What the emoji says')
+            meaning: z.string().describe('What the emoji means')
           })).describe('Emojis the room uses, by name')
         }).optional().describe('Reactions loaded, present with `type` `reaction`'),
         template: z.object({
@@ -1458,7 +1458,7 @@ export class McpTool {
           'Load `react` once, any emoji is yours to use, the list of the room is only some of them',
           'Reactions belong to the shared Slack identity',
           'Reply in the thread only for a fact that differs, `ok_hand` says "read, nothing to add"',
-          'Use `load` with `type` `reaction` to see what each emoji says, and which are locks'
+          'Use `load` with `type` `reaction` to see what each emoji means, and which are locks'
         ]
       }
     };

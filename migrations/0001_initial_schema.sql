@@ -77,7 +77,7 @@ create table status (
 -- already there, and that one stays quiet.
 create table reaction (
   name        text primary key check (name ~ '^[a-z0-9_+-]+$'),
-  says        text not null check (char_length(says) between 1 and 120),
+  meaning     text not null check (char_length(meaning) between 1 and 120),
   is_lock     boolean not null default false,
   is_active   boolean not null default true,
   created_at  timestamptz not null default now(),
