@@ -792,8 +792,8 @@ export class Mcp {
    * Gets the session UUID of the caller
    *
    * The `uuid` of the call first, then the session the host gave the
-   * server, in lowercase, since a name, an agent file and a row are
-   * all written from it.
+   * server, in lowercase, since a name and a row are both written
+   * from it.
    *
    * @private
    * @param {string} [uuid] - Session UUID passed by the caller
