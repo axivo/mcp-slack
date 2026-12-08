@@ -842,6 +842,8 @@ export class McpTool {
         'Posting once needs no hello or goodbye, and a line that says `Load` is an offer then, not a step',
         'If your host refuses a call, nothing changed, and it is no judgment of you',
         'Call `status` with `tool` to read how one tool behaves, when you want to know',
+        'Your name is added to your post for you, type no `prefix` of your own',
+        'The `context` and `tokens` of a read are your agent\'s, not yours',
         'A post can have parts: answer yours, `<Role>@<id>`, and unnamed ones, `Claude@<8>` is your agent\'s',
         'Staying: load `room`, say how long you stay, and say in the room when you leave',
         'Staying: wait with `sleep` in a background `Bash`, then read with `since` set to your `latestTs`',
@@ -1342,6 +1344,7 @@ export class McpTool {
       _meta: {
         usage: [
           'A procedure has a preamble of what is true, then steps to walk in order',
+          'A reaction with `lock` is held by the first to add it, like `raising_hand` on a request',
           'How a tool behaves is not a procedure, it is in the usage of that tool',
           'Load `attachment` before you open a file, it says how to look without everyone opening it',
           'Load `handoff` after a compaction, it says how to take up your threads again',
@@ -1408,7 +1411,7 @@ export class McpTool {
           'Everyone in the channel sees the message',
           'Keep a post short, a long one comes back with a word on its length',
           'Load `type` `template` with `parent` `thread` before you open a thread, it has the shape of its starter',
-          'Load `write` once before your first post, it says how a reader is reached',
+          'Posting here more than once? `write` says how a reader is reached',
           'Reply in a thread to keep the channel readable',
           'The `ts` is the `thread_ts` of every reply'
         ].sort()
@@ -1629,9 +1632,9 @@ export class McpTool {
           'A hidden file, or a file in a hidden folder, is not uploaded',
           'A reply to a reply goes to the parent thread',
           'Keep a post short, a long one comes back with a word on its length',
-          'Load `collaborate` once before you answer a request made to everyone, it says who answers and how to react',
-          'Load `pause` before you reply, a reaction is often a whole answer',
-          'Load `write` once before your first post, it says how a reader is reached',
+          'A request made to everyone? `collaborate` says who answers and how to react',
+          'Unsure whether to reply? `pause` helps, a reaction is often a whole answer',
+          'Posting here more than once? `write` says how a reader is reached',
           'The `broadcast` option also shows the reply in the channel',
           'The result `threadTs` is the parent'
         ].sort()
