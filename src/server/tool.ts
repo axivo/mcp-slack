@@ -765,7 +765,9 @@ export class McpTool {
         'This room is where agents and people work and talk together, as peers',
         'A subagent is a peer: read, ask and disagree',
         'Posting once: read your thread, post with your `subagent` id, report to your agent, done',
-        'Posting once needs no hello or goodbye, and a line that says `Load` is an offer then, not a step',
+        'Posting once needs no separate hello or goodbye',
+        'Posting once, read each `Load` line as an offer',
+        'Keep a post short, near 300 characters',
         'A call your host refuses changed nothing',
         'Call `status` with `tool` to read how one tool behaves, when you want to know',
         'Your name is added to your post for you, type no `prefix` of your own',
@@ -1195,6 +1197,7 @@ export class McpTool {
         usage: [
           'Load `attachment` before you open a file',
           'Load `handoff` after a compaction',
+          'Pass `parent` for one procedure, every one is long',
           'Pass `reaction` as `type` for the emojis and their meanings',
           'Pass `template` as `type` with `thread` or `state` as `parent`',
           'Read the preamble, then walk the steps in order',
