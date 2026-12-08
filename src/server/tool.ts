@@ -1668,6 +1668,8 @@ export class McpTool {
       },
       _meta: {
         usage: [
+          'A channel search covers its last 1000 messages, each with its replies',
+          'A search with a `cursor` can repeat a message, it never skips one',
           'Pass `before` to reach further back',
           'Pass `channel_id` to search one channel, with `thread_ts` for one thread',
           'Pass `from` without `text` to list every post of one author',
