@@ -20,7 +20,7 @@ test('the text of a post with files is sent as a Markdown block, with no comment
     return new Response(JSON.stringify({ file: { shares }, ok: true, permalink: 'https://example.slack.com/p1' }));
   });
   const saved: unknown[][] = [];
-  mock.method(Client.prototype as never, 'setUploadNames', async (...args: unknown[]) => {
+  mock.method(Client.prototype as unknown as Record<'setUploadNames', (...args: unknown[]) => unknown>, 'setUploadNames', async (...args: unknown[]) => {
     saved.push(args);
   });
   const text = '### Title\n\n---\nBody';
@@ -37,7 +37,7 @@ test('the text of a post with files is sent as a Markdown block, with no comment
 
 test('news past the limit keeps the newest events, given oldest first', async () => {
   let query = '';
-  mock.method(Client.prototype as never, 'getKept', () => async (strings: TemplateStringsArray) => {
+  mock.method(Client.prototype as unknown as Record<'getKept', () => unknown>, 'getKept', () => async (strings: TemplateStringsArray) => {
     query += strings.join('?');
     return [];
   });

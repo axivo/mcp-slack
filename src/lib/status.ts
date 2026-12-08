@@ -60,17 +60,6 @@ export class Status {
   }
 
   /**
-   * Gets the status a word stands for
-   *
-   * @static
-   * @param {string} [word] - Word of a status, like `Meeting`
-   * @returns {StatusRow | undefined} The status, `undefined` for a word not in the list
-   */
-  static getByWord(word?: string): StatusRow | undefined {
-    return Status.rows.find((row) => row.word === word);
-  }
-
-  /**
    * Gets the emoji a Slack name stands for
    *
    * Slack's event gives an emoji by its name, like `:date:`, where a read

@@ -21,7 +21,7 @@ test('the initial schema ends by recording its version', () => {
 });
 
 test('the initial schema closes every quoted string on its line', () => {
-  const open = text.split('\n').filter((line) => !line.trimStart().startsWith('--') && line.includes('check (id ~ ') && !/'\^.*\$'/.test(line));
+  const open = text.split('\n').filter((line) => !line.trimStart().startsWith('--') && line.includes(' ~ ') && !/~ '\^[^']*\$'/.test(line));
   assert.deepEqual(open, []);
 });
 

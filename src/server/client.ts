@@ -3230,7 +3230,7 @@ export class Client {
       { channel: target.channelId, limit: 1, ts: target.ts },
       signal
     ).catch((error: unknown) => {
-      throw error instanceof Error && error.message.includes('thread_not_found') ? new TypeError(missing) : error;
+      throw (error as { code?: string }).code === 'thread_not_found' ? new TypeError(missing) : error;
     });
     const linked = probe.messages?.find((message) => message.ts === target.ts);
     if (!linked) {
@@ -3407,7 +3407,7 @@ export class Client {
     const read = async (ts: string): Promise<SlackMessage> => {
       const data = await this.request<SlackResponse & { messages?: SlackMessage[] }>('conversations.replies', 'GET', { channel: target.channelId, limit: 1, ts }, signal)
         .catch((error: unknown) => {
-          throw error instanceof Error && error.message.includes('thread_not_found') ? new TypeError('No message is at that link') : error;
+          throw (error as { code?: string }).code === 'thread_not_found' ? new TypeError('No message is at that link') : error;
         });
       const found = data.messages?.find((message) => message.ts === ts);
       if (!found) {

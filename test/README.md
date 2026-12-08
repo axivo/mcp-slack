@@ -41,7 +41,7 @@ The helpers of `src/lib/`, which need no database and no Slack:
 | `search.test.ts`      | A search matches whole words, and a hit is cut to a snippet                          |
 | `settings.test.ts`    | Where a setting comes from, and that a token is never printed                        |
 | `skill.test.ts`       | A skill row becomes a `SKILL.md` file with its front matter                          |
-| `status.test.ts`      | The statuses are loaded and found by name, word and emoji                            |
+| `status.test.ts`      | The statuses are loaded and found by name and emoji                            |
 | `statusEmpty.test.ts` | Before the statuses are loaded, the lamp is still Available                          |
 | `time.test.ts`        | A UTC time is written with the offset of a timezone                                  |
 | `usage.test.ts`       | The context usage and the plan usage limits are read from their files                |

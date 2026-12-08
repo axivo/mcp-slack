@@ -784,10 +784,7 @@ export class Mcp {
       return agent;
     }
     const ms = Math.max(0, Date.now() - Date.parse(agent.seen));
-    const units: [number, string][] = [[24 * 60 * 60 * 1000, 'day'], [60 * 60 * 1000, 'hour'], [60 * 1000, 'minute']];
-    const unit = units.find(([size]) => ms >= size);
-    const count = unit ? Math.floor(ms / unit[0]) : 0;
-    const ago = unit ? `${count} ${unit[1]}${count === 1 ? '' : 's'} ago` : 'just now';
+    const ago = Message.getAge(ms);
     return !running && ms > Mcp.quietMs ? { ...agent, ago, status: 'unknown' } : { ...agent, ago };
   }
 
@@ -996,7 +993,7 @@ export class Mcp {
    * @throws {Error} When the database cannot be reached
    */
   private async handleGetCalendar(args: Input<'getCalendar'>) {
-    const sessionId = this.getCalendarSession(args.uuid, 'get_calendar');
+    const sessionId = this.getWholeSession(args.uuid, 'get_calendar');
     if (args.id) {
       const rows = await this.client.getCalendar({ id: args.id, limit: 1 });
       if (rows.length === 0) {
@@ -1025,7 +1022,7 @@ export class Mcp {
    * @throws {Error} When the database cannot be reached
    */
   private async handleEditCalendar(args: Input<'editCalendar'>) {
-    const sessionId = this.getCalendarSession(args.uuid, 'edit_calendar');
+    const sessionId = this.getWholeSession(args.uuid, 'edit_calendar');
     if (args.action === 'set') {
       const event = Calendar.getEvent({ at: args.at, every: args.every, note: args.note, unit: args.unit, wake: args.wake, zone: args.zone }, Time.getServerZone());
       const made = await this.client.setCalendar(sessionId, event);
@@ -1051,7 +1048,7 @@ export class Mcp {
    * @returns {string} Session UUID
    * @throws {TypeError} When the session of the caller is not known
    */
-  private getCalendarSession(uuid: string | undefined, tool: string): string {
+  private getWholeSession(uuid: string | undefined, tool: string): string {
     const sessionId = this.getSessionId(uuid);
     if (!sessionId || !Mcp.uuidPattern.test(sessionId)) {
       throw new TypeError(`Your session UUID is not known, ${this.getIdentitySteps(tool).join(', ')}`);
@@ -1254,7 +1251,7 @@ export class Mcp {
     }
     for (const session of sessions.values()) {
       if (!listed.has(session.id) && session.entrypoint !== 'sdk-cli') {
-        rows.push({ agent: { activity: session.activity, ...(session.entrypoint ? { entrypoint: session.entrypoint } : {}), hostname, id: session.id, ...(session.name ? { name: session.name } : {}), pid: session.pid, product: 'code', ...(session.id === self ? { self: true } : {}), ...(session.socket ? { socket: session.socket } : {}), started: this.client.getTime(session.started), status: '\u{1F7E2} **Available**', version: this.client.getVersion() }, running: true });
+        rows.push({ agent: { activity: session.activity, ...(session.entrypoint ? { entrypoint: session.entrypoint } : {}), hostname, id: session.id, ...(session.name ? { name: session.name } : {}), pid: session.pid, product: 'code', ...(session.id === self ? { self: true } : {}), ...(session.socket ? { socket: session.socket } : {}), started: this.client.getTime(session.started), status: '\u{1F7E2} Available', version: this.client.getVersion() }, running: true });
       }
     }
     const at = (seen?: string) => (seen ? Date.parse(seen) : 0);
@@ -1560,7 +1557,7 @@ export class Mcp {
    * @throws {Error} When the database cannot be reached
    */
   private async handleRecall(args: Input<'recall'>) {
-    const session = this.getCalendarSession(args.uuid, 'recall');
+    const session = this.getWholeSession(args.uuid, 'recall');
     const viewer = `Claude@${session.slice(0, 8)}`;
     const filter = { about: args.about, by: args.by, kind: args.kind, state: args.state, text: args.text, viewer };
     let rows = await this.client.getMemories(filter);
@@ -1598,7 +1595,7 @@ export class Mcp {
    * @throws {Error} When the database or Slack cannot be reached
    */
   private async handleRemember(args: Input<'remember'>, ctx: ServerContext) {
-    const savedBy = `Claude@${this.getCalendarSession(args.uuid, 'remember').slice(0, 8)}`;
+    const savedBy = `Claude@${this.getWholeSession(args.uuid, 'remember').slice(0, 8)}`;
     const owner = args.owner ? Memory.checkOwner(args.owner) : undefined;
     if (args.action === 'withdraw') {
       if (!args.id) {

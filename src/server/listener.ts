@@ -135,7 +135,7 @@ export class Listener {
   /**
    * Creates a new Listener instance
    *
-   * @param {ListenerOptions} options - Token, state folder, filters and the name readers
+   * @param {ListenerOptions} options - Token, filters, name readers and the relay
    */
   constructor(options: ListenerOptions) {
     this.appToken = options.appToken;
@@ -255,12 +255,8 @@ export class Listener {
     this.lastCatchUp = Date.now();
     const start = (Date.now() / 1000 - Listener.catchUpOverlapSeconds).toFixed(6);
     try {
-      let targets = await this.getShared();
-      if (targets === null) {
-        this.catchUpDelay = Listener.relayMs;
-        return;
-      }
-      if (targets === undefined) {
+      const targets = await this.getShared();
+      if (!targets) {
         this.catchUpDelay = Listener.relayMs;
         return;
       }
@@ -464,7 +460,7 @@ export class Listener {
    * let a due turn wait up to 5 more.
    *
    * @private
-   * @returns {Promise<Target[] | null | undefined>} What to scan, `null` when another computer has the turn, `undefined` without a relay or when it does not answer, so the computer scans alone
+   * @returns {Promise<Target[] | null | undefined>} What to scan, `null` when another computer has the turn, `undefined` without a relay or when it does not answer, and nothing is scanned then
    */
   private async getShared(): Promise<Target[] | null | undefined> {
     if (!this.relay) {

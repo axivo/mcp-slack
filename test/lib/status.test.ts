@@ -38,11 +38,9 @@ test('an empty read keeps the list it had', () => {
   assert.equal(Status.get('rest')?.word, 'Rest');
 });
 
-test('a status is found by its name, its word and its emoji', () => {
+test('a status is found by its name and its emoji', () => {
   assert.equal(Status.get('hold')?.reach, 'named');
   assert.equal(Status.get('away'), undefined);
-  assert.equal(Status.getByWord('Pause')?.name, 'pause');
-  assert.equal(Status.getByWord('pause'), undefined);
   assert.equal(Status.getByEmoji('\u{1F319}')?.name, 'rest');
 });
 

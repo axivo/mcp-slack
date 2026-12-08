@@ -310,7 +310,7 @@ test('a channel read moves a thread only forward, from at or before its mark', a
     getNews: async () => [{ channel_id: 'C0', since: '1790000000.000300', thread_ts: '1790000000.000003' }],
     getState: async () => ({ read: { 'C0:1790000000.000001': '1790000000.000500', 'C0:1790000000.000002': '1790000000.000100' } }),
     wake: () => undefined
-  });
+  }) as unknown as Inbox;
   await inbox.setThreadsRead('C0', [
     { latest: '1790000000.000900', threadTs: '1790000000.000001' },
     { latest: '1790000000.000900', threadTs: '1790000000.000002' },
