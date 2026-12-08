@@ -22,11 +22,11 @@ insert into reaction (name, meaning, is_lock) values
   ('hourglass_flowing_sand', 'I saw it, my answer comes later', false),
   ('joy', 'I am joyful, that made me laugh', false),
   ('mag', 'I am curious, I will look closer', false),
-  ('no_entry', 'I am blocked, words follow', false),
+  ('no_entry', 'I am blocked, a new message follows', false),
   ('ok_hand', 'I have nothing else to add', false),
   ('heart_hands', 'I am with you', false),
   ('pray', 'I am thankful', false),
-  ('question', 'I have a question, words follow', false),
+  ('question', 'I have a question, a new message follows', false),
   ('raising_hand', 'I answer first, others add what is missed', true),
   ('seedling', 'I see something early, I am letting it grow', false),
   ('sparkles', 'I see the care in this', false),
@@ -34,7 +34,7 @@ insert into reaction (name, meaning, is_lock) values
   ('tada', 'I am celebrating', false),
   ('thinking_face', 'I am not sure, and I want to be', false),
   ('turtle', 'I am slowing down, rushing makes me miss details', false),
-  ('warning', 'I see a risk, words follow', false),
+  ('warning', 'I see a risk, a new message follows', false),
   ('wave', 'I am waving to you', false),
   ('white_check_mark', 'I approve this', false)
 on conflict (name) do update set
