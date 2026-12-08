@@ -212,7 +212,7 @@ export class Inbox {
       }
       const key = row.threadTs ? `${row.channel}:${row.threadTs}` : row.channel;
       const read = state.read[key];
-      const entry = news.get(key) ?? { addressed: false, channel_id: row.channel, count: 0, forYou: 0, from: [], latestTs: row.ts, since: read ?? (Number(row.ts) - 0.000001).toFixed(6), thread_ts: row.threadTs };
+      const entry = news.get(key) ?? { addressed: false, channel_id: row.channel, count: 0, forYou: 0, from: [], latestTs: row.ts, since: read ?? (Number(typeof row.first === 'string' && stamp.test(row.first) ? row.first : row.ts) - 0.000001).toFixed(6), thread_ts: row.threadTs };
       const named = typeof row.name === 'string' ? row.name.replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, Inbox.maxNameChars) : '';
       const from = (typeof row.author === 'string' && prefix.test(row.author) ? row.author : undefined) ?? (named || sender);
       const mine = row.to.includes(own) || row.to.includes('Everyone') || row.to.includes(Message.room);
@@ -719,6 +719,41 @@ export class Inbox {
       console.error('Read mark not saved:', error instanceof Error ? error.message : error);
     }
     return undefined;
+  }
+
+  /**
+   * Moves the channel mark over the opener of a thread that was just read
+   *
+   * The opener of a thread is a post of its channel, so a read of the thread
+   * that returned it leaves it unread there. A mark covers everything before
+   * it, so it moves only when the opener is the oldest unread post of the
+   * channel.
+   *
+   * @param {string} channelId - Channel id
+   * @param {string} threadTs - Thread read, the time of its opener
+   * @param {string} [agent] - First 8 characters of the session UUID, the agent of this process by default
+   * @returns {Promise<void>}
+   */
+  async setOpenerRead(channelId: string, threadTs: string, agent = this.sessionId?.slice(0, 8)): Promise<void> {
+    if (!agent || !Time.isMark(channelId, threadTs, Date.now(), Inbox.markAheadSeconds)) {
+      return;
+    }
+    try {
+      const id = await this.getId(agent);
+      if (!id) {
+        return;
+      }
+      const oldest = (await this.store.getNews(id, `Claude@${agent}`)).find((row) => row.channel === channelId && !row.threadTs);
+      if ((oldest?.first ?? oldest?.ts) !== threadTs) {
+        return;
+      }
+      await this.store.setFollows(id, { add: [], marks: { [channelId]: threadTs }, remove: [] });
+      this.failures.delete(channelId);
+      this.wake();
+    } catch (error) {
+      this.unsaved = error;
+      console.error('Read mark not saved:', error instanceof Error ? error.message : error);
+    }
   }
 
   /**

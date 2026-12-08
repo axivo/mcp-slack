@@ -43,5 +43,6 @@ test('news past the limit keeps the newest events, given oldest first', async ()
   });
   await new Client('xoxb-test', 'T1', {} as never).getNews('00000000-1111-4222-8333-444444444444', 'Claude@00000000');
   assert.match(query, /order by e\.ts::numeric desc\s+limit \?\) newest\s+order by ts::numeric/);
+  assert.match(query, /min\(e\.ts::numeric\) over \(partition by e\.channel_id, coalesce\(e\.thread_ts, ''\)\)::text as first_ts/);
   mock.restoreAll();
 });

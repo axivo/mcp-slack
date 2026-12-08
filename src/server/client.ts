@@ -266,6 +266,7 @@ type EventRow = {
   author?: string;
   channel: string;
   created?: string;
+  first?: string;
   from?: string;
   name?: string;
   status?: string;
@@ -3595,7 +3596,9 @@ export class Client {
    * or channel. One query on the kept connection, since the push asks at
    * each notification. The channels of `SLACK_CHANNEL_IDS` apply when set.
    * With more unread than `maxEvents` the newest are kept: a backlog never
-   * hides what just arrived.
+   * hides what just arrived. Each event also says the `first` unread one of its
+   * thread or channel, counted before the limit, so a read from there skips
+   * none of those cut.
    *
    * @param {string} id - Session UUID of the agent
    * @param {string} own - Reader prefix of the agent, like `Claude@70fd2cb3`
@@ -3603,8 +3606,8 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getNews(id: string, own: string): Promise<EventRow[]> {
-    const rows = await this.getKept()<{ channel_id: string; created_at: Date; sender: string | null; sender_name: string | null; author: string | null; status: string | null; thread_ts: string | null; to_names: string[]; ts: string }[]>`
-      select * from (select e.channel_id, e.created_at, e.sender, e.sender_name, e.author, e.status, e.thread_ts, e.to_names, e.ts
+    const rows = await this.getKept()<{ channel_id: string; created_at: Date; sender: string | null; sender_name: string | null; author: string | null; status: string | null; thread_ts: string | null; to_names: string[]; ts: string; first_ts: string }[]>`
+      select * from (select min(e.ts::numeric) over (partition by e.channel_id, coalesce(e.thread_ts, ''))::text as first_ts, e.channel_id, e.created_at, e.sender, e.sender_name, e.author, e.status, e.thread_ts, e.to_names, e.ts
       from event e
       join agent a on a.id = ${id}
       where e.team_id = ${this.teamId}
@@ -3630,6 +3633,7 @@ export class Client {
     return rows.map((row) => ({
       channel: row.channel_id,
       created: row.created_at.toISOString(),
+      first: row.first_ts,
       ...(row.sender ? { from: row.sender } : {}),
       ...(row.sender_name ? { name: row.sender_name } : {}),
       ...(row.author ? { author: row.author } : {}),

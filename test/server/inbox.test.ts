@@ -179,7 +179,7 @@ test('a focus with no type is refused, so nobody is muted by a status they did n
   );
 });
 
-type Unread = { channel: string; from?: string; threadTs?: string; ts: string };
+type Unread = { channel: string; first?: string; from?: string; threadTs?: string; ts: string };
 
 /**
  * Builds an inbox over a store that holds the marks and the unread posts of one agent
@@ -318,4 +318,25 @@ test('a channel read moves a thread only forward, from at or before its mark', a
     { latest: '1790000000.000900', threadTs: '1790000000.000004' }
   ], '1790000000.000200', agent);
   assert.deepEqual(saved, [{ 'C0:1790000000.000001': '1790000000.000900', 'C0:1790000000.000003': '1790000000.000900' }]);
+});
+
+test('with news cut by the limit, a thread with no mark is read from its first unread post', async () => {
+  const { inbox, kept } = buildMarks([post(200, { first: at(300), threadTs: thread })]);
+  const from = await inbox.setRead(channel, at(100), thread, agent, before(at(200)));
+  assert.deepEqual(kept, []);
+  assert.equal(from, before(at(300)));
+});
+
+test('a thread read moves the channel mark over its opener, when no older post of the channel is unread', async () => {
+  const { inbox, kept } = buildMarks([post(500), post(300), post(200, { threadTs: thread })]);
+  await inbox.setOpenerRead(channel, thread, agent);
+  assert.deepEqual(kept, [{ [channel]: thread }]);
+});
+
+test('a thread read leaves the channel mark when an older post of the channel is unread', async () => {
+  for (const rows of [[post(600), post(500)], [post(500, { first: at(600) })], [post(300)], []]) {
+    const { inbox, kept } = buildMarks(rows);
+    await inbox.setOpenerRead(channel, thread, agent);
+    assert.deepEqual(kept, []);
+  }
 });

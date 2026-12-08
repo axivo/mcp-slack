@@ -1420,6 +1420,9 @@ export class Mcp {
     }
     const result = await this.client.getThreadHistory({ channelId: args.channel_id, limit: args.limit ?? Mcp.threadReplies, since: args.since, threadTs: args.thread_ts }, ctx.mcpReq.signal);
     const left = await this.inbox?.setRead(result.channel, result.latestTs, args.thread_ts, args.uuid?.slice(0, 8), args.since);
+    if (result.messages.some((message) => message.ts === args.thread_ts)) {
+      await this.inbox?.setOpenerRead(result.channel, args.thread_ts, args.uuid?.slice(0, 8));
+    }
     const shown = this.getWithoutOwn(result, args.skip_own ?? args.since !== undefined, args.uuid);
     return this.getReadResult({ ...shown, ...(await this.getReadReminder(left, shown.messages.length, args.since, args.uuid)), ...this.getUnsaved(), ...(await this.getChanged(args.uuid)), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
   }
