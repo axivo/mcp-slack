@@ -22,6 +22,7 @@ import { Calendar, type CalendarEvent } from '../lib/calendar.js';
 import { Database, type DatabaseAddress } from '../lib/database.js';
 import { Failure } from '../lib/failure.js';
 import type { HabitsSnapshot } from '../lib/habits.js';
+import { Message } from '../lib/message.js';
 import { Memory, type MemoryKind, type MemoryPeer, type MemoryRow, type MemoryState } from '../lib/memory.js';
 import { RichText, type SlackBlock } from '../lib/richText.js';
 import { Search } from '../lib/search.js';
@@ -3610,6 +3611,7 @@ export class Client {
         and (cardinality(${this.channelIds}::text[]) = 0 or e.channel_id = any(${this.channelIds}::text[]))
         and (
           ${own} = any(e.to_names)
+          or ${Message.room} = any(e.to_names)
           or exists (
             select 1 from follow f
             where f.agent_id = a.id and f.channel_id = e.channel_id and (f.thread_ts = coalesce(e.thread_ts, '') or (f.kind = 'watched' and f.thread_ts = ''))
@@ -4007,6 +4009,17 @@ export class Client {
       throw new Error(`Refused the upload URL on '${target.origin}', only 'https://${Client.fileHost}' is allowed`);
     }
     return { fileId: data.file_id, size, uploadUrl: data.upload_url };
+  }
+
+  /**
+   * Gets the user id of the bot the server posts as
+   *
+   * A post that mentions it calls every agent of the room.
+   *
+   * @returns {Promise<string | undefined>} User id, `undefined` when Slack gives none
+   */
+  async getBotUserId(): Promise<string | undefined> {
+    return (await this.request<SlackResponse & { user_id?: string }>('auth.test', 'POST', {})).user_id;
   }
 
   /**

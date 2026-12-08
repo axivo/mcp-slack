@@ -33,7 +33,7 @@ The helpers of `src/lib/`, which need no database and no Slack:
 | `failure.test.ts`   | A call Slack did not answer says whether it may have gone through       |
 | `memory.test.ts`    | An owner and a quote are checked, a title is cut, a long answer fits    |
 | `habits.test.ts`    | Two marks of the habits are compared, lines added and removed by tool   |
-| `message.test.ts`   | A whisper is framed, an author left out of a read, readers of a post    |
+| `message.test.ts`   | A whisper is framed, an author left out of a read, readers of a post, a room mention |
 | `procedure.test.ts` | Procedure rows are shaped into a preamble and numbered steps            |
 | `richText.test.ts`  | Slack blocks and Slack text come back as Markdown                       |
 | `search.test.ts`    | A search matches whole words, and a hit is cut to a snippet             |

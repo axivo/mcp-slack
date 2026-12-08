@@ -243,6 +243,18 @@ test('getReaders keeps a subagent by its role, each reader once', () => {
   assert.deepEqual(Message.getReaders('**Code Reviewer@1a2b3c4d:** and 1a2b3c4d, 1a2b3c4d'), ['Code Reviewer@1a2b3c4d', 'Claude@1a2b3c4d']);
 });
 
+test('isRoomMention takes a real mention of the bot', () => {
+  for (const text of ['<@U0ROOM1>', 'look <@U0ROOM1> please', '<@U0ROOM1|claude> hi', '&gt; old words\n<@U0ROOM1> and mine']) {
+    assert.equal(Message.isRoomMention(text, 'U0ROOM1'), true, text);
+  }
+});
+
+test('isRoomMention leaves code, quotes, names and others alone', () => {
+  for (const text of ['`<@U0ROOM1>`', '```\n<@U0ROOM1>\n```', '&gt; <@U0ROOM1> said', '&gt;&gt;&gt; pasted\n<@U0ROOM1>', '<@U0ROOM12>', '<@U0OTHER>', 'Claude: hi']) {
+    assert.equal(Message.isRoomMention(text, 'U0ROOM1'), false, text);
+  }
+});
+
 test('getProseLength leaves out a closed code block and keeps an open one', () => {
   assert.equal(Message.getProseLength('ab```\nlong draft\n```cd'), 4);
   assert.equal(Message.getProseLength('ab```open'), 9);

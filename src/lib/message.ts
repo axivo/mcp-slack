@@ -44,6 +44,7 @@ export class Message {
   private static readonly framePattern = /<(\/?)cross-session-message/gi;
   private static readonly idPattern = /^[0-9a-f]{8}$/;
   private static readonly maxReaders = 50;
+  static readonly room = 'Room';
   static readonly lateMs = 60000;
   static readonly maxChars = 4000;
 
@@ -173,6 +174,27 @@ export class Message {
    */
   static getProseLength(text: string): number {
     return text.replace(/```[\s\S]*?```/g, '').length;
+  }
+
+  /**
+   * Says whether a post mentions the bot of the room, which calls every agent
+   *
+   * Only a real mention counts, the one Slack writes as `<@id>` when the bot
+   * is picked from its list. One inside code or a quoted line is there to be
+   * read, not to call anyone. A `>>>` quotes all that follows it.
+   *
+   * @static
+   * @param {string} text - Text of the post, as Slack sends it
+   * @param {string} botId - User id of the bot the server posts as
+   * @returns {boolean} True when the post calls the room
+   */
+  static isRoomMention(text: string, botId: string): boolean {
+    const said = text
+      .replace(/```[\s\S]*?```/g, '')
+      .replace(/`[^`\n]*`/g, '')
+      .replace(/^[ \t]*(?:&gt;|>){3}[\s\S]*/m, '')
+      .replace(/^[ \t]*(?:&gt;|>).*$/gm, '');
+    return new RegExp(`<@${botId}(?:\\|[^>]*)?>`).test(said);
   }
 
   /**

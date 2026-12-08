@@ -22,6 +22,7 @@ import { Status } from '../lib/status.js';
 type ListenerOptions = {
   appToken: () => Promise<string>;
   channelIds?: string;
+  getBotId?: () => Promise<string | undefined>;
   getMissed?: (channelId: string, threadTs: string | undefined, oldest: string) => Promise<{ messages: SlackEvent[]; more: boolean; threads?: string[] }>;
   getName?: (userId: string) => Promise<string | undefined>;
   getNamed?: (username?: string, botId?: string) => string | undefined;
@@ -89,11 +90,13 @@ type Target = {
 export class Listener {
   private appToken: () => Promise<string>;
   private beating = false;
+  private botId: string | undefined;
   private catchUpDelay: number;
   private catching = false;
   private channelIds: string[];
   private connecting = false;
   private cutKeys = new Set<string>();
+  private getBotId: (() => Promise<string | undefined>) | undefined;
   private getMissed: ((channelId: string, threadTs: string | undefined, oldest: string) => Promise<{ messages: SlackEvent[]; more: boolean; threads?: string[] }>) | undefined;
   private getName: ((userId: string) => Promise<string | undefined>) | undefined;
   private getNamed: ((username?: string, botId?: string) => string | undefined) | undefined;
@@ -136,6 +139,7 @@ export class Listener {
     this.appToken = options.appToken;
     this.catchUpDelay = Listener.catchUpMs;
     this.channelIds = Listener.getList(options.channelIds);
+    this.getBotId = options.getBotId;
     this.getMissed = options.getMissed;
     this.getName = options.getName;
     this.getNamed = options.getNamed;
@@ -258,6 +262,7 @@ export class Listener {
         this.catchUpDelay = Listener.relayMs;
         return;
       }
+      await this.loadBotId();
       const planned = targets.length;
       let failed = 0;
       for (const { channel, key, oldest, threadTs } of targets) {
@@ -334,6 +339,19 @@ export class Listener {
   }
 
   /**
+   * Asks once for the user id of the bot, to know a mention of the room
+   *
+   * A failure is not kept, so the next message asks again. Until the id is
+   * known a mention reads as an ordinary post.
+   *
+   * @private
+   * @returns {Promise<void>}
+   */
+  private async loadBotId(): Promise<void> {
+    this.botId ??= await this.getBotId?.().catch(() => undefined);
+  }
+
+  /**
    * Builds the record of an event, if it is one to keep
    *
    * @private
@@ -350,7 +368,8 @@ export class Listener {
       return undefined;
     }
     const text = event.text ?? '';
-    const to = Message.getReaders(text);
+    const readers = Message.getReaders(text);
+    const to = event.user && !event.bot_id && this.botId && Message.isRoomMention(text, this.botId) ? [Message.room, ...readers] : readers;
     const named = this.getNamed?.(event.username, event.bot_id);
     const shown = named ? (event.username === named ? Status.get('available') : Status.getByEmoji((event.username ?? '').slice(named.length + 1))) : undefined;
     return {
@@ -461,6 +480,7 @@ export class Listener {
       if (event && fileId) {
         event.username = (await this.getUploadNames?.([fileId]))?.get(fileId);
       }
+      await this.loadBotId();
       const record = event ? this.getRecord(event) : undefined;
       if (record && !this.seen.has(`${record.channel}:${record.ts}`)) {
         this.setSeen(record);

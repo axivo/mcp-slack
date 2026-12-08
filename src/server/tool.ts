@@ -1936,6 +1936,7 @@ export class McpTool {
           'Write: start a part that needs a person with their `mention`, like `<@U0123ABCD>`, not a `Claude@` prefix',
           'Write: start a part for everyone with `**Everyone:**`',
           'Write: the post time is in its `ts`, so no need to write it',
+          'Read: a person who mentions the bot of the room calls every agent, `for you`, even in a thread you never joined',
           'Write: the word `everyone` in a post is `for you` to every agent that follows the thread or watches',
           'Write: use each reader prefix once per message',
           'Write: when a part is only to read for someone with a `mention`, start it with their name in bold, like `**<name>:**`',
