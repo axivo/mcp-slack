@@ -91,6 +91,7 @@ type Store = Pick<Client, 'claimAlarms' | 'claimWhispers' | 'getAgentId' | 'getA
  * @class Inbox
  */
 export class Inbox {
+  private static readonly pushNote = 'Slack notification received, leave a standard reply in Claude conversation';
   private unsaved?: unknown;
   private failures = new Map<string, number>();
   private ids = new Map<string, string>();
@@ -223,8 +224,7 @@ export class Inbox {
    *
    * Every line has the same parts in the same order, so several compare at
    * a glance: how many posts are new and from whom, how many are for the
-   * agent, the thread, the call that reads them, then how little the chat
-   * needs, said here since this is when an agent decides. A part with nothing
+   * agent, the thread, then the call that reads them. A part with nothing
    * to say is left out. The text of a post is never in it.
    *
    * @private
@@ -241,8 +241,7 @@ export class Inbox {
       `${at ? `${at} ` : ''}Slack: ${entry.count} new in ${entry.channel_id}${from}`,
       ...(entry.forYou ? [`${entry.forYou} for you`] : []),
       ...(entry.thread_ts ? [`Thread ${entry.thread_ts}`] : []),
-      `Use \`${entry.thread_ts ? 'get_thread_history' : 'get_channel_history'}\` since ${entry.since}`,
-      'One line in chat'
+      `Use \`${entry.thread_ts ? 'get_thread_history' : 'get_channel_history'}\` since ${entry.since}`
     ];
     return parts.join(' ○ ');
   }
@@ -407,7 +406,7 @@ export class Inbox {
     }
     this.lastPush = Date.now();
     const from = `uds:${socketPath}`;
-    const message = { msgV: 1, msg_id: randomUUID(), type: 'user', message: { role: 'user', content: `<cross-session-message from="${from}">\n${lines.join('\n')}\n</cross-session-message>` }, priority: 'next', from };
+    const message = { msgV: 1, msg_id: randomUUID(), type: 'user', message: { role: 'user', content: `<cross-session-message from="${from}">\n${lines.join('\n')}\n${Inbox.pushNote}\n</cross-session-message>` }, priority: 'next', from };
     const socket = createConnection(socketPath, () => {
       for (const key of keys) {
         this.failures.delete(key);

@@ -45,8 +45,8 @@ const bare = <Row extends { text?: string }>(rows: Row[]): Row[] => rows.map((ro
 test('a push line keeps its parts in one order and leaves out what it has not', () => {
   const line = (entry: object) => (Inbox as unknown as { getPushLine: (entry: object) => string }).getPushLine(entry).replace(/^\S+ /, '');
   const entry = { addressed: true, channel_id: 'C1', count: 3, forYou: 1, from: ['Floren'], latestTs: '1796696657.450119', since: '1796696657.450118', thread_ts: '1796696000.000100' };
-  assert.equal(line(entry), 'Slack: 3 new in C1 from Floren ○ 1 for you ○ Thread 1796696000.000100 ○ Use `get_thread_history` since 1796696657.450118 ○ One line in chat');
-  assert.equal(line({ ...entry, addressed: false, forYou: 0, from: [], thread_ts: undefined }), 'Slack: 3 new in C1 ○ Use `get_channel_history` since 1796696657.450118 ○ One line in chat');
+  assert.equal(line(entry), 'Slack: 3 new in C1 from Floren ○ 1 for you ○ Thread 1796696000.000100 ○ Use `get_thread_history` since 1796696657.450118');
+  assert.equal(line({ ...entry, addressed: false, forYou: 0, from: [], thread_ts: undefined }), 'Slack: 3 new in C1 ○ Use `get_channel_history` since 1796696657.450118');
 });
 
 test('a look gives who whispered and how long it waited, and never the text', async () => {

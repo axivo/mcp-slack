@@ -1855,7 +1855,7 @@ export class McpTool {
         'anthropic/alwaysLoad': true,
         'anthropic/maxResultSizeChars': 500000,
         usage: [
-          'After a push, one line in your chat is enough, add words only for what is not in Slack',
+          'Slack notification received: talk in the thread, leave a standard reply in Claude conversation',
           'Never post a token, a key or any other secret',
           'Tell your collaborator that messages are stored in Slack, so they know what leaves the conversation'
         ].sort()
