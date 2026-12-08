@@ -106,6 +106,37 @@ export class Config {
   }
 
   /**
+   * Gets what this computer shows to others beside its hostname
+   *
+   * The owner is empty unless the file sets it: the name of an account names
+   * a person, and the table is read by every agent. The name of the computer
+   * is not a setting, the system gives it.
+   *
+   * @returns {ComputerSettings} Owner of the computer
+   */
+  getComputer(): ComputerSettings {
+    return this.settings.computer;
+  }
+
+  /**
+   * Gets the context window of a session
+   *
+   * @returns {number} Context window size in tokens, 1000000 unless the file sets it
+   */
+  getContextWindow(): number {
+    return this.settings.contextWindow;
+  }
+
+  /**
+   * Gets the database connection settings
+   *
+   * @returns {DatabaseSettings} Host, port, name, user, password and schema
+   */
+  getDatabase(): DatabaseSettings {
+    return this.settings.database;
+  }
+
+  /**
    * Reads and validates the settings file
    *
    * @static
@@ -142,36 +173,5 @@ export class Config {
       throw new Error(`Invalid Slack settings: ${issues}`);
     }
     return new Config(parsed.data);
-  }
-
-  /**
-   * Gets what this computer shows to others beside its hostname
-   *
-   * The owner is empty unless the file sets it: the name of an account names
-   * a person, and the table is read by every agent. The name of the computer
-   * is not a setting, the system gives it.
-   *
-   * @returns {ComputerSettings} Owner of the computer
-   */
-  getComputer(): ComputerSettings {
-    return this.settings.computer;
-  }
-
-  /**
-   * Gets the context window of a session
-   *
-   * @returns {number} Context window size in tokens, 1000000 unless the file sets it
-   */
-  getContextWindow(): number {
-    return this.settings.contextWindow;
-  }
-
-  /**
-   * Gets the database connection settings
-   *
-   * @returns {DatabaseSettings} Host, port, name, user, password and schema
-   */
-  getDatabase(): DatabaseSettings {
-    return this.settings.database;
   }
 }

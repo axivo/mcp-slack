@@ -163,6 +163,24 @@ export class Message {
   }
 
   /**
+   * Gets the name a sender shows in the header of a frame
+   *
+   * The label of the agent, like `Claude@70fd2cb3`, its computer is a row of
+   * `get_agents` away. A sender that is not an agent, the calendar, gives its
+   * own `name`, which has to be a plain word: the host takes control
+   * characters and `"`, `<` and `>` out of a name and compares the frame it
+   * builds with the one it got, so a name it would change makes the frame
+   * plain text.
+   *
+   * @static
+   * @param {MessageSender} sender - The agent that sends, or the name of a sender that is not one
+   * @returns {string} Name for `from-name`
+   */
+  static getName(sender: MessageSender): string {
+    return 'name' in sender ? sender.name : Message.getLabel(sender.id);
+  }
+
+  /**
    * Counts the characters of a post outside its code blocks
    *
    * A draft in a code block is there to be read whole, so it does not make a
@@ -174,27 +192,6 @@ export class Message {
    */
   static getProseLength(text: string): number {
     return text.replace(/```[\s\S]*?```/g, '').length;
-  }
-
-  /**
-   * Says whether a post mentions the bot of the room, which calls every agent
-   *
-   * Only a real mention counts, the one Slack writes as `<@id>` when the bot
-   * is picked from its list. One inside code or a quoted line is there to be
-   * read, not to call anyone. A `>>>` quotes all that follows it.
-   *
-   * @static
-   * @param {string} text - Text of the post, as Slack sends it
-   * @param {string} botId - User id of the bot the server posts as
-   * @returns {boolean} True when the post calls the room
-   */
-  static isRoomMention(text: string, botId: string): boolean {
-    const said = text
-      .replace(/```[\s\S]*?```/g, '')
-      .replace(/`[^`\n]*`/g, '')
-      .replace(/^[ \t]*(?:&gt;|>){3}[\s\S]*/m, '')
-      .replace(/^[ \t]*(?:&gt;|>).*$/gm, '');
-    return new RegExp(`<@${botId}(?:\\|[^>]*)?>`).test(said);
   }
 
   /**
@@ -218,24 +215,6 @@ export class Message {
       .filter((name) => /^[A-Z][A-Za-z ]*@[0-9a-f]{8}$/.test(name));
     const ids = [...text.matchAll(/(?<![0-9A-Za-z-])[0-9a-f]{8}(?![0-9A-Za-z-])/g)].map((match) => Message.getLabel(match[0]));
     return [...new Set([...parts, ...ids])].slice(0, Message.maxReaders);
-  }
-
-  /**
-   * Gets the name a sender shows in the header of a frame
-   *
-   * The label of the agent, like `Claude@70fd2cb3`, its computer is a row of
-   * `get_agents` away. A sender that is not an agent, the calendar, gives its
-   * own `name`, which has to be a plain word: the host takes control
-   * characters and `"`, `<` and `>` out of a name and compares the frame it
-   * builds with the one it got, so a name it would change makes the frame
-   * plain text.
-   *
-   * @static
-   * @param {MessageSender} sender - The agent that sends, or the name of a sender that is not one
-   * @returns {string} Name for `from-name`
-   */
-  static getName(sender: MessageSender): string {
-    return 'name' in sender ? sender.name : Message.getLabel(sender.id);
   }
 
   /**
@@ -263,5 +242,26 @@ export class Message {
       return [row.replies ? { ...row, replies } : row];
     });
     return { messages: kept, skipped };
+  }
+
+  /**
+   * Says whether a post mentions the bot of the room, which calls every agent
+   *
+   * Only a real mention counts, the one Slack writes as `<@id>` when the bot
+   * is picked from its list. One inside code or a quoted line is there to be
+   * read, not to call anyone. A `>>>` quotes all that follows it.
+   *
+   * @static
+   * @param {string} text - Text of the post, as Slack sends it
+   * @param {string} botId - User id of the bot the server posts as
+   * @returns {boolean} True when the post calls the room
+   */
+  static isRoomMention(text: string, botId: string): boolean {
+    const said = text
+      .replace(/```[\s\S]*?```/g, '')
+      .replace(/`[^`\n]*`/g, '')
+      .replace(/^[ \t]*(?:&gt;|>){3}[\s\S]*/m, '')
+      .replace(/^[ \t]*(?:&gt;|>).*$/gm, '');
+    return new RegExp(`<@${botId}(?:\\|[^>]*)?>`).test(said);
   }
 }

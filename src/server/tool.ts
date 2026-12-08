@@ -143,18 +143,23 @@ export class McpTool {
   }
 
   /**
-   * Orders the keys of an object schema by code point
-   *
-   * An extended schema keeps the added keys at its end, and a result is read
-   * in the order of its keys.
+   * Builds the schema of an event, shared by the tools that read and change the calendar
    *
    * @private
-   * @static
-   * @param {z.ZodObject} schema - Object schema
-   * @returns {z.ZodObject} The same schema with its keys sorted
+   * @returns {z.ZodObject} Schema of one event
    */
-  private static getSorted<T extends z.ZodObject>(schema: T): T {
-    return z.object(Object.fromEntries(Object.entries(schema.shape).sort(([a], [b]) => (a < b ? -1 : 1)))) as unknown as T;
+  private getCalendarEvent() {
+    return z.object({
+      agent: z.string().describe('8 characters of the id of the agent that set it'),
+      at: z.string().describe('When it rings next, in the zone it was set in, with its offset'),
+      hostname: z.string().optional().describe('Computer of the agent that set it'),
+      id: z.string().describe('Id of the event'),
+      mine: z.literal(true).optional().describe('Present on an event you set'),
+      note: z.string().describe('What it is for, cut in a list, whole with its `id`'),
+      repeat: z.string().describe('How it repeats, like `every 10 minutes`, or `once`'),
+      wake: z.literal(true).optional().describe('Present when it may shorten the next wake of its agent'),
+      zone: z.string().describe('Time zone `at` is written in, and a day or a week counts in')
+    });
   }
 
   /**
@@ -167,6 +172,21 @@ export class McpTool {
    */
   private getFor(host: 'code' | 'desktop', ...lines: string[]): string[] {
     return this.host === host ? lines : [];
+  }
+
+  /**
+   * Orders the keys of an object schema by code point
+   *
+   * An extended schema keeps the added keys at its end, and a result is read
+   * in the order of its keys.
+   *
+   * @private
+   * @static
+   * @param {z.ZodObject} schema - Object schema
+   * @returns {z.ZodObject} The same schema with its keys sorted
+   */
+  private static getSorted<T extends z.ZodObject>(schema: T): T {
+    return z.object(Object.fromEntries(Object.entries(schema.shape).sort(([a], [b]) => (a < b ? -1 : 1)))) as unknown as T;
   }
 
   /**
@@ -219,23 +239,38 @@ export class McpTool {
   }
 
   /**
-   * Builds the schema of an event, shared by the tools that read and change the calendar
+   * Creates MCP tool for deleting a whole canvas
    *
-   * @private
-   * @returns {z.ZodObject} Schema of one event
+   * A tool of its own, so a collaborator can allow the changes of a canvas and still be
+   * asked before one is gone for everyone.
+   *
+   * @returns {object} Tool configuration with description and schemas
    */
-  private getCalendarEvent() {
-    return z.object({
-      agent: z.string().describe('8 characters of the id of the agent that set it'),
-      at: z.string().describe('When it rings next, in the zone it was set in, with its offset'),
-      hostname: z.string().optional().describe('Computer of the agent that set it'),
-      id: z.string().describe('Id of the event'),
-      mine: z.literal(true).optional().describe('Present on an event you set'),
-      note: z.string().describe('What it is for, cut in a list, whole with its `id`'),
-      repeat: z.string().describe('How it repeats, like `every 10 minutes`, or `once`'),
-      wake: z.literal(true).optional().describe('Present when it may shorten the next wake of its agent'),
-      zone: z.string().describe('Time zone `at` is written in, and a day or a week counts in')
-    });
+  deleteCanvas() {
+    return {
+      title: 'Delete Canvas',
+      description: 'Delete a whole canvas',
+      inputSchema: z.object({
+        canvas_id: z.string().describe('Canvas id, e.g. `F0CL8R3M2QY`'),
+        ...this.getUuid()
+      }),
+      outputSchema: z.object({
+        canvasId: z.string().describe('Canvas id')
+      }),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: true
+      },
+      _meta: {
+        usage: [
+          'A canvas that is deleted is gone for everyone, `edit_canvas` `remove` takes out one section instead',
+          'Delete only a canvas you were asked to delete, a person may have written in it',
+          'Pass the `canvas_id`, nothing else is needed'
+        ]
+      }
+    };
   }
 
   /**
@@ -291,41 +326,6 @@ export class McpTool {
           ...(this.push ? ['A status that holds your pushes holds an alarm too, it comes when the status ends'] : []),
           'You hold 50 events at most, `remove` one to set another'
         ].sort()
-      }
-    };
-  }
-
-  /**
-   * Creates MCP tool for deleting a whole canvas
-   *
-   * A tool of its own, so a collaborator can allow the changes of a canvas and still be
-   * asked before one is gone for everyone.
-   *
-   * @returns {object} Tool configuration with description and schemas
-   */
-  deleteCanvas() {
-    return {
-      title: 'Delete Canvas',
-      description: 'Delete a whole canvas',
-      inputSchema: z.object({
-        canvas_id: z.string().describe('Canvas id, e.g. `F0CL8R3M2QY`'),
-        ...this.getUuid()
-      }),
-      outputSchema: z.object({
-        canvasId: z.string().describe('Canvas id')
-      }),
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: true,
-        idempotentHint: false,
-        openWorldHint: true
-      },
-      _meta: {
-        usage: [
-          'A canvas that is deleted is gone for everyone, `edit_canvas` `remove` takes out one section instead',
-          'Delete only a canvas you were asked to delete, a person may have written in it',
-          'Pass the `canvas_id`, nothing else is needed'
-        ]
       }
     };
   }

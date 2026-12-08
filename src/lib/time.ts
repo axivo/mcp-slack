@@ -17,20 +17,6 @@
  */
 export class Time {
   /**
-   * Gives the time zone of the computer where the server runs
-   *
-   * The one place it is read, so a question about a container, where it is
-   * UTC, has one answer. Callers read it once at their edge and pass it to the
-   * helpers that write a time, which never look for it themselves.
-   *
-   * @static
-   * @returns {string} Zone name, like `America/Toronto`
-   */
-  static getServerZone(): string {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone;
-  }
-
-  /**
    * Gets the first day on which a zone has another offset than now
    *
    * Days are stepped to find the change, then the hours of that day, so the
@@ -55,6 +41,20 @@ export class Time {
       }
     }
     return undefined;
+  }
+
+  /**
+   * Gives the time zone of the computer where the server runs
+   *
+   * The one place it is read, so a question about a container, where it is
+   * UTC, has one answer. Callers read it once at their edge and pass it to the
+   * helpers that write a time, which never look for it themselves.
+   *
+   * @static
+   * @returns {string} Zone name, like `America/Toronto`
+   */
+  static getServerZone(): string {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone;
   }
 
   /**

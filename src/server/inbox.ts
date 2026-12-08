@@ -718,17 +718,6 @@ export class Inbox {
   }
 
   /**
-   * Gives the last save of a read mark or a followed thread that failed, once
-   *
-   * @returns {unknown} What was thrown, `undefined` when nothing failed since it was last asked
-   */
-  takeUnsaved(): unknown {
-    const failed = this.unsaved;
-    this.unsaved = undefined;
-    return failed;
-  }
-
-  /**
    * Records that an agent read a thread or a channel up to a message
    *
    * The table moves a mark forward only. A timestamp ahead of now is not
@@ -786,6 +775,30 @@ export class Inbox {
   }
 
   /**
+   * Follows the thread an agent posted in
+   *
+   * @param {string | undefined} author - Reader prefix of the post, only `Claude@<id>` is followed
+   * @param {string} channelId - Channel id
+   * @param {string} threadTs - Thread of the post, or the post that may start one
+   * @returns {Promise<void>}
+   */
+  async setThread(author: string | undefined, channelId: string, threadTs: string): Promise<void> {
+    const agent = /^Claude@([0-9a-f]{8})$/.exec(author ?? '')?.[1];
+    if (!agent) {
+      return;
+    }
+    try {
+      const id = await this.getId(agent);
+      if (id) {
+        await this.store.setFollows(id, { add: [{ key: `${channelId}:${threadTs}`, kind: 'followed' }], marks: {}, remove: [] });
+      }
+    } catch (error) {
+      this.unsaved = error;
+      console.error('Thread not followed:', error instanceof Error ? error.message : error);
+    }
+  }
+
+  /**
    * Moves the marks of the threads a channel read returned whole
    *
    * Only a thread with a mark or with news moves, only forward, and only when
@@ -826,30 +839,6 @@ export class Inbox {
     } catch (error) {
       this.unsaved = error;
       console.error('Read marks not saved:', error instanceof Error ? error.message : error);
-    }
-  }
-
-  /**
-   * Follows the thread an agent posted in
-   *
-   * @param {string | undefined} author - Reader prefix of the post, only `Claude@<id>` is followed
-   * @param {string} channelId - Channel id
-   * @param {string} threadTs - Thread of the post, or the post that may start one
-   * @returns {Promise<void>}
-   */
-  async setThread(author: string | undefined, channelId: string, threadTs: string): Promise<void> {
-    const agent = /^Claude@([0-9a-f]{8})$/.exec(author ?? '')?.[1];
-    if (!agent) {
-      return;
-    }
-    try {
-      const id = await this.getId(agent);
-      if (id) {
-        await this.store.setFollows(id, { add: [{ key: `${channelId}:${threadTs}`, kind: 'followed' }], marks: {}, remove: [] });
-      }
-    } catch (error) {
-      this.unsaved = error;
-      console.error('Thread not followed:', error instanceof Error ? error.message : error);
     }
   }
 
@@ -945,6 +934,17 @@ export class Inbox {
   stop(): void {
     clearInterval(this.timer);
     clearTimeout(this.wakeTimer);
+  }
+
+  /**
+   * Gives the last save of a read mark or a followed thread that failed, once
+   *
+   * @returns {unknown} What was thrown, `undefined` when nothing failed since it was last asked
+   */
+  takeUnsaved(): unknown {
+    const failed = this.unsaved;
+    this.unsaved = undefined;
+    return failed;
   }
 
   /**

@@ -141,6 +141,21 @@ export class Calendar {
   }
 
   /**
+   * Says how an event repeats, in words
+   *
+   * @static
+   * @param {number | null | undefined} every - Number of units, none for an event that rings once
+   * @param {string | null | undefined} unit - Unit of the repeat
+   * @returns {string} Like `every 10 minutes`, `every day`, `once`
+   */
+  static getRepeat(every?: number | null, unit?: string | null): string {
+    if (!every || !unit) {
+      return 'once';
+    }
+    return every === 1 ? `every ${unit}` : `every ${every} ${unit}s`;
+  }
+
+  /**
    * Shapes the rows of the calendar for an answer
    *
    * An event the caller set carries `mine`. A note longer than `listChars` is
@@ -165,20 +180,5 @@ export class Calendar {
       ...(row.wake ? { wake: true as const } : {}),
       zone: row.zone
     }));
-  }
-
-  /**
-   * Says how an event repeats, in words
-   *
-   * @static
-   * @param {number | null | undefined} every - Number of units, none for an event that rings once
-   * @param {string | null | undefined} unit - Unit of the repeat
-   * @returns {string} Like `every 10 minutes`, `every day`, `once`
-   */
-  static getRepeat(every?: number | null, unit?: string | null): string {
-    if (!every || !unit) {
-      return 'once';
-    }
-    return every === 1 ? `every ${unit}` : `every ${every} ${unit}s`;
   }
 }

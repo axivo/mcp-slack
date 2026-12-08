@@ -107,6 +107,17 @@ export class Memory {
   }
 
   /**
+   * Gets a search for any word of a text, to try when no memory holds them all
+   *
+   * @param {string} text - Words searched for
+   * @returns {string | undefined} The words joined by `or`, `undefined` when there are fewer than two
+   */
+  static getAnyWord(text: string): string | undefined {
+    const words = text.split(/[^\p{L}\p{N}_]+/u).filter((word) => word && word.toLowerCase() !== 'or');
+    return words.length > 1 ? words.join(' or ') : undefined;
+  }
+
+  /**
    * Gets the line that says which asks wait for an agent that wakes
    *
    * @param {MemoryRow[]} rows - What `recall` with no filter reads
@@ -119,17 +130,6 @@ export class Memory {
     const free = open.filter((row) => !row.owner || row.ownerLeft).length;
     const parts = [...(mine ? [`${mine} yours`] : []), ...(free ? [`${free} nobody's`] : [])];
     return parts.length ? `Open asks: ${parts.join(', ')}, \`recall\` shows them` : undefined;
-  }
-
-  /**
-   * Gets a search for any word of a text, to try when no memory holds them all
-   *
-   * @param {string} text - Words searched for
-   * @returns {string | undefined} The words joined by `or`, `undefined` when there are fewer than two
-   */
-  static getAnyWord(text: string): string | undefined {
-    const words = text.split(/[^\p{L}\p{N}_]+/u).filter((word) => word && word.toLowerCase() !== 'or');
-    return words.length > 1 ? words.join(' or ') : undefined;
   }
 
   /**

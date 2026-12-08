@@ -67,6 +67,17 @@ export class Habits {
   }
 
   /**
+   * Hashes each part of what an agent is told, into 8 characters
+   *
+   * @static
+   * @param {Record<string, unknown>} parts - The parts by name
+   * @returns {Record<string, string>} A short hash for each part
+   */
+  static getHashes(parts: Record<string, unknown>): Record<string, string> {
+    return Object.fromEntries(Object.entries(parts).map(([name, part]) => [name, createHash('sha256').update(JSON.stringify(part)).digest('hex').slice(0, 8)]));
+  }
+
+  /**
    * Says which tools take other inputs than they did, in words for the agent
    *
    * A host can keep the schema it loaded for as long as the conversation, so
@@ -88,16 +99,5 @@ export class Habits {
     }
     const listed = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
     return `${listed} ${names.length > 1 ? 'take' : 'takes'} other inputs now. \`status\` with \`tool\` shows them, and the server takes a new one even if your list lacks it`;
-  }
-
-  /**
-   * Hashes each part of what an agent is told, into 8 characters
-   *
-   * @static
-   * @param {Record<string, unknown>} parts - The parts by name
-   * @returns {Record<string, string>} A short hash for each part
-   */
-  static getHashes(parts: Record<string, unknown>): Record<string, string> {
-    return Object.fromEntries(Object.entries(parts).map(([name, part]) => [name, createHash('sha256').update(JSON.stringify(part)).digest('hex').slice(0, 8)]));
   }
 }

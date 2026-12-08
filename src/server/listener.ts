@@ -149,18 +149,6 @@ export class Listener {
   }
 
   /**
-   * Splits a comma separated setting
-   *
-   * @private
-   * @static
-   * @param {string} [value] - Setting
-   * @returns {string[]} Entries, none when unset
-   */
-  private static getList(value?: string): string[] {
-    return value ? value.split(',').map((entry) => entry.trim()).filter((entry) => entry.length > 0) : [];
-  }
-
-  /**
    * Keeps the lease of this computer, or tries to take it
    *
    * One row of the `lease` table for each computer says which process holds
@@ -335,41 +323,15 @@ export class Listener {
   }
 
   /**
-   * Asks once for the user id of the bot, to know a mention of the room
-   *
-   * A failure is not kept, so the next message asks again. Until the id is
-   * known a mention reads as an ordinary post.
+   * Splits a comma separated setting
    *
    * @private
-   * @returns {Promise<void>}
+   * @static
+   * @param {string} [value] - Setting
+   * @returns {string[]} Entries, none when unset
    */
-  private async loadBotId(): Promise<void> {
-    this.botId ??= await this.getBotId?.().catch(() => undefined);
-  }
-
-  /**
-   * Waits for the name of a member not known yet, so their first message after
-   * a start does not show as an id
-   *
-   * The wait ends after `nameWaitMs`, so a slow Slack holds no notification
-   * back. The record then goes without the name, and the answer is still
-   * kept when it comes.
-   *
-   * @private
-   * @param {string} [userId] - User id of the event
-   * @returns {Promise<void>}
-   */
-  private async loadName(userId?: string): Promise<void> {
-    this.getSender(userId);
-    const asked = userId ? this.asking.get(userId) : undefined;
-    if (!asked) {
-      return;
-    }
-    let timer: NodeJS.Timeout | undefined;
-    await Promise.race([asked, new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, Listener.nameWaitMs);
-    })]);
-    clearTimeout(timer);
+  private static getList(value?: string): string[] {
+    return value ? value.split(',').map((entry) => entry.trim()).filter((entry) => entry.length > 0) : [];
   }
 
   /**
@@ -514,6 +476,44 @@ export class Listener {
     } catch (error) {
       console.error('Listener event skipped:', error instanceof Error ? error.message : error);
     }
+  }
+
+  /**
+   * Asks once for the user id of the bot, to know a mention of the room
+   *
+   * A failure is not kept, so the next message asks again. Until the id is
+   * known a mention reads as an ordinary post.
+   *
+   * @private
+   * @returns {Promise<void>}
+   */
+  private async loadBotId(): Promise<void> {
+    this.botId ??= await this.getBotId?.().catch(() => undefined);
+  }
+
+  /**
+   * Waits for the name of a member not known yet, so their first message after
+   * a start does not show as an id
+   *
+   * The wait ends after `nameWaitMs`, so a slow Slack holds no notification
+   * back. The record then goes without the name, and the answer is still
+   * kept when it comes.
+   *
+   * @private
+   * @param {string} [userId] - User id of the event
+   * @returns {Promise<void>}
+   */
+  private async loadName(userId?: string): Promise<void> {
+    this.getSender(userId);
+    const asked = userId ? this.asking.get(userId) : undefined;
+    if (!asked) {
+      return;
+    }
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([asked, new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, Listener.nameWaitMs);
+    })]);
+    clearTimeout(timer);
   }
 
   /**

@@ -38,6 +38,25 @@ export class Failure {
   }
 
   /**
+   * Gets the message for an error code Slack answered with
+   *
+   * @param {string} endpoint - Slack Web API method
+   * @param {string} code - Error code of Slack
+   * @param {boolean} writes - True for a call that changes something
+   * @param {string} [needed] - Scope Slack says is needed
+   * @returns {string | undefined} Message, `undefined` for a code with nothing more to say
+   */
+  static getAnswered(endpoint: string, code: string, writes: boolean, needed?: string): string | undefined {
+    if (Failure.ownTrouble.includes(code)) {
+      return `Slack failed on its side for '${endpoint}' (${code}).${Failure.getAdvice(writes)}`;
+    }
+    if (!Object.hasOwn(Failure.hints, code)) {
+      return undefined;
+    }
+    return `${Failure.hints[code]}${needed ? `, the scope is \`${needed}\`` : ''} (Slack '${endpoint}': ${code})`;
+  }
+
+  /**
    * Gets what the status page of Slack says, for the error of a failed call
    *
    * The title is text from outside, kept to one line of `maxTitle` characters
@@ -62,36 +81,6 @@ export class Failure {
   }
 
   /**
-   * Gets whether a failure is one the status page of Slack may explain
-   *
-   * @param {string} code - `unreachable`, `http`, or an error code of Slack
-   * @param {number} [status] - HTTP status of an `http` failure
-   * @returns {boolean} True for no answer, a server error, or a failure Slack calls its own
-   */
-  static isOutage(code: string, status?: number): boolean {
-    return code === 'unreachable' || (code === 'http' && (status ?? 0) >= 500) || Failure.ownTrouble.includes(code);
-  }
-
-  /**
-   * Gets the message for an error code Slack answered with
-   *
-   * @param {string} endpoint - Slack Web API method
-   * @param {string} code - Error code of Slack
-   * @param {boolean} writes - True for a call that changes something
-   * @param {string} [needed] - Scope Slack says is needed
-   * @returns {string | undefined} Message, `undefined` for a code with nothing more to say
-   */
-  static getAnswered(endpoint: string, code: string, writes: boolean, needed?: string): string | undefined {
-    if (Failure.ownTrouble.includes(code)) {
-      return `Slack failed on its side for '${endpoint}' (${code}).${Failure.getAdvice(writes)}`;
-    }
-    if (!Object.hasOwn(Failure.hints, code)) {
-      return undefined;
-    }
-    return `${Failure.hints[code]}${needed ? `, the scope is \`${needed}\`` : ''} (Slack '${endpoint}': ${code})`;
-  }
-
-  /**
    * Gets the message for an HTTP status that is not a success
    *
    * @param {string} endpoint - Slack Web API method
@@ -101,20 +90,6 @@ export class Failure {
    */
   static getStatus(endpoint: string, status: number, writes: boolean): string {
     return `Slack '${endpoint}' answered HTTP ${status}.${status >= 500 ? Failure.getAdvice(writes) : ''}`;
-  }
-
-  /**
-   * Gets the message for an answer that could not be read
-   *
-   * The answer is not JSON, or the time ran out while it arrived. Slack took
-   * the request either way.
-   *
-   * @param {string} endpoint - Slack Web API method
-   * @param {boolean} writes - True for a call that changes something
-   * @returns {string} Message
-   */
-  static getUnreadable(endpoint: string, writes: boolean): string {
-    return `The answer of Slack '${endpoint}' could not be read.${Failure.getAdvice(writes)}`;
   }
 
   /**
@@ -133,5 +108,30 @@ export class Failure {
     const code = cause?.code ?? (name === 'TimeoutError' ? 'timeout' : 'no answer');
     const unsent = Failure.unsent.includes(code);
     return `Slack could not be reached for '${endpoint}' (${code}).${unsent ? `${writes ? ' Nothing was sent.' : ''} Try again in a minute.` : Failure.getAdvice(writes)}`;
+  }
+
+  /**
+   * Gets the message for an answer that could not be read
+   *
+   * The answer is not JSON, or the time ran out while it arrived. Slack took
+   * the request either way.
+   *
+   * @param {string} endpoint - Slack Web API method
+   * @param {boolean} writes - True for a call that changes something
+   * @returns {string} Message
+   */
+  static getUnreadable(endpoint: string, writes: boolean): string {
+    return `The answer of Slack '${endpoint}' could not be read.${Failure.getAdvice(writes)}`;
+  }
+
+  /**
+   * Gets whether a failure is one the status page of Slack may explain
+   *
+   * @param {string} code - `unreachable`, `http`, or an error code of Slack
+   * @param {number} [status] - HTTP status of an `http` failure
+   * @returns {boolean} True for no answer, a server error, or a failure Slack calls its own
+   */
+  static isOutage(code: string, status?: number): boolean {
+    return code === 'unreachable' || (code === 'http' && (status ?? 0) >= 500) || Failure.ownTrouble.includes(code);
   }
 }
