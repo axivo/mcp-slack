@@ -8,6 +8,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { Message } from '../../dist/lib/message.js';
 import { Inbox } from '../../dist/server/inbox.js';
 
 type Row = { body: string; from: string; id: string; waited: number };
@@ -179,7 +180,7 @@ test('a focus with no type is refused, so nobody is muted by a status they did n
   );
 });
 
-type Unread = { author?: string; channel: string; first?: string; from?: string; threadTs?: string; ts: string };
+type Unread = { author?: string; channel: string; first?: string; from?: string; threadTs?: string; to?: string[]; ts: string };
 
 /**
  * Builds an inbox over a store that holds the marks and the unread posts of one agent
@@ -195,7 +196,7 @@ function buildMarks(unread: Unread[], marks: Record<string, string> = {}, notify
     getAgentState: async () => ({ created: '2026-12-04T00:00:00Z', follows: [], marks }),
     getNews: async () => {
       asked.news += 1;
-      return unread.map((row) => ({ ...row, to: [] }));
+      return unread.map((row) => ({ ...row, to: row.to ?? [] }));
     },
     setFollows: async (_id: string, change: { marks: Record<string, string> }) => {
       kept.push(change.marks);
@@ -355,5 +356,7 @@ test('a post of a person that names no agent is marked open, one of an agent is 
     return entry?.open;
   };
   assert.equal(await news({ from: 'U048H1HBZD4' }), true);
+  assert.equal(await news({ from: 'U048H1HBZD4', to: [Message.room] }), true);
+  assert.equal(await news({ from: 'U048H1HBZD4', to: ['Claude@7ff5759c'] }), undefined);
   assert.equal(await news({ author: 'Claude@bdecfe5c', from: 'B092GB0BGHY' }), undefined);
 });

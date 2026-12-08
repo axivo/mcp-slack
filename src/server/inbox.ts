@@ -210,7 +210,7 @@ export class Inbox {
       const from = (typeof row.author === 'string' && prefix.test(row.author) ? row.author : undefined) ?? (named || sender);
       const mine = row.to.includes(own) || row.to.includes(Message.room);
       entry.addressed = entry.addressed || mine;
-      if (row.to.length === 0 && !row.author && /^[UW]/.test(sender ?? '')) {
+      if (row.to.every((name) => name === Message.room) && !row.author && /^[UW]/.test(sender ?? '')) {
         entry.open = true;
       }
       entry.forYou += mine ? 1 : 0;
