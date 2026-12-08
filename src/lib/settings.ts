@@ -21,6 +21,7 @@ export class Settings {
     'SLACK_BOT_TOKEN',
     'SLACK_CHANNEL_IDS',
     'SLACK_NOTIFY_FROM',
+    'SLACK_POST_NUDGE',
     'SLACK_PUSH_NOTIFICATIONS',
     'SLACK_PUSH_NOTIFICATIONS_INTERVAL',
     'SLACK_TEAM_ID'
@@ -92,6 +93,9 @@ export class Settings {
    * @returns {string | undefined} What it has to be, `undefined` when it is fine
    */
   static getInvalid(name: string, value: string): string | undefined {
+    if (name === 'SLACK_POST_NUDGE' && !/^[1-9]\d*$/.test(value)) {
+      return 'it has to be a number of characters above 0';
+    }
     if (name === 'SLACK_PUSH_NOTIFICATIONS' && value !== 'false' && value !== 'true') {
       return 'it has to be `true` or `false`';
     }

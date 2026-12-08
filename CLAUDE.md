@@ -263,6 +263,7 @@ A read-only tool is marked so on purpose: Claude Desktop offers "Always allow" f
 | `SLACK_DB_OPTIONS`  | no       | Startup options of the database connection, like `-c role=slack_user` |
 | `SLACK_FILES_DIR`   | no       | Folder for `get_files` with `save`, system temp folder by default |
 | `SLACK_NOTIFY_FROM` | no       | Comma separated user or bot ids whose messages notify |
+| `SLACK_POST_NUDGE`  | no       | Characters of a post, code blocks aside, after which a reminder comes, 300 by default. It never blocks |
 | `SLACK_PUSH_NOTIFICATIONS` | no | `true` lets a Claude Code server write to the inbox of its session |
 | `SLACK_PUSH_NOTIFICATIONS_INTERVAL` | no | Shortest time between two pushes in ms, 60000 by default |
 

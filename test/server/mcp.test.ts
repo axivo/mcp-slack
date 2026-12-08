@@ -40,3 +40,13 @@ test('a read left empty by taking your own posts out shows no chat line', async 
   assert.equal(read.reminder, undefined);
   assert.equal(mcp.chatShown.size, 0);
 });
+
+test('a post longer than the nudge brings a reminder with both counts, code left out', async () => {
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    getReminderOf: async (label: string, values: object) => ({ label, ...values }),
+    nudge: 10
+  });
+  assert.deepEqual(await mcp.getLongReminder('0123456789'), {});
+  assert.deepEqual(await mcp.getLongReminder('short```a long draft here```'), {});
+  assert.deepEqual(await mcp.getLongReminder('01234567890'), { reminder: { label: 'long_post', count: '11', limit: '10' } });
+});

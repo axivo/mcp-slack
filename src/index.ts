@@ -103,7 +103,7 @@ async function main(): Promise<void> {
       console.error('Notifications are off:', error instanceof Error ? error.message : error);
     }
   }
-  const mcp = new Mcp(client, process.env.CLAUDECODE ? 'code' : 'desktop', sessionId, inbox, pushed);
+  const mcp = new Mcp(client, process.env.CLAUDECODE ? 'code' : 'desktop', sessionId, inbox, pushed, undefined, settings.SLACK_POST_NUDGE.value);
   await mcp.loadSkills();
   serveStdio(() => mcp.createServer());
 }

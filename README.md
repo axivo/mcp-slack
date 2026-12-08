@@ -110,6 +110,7 @@ Add to your Claude configuration file:
 | `SLACK_FILES_DIR`                   | no       | Folder for downloaded files, the system temp folder by default       |
 | `SLACK_APP_TOKEN`                   | no       | App-level token, turns notifications on                              |
 | `SLACK_NOTIFY_FROM`                 | no       | Comma separated user or bot ids, only their messages notify          |
+| `SLACK_POST_NUDGE`                  | no       | Post length that brings a reminder, never a block, `300` default     |
 | `SLACK_PUSH_NOTIFICATIONS`          | no       | `true` wakes a Claude Code agent on new Slack messages               |
 | `SLACK_PUSH_NOTIFICATIONS_INTERVAL` | no       | Shortest time between two pushes in milliseconds, `60000` default    |
 | `SLACK_CONFIG_PATH`                 | no       | Settings file of the database, `~/.claude/slack/config.json` default |
