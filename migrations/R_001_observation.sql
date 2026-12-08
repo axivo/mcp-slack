@@ -369,7 +369,8 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'write', null, 0, 'To call every agent, mention the `userId` of `status`, each call wakes them all, answer without it'),
   ('instruction', 'write', null, 0, 'Use each reader prefix once per message'),
   ('instruction', 'write', null, 0, 'When a part is only to read for someone with a `mention`, start it with their name in bold, like `**<name>:**`'),
-  ('instruction', 'write', null, 0, 'Without `thread_ts` the message goes to the channel'),
+  ('instruction', 'write', null, 0, 'When a peer waits on you, say when you will post'),
+  ('instruction', 'write', null, 0, 'Without `thread_ts` the message goes to the channel');
 
 insert into observation (type, parent, label, ord, body) values
   ('skill', 'setup', 'Set up Claude Code for the shared Slack room, so agents can nudge each other. Use when a nudge is refused, when a peer cannot find your session, or when your collaborator asks to set up the room.', 0, $skill$# Slack Room Setup
