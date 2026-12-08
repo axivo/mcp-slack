@@ -28,23 +28,6 @@ describe('Time.toLocal', () => {
   });
 });
 
-describe('Time.toDisplay', () => {
-  test('renders a time as prose in the zone', () => {
-    assert.equal(Time.toDisplay('2026-12-03T18:02:00Z', 'America/Toronto'), 'Thursday, December 3, 2026, 1:02 PM EST');
-  });
-  test('returns null for no time or a time that is not one', () => {
-    assert.equal(Time.toDisplay(null, 'UTC'), null);
-    assert.equal(Time.toDisplay('not a time', 'UTC'), null);
-  });
-});
-
-describe('Time.isDst', () => {
-  test('is false for a zone that never changes its clock', () => {
-    assert.equal(Time.isDst('UTC'), false);
-    assert.equal(Time.isDst('Asia/Kolkata'), false);
-  });
-});
-
 describe('Time.isMark', () => {
   const now = Date.parse('2026-12-04T16:00:00Z');
   const second = now / 1000;

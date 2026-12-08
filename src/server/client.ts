@@ -3694,19 +3694,14 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getObservations(type: 'instruction' | 'payload' | 'skill' = 'instruction'): Promise<{ body: string; label?: string; ord: number; parent: string }[]> {
-    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
-    try {
-      const rows = await sql<{ body: string; label: string | null; ord: number; parent: string }[]>`
-        select body, label, ord, parent
-        from observation
-        where type = ${type} and is_active
-        order by parent, label, ord, id
-        limit ${Client.maxObservations}
-      `;
-      return rows.map((row) => ({ body: row.body, ...(row.label === null ? {} : { label: row.label }), ord: row.ord, parent: row.parent }));
-    } finally {
-      await sql.end({ timeout: 5 });
-    }
+    const rows = await this.getKept()<{ body: string; label: string | null; ord: number; parent: string }[]>`
+      select body, label, ord, parent
+      from observation
+      where type = ${type} and is_active
+      order by parent, label, ord, id
+      limit ${Client.maxObservations}
+    `;
+    return rows.map((row) => ({ body: row.body, ...(row.label === null ? {} : { label: row.label }), ord: row.ord, parent: row.parent }));
   }
 
   /**

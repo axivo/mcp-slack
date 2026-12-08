@@ -200,7 +200,9 @@ export class Mcp {
         }
       }
     } catch (error) {
-      console.error('Sessions skipped:', error instanceof Error ? error.message : error);
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        console.error('Sessions skipped:', error instanceof Error ? error.message : error);
+      }
     }
     return sessions.sort((left, right) => left.started - right.started);
   }
@@ -1880,23 +1882,7 @@ export class Mcp {
     if (!id) {
       return false;
     }
-    try {
-      const dir = join(homedir(), '.claude', 'sessions');
-      for (const file of readdirSync(dir).filter((entry) => /^\d+\.json$/.test(entry))) {
-        try {
-          const record = JSON.parse(readFileSync(join(dir, file), 'utf8')) as Record<string, unknown>;
-          if (typeof record.sessionId === 'string' && record.sessionId.startsWith(id)) {
-            process.kill(Number(file.slice(0, -5)), 0);
-            return true;
-          }
-        } catch {
-          continue;
-        }
-      }
-    } catch {
-      return false;
-    }
-    return false;
+    return this.getActive().some((session) => session.id === id);
   }
 
   /**
