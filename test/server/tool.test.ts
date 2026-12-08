@@ -134,8 +134,15 @@ test('a session UUID is required where the host gave none, and not asked where i
         continue;
       }
       const issue = schema.safeParse({ channel_id: 'C1', text: 'x', thread_ts: '1.000000' }).error?.issues.find((entry) => entry.path[0] === 'uuid');
-      assert.match(issue?.message ?? '', /^Nothing was done, pass your session UUID/, name);
-      assert.match(issue?.message ?? '', /a yes from your collaborator/, `${name} does not say what to do when the command is blocked`);
+      assert.equal(issue?.message, 'Desktop environment requires session UUID\n1. Run `echo "$CLAUDE_CODE_SESSION_ID"` in the default `Bash` tool\n2. Call the tool again with that value as `uuid`', name);
     }
   }
+});
+
+test('the words of a missing session UUID can be changed after the tools are built', () => {
+  const tool = new McpTool('desktop', false, false);
+  const schema = tool.replyToThread().inputSchema;
+  tool.setUuidReminder('Other words');
+  const issue = schema.safeParse({ channel_id: 'C1', text: 'x', thread_ts: '1.000000' }).error?.issues.find((entry) => entry.path[0] === 'uuid');
+  assert.equal(issue?.message, 'Other words');
 });

@@ -24,6 +24,7 @@ export class McpTool {
   private host: 'code' | 'desktop';
   private push: boolean;
   private session: boolean;
+  private uuidReminder = 'Desktop environment requires session UUID\n1. Run `echo "$CLAUDE_CODE_SESSION_ID"` in the default `Bash` tool\n2. Call the tool again with that value as `uuid`';
   /**
    * Fields of a message, shared by the messages of a read and the replies they carry
    */
@@ -198,6 +199,19 @@ export class McpTool {
   }
 
   /**
+   * Sets the words of a call that left its session UUID out
+   *
+   * The MCP library refuses such a call before a handler runs, so the words
+   * are kept here and not read at that time. The ones the class starts with
+   * stand until the table is read, or when it cannot be.
+   *
+   * @param {string} text - Reminder written as text
+   */
+  setUuidReminder(text: string): void {
+    this.uuidReminder = text;
+  }
+
+  /**
    * Input that says which agent calls
    *
    * Spread into the input of a tool. When the host gave the server the
@@ -212,7 +226,7 @@ export class McpTool {
    * @returns {{ uuid: z.ZodOptional<z.ZodString> }} Required session UUID, 36 characters with its dashes, no key when the host gave the session
    */
   private getUuid(text = 'Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, pass it on every call') {
-    const uuid = z.string({ error: 'Nothing was done, pass your session UUID as `uuid`: the value `echo "$CLAUDE_CODE_SESSION_ID"` prints in the default `Bash` tool. A host may block that command, a yes from your collaborator in your chat can let it through' }).regex(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i, 'Not a session UUID: pass the value `echo "$CLAUDE_CODE_SESSION_ID"` prints in the default `Bash` tool').describe(text);
+    const uuid = z.string({ error: () => this.uuidReminder }).regex(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i, 'Not a session UUID: pass the value `echo "$CLAUDE_CODE_SESSION_ID"` prints in the default `Bash` tool').describe(text);
     return (this.session ? {} : { uuid }) as unknown as { uuid: z.ZodOptional<typeof uuid> };
   }
 

@@ -60,7 +60,7 @@ type Input<K extends ToolName> = z.output<ReturnType<McpTool[K]>['inputSchema']>
 /**
  * Names of the tools that take input
  */
-type ToolName = Exclude<keyof McpTool, 'getFirstSteps' | 'getInstructions' | 'update'>;
+type ToolName = Exclude<keyof McpTool, 'getFirstSteps' | 'getInstructions' | 'setUuidReminder' | 'update'>;
 
 /**
  * Slack MCP Server implementation bridging Slack with Model Context Protocol
@@ -157,6 +157,7 @@ export class Mcp {
           }
         });
         client.getStatuses().then((rows) => Status.load(rows)).catch(() => undefined);
+        this.setUuidReminder();
       };
       read();
       setInterval(read, Mcp.procedureMs).unref();
@@ -1761,6 +1762,7 @@ export class Mcp {
    */
   private async handleUpdate(ctx: ServerContext) {
     const result = await this.client.update(ctx.mcpReq.signal);
+    await this.setUuidReminder();
     return this.structured({ ...result, settings: await this.client.importSettings() });
   }
 
@@ -1945,6 +1947,30 @@ export class Mcp {
         this.kept = '';
         console.error('Habits not kept:', error instanceof Error ? error.message : error);
       });
+    }
+  }
+
+  /**
+   * Reads the words of a call that left its session UUID out
+   *
+   * A server whose host gave it the session asks no `uuid`, so it reads
+   * nothing. A failed read keeps the words the tools already have.
+   *
+   * @private
+   * @returns {Promise<void>}
+   */
+  private async setUuidReminder(): Promise<void> {
+    if (this.host === 'code' && this.sessionId) {
+      return;
+    }
+    try {
+      const rows = (await this.client.getObservations('payload')).filter((row) => row.parent === 'reminder' && row.label === 'no_uuid');
+      const built = Reminders.build(rows);
+      if (built) {
+        this.tool.setUuidReminder(Reminders.getText(built));
+      }
+    } catch (error) {
+      console.error('Reminder not read:', error instanceof Error ? error.message : error);
     }
   }
 
