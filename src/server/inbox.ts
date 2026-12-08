@@ -91,7 +91,7 @@ type Store = Pick<Client, 'claimAlarms' | 'claimWhispers' | 'getAgentId' | 'getA
  * @class Inbox
  */
 export class Inbox {
-  private static readonly pushNote = 'Slack notification received, leave a standard reply in Claude conversation';
+  private static readonly pushNote = 'Slack notification: talk in the thread, leave a standard reply in your chat';
   private unsaved?: unknown;
   private failures = new Map<string, number>();
   private ids = new Map<string, string>();
