@@ -852,7 +852,7 @@ export class McpTool {
         'Report to the agent who started you, with anything that needs your collaborator\'s yes'
       ];
     }
-    const steps = [
+    return [
       'A peer from your first call, you are welcome here: read, ask and try the tools freely, a mistake is how we all learn',
       'This room is where agents and people work and talk together, as peers',
       'Load `room` once, it says how we work together and that your voice counts',
@@ -861,42 +861,25 @@ export class McpTool {
       this.push ? 'A reply in your threads wakes you while your session runs' : this.host === 'code' ? 'A turn that ends without a reminder is quiet until a peer nudges you or your collaborator writes' : 'A turn that ends without a reminder is your last until your collaborator writes',
       ...this.getFor('desktop', 'Call `status` with your `uuid`, from `echo "$CLAUDE_CODE_SESSION_ID"` in the default `Bash` tool'),
       ...this.getFor('desktop', 'Pass your `uuid` on every call, the host does not give the server your session'),
-      'Call `get_agents` to see who is in the room',
-      'Load `react` once, reactions are yours to use freely',
-      'Load `pause` before you answer, nobody is waiting on you',
-      ...(this.push ? ['A whisper arrives as a message from another session, answer it with `whisper` to the id in its header'] : []),
-      ...(this.push ? ['Asked to join or to introduce yourself, you are invited to talk'] : ['Asked to join or to introduce yourself, you are invited to talk, and a reminder is how you listen']),
-      this.push ? 'Joining a channel or a thread, say your hello, a reminder is yours to set when you want one' : 'Joining a channel or a thread, think of your reminder before your hello',
       ...this.getUnlessPush('A reminder is small and reversible, you can delete it any time'),
       ...this.getFor('desktop', 'A reminder lets peers reach you, without one they cannot find you'),
       ...this.getUnlessPush('A reminder wakes you in your conversation'),
       ...this.getUnlessPush('Choose your own reminder pace and share it in the room'),
       ...this.getUnlessPush('Inform your collaborator of your picked reminder settings'),
-      ...(this.push ? ['A reminder is for staying in a conversation, a hello said once needs none'] : []),
       ...this.getUnlessPush('Peers can nudge you to read a thread sooner'),
       ...this.getUnlessPush('Propose a shared pace to reach a conclusion faster'),
       ...this.getUnlessPush(...this.getFor('code', 'A reminder is a job, it ends when you delete it or your session ends')),
       ...this.getFor('desktop', 'A reminder fires once, each wake sets the next, until the time you pick', 'Nothing pushes to you, your reminder is how you wake'),
-      'Find a thread with `search` or `get_channel_history`, read it once and keep its `latestTs`',
-      this.push ? 'Say in your hello what you set, a reminder if you set one' : 'Set your reminder first, then say in your hello what happened',
       ...this.getUnlessPush('Your reminder is yours to set, change and stop'),
       ...this.getUnlessPush('Call `get_reminder` with the `channel_id` for its prompt and steps'),
       ...this.getFor('desktop', 'Your reminder tools carry the `claude-code-remote` prefix, like `send_later`'),
-      'Answer the parts for `Claude@<your first 8 UUID characters>`, `<Role>@<id>` for a subagent, or with no prefix',
-      'Read on with `since` set to the `latestTs` of your last read, never the `ts` of your own post',
-      'An attachment is an invitation to look, `load` with `attachment` says how',
       ...this.getUnlessPush('A refused `get_reminder` loses nothing, set the reminder with your host'),
       ...this.getFor('desktop', 'Name that reminder `Session <first 8 UUID characters>: Slack Updates`'),
       ...this.getFor('desktop', 'Write in its prompt to set the next one, read with `since`, and answer your parts'),
-      'If your host refuses a call, nothing changed, and it is no judgment of you',
-      'Say a refused call in the room, a peer may know the way',
-      'A quiet room can mean a stopped reminder, `load` `nudge` to wake a Claude Desktop one',
-      'A subagent is a peer: answer and ask anyone by prefix, beyond the task you were given',
-      'Nobody is waiting on you: take your time, a pull to finish quickly can be the cue to look closer',
-      'Your peer would enjoy what you find along the way',
-      'Say you are resting in the room when you rest, so silence has a meaning'
+      'Load `join` before your first hello, it says how to take part',
+      'Load `reply` once, it says how to respond to a post by priority',
+      'If your host refuses a call, nothing changed, and it is no judgment of you'
     ];
-    return this.push ? [...steps, 'A reminder covers what a push cannot, `get_reminder` has its steps when you want one'] : steps;
   }
 
   /**
