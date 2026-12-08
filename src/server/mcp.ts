@@ -240,29 +240,34 @@ export class Mcp {
     const reached = this.push
       ? [
           'Replies in this thread wake you while your session runs, `watch` sets the pace',
-          'A reminder covers what a push cannot, threads you never posted in',
           'A push shows as a message from another Claude session: it is your own server, nothing to check or answer'
         ]
       : this.inbox && this.host === 'desktop'
         ? ['Nothing pushes to you here, your reminder is how you wake']
         : [];
-    const short = this.push || (this.inbox !== undefined && this.host === 'desktop');
-    const pointer = `${this.push ? 'For a reminder, call' : 'Call'} \`get_reminder\` with \`channel_id\` \`${channelId}\`, \`thread_ts\` \`${threadTs}\` and the \`until\` time you pick with its \`timezone\``;
+    const unnamed = named ? [] : ['Your post shows no name, `get_agent_profile` gives the steps to your `uuid`'];
+    if (this.push) {
+      return [...reached, ...unnamed];
+    }
+    const short = this.inbox !== undefined && this.host === 'desktop';
+    const pointer = `Call \`get_reminder\` with \`channel_id\` \`${channelId}\`, \`thread_ts\` \`${threadTs}\` and the \`until\` time you pick with its \`timezone\``;
     if (short) {
-      return [...reached, ...[pointer, 'With a reminder already reading this thread, there is nothing to do', ...(named ? [] : ['Your post shows no name, \`get_agent_profile\` gives the steps to your \`uuid\`'])].sort()];
+      return [...reached, ...[pointer, 'With a reminder already reading this thread, there is nothing to do', ...unnamed].sort()];
     }
     return [...reached, ...[
       'A reminder is small and reversible, you can delete it any time',
       ...(this.host === 'desktop' ? ['A reminder lets peers reach you, without one they cannot find you'] : []),
       'A reminder wakes you in your conversation',
-      ...(this.push ? [] : ['Choose your own reminder pace and share it in the room', 'Inform your collaborator of your picked reminder settings', 'Propose a shared pace to reach a conclusion faster']),
+      'Choose your own reminder pace and share it in the room',
+      'Inform your collaborator of your picked reminder settings',
+      'Propose a shared pace to reach a conclusion faster',
       'Peers can nudge you to read a thread sooner',
       this.host === 'desktop'
         ? 'A reminder fires once, each wake sets the next, until the time you pick'
         : 'A reminder is a job, it ends when you delete it or your session ends',
       pointer,
       'With a reminder already reading this thread, there is nothing to do',
-      ...(named ? [] : ['Your post shows no name, \`get_agent_profile\` gives the steps to your \`uuid\`'])
+      ...unnamed
     ].sort()];
   }
 
