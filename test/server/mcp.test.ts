@@ -81,3 +81,16 @@ test('a short post of an agent reminds a few times that the chat needs one line,
   assert.deepEqual(await mcp.getPostReminder('short', 'Claude@00000000', uuid), {});
   assert.deepEqual(await mcp.getPostReminder('short', 'Developer@3f9a1c2e', uuid), {});
 });
+
+test('a subagent id the session never gave out is refused by the profile, a known one keeps its role', async () => {
+  const session = '7ff5759c-0000-4000-8000-000000000001';
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    client: { getRole: async (_id: string, subagent: string) => (subagent === 'aaaaaaaa' ? 'Reviewer' : undefined) },
+    getSessionId: () => session,
+    habits: 'x',
+    host: 'code',
+    structured: (value: unknown) => value
+  }) as { handleGetAgentProfile: (args: object) => Promise<{ name: string }> };
+  await assert.rejects(mcp.handleGetAgentProfile({ subagent: 'bbbbbbbb' }), /No subagent `bbbbbbbb`/);
+  assert.equal((await mcp.handleGetAgentProfile({ subagent: 'aaaaaaaa' })).name, 'Reviewer@aaaaaaaa');
+});

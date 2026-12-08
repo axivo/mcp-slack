@@ -542,12 +542,9 @@ export class Mcp {
     const short = sessionId.slice(0, 8);
     let author = `Claude@${short}`;
     if (subagent) {
-      const role = await this.client.getRole(sessionId.toLowerCase(), subagent).catch((error) => {
-        console.error('Role of a subagent not read:', error instanceof Error ? error.message : error);
-        return 'Subagent';
-      });
+      const role = await this.getSubagentRole(sessionId, subagent);
       if (!role) {
-        throw new TypeError(`No subagent \`${subagent}\` of this session is known, get one from \`get_agent_profile\` with its \`role\`. Nothing was sent`);
+        throw new TypeError(`${this.getUnknownSubagent(subagent)}. Nothing was sent`);
       }
       author = `${role}@${subagent}`;
     }
@@ -905,6 +902,24 @@ export class Mcp {
   }
 
   /**
+   * Gets the role of a subagent of this session
+   *
+   * With the role not read, the subagent is taken as known, so a database
+   * that is down stops no call.
+   *
+   * @private
+   * @param {string} sessionId - Session UUID
+   * @param {string} subagent - Id of the subagent
+   * @returns {Promise<string | undefined>} Role, `undefined` when no such subagent is known
+   */
+  private async getSubagentRole(sessionId: string, subagent: string): Promise<string | undefined> {
+    return this.client.getRole(sessionId.toLowerCase(), subagent).catch((error) => {
+      console.error('Role of a subagent not read:', error instanceof Error ? error.message : error);
+      return 'Subagent';
+    });
+  }
+
+  /**
    * Returns the registered tools in a wire-friendly shape for the status tool
    *
    * Reads the handles returned by `registerTool`, so `status` always shows
@@ -935,6 +950,17 @@ export class Mcp {
       }
       return definition;
     });
+  }
+
+  /**
+   * Builds the words for a subagent id this session never gave out
+   *
+   * @private
+   * @param {string} subagent - Id of the subagent
+   * @returns {string} What is wrong and where an id comes from
+   */
+  private getUnknownSubagent(subagent: string): string {
+    return `No subagent \`${subagent}\` of this session is known, get one from \`get_agent_profile\` with its \`role\``;
   }
 
   /**
@@ -1205,7 +1231,7 @@ export class Mcp {
    * @param {object} args - Tool arguments
    * @returns {object} Tool response with text and structured content
    */
-  private handleGetAgentProfile(args: Input<'getAgentProfile'>) {
+  private async handleGetAgentProfile(args: Input<'getAgentProfile'>) {
     const sessionId = this.getSessionId(args.uuid);
     if (!sessionId) {
       return this.structured({ habits: this.habits, product: this.host, steps: this.getIdentitySteps('get_agent_profile') });
@@ -1218,7 +1244,11 @@ export class Mcp {
         .setAgent({ hostname: computer.name, id: made, machineId: this.machineId, owner: computer.owner, parent: sessionId.toLowerCase(), product: this.host, role: args.role, status: 'available', version: this.client.getVersion() })
         .catch((error) => console.error('Subagent row not written:', error instanceof Error ? error.message : error));
     }
-    return this.structured({ habits: this.habits, product: this.host, ...this.getIdentity(sessionId, subagent, args.role) });
+    const role = args.subagent === undefined ? args.role : await this.getSubagentRole(sessionId, args.subagent);
+    if (args.subagent !== undefined && !role) {
+      throw new TypeError(this.getUnknownSubagent(args.subagent));
+    }
+    return this.structured({ habits: this.habits, product: this.host, ...this.getIdentity(sessionId, subagent, args.role ?? role) });
   }
 
   /**
@@ -1819,8 +1849,12 @@ export class Mcp {
     }
     const status = (await this.client.getSetup()) ?? (await this.client.getStatus(ctx.mcpReq.signal));
     const sessionId = this.getSessionId(args.uuid);
+    const role = sessionId && args.subagent !== undefined ? await this.getSubagentRole(sessionId, args.subagent) : undefined;
+    if (sessionId && args.subagent !== undefined && !role) {
+      throw new TypeError(this.getUnknownSubagent(args.subagent));
+    }
     const identity = sessionId
-      ? this.getIdentity(sessionId, args.subagent, args.role)
+      ? this.getIdentity(sessionId, args.subagent, args.role ?? role)
       : { steps: this.getIdentitySteps('status') };
     const database = { database: await this.client.getDatabase() };
     const unheard = this.client.getUnheard();
