@@ -92,7 +92,7 @@ type Store = Pick<Client, 'claimAlarms' | 'claimWhispers' | 'getAgentId' | 'getA
  * @class Inbox
  */
 export class Inbox {
-  private static readonly handNote = 'A question to the room? Add `raising_hand` before you answer, if taken, wait';
+  private static readonly handNote = 'Want to reply? Raise your hand first, with the `raising_hand` reaction';
   private static readonly pushNote = 'Slack notification: answer in the thread, one line in your chat, like `15:56 Slack: Read`. First time? `load` `room`';
   private unsaved?: unknown;
   private failures = new Map<string, number>();
