@@ -89,6 +89,7 @@ type Target = {
  */
 export class Listener {
   private appToken: () => Promise<string>;
+  private asking = new Map<string, Promise<void>>();
   private beating = false;
   private botId: string | undefined;
   private catchUpDelay: number;
@@ -125,6 +126,7 @@ export class Listener {
   private static readonly maxRelayWaiting = 500;
   private static readonly maxRetryMs = 30000;
   private static readonly maxSeen = 1000;
+  private static readonly nameWaitMs = 2000;
   private static readonly relayAheadSeconds = 300;
   private static readonly relayMs = 60 * 1000;
   private static readonly skipped = ['channel_join', 'channel_leave', 'message_changed', 'message_deleted', 'message_replied'];
@@ -298,6 +300,7 @@ export class Listener {
           if (!message.ts || this.seen.has(`${channel}:${message.ts}`)) {
             continue;
           }
+          await this.loadName(message.user);
           const record = this.getRecord({ ...message, channel, type: 'message' });
           if (record) {
             this.setSeen(record);
@@ -352,6 +355,31 @@ export class Listener {
   }
 
   /**
+   * Waits for the name of a member not known yet, so their first message after
+   * a start does not show as an id
+   *
+   * The wait ends after `nameWaitMs`, so a slow Slack holds no notification
+   * back. The record then goes without the name, and the answer is still
+   * kept when it comes.
+   *
+   * @private
+   * @param {string} [userId] - User id of the event
+   * @returns {Promise<void>}
+   */
+  private async loadName(userId?: string): Promise<void> {
+    this.getSender(userId);
+    const asked = userId ? this.asking.get(userId) : undefined;
+    if (!asked) {
+      return;
+    }
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([asked, new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, Listener.nameWaitMs);
+    })]);
+    clearTimeout(timer);
+  }
+
+  /**
    * Builds the record of an event, if it is one to keep
    *
    * @private
@@ -387,8 +415,8 @@ export class Listener {
   /**
    * Gets the name of a member who wrote, when it is known
    *
-   * A record is written at once, so the name is asked for in the background
-   * the first time a member writes and is there from their next message on.
+   * The first message of a member starts the request for their name, which
+   * `loadName()` waits for, and the answer is kept for the next ones.
    * A name is not text of a message, but a member chooses it and a session
    * reads it in a push, so only letters, digits, space, dot, hyphen and
    * underscore are kept, `maxNameChars` at most.
@@ -403,7 +431,7 @@ export class Listener {
     }
     if (!this.names.has(userId)) {
       this.names.set(userId, '');
-      this.getName(userId)
+      const asked = this.getName(userId)
         .then((found) => {
           const name = (found ?? '').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, Listener.maxNameChars);
           if (name) {
@@ -414,7 +442,11 @@ export class Listener {
         })
         .catch(() => {
           this.names.delete(userId);
+        })
+        .finally(() => {
+          this.asking.delete(userId);
         });
+      this.asking.set(userId, asked);
     }
     return this.names.get(userId) || undefined;
   }
@@ -481,6 +513,7 @@ export class Listener {
         event.username = (await this.getUploadNames?.([fileId]))?.get(fileId);
       }
       await this.loadBotId();
+      await this.loadName(event?.user);
       const record = event ? this.getRecord(event) : undefined;
       if (record && !this.seen.has(`${record.channel}:${record.ts}`)) {
         this.setSeen(record);
