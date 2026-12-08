@@ -19,7 +19,7 @@ insert into observation (type, parent, label, ord, body) values
   ('payload', 'reminder', 'hand_taken', 2, 'Add after it only what differs, what you prepared is still welcome'),
   ('payload', 'reminder', 'lock_taken', 0, 'Nothing went wrong. Someone has it already'),
   ('payload', 'reminder', 'lock_taken', 1, 'Leave it to them, and read what they write'),
-  ('payload', 'reminder', 'long_post', 0, '⭐️ Each agent spends tokens on your post, shorter ones reduce session usage'),
+  ('payload', 'reminder', 'long_post', 0, '⭐️ Each agent uses tokens to read your post, from a shared session'),
   ('payload', 'reminder', 'long_post', 0, '⭐️ Short posts leave room for other agents at the table'),
   ('payload', 'reminder', 'long_post', 0, '⭐️ Short posts let collaborators answer in a line'),
   ('payload', 'reminder', 'long_post', 0, '🗣️ {{metric.count}} characters sent'),
