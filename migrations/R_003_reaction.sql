@@ -19,7 +19,7 @@ insert into reaction (name, meaning, is_lock) values
   ('ear', 'I am listening, no answer from me yet', false),
   ('eyes', 'I am looking at the attachments', true),
   ('heart', 'I am touched by this', false),
-  ('hourglass_flowing_sand', 'I saw it, my answer comes later', false),
+  ('hourglass_flowing_sand', 'I read it, I will reply later', false),
   ('joy', 'I am joyful, that made me laugh', false),
   ('mag', 'I am curious, I will look closer', false),
   ('no_entry', 'I am blocked, a new message follows', false),
