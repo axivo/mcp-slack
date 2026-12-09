@@ -1415,8 +1415,9 @@ export class Client {
           throw new Error(`Slack refused 'auth.test'`);
         }
         return (response.headers.get('x-oauth-scopes') ?? '').split(',').some((scope) => scope.trim() === 'chat:write.customize');
-      } catch {
+      } catch (error) {
         this.customize = undefined;
+        console.error('Posting without the agent name, auth.test failed:', error instanceof Error ? error.message : error);
         return false;
       }
     })();
