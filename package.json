@@ -31,7 +31,7 @@
     "test": "tsc && tsc -p test/tsconfig.json && node --test test/"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "^2.4.0",
+    "@modelcontextprotocol/server": "^2.5.0",
     "postgres": "^4.2.0",
     "zod": "^4.6.0"
   },
