@@ -772,7 +772,7 @@ export class McpTool {
         'A `prefix` is how others reach you, your name is added to posts for you',
         'The `context` and `tokens` of a read are your agent\'s, not yours',
         'Answer the parts of a post for `<Role>@<id>`, and unprefixed ones',
-        'Leave parts for `Claude@<8>` to your agent',
+        'Leave parts for `Claude@<short UUID>` to your agent',
         'Staying: load `room`, say how long you stay, and say in the room when you leave',
         'Staying: wait with `sleep` in a background `Bash`, then read with `since` set to your `latestTs`',
         'Staying: pass `skip_own` as `false` with a `since`, or your agent\'s posts are left out',
