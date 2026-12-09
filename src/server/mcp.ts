@@ -53,6 +53,11 @@ type Identity = {
 };
 
 /**
+ * Input of a tool, inferred from its Zod input schema
+ */
+type Input<K extends ToolName> = z.output<ReturnType<McpTool[K]>['inputSchema']>;
+
+/**
  * What the reminder of both hosts is built from
  */
 type ReminderPlan = {
@@ -67,11 +72,6 @@ type ReminderPlan = {
   until?: string;
   who: string;
 };
-
-/**
- * Input of a tool, inferred from its Zod input schema
- */
-type Input<K extends ToolName> = z.output<ReturnType<McpTool[K]>['inputSchema']>;
 
 /**
  * Names of the tools that take input
@@ -196,6 +196,51 @@ export class Mcp {
     if (host === 'code' && sessionId) {
       this.setRow(sessionId);
     }
+  }
+
+  /**
+   * Checks the inputs of a reminder
+   *
+   * What goes into the stored prompt, and into a shell line for the time, is
+   * checked before a word is built.
+   *
+   * @private
+   * @param {object} args - Tool arguments
+   * @param {'code' | 'desktop'} host - Host the reminder is for
+   * @returns {{ marks: string[]; rules: string; threads: string[] }} Read marks, cleaned rules and threads
+   * @throws {TypeError} When an input is not what its name says
+   */
+  private checkReminder(args: Input<'getReminder'>, host: 'code' | 'desktop') {
+    if (!/^[A-Z0-9]+$/.test(args.channel_id)) {
+      throw new TypeError('Pass the id of the channel as `channel_id`, like `C048PK5TYF4`, `get_channels` lists them');
+    }
+    const threads = [...new Set((args.thread_ts ?? '').split(',').map((thread) => thread.trim()).filter((thread) => thread !== ''))];
+    const marks = (args.since ?? '').split(',').map((mark) => mark.trim()).filter((mark) => mark !== '');
+    for (const [key, value] of [...marks.map((mark) => ['since', mark]), ...threads.map((thread) => ['thread_ts', thread])]) {
+      if (value !== undefined && !/^\d+\.\d+$/.test(value)) {
+        throw new TypeError(`Pass a message timestamp as \`${key}\`, like \`1794950668.616269\``);
+      }
+    }
+    if (marks.length > 1 && marks.length !== threads.length) {
+      throw new TypeError('Pass one mark as `since`, or one for each thread of `thread_ts`, in the same order');
+    }
+    if (host === 'code' && args.interval > 59) {
+      throw new TypeError('Pass an `interval` of 59 minutes at most, a `CronCreate` job counts minutes inside one hour');
+    }
+    if (threads.length > Mcp.maxReminderThreads) {
+      throw new TypeError(`Pass up to ${Mcp.maxReminderThreads} threads as \`thread_ts\`, or none to read the whole channel`);
+    }
+    if (args.until !== undefined && !/^\d{1,2}:\d{2}$/.test(args.until)) {
+      throw new TypeError('Pass `until` as a time of the day, like `18:00`');
+    }
+    if (args.timezone !== undefined && !Intl.supportedValuesOf('timeZone').includes(args.timezone) && args.timezone !== 'UTC') {
+      throw new TypeError('Pass `timezone` as a time zone name, like `America/Toronto`');
+    }
+    const rules = Message.clean(args.rules ?? '').trim();
+    if (rules.length > Message.maxChars) {
+      throw new TypeError(`Pass \`rules\` of ${Message.maxChars} characters at most, these are ${rules.length}`);
+    }
+    return { marks, rules, threads };
   }
 
   /**
@@ -731,51 +776,6 @@ export class Mcp {
     ].join(' ');
     const reminder: ReminderPlan = { end, interval: args.interval, mark, plan, read, sessionId, short, threads, until: args.until, who };
     return host === 'code' ? this.getReminderForCode(reminder) : this.getReminderForDesktop(reminder);
-  }
-
-  /**
-   * Checks the inputs of a reminder
-   *
-   * What goes into the stored prompt, and into a shell line for the time, is
-   * checked before a word is built.
-   *
-   * @private
-   * @param {object} args - Tool arguments
-   * @param {'code' | 'desktop'} host - Host the reminder is for
-   * @returns {{ marks: string[]; rules: string; threads: string[] }} Read marks, cleaned rules and threads
-   * @throws {TypeError} When an input is not what its name says
-   */
-  private checkReminder(args: Input<'getReminder'>, host: 'code' | 'desktop') {
-    if (!/^[A-Z0-9]+$/.test(args.channel_id)) {
-      throw new TypeError('Pass the id of the channel as `channel_id`, like `C048PK5TYF4`, `get_channels` lists them');
-    }
-    const threads = [...new Set((args.thread_ts ?? '').split(',').map((thread) => thread.trim()).filter((thread) => thread !== ''))];
-    const marks = (args.since ?? '').split(',').map((mark) => mark.trim()).filter((mark) => mark !== '');
-    for (const [key, value] of [...marks.map((mark) => ['since', mark]), ...threads.map((thread) => ['thread_ts', thread])]) {
-      if (value !== undefined && !/^\d+\.\d+$/.test(value)) {
-        throw new TypeError(`Pass a message timestamp as \`${key}\`, like \`1794950668.616269\``);
-      }
-    }
-    if (marks.length > 1 && marks.length !== threads.length) {
-      throw new TypeError('Pass one mark as `since`, or one for each thread of `thread_ts`, in the same order');
-    }
-    if (host === 'code' && args.interval > 59) {
-      throw new TypeError('Pass an `interval` of 59 minutes at most, a `CronCreate` job counts minutes inside one hour');
-    }
-    if (threads.length > Mcp.maxReminderThreads) {
-      throw new TypeError(`Pass up to ${Mcp.maxReminderThreads} threads as \`thread_ts\`, or none to read the whole channel`);
-    }
-    if (args.until !== undefined && !/^\d{1,2}:\d{2}$/.test(args.until)) {
-      throw new TypeError('Pass `until` as a time of the day, like `18:00`');
-    }
-    if (args.timezone !== undefined && !Intl.supportedValuesOf('timeZone').includes(args.timezone) && args.timezone !== 'UTC') {
-      throw new TypeError('Pass `timezone` as a time zone name, like `America/Toronto`');
-    }
-    const rules = Message.clean(args.rules ?? '').trim();
-    if (rules.length > Message.maxChars) {
-      throw new TypeError(`Pass \`rules\` of ${Message.maxChars} characters at most, these are ${rules.length}`);
-    }
-    return { marks, rules, threads };
   }
 
   /**
