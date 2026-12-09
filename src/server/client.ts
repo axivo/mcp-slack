@@ -1216,6 +1216,140 @@ export class Client {
   }
 
   /**
+   * Keeps the news of a channel read after a mark
+   *
+   * The newer messages and the parents with a newer reply are kept, each
+   * parent with its new replies, and `hasMore` is true when the page or the
+   * rate limit stopped the read short.
+   *
+   * @private
+   * @param {HistoryOptions} options - Channel, `since` and the rest of the call
+   * @param {MessageRow[]} rows - Messages read from the channel, newest first
+   * @param {string} latestTs - Newest timestamp of the rows, replies included
+   * @param {boolean} more - Whether Slack has older messages
+   * @param {AbortSignal} [signal] - Cancellation signal
+   * @returns {Promise<MessagesResult>} Messages
+   */
+  private async getChannelScan(options: HistoryOptions, rows: MessageRow[], latestTs: string, more: boolean, signal?: AbortSignal): Promise<MessagesResult> {
+    const since = Number(options.since);
+    const unread = new Set(rows.filter((message) => Number(message.ts) > since).map((message) => message.ts));
+    const news = rows.filter((message) => unread.has(message.ts) || (message.latestReply !== undefined && Number(message.latestReply) > since));
+    const oldest = rows.length > 0 ? Number(rows[rows.length - 1].ts) : 0;
+    const active = (message: MessageRow): number => Number(message.latestReply ?? message.ts);
+    const ordered = [...news].sort((left, right) => active(right) - active(left));
+    const page = await this.getUserNames(ordered.slice(Math.max(0, ordered.length - options.limit)), signal);
+    const fresh: MessageRow[] = [];
+    const read: MessageRow[] = [];
+    for (const message of [...page].reverse()) {
+      if (message.latestReply !== undefined && Number(message.latestReply) > since) {
+        let thread: Awaited<ReturnType<Client['getThreadHistory']>>;
+        try {
+          thread = await this.getThreadHistory(
+            { channelId: options.channelId, limit: Client.maxThreadNews, since: options.since, threadTs: message.ts },
+            signal
+          );
+        } catch (error) {
+          if (signal?.aborted || (error as { code?: string }).code !== 'rate_limited') {
+            throw error;
+          }
+          break;
+        }
+        const replies = thread.messages.filter((reply) => reply.ts !== message.ts);
+        if (replies.length === 0 && !unread.has(message.ts)) {
+          read.push(message);
+          continue;
+        }
+        message.replies = replies;
+        message.moreReplies = thread.hasMore || undefined;
+      }
+      if (Number(message.ts) <= since) {
+        message.text = message.text.split('\n').find((line) => line.trim() !== '') ?? '';
+      }
+      read.push(message);
+      fresh.push(message);
+    }
+    fresh.reverse();
+    const cut = read.length < news.length;
+    const seen = read.flatMap((message) => (message.latestReply ? [message.ts, message.latestReply] : [message.ts]));
+    const reached = seen.length > 0 ? seen.reduce((newest, mark) => (Number(mark) > Number(newest) ? mark : newest)) : options.since ?? '';
+    return {
+      channel: options.channelId,
+      count: fresh.length,
+      hasMore: cut || ((more ?? false) && oldest > since),
+      latestTs: cut ? reached : latestTs,
+      messages: fresh
+    };
+  
+  }
+
+  /**
+   * Searches a channel and its threads
+   *
+   * The rows are filtered by text and sender, the threads that moved are
+   * opened, and the matches come back together, newest first, with a cursor
+   * when the walk stopped before the end.
+   *
+   * @private
+   * @param {HistoryOptions} options - Channel, `since` and the rest of the call
+   * @param {MessageRow[]} rows - Messages read from the channel, newest first
+   * @param {string} latestTs - Newest timestamp of the rows, replies included
+   * @param {boolean} more - Whether Slack has older messages
+   * @param {AbortSignal} [signal] - Cancellation signal
+   * @returns {Promise<MessagesResult>} Messages
+   */
+  private async getChannelSearch(options: HistoryOptions, rows: MessageRow[], latestTs: string, more: boolean, signal?: AbortSignal): Promise<MessagesResult> {
+    const match = options.text ? Search.getMatch(options.text) : () => 0;
+    const sender = this.getSender(options.from);
+    const since = Number(options.since ?? 0);
+    const parents = rows.filter((message) => (message.replyCount ?? 0) > 0 && Number(message.latestReply ?? message.ts) > since);
+    const threads = options.threads ?? Client.maxSearchThreads;
+    const moved = options.cursor ? [] : [...parents].sort((a, b) => Number(b.latestReply ?? b.ts) - Number(a.latestReply ?? a.ts)).slice(0, Math.floor(threads / 2));
+    const walked = parents.filter((parent) => !moved.includes(parent)).slice(0, threads - moved.length);
+    const opened = [...moved, ...walked];
+    const replies: MessageRow[] = [];
+    let last: MessageRow | undefined;
+    let limited = false;
+    for (const parent of opened) {
+      try {
+        const thread = await this.getThreadHistory(
+          { channelId: options.channelId, from: options.from, full: true, limit: Client.maxHistory, since: options.since, text: options.text, threadTs: parent.ts },
+          signal
+        );
+        replies.push(...thread.messages.filter((reply) => reply.ts !== parent.ts));
+        last = walked.includes(parent) ? parent : last;
+      } catch (error) {
+        if (signal?.aborted || (error as { code?: string }).code !== 'rate_limited') {
+          throw error;
+        }
+        limited = true;
+        break;
+      }
+    }
+    const top = rows.length > 0 ? `${Math.floor(Number(rows[0].ts)) + 1}.000000` : '';
+    const cut = limited ? last?.ts ?? options.cursor ?? top : parents.length > opened.length ? walked[walked.length - 1].ts : '';
+    const floor = cut ? Number(cut) : 0;
+    const posted = new Set(rows.map((message) => message.ts));
+    const found = rows.filter((message) => {
+      const shown = message.threadTs !== undefined && message.threadTs !== message.ts && posted.has(message.threadTs);
+      return !shown && Number(message.ts) > since && Number(message.ts) >= floor && sender(message) && match(message.text) >= 0;
+    });
+    found.push(...replies);
+    const unique = [...new Map(found.map((message) => [message.ts, message])).values()].sort((a, b) => Number(b.ts) - Number(a.ts));
+    const matched = await this.getUserNames(unique.slice(0, options.limit), signal);
+    const nextCursor = cut || (more && rows.length > 0 ? rows[rows.length - 1].ts : '');
+    return {
+      channel: options.channelId,
+      count: matched.length,
+      hasMore: unique.length > matched.length || nextCursor !== '',
+      latestTs,
+      matches: unique.length,
+      messages: options.full ? matched : matched.map((message) => Search.getSnippet(message, match(message.text))),
+      nextCursor
+    };
+  
+  }
+
+  /**
    * Computes the SHA-256 checksum of a file
    *
    * @private
@@ -2890,104 +3024,10 @@ export class Client {
     const marks = rows.flatMap((message) => (message.latestReply ? [message.ts, message.latestReply] : [message.ts]));
     const latestTs = marks.length > 0 ? marks.reduce((newest, mark) => (Number(mark) > Number(newest) ? mark : newest)) : options.since ?? '';
     if (search) {
-      const match = options.text ? Search.getMatch(options.text) : () => 0;
-      const sender = this.getSender(options.from);
-      const since = Number(options.since ?? 0);
-      const parents = rows.filter((message) => (message.replyCount ?? 0) > 0 && Number(message.latestReply ?? message.ts) > since);
-      const threads = options.threads ?? Client.maxSearchThreads;
-      const moved = options.cursor ? [] : [...parents].sort((a, b) => Number(b.latestReply ?? b.ts) - Number(a.latestReply ?? a.ts)).slice(0, Math.floor(threads / 2));
-      const walked = parents.filter((parent) => !moved.includes(parent)).slice(0, threads - moved.length);
-      const opened = [...moved, ...walked];
-      const replies: MessageRow[] = [];
-      let last: MessageRow | undefined;
-      let limited = false;
-      for (const parent of opened) {
-        try {
-          const thread = await this.getThreadHistory(
-            { channelId: options.channelId, from: options.from, full: true, limit: Client.maxHistory, since: options.since, text: options.text, threadTs: parent.ts },
-            signal
-          );
-          replies.push(...thread.messages.filter((reply) => reply.ts !== parent.ts));
-          last = walked.includes(parent) ? parent : last;
-        } catch (error) {
-          if (signal?.aborted || (error as { code?: string }).code !== 'rate_limited') {
-            throw error;
-          }
-          limited = true;
-          break;
-        }
-      }
-      const top = rows.length > 0 ? `${Math.floor(Number(rows[0].ts)) + 1}.000000` : '';
-      const cut = limited ? last?.ts ?? options.cursor ?? top : parents.length > opened.length ? walked[walked.length - 1].ts : '';
-      const floor = cut ? Number(cut) : 0;
-      const posted = new Set(rows.map((message) => message.ts));
-      const found = rows.filter((message) => {
-        const shown = message.threadTs !== undefined && message.threadTs !== message.ts && posted.has(message.threadTs);
-        return !shown && Number(message.ts) > since && Number(message.ts) >= floor && sender(message) && match(message.text) >= 0;
-      });
-      found.push(...replies);
-      const unique = [...new Map(found.map((message) => [message.ts, message])).values()].sort((a, b) => Number(b.ts) - Number(a.ts));
-      const matched = await this.getUserNames(unique.slice(0, options.limit), signal);
-      const nextCursor = cut || (data.has_more && rows.length > 0 ? rows[rows.length - 1].ts : '');
-      return {
-        channel: options.channelId,
-        count: matched.length,
-        hasMore: unique.length > matched.length || nextCursor !== '',
-        latestTs,
-        matches: unique.length,
-        messages: options.full ? matched : matched.map((message) => Search.getSnippet(message, match(message.text))),
-        nextCursor
-      };
+      return this.getChannelSearch(options, rows, latestTs, data.has_more ?? false, signal);
     }
     if (scan) {
-      const since = Number(options.since);
-      const unread = new Set(rows.filter((message) => Number(message.ts) > since).map((message) => message.ts));
-      const news = rows.filter((message) => unread.has(message.ts) || (message.latestReply !== undefined && Number(message.latestReply) > since));
-      const oldest = rows.length > 0 ? Number(rows[rows.length - 1].ts) : 0;
-      const active = (message: MessageRow): number => Number(message.latestReply ?? message.ts);
-      const ordered = [...news].sort((left, right) => active(right) - active(left));
-      const page = await this.getUserNames(ordered.slice(Math.max(0, ordered.length - options.limit)), signal);
-      const fresh: MessageRow[] = [];
-      const read: MessageRow[] = [];
-      for (const message of [...page].reverse()) {
-        if (message.latestReply !== undefined && Number(message.latestReply) > since) {
-          let thread: Awaited<ReturnType<Client['getThreadHistory']>>;
-          try {
-            thread = await this.getThreadHistory(
-              { channelId: options.channelId, limit: Client.maxThreadNews, since: options.since, threadTs: message.ts },
-              signal
-            );
-          } catch (error) {
-            if (signal?.aborted || (error as { code?: string }).code !== 'rate_limited') {
-              throw error;
-            }
-            break;
-          }
-          const replies = thread.messages.filter((reply) => reply.ts !== message.ts);
-          if (replies.length === 0 && !unread.has(message.ts)) {
-            read.push(message);
-            continue;
-          }
-          message.replies = replies;
-          message.moreReplies = thread.hasMore || undefined;
-        }
-        if (Number(message.ts) <= since) {
-          message.text = message.text.split('\n').find((line) => line.trim() !== '') ?? '';
-        }
-        read.push(message);
-        fresh.push(message);
-      }
-      fresh.reverse();
-      const cut = read.length < news.length;
-      const seen = read.flatMap((message) => (message.latestReply ? [message.ts, message.latestReply] : [message.ts]));
-      const reached = seen.length > 0 ? seen.reduce((newest, mark) => (Number(mark) > Number(newest) ? mark : newest)) : options.since ?? '';
-      return {
-        channel: options.channelId,
-        count: fresh.length,
-        hasMore: cut || ((data.has_more ?? false) && oldest > since),
-        latestTs: cut ? reached : latestTs,
-        messages: fresh
-      };
+      return this.getChannelScan(options, rows, latestTs, data.has_more ?? false, signal);
     }
     const messages = await this.getUserNames(rows, signal);
     return { channel: options.channelId, count: messages.length, hasMore: data.has_more ?? false, latestTs, messages };
