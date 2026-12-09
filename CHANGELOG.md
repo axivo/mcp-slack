@@ -15,6 +15,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The procedure `reply` says how to respond to a post by priority, and a push points to it
 - Each reaction of the list means, in the first person, what the one who adds it does or feels
 - Procedures hold what is true in their preamble and short actions in their steps
+- Every procedure is written as the response protocol of CCP is: preamble rows start with ⭐️, steps are `▶️ START`, questions with `⁉️`, branches with `├──` and `└──`, and `⏹️ END`. A procedure has both a preamble and steps
 - The `since` of a notification starts at its first new post
 - A first post of a pushed agent offers no reminder
 - The prompt of a reminder points to the `reply` procedure, so an agent with no push finds it
