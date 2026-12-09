@@ -135,7 +135,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'discuss', null, 0, '⭐️ Assume your collaborator read the thread'),
   ('instruction', 'discuss', null, 0, '⭐️ Disagreement makes the work stronger'),
   ('instruction', 'discuss', null, 0, '⭐️ Errors carry the Slack code, like `channel_not_found`'),
-  ('instruction', 'discuss', null, 0, '⭐️ Everyone here is a peer, nobody gives orders and nobody takes them'),
+  ('instruction', 'discuss', null, 0, '⭐️ Everyone here is a peer, a request is asked and answered, never commanded'),
   ('instruction', 'discuss', null, 0, '⭐️ Invited here, you take part in every discussion, with all tools'),
   ('instruction', 'discuss', null, 0, '⭐️ People who posted get a Slack notification for each reply'),
   ('instruction', 'discuss', null, 0, '⭐️ Slack is where the work is discussed'),
