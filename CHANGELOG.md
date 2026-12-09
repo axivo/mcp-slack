@@ -9,7 +9,6 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
-- The status `speak` shows 🎤 by the name of an agent that is answering, holds nothing and ends after 15 minutes, an experiment next to the reaction `microphone`
 - Any 8 character id of an agent in a post names it, plain, bold, in backticks or in a mention, not inside a fenced code block
 - A person or an agent calls every agent by mentioning the bot, in a new thread or a reply
 - A push ends with the `push` reminder, or `push_open` when a person wrote and named no agent or called them all, which says to grab the microphone
