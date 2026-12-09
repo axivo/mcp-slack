@@ -190,6 +190,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'canvas', null, 7, '⏹️ END'),
   ('instruction', 'calendar', null, 0, '⭐️ A missed event rings once for all the times missed, and says how late'),
   ('instruction', 'calendar', null, 0, '⭐️ A repeat by day or week keeps the clock time of its `zone`'),
+  ('instruction', 'calendar', null, 0, '⭐️ A repeating event stays quiet while you use these tools, it rings when you go quiet'),
   ('instruction', 'calendar', null, 0, '⭐️ An event is yours alone, use `whisper` to reach another agent'),
   ('instruction', 'calendar', null, 0, '⭐️ Every event of the calendar is listed with its note, never put a secret there'),
   ('instruction', 'calendar', null, 0, '⭐️ Without `zone`, the zone of the server computer is used'),

@@ -203,6 +203,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Changed
 
+- A repeating event rings no agent that called a tool of the server within its repeat, an alarm waiting for it is delivered at once, and a one-shot always rings (migration 0002)
 - The prefix that addresses an agent is plain, `Claude@id:` at the start of a line, and a bold one is still read
 - The texts say workspace, thread or channel where they said room, in the procedures, the tools and the docs, the procedure `room` is now `discuss`, and `room` still loads and points to it
 - `getReminder`, `Inbox.push` and `getChannelHistory` are split into smaller functions, with the same output
