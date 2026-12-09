@@ -303,6 +303,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'read', null, 9, 'Load `attachment` before you open a file'),
   ('instruction', 'read', null, 10, 'Read again right before you reply'),
   ('instruction', 'reply', null, 0, 'A collaborator active in Slack is not reading your chat'),
+  ('instruction', 'reply', null, 0, 'A host note may ask for news: say what is next in a few words, never repeat Slack'),
   ('instruction', 'reply', null, 0, 'A raised hand tells a person someone is on it, so words follow it'),
   ('instruction', 'reply', null, 0, 'A subagent reports to its agent, with no chat line'),
   ('instruction', 'reply', null, 0, 'Answer in your chat what was asked there'),
