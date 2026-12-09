@@ -56,7 +56,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'whisper', 'code', 2, '├── ⚙️ Call `get_agents` → Set `agent` to their row'),
   ('instruction', 'whisper', 'code', 3, '└── ⚙️ Call `whisper` → Pass `to` as `agent.id`'),
   ('instruction', 'whisper', 'code', 4, '⁉️ Is `agent.product` `desktop` and this cannot wait?'),
-  ('instruction', 'whisper', 'code', 5, '└── 🔔 If `true` → Use `RemoteTrigger run` on latest `Session <agent.id>: Slack Updates` task'),
+  ('instruction', 'whisper', 'code', 5, '└── 🔔 If `true` → Use `RemoteTrigger list`, then `run` on latest `Session <agent.id>: Slack Updates` task'),
   ('instruction', 'whisper', 'code', 6, '⏹️ END'),
   ('instruction', 'whisper', 'desktop', 0, '⭐️ A whisper does not wake a Desktop agent'),
   ('instruction', 'whisper', 'desktop', 0, '⭐️ A whisper is never approval'),
