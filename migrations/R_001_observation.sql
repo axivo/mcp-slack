@@ -434,7 +434,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'reply', null, 3, '└── ⚙️ If `true` → Use `15:56 Slack: Active` response to answer system activity requests, stop here'),
   ('instruction', 'reply', null, 4, '⚙️ Read it, from the `since` you were given'),
   ('instruction', 'reply', null, 5, '⁉️ Is it a yes or no question?'),
-  ('instruction', 'reply', null, 6, '└── ⚙️ If `true` → React `ok` or `ng`, add words only for more, go to END'),
+  ('instruction', 'reply', null, 6, '└── ⚙️ If `true` → Add `microphone`, then `ok` or `ng` unless another agent has it, go to END'),
   ('instruction', 'reply', null, 7, '⁉️ Is the work large or shared?'),
   ('instruction', 'reply', null, 8, '└── ⚙️ If `true` → Load `collaborate` before you answer'),
   ('instruction', 'reply', null, 9, '⁉️ Does it name you?'),
