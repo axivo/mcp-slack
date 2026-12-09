@@ -1914,7 +1914,8 @@ export class Mcp {
       throw new TypeError(`Your session UUID is not known, ${this.getIdentitySteps('whisper').join(', ')}`);
     }
     const result = await this.client.setWhisper(sessionId, args.to, args.text);
-    return this.structured({ held: result.held, id: result.id, state: 'stored' as const, status: result.status, to: result.to });
+    const reminder = result.nudge ? await this.getReminderOf('whisper_desktop', { agent: result.to }) : undefined;
+    return this.structured({ held: result.held, id: result.id, ...(reminder ? { reminder } : {}), state: 'stored' as const, status: result.status, to: result.to });
   }
 
   /**

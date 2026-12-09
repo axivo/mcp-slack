@@ -4885,18 +4885,18 @@ export class Client {
    * @param {string} from - Session UUID of the agent that whispers
    * @param {string} to - First 8 characters of the session UUID of the recipient
    * @param {string} text - What to say, up to the limit the table checks
-   * @returns {Promise<{ held: boolean; id: string; status: string; to: string }>} Whether the whisper waits for the recipient to look, its id, the status of the recipient and their 8 characters
+   * @returns {Promise<{ held: boolean; id: string; nudge: boolean; status: string; to: string }>} Whether the whisper waits for the recipient to look, its id, whether a nudge can wake the recipient, their status and their 8 characters
    * @throws {TypeError} When no agent, or more than one, has those characters, or when it is the caller
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
-  async setWhisper(from: string, to: string, text: string): Promise<{ held: boolean; id: string; status: string; to: string }> {
+  async setWhisper(from: string, to: string, text: string): Promise<{ held: boolean; id: string; nudge: boolean; status: string; to: string }> {
     if (from.startsWith(to)) {
       throw new TypeError('A whisper goes to another agent, not to yourself');
     }
     const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
     try {
       return await sql.begin(async (tx) => {
-        const found = await tx<{ end_at: Date | null; id: string; left_step: string | null; socket: string | null; status: string | null; whisper: boolean }[]>`select end_at, id, left_step, socket, status, whisper from agent where short = ${to} and type = 'agent'`;
+        const found = await tx<{ end_at: Date | null; id: string; left_step: string | null; product: string | null; socket: string | null; status: string | null; whisper: boolean }[]>`select end_at, id, left_step, product, socket, status, whisper from agent where short = ${to} and type = 'agent'`;
         if (found.length === 0) {
           throw new TypeError(`No agent with the id ${to} is in the room, \`get_agents\` lists them`);
         }
@@ -4906,11 +4906,11 @@ export class Client {
         await tx`insert into agent (id) values (${from}) on conflict (id) do nothing`;
         const written = await tx<{ id: string }[]>`insert into whisper (from_agent, to_agent, body) values (${from}, ${found[0].id}, ${text}) returning id`;
         await tx`select pg_notify(${Client.eventChannel}, ${`whisper:${written[0].id}`})`;
-        const { end_at: end, left_step: left, socket, status, whisper } = found[0];
+        const { end_at: end, left_step: left, product, socket, status, whisper } = found[0];
         const until = end?.getTime() ?? 0;
         const muted = !whisper && until > Date.now();
         const shown = Status.getTag({ ...(status && status !== 'available' ? { focusType: status, focusUntil: until } : {}), ...(left ? { left } : {}) }, Date.now(), Time.getServerZone());
-        return { held: !socket || Boolean(left) || muted, id: written[0].id, status: shown, to };
+        return { held: !socket || Boolean(left) || muted, id: written[0].id, nudge: product === 'desktop' && !muted, status: shown, to };
       });
     } finally {
       await sql.end({ timeout: 5 });

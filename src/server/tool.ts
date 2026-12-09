@@ -1792,6 +1792,7 @@ export class McpTool {
       outputSchema: z.object({
         held: z.boolean().describe('True when the whisper waits: the agent has no socket, left, or holds whispers'),
         id: z.string().describe('Id of the whisper'),
+        reminder: z.object({ metrics: z.record(z.string(), z.string()), preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('How to wake a Claude Desktop agent, present when the whisper is for one'),
         state: z.literal('stored').describe('The whisper is in the database, no more than that is promised'),
         status: z.string().describe('Status of the agent it is for, with its end, so you know whom you wake'),
         to: z.string().describe('The 8 characters of the agent it is for')
