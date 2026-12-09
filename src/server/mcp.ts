@@ -1076,9 +1076,10 @@ export class Mcp {
     await Usage.refresh();
     const limit = Usage.getLimit(Time.getServerZone());
     const last = this.sentUsage.get(sessionId);
-    const showLimit = limit.windows.length > 0 && JSON.stringify(limit) !== last?.limit;
+    const windows = JSON.stringify(limit.windows);
+    const showLimit = limit.windows.length > 0 && windows !== last?.limit;
     const showContext = usage !== undefined && (!last || Math.abs(usage.context - last.context) >= Mcp.usageStep || usage.context >= Mcp.usageAlert);
-    this.sentUsage.set(sessionId, { context: showContext && usage ? usage.context : last?.context ?? 0, limit: showLimit ? JSON.stringify(limit) : last?.limit ?? '' });
+    this.sentUsage.set(sessionId, { context: showContext && usage ? usage.context : last?.context ?? 0, limit: showLimit ? windows : last?.limit ?? '' });
     return { ...(showContext && usage ? { context: usage.context } : {}), ...(showLimit ? { limit } : {}), ...(showContext && usage ? { tokens: usage.tokens } : {}) };
   }
 
@@ -1601,7 +1602,7 @@ export class Mcp {
       await this.inbox?.setOpenerRead(result.channel, args.thread_ts, args.uuid?.slice(0, 8));
     }
     const shown = this.getWithoutOwn(result, args.skip_own ?? args.since !== undefined, args.uuid);
-    const readBy = await this.client.getReadBy(result.channel, args.thread_ts, result.latestTs, args.uuid?.slice(0, 8)).catch((error) => {
+    const readBy = await this.client.getReadBy(result.channel, args.thread_ts, result.latestTs, this.getSessionId(args.uuid)?.slice(0, 8)).catch((error) => {
       console.error('Readers not read:', error instanceof Error ? error.message : error);
       return [];
     });
