@@ -213,11 +213,11 @@ export class Message {
   static getReaders(text: string): string[] {
     const prose = text.replace(/```[\s\S]*?```/g, ' ');
     const bold = [...prose.matchAll(/\*{1,2}([^*\n]{1,200}?):\*{1,2}/g)];
-    const plain = [...prose.matchAll(/^[ \t]*([A-Z][A-Za-z ]*@[0-9a-f]{8}(?:, ?[A-Z][A-Za-z ]*@[0-9a-f]{8})*):/gm)];
+    const plain = [...prose.matchAll(/^[ \t]*([A-Z][a-z]*(?: [A-Z][a-z]*)*@[0-9a-f]{8}(?:, ?[A-Z][a-z]*(?: [A-Z][a-z]*)*@[0-9a-f]{8})*):/gm)];
     const parts = [...bold, ...plain]
       .flatMap((match) => match[1].split(','))
       .map((name) => name.trim())
-      .filter((name) => /^[A-Z][A-Za-z ]*@[0-9a-f]{8}$/.test(name));
+      .filter((name) => /^[A-Z][a-z]*( [A-Z][a-z]*)*@[0-9a-f]{8}$/.test(name));
     const ids = [...prose.matchAll(/(?<![0-9A-Za-z-])[0-9a-f]{8}(?![0-9A-Za-z-])/g)].map((match) => Message.getLabel(match[0]));
     return [...new Set([...parts, ...ids])].slice(0, Message.maxReaders);
   }

@@ -232,6 +232,7 @@ test('getReaders reads the role of a subagent from a plain prefix at the start o
   assert.deepEqual(Message.getReaders('**Developer@3f9a1c2e:** go'), ['Developer@3f9a1c2e', 'Claude@3f9a1c2e']);
   assert.deepEqual(Message.getReaders('hello\nClaude@1a2b3c4d, Developer@3f9a1c2e: go'), ['Claude@1a2b3c4d', 'Developer@3f9a1c2e', 'Claude@3f9a1c2e']);
   assert.deepEqual(Message.getReaders('ask Developer@3f9a1c2e: about it'), ['Claude@3f9a1c2e']);
+  assert.deepEqual(Message.getReaders('I asked Developer@3f9a1c2e: about it'), ['Claude@3f9a1c2e']);
 });
 
 test('getReaders leaves out a part of a longer word or of a session UUID, and a person', () => {
