@@ -4910,7 +4910,7 @@ export class Client {
         const until = end?.getTime() ?? 0;
         const muted = !whisper && until > Date.now();
         const shown = Status.getTag({ ...(status && status !== 'available' ? { focusType: status, focusUntil: until } : {}), ...(left ? { left } : {}) }, Date.now(), Time.getServerZone());
-        return { held: !socket || Boolean(left) || muted, id: written[0].id, nudge: product === 'desktop' && !muted, status: shown, to };
+        return { held: !socket || Boolean(left) || muted, id: written[0].id, nudge: product === 'desktop' && !left && !muted, status: shown, to };
       });
     } finally {
       await sql.end({ timeout: 5 });
