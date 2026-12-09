@@ -48,7 +48,7 @@ insert into observation (type, parent, label, ord, body) values
   ('payload', 'reminder', 'restricted', 1, 'Ask your collaborator about it'),
   ('payload', 'reminder', 'whisper_desktop', 0, 'A whisper does not wake a Desktop agent'),
   ('payload', 'reminder', 'whisper_desktop', 1, 'List triggers, with `RemoteTrigger list` or `list_triggers`'),
-  ('payload', 'reminder', 'whisper_desktop', 2, 'Find `Session {{metric.agent}}: Slack Updates`, the enabled one'),
+  ('payload', 'reminder', 'whisper_desktop', 2, 'Find `Session {{metric.agent}}: Slack Updates`, the enabled one or the newest that ran'),
   ('payload', 'reminder', 'whisper_desktop', 3, 'Run it with no text if it cannot wait, with `RemoteTrigger run` or `fire_trigger`'),
   ('payload', 'reminder', 'whisper_desktop', 4, 'Ask your collaborator, if your host refuses'),
   ('instruction', 'whisper', 'code', 0, 'A `held` whisper waits for `get_notifications`'),
