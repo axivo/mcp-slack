@@ -274,6 +274,41 @@ export class Inbox {
   }
 
   /**
+   * Lists what a push points at, one line for each thread with news
+   *
+   * A thread that names the agent comes first. A thread already pointed at is
+   * left out until a newer post arrives, and so is every thread that does not
+   * name the agent when only a post that names it gets through.
+   *
+   * @private
+   * @param {Notification[]} news - Threads with news
+   * @param {string} reach - Whose posts get through, `all` or `named`
+   * @returns {{ keys: string[]; lines: string[]; marks: Map<string, string>; unnamed: boolean }} Threads, lines, their latest marks, and whether a thread is open to everyone
+   */
+  private getPushLines(news: Notification[], reach: string) {
+    const keys: string[] = [];
+    const lines: string[] = [];
+    const marks = new Map<string, string>();
+    let unnamed = false;
+    for (const entry of [...news.filter((item) => item.addressed), ...news.filter((item) => !item.addressed)]) {
+      const key = entry.thread_ts ? `${entry.channel_id}:${entry.thread_ts}` : entry.channel_id;
+      const known = /^[A-Z0-9]+$/.test(entry.channel_id) && [entry.thread_ts ?? entry.since, entry.since].every((ts) => /^\d+\.\d+$/.test(ts));
+      if (reach === 'named' && !entry.addressed) {
+        continue;
+      }
+      const pointed = this.pushed.get(key);
+      if ((pointed && !Time.isNewer(entry.latestTs, pointed)) || !known) {
+        continue;
+      }
+      keys.push(key);
+      marks.set(key, entry.latestTs);
+      lines.push(Inbox.getPushLine(entry));
+      unnamed = unnamed || entry.open === true;
+    }
+    return { keys, lines, marks, unnamed };
+  }
+
+  /**
    * Reads the unread events that count for an agent
    *
    * A row is input like any other, one of the wrong shape or ahead of now is
@@ -382,23 +417,7 @@ export class Inbox {
     const reach = (state.focusUntil ?? 0) > Date.now() ? (Status.get(state.focusType) ?? Status.get('rest'))?.reach ?? 'none' : 'all';
     const quiet = (state.interval ?? this.intervalMs) - (Date.now() - Math.max(this.lastPush, state.quietFrom ?? 0));
     if (!state.left) {
-      try {
-        if (!state.muted) {
-          await this.pushWhispers(socketPath, this.sessionId);
-        }
-        if (reach !== 'none') {
-          await this.pushAlarms(socketPath, this.sessionId);
-        }
-        if (this.whisperFailed) {
-          this.whisperFailed = false;
-          console.error('Whispers and alarms are read again');
-        }
-      } catch (error) {
-        if (!this.whisperFailed) {
-          this.whisperFailed = true;
-          console.error('Whispers and alarms skipped, the news goes on:', error instanceof Error ? error.message : error);
-        }
-      }
+      await this.pushPrivate(socketPath, this.sessionId, state, reach);
     }
     if (state.left || reach === 'none') {
       return;
@@ -407,26 +426,7 @@ export class Inbox {
       this.wake(quiet);
       return;
     }
-    const keys: string[] = [];
-    const lines: string[] = [];
-    const marks = new Map<string, string>();
-    const news = await this.getNews(agent, state);
-    let unnamed = false;
-    for (const entry of [...news.filter((item) => item.addressed), ...news.filter((item) => !item.addressed)]) {
-      const key = entry.thread_ts ? `${entry.channel_id}:${entry.thread_ts}` : entry.channel_id;
-      const known = /^[A-Z0-9]+$/.test(entry.channel_id) && [entry.thread_ts ?? entry.since, entry.since].every((ts) => /^\d+\.\d+$/.test(ts));
-      if (reach === 'named' && !entry.addressed) {
-        continue;
-      }
-      const pointed = this.pushed.get(key);
-      if ((pointed && !Time.isNewer(entry.latestTs, pointed)) || !known) {
-        continue;
-      }
-      keys.push(key);
-      marks.set(key, entry.latestTs);
-      lines.push(Inbox.getPushLine(entry));
-      unnamed = unnamed || entry.open === true;
-    }
+    const { keys, lines, marks, unnamed } = this.getPushLines(await this.getNews(agent, state), reach);
     if (keys.length === 0) {
       return;
     }
@@ -477,6 +477,40 @@ export class Inbox {
     for (const row of await this.store.claimAlarms(sessionId, Inbox.maxWhispers)) {
       const envelope = Message.getEnvelope(socketPath, Calendar.getBody(row.note, row.late, row.rings), row.id, { name: 'Calendar' });
       this.writeOwed(socketPath, envelope, `alarm:${row.id}`, 'Alarm', () => this.store.releaseAlarms([row.id]));
+    }
+  }
+
+  /**
+   * Writes the whispers and alarms waiting for the agent to the session socket
+   *
+   * A whisper is held back from a muted agent and an alarm from one whose
+   * status lets nothing through. A failure is logged once, and the news goes
+   * on, and the log says when the reads work again.
+   *
+   * @private
+   * @param {string} socketPath - Inbox socket of the session
+   * @param {string} sessionId - Session UUID of the agent
+   * @param {AgentState} state - State of the agent
+   * @param {string} reach - Whose posts get through
+   * @returns {Promise<void>}
+   */
+  private async pushPrivate(socketPath: string, sessionId: string, state: AgentState, reach: string): Promise<void> {
+    try {
+      if (!state.muted) {
+        await this.pushWhispers(socketPath, sessionId);
+      }
+      if (reach !== 'none') {
+        await this.pushAlarms(socketPath, sessionId);
+      }
+      if (this.whisperFailed) {
+        this.whisperFailed = false;
+        console.error('Whispers and alarms are read again');
+      }
+    } catch (error) {
+      if (!this.whisperFailed) {
+        this.whisperFailed = true;
+        console.error('Whispers and alarms skipped, the news goes on:', error instanceof Error ? error.message : error);
+      }
     }
   }
 
