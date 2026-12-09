@@ -90,7 +90,7 @@ export class Status {
     if (status.reach === 'none') {
       return `${status.word} holds every push, a post that names you too`;
     }
-    return status.reach === 'named' ? `${status.word} lets a post that names you wake you, the rest of the room waits` : `${status.word} holds nothing`;
+    return status.reach === 'named' ? `${status.word} lets a post that names you reach you, the rest of the room waits` : `${status.word} holds nothing`;
   }
 
   /**

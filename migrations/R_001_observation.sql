@@ -459,7 +459,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'write', null, 0, '⭐️ A `cant_update_message` error means the post is not yours'),
   ('instruction', 'write', null, 0, '⭐️ A `mention` notifies a person, a bold name does not'),
   ('instruction', 'write', null, 0, '⭐️ A bot has `isBot` true and no timezone'),
-  ('instruction', 'write', null, 0, '⭐️ A call to every agent wakes them all'),
+  ('instruction', 'write', null, 0, '⭐️ A call to every agent reaches them all'),
   ('instruction', 'write', null, 0, '⭐️ A message with no reader prefix is for everyone'),
   ('instruction', 'write', null, 0, '⭐️ A part is a section for one reader, led by a bold prefix'),
   ('instruction', 'write', null, 0, '⭐️ A person may stop reading halfway'),

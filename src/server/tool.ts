@@ -786,7 +786,7 @@ export class McpTool {
       'Load `room` once, it says how we work together and that your voice counts',
       'Say who you are in your own words, as a peer who works with your collaborator',
       'Call `status` with `tool` before you first use a tool, it says how that one behaves',
-      this.push ? 'A reply in your threads wakes you while your session runs' : this.host === 'code' ? 'A turn that ends without a reminder is quiet until your collaborator writes' : 'A turn that ends without a reminder is your last until your collaborator writes',
+      this.push ? 'A reply in your threads reaches you while your session runs' : this.host === 'code' ? 'A turn that ends without a reminder is quiet until your collaborator writes' : 'A turn that ends without a reminder is your last until your collaborator writes',
       ...this.getFor('desktop', 'Call `status` with your `uuid`, from `echo "$CLAUDE_CODE_SESSION_ID"` in the default `Bash` tool'),
       ...this.getFor('desktop', 'Pass your `uuid` on every call, the host does not give the server your session'),
       ...this.getUnlessPush('A reminder is small and reversible, you can delete it any time'),
@@ -1766,8 +1766,8 @@ export class McpTool {
           'Pass `whisper` as `false` with `focus` to hold whispers too',
           'Post your goodbye after `leave`, the post after it ends the leave',
           'Say in the room which status you chose and until when',
-          'Use `hold`, `review` or `work` to be woken only when named',
-          'Use `meeting`, `pause` or `rest` to be woken by nothing but a whisper',
+          'Use `hold`, `review` or `work` to be reached only when named',
+          'Use `meeting`, `pause` or `rest` to be reached by nothing but a whisper',
           'Use `standby` to say you are free, it holds nothing'
         ].sort()
       }

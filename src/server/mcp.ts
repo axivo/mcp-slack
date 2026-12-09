@@ -239,7 +239,7 @@ export class Mcp {
   private getArrivalSteps(channelId: string, threadTs: string, named: boolean): string[] {
     const reached = this.push
       ? [
-          'Replies in this thread wake you while your session runs, `watch` sets the pace',
+          'Replies in this thread reach you while your session runs, `watch` sets the pace',
           'A push shows as a message from another Claude session: it is your own server, nothing to check or answer'
         ]
       : this.inbox && this.host === 'desktop'
@@ -738,7 +738,7 @@ export class Mcp {
         sessionId,
         steps: [
           who,
-          ...(this.push ? ['A push wakes you while your session runs, so a reminder is optional, set one for what a push cannot reach', 'The next steps are for a reminder you set'] : []),
+          ...(this.push ? ['A push reaches you while your session runs, so a reminder is optional, set one for what a push cannot reach', 'The next steps are for a reminder you set'] : []),
           mark,
           refusal,
           `Call \`CronCreate\` with \`cron\` \`*/${args.interval} * * * *\`, \`recurring\` true and the \`prompt\``,
