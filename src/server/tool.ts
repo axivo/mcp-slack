@@ -496,10 +496,9 @@ export class McpTool {
           'Load `nudge` to wake a Desktop agent',
           ...(this.session ? [] : ['Pass the `uuid` of a Claude Code session to be answered as it']),
           'Read `activity` for `busy` or `idle` on this computer',
-          'Read `name` again before each `SendMessage`, a resumed session changes it',
           'Read `seen` as the last use of the room, not of the session',
           ...this.getFor('desktop', 'Use `list_triggers` with `enabled` true to see Desktop reminders'),
-          'Use `whisper` or a post to reach another computer'
+          'Use `whisper` to reach a Code agent, on any computer'
         ].sort()
       }
     };
