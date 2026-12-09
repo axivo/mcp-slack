@@ -84,7 +84,6 @@ export class Mcp {
   private procedures: ProcedureRow[] | undefined;
   private chatShown: Map<string, number> = new Map();
   private postShown: Map<string, number> = new Map();
-  private asleepShown: Set<string> = new Set();
   private push: boolean;
   private reactions: Awaited<ReturnType<Client['getReactions']>> = [];
   private rowFailed = false;
@@ -467,37 +466,6 @@ export class Mcp {
   }
 
   /**
-   * Says how to wake a Claude Desktop agent a post just named
-   *
-   * It is said once for each agent named, by the process, and never refuses,
-   * the post is out already.
-   *
-   * @private
-   * @param {string} text - Text of the post
-   * @param {string} [author] - Reader prefix of who posted
-   * @param {string} [uuid] - Session UUID the caller passed
-   * @returns {Promise<{ reminder?: Reminder }>} Reminder, none when nobody named can be nudged
-   */
-  private async getAsleepReminder(text: string, author?: string, uuid?: string): Promise<{ reminder?: Reminder }> {
-    if (!author?.startsWith('Claude@')) {
-      return {};
-    }
-    const sessionId = this.getSessionId(uuid) ?? author;
-    const named = Message.getReaders(text).filter((reader) => reader.startsWith('Claude@') && reader !== author).map((reader) => reader.slice(-8));
-    try {
-      const agent = (await this.client.getAsleep(named)).find((short) => !this.asleepShown.has(`${sessionId} ${short}`));
-      if (!agent) {
-        return {};
-      }
-      this.asleepShown.add(`${sessionId} ${agent}`);
-      return { reminder: await this.getReminderOf('desktop_asleep', { agent }) };
-    } catch (error) {
-      console.error('Agents named not read:', error instanceof Error ? error.message : error);
-      return {};
-    }
-  }
-
-  /**
    * Notes that a post just sent is long, so the next one can be shorter
    *
    * It never refuses, the post is out already.
@@ -592,8 +560,7 @@ export class Mcp {
   /**
    * Gets the one reminder a post carries
    *
-   * A post that names a Claude Desktop agent says how to wake them. A long
-   * post is nudged. Any other of an agent says, the first
+   * A long post is nudged. Any other of an agent says, the first
    * `chatReminders` times of this process, that its chat needs no repeat of
    * what the room holds. A subagent has no chat of its own with a
    * collaborator, so it is told nothing.
@@ -605,10 +572,6 @@ export class Mcp {
    * @returns {Promise<{ reminder?: Reminder }>} Field for the result, none for most posts
    */
   private async getPostReminder(text: string, author?: string, uuid?: string): Promise<{ reminder?: Reminder }> {
-    const asleep = await this.getAsleepReminder(text, author, uuid);
-    if (asleep.reminder) {
-      return asleep;
-    }
     const long = await this.getLongReminder(text);
     if (long.reminder || !author?.startsWith('Claude@')) {
       return long;
@@ -740,7 +703,7 @@ export class Mcp {
     const who = `Your session UUID is \`${sessionId}\`, your posts go out as \`${identity.name}\`, and a part for you starts with \`${identity.prefix}\``;
     const subagent = 'Subagent: you set no reminder, this prompt is for the agent, wait with a background `sleep`';
     const refusal = 'A refused step sets and loses nothing, say it in the room and read by hand meanwhile';
-    const nudge = 'When a post for a Claude Desktop agent cannot wait, nudge them, `load` with `nudge` says how';
+    const nudge = 'When something for a Claude Desktop agent cannot wait, `whisper` it and nudge them, `load` with `whisper` says how';
     const more = 'A `hasMore` of true means more messages wait, read on from the new `latestTs` before you answer.';
     const count = host === 'desktop' ? ` and your \`uuid\` \`${sessionId}\`, so the read counts as read` : '';
     const where = threads.length > 0
@@ -1948,7 +1911,7 @@ export class Mcp {
       throw new TypeError(`Your session UUID is not known, ${this.getIdentitySteps('whisper').join(', ')}`);
     }
     const result = await this.client.setWhisper(sessionId, args.to, args.text);
-    const reminder = result.nudge ? await this.getReminderOf('desktop_asleep', { agent: result.to }) : undefined;
+    const reminder = result.nudge ? await this.getReminderOf('whisper_desktop', { agent: result.to }) : undefined;
     return this.structured({ held: result.held, id: result.id, ...(reminder ? { reminder } : {}), state: 'stored' as const, status: result.status, to: result.to });
   }
 

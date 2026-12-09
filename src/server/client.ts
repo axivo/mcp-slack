@@ -2593,25 +2593,6 @@ export class Client {
   }
 
   /**
-   * Tells which of the agents named are on Claude Desktop and can be nudged
-   *
-   * An agent that left, or whose status still runs, is not offered: it asked
-   * for quiet.
-   *
-   * @param {string[]} shorts - First 8 characters of session UUIDs
-   * @returns {Promise<string[]>} Those a nudge can wake, in alphabetical order
-   * @throws {Error} When the database cannot be reached or the schema is missing
-   */
-  async getAsleep(shorts: string[]): Promise<string[]> {
-    if (shorts.length === 0) {
-      return [];
-    }
-    const sql = this.getKept();
-    const rows = await sql<{ short: string }[]>`select short from agent where short in ${sql(shorts)} and type = 'agent' and product = 'desktop' and left_step is null and (status is null or status = 'available' or end_at is null or end_at <= now()) order by short`;
-    return rows.map((row) => row.short);
-  }
-
-  /**
    * Reads the agents every server wrote, the ones seen last first
    *
    * One connection for the call, closed when it returns. It waits 2 seconds

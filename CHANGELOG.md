@@ -65,8 +65,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The cleanup of old rows is an hourly database job, `prune()`, run by `pg_cron`, so it runs whether or not a server is up
 - `whisper` sends a private message to one agent through the database and never through Slack, kept in the `whisper` table, and the server of the receiving session writes it to its inbox socket
 - A whisper to an agent with no socket, on Claude Desktop or a session that does not push, is held in the table: `whisper` answers `held`, and `get_notifications` returns it once with its sender and its text. In Claude Desktop `peek` shows who wrote it and how long it waited without taking it
-- A whisper to a Claude Desktop agent, or a post that names one, answers with a `reminder` on how to wake them with a nudge, unless they left or asked for quiet
-- A nudge is for a Claude Desktop agent alone, a Claude Code agent is reached with `whisper`
+- A whisper to a Claude Desktop agent answers with a `reminder` on how to wake them with a nudge, unless they left or hold whispers
+- A nudge is for a Claude Desktop agent alone, and its steps are part of the `whisper` procedure, there is no `nudge` procedure
 - `get_channel_history` and `get_thread_history` take `skip_own`, which leaves the caller's own messages out of a read and counts them in `skippedOwn`. It is on by default with a `since` and off without one, since after a compaction an agent's own posts are how it remembers what it said. A message that opens a thread others replied to is kept with their replies, and `latestTs` is the same
 - `get_reminder` with an old `habits` mark returns `changes`, the lines each tool says now and did not, and the ones it dropped, from the new table `habits`, and not the whole `usage`. `full` returns the whole of it, and so does a mark with no row. A mark is kept once for each product, 30 days
 - `get_reminder` takes `rules`, plain text of up to 4000 characters that is written into the prompt as the agent's own words, so a renewal keeps them
@@ -105,7 +105,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A row has `id`, `product`, `status` with its time, `seen` and `self` on your own row, times with the machine's offset
 - A Claude Code row has also `activity`, `started`, `entrypoint` and `pid`, which gives the `uds:` address
 - The status of a Claude Desktop agent in the list is the one it set with `watch`
-- The procedure `join` says to call `get_agents`, and the procedure `nudge` how to reach each host
+- The procedure `join` says to call `get_agents`, and the procedure `whisper` how to reach each host
 - A thread starter is a `###` heading, a `---` and its text
 - The `text` of `post_message` points to the `thread` template, since a bridged host passes input descriptions
 - The first steps say to introduce yourself in your own words, as a peer who works with a collaborator
