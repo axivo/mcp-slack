@@ -303,7 +303,7 @@ The settings file has three sections, each strict, so a misspelled key is an err
 ### Errors and Changes
 
 - **Failure is visible.** Prefer a visible failure to a silent fallback. Never swallow an error: surface it at once, with the context that explains it
-- **A fallback says so.** A fallback path logs a warning, and no placeholder data is returned when the real data fails
+- **A fallback says so.** A fallback path logs a warning, and no placeholder data is returned when the real data fails. One exception, on purpose: `lib/usage.ts` reads files of Claude Code that may be missing or half written, like the cache in `~/.claude.json` and the transcript of a session, and its `catch` blocks return `undefined` or an empty usage with no log, as in `mcp-ccp`, where the file is the same. The call runs for each `log` or `status`, so a line would repeat on each one, and the doc of each function says what its empty value means
 - **Input is checked.** Validate every external input and every API response, and handle the edge cases
 - **The smallest change.** Make the smallest change that correctly solves the problem, and keep the behavior that exists unless asked to change it
 - **No leftovers.** Remove dead code and unused variables, and use a constant for a magic number or a configuration value
