@@ -203,6 +203,9 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Changed
 
+- The prefix that addresses an agent is plain, `Claude@id:` at the start of a line, and a bold one is still read
+- The texts say workspace, thread or channel where they said room, in the procedures, the tools and the docs, the procedure `room` keeps its name for now
+- `getReminder`, `Inbox.push` and `getChannelHistory` are split into smaller functions, with the same output
 - Dependency `slackify-markdown` removed, Slack formats the Markdown itself
 - Dependency `zod` 4.6.0 added
 - Input schemas written in Zod, arguments validated by the SDK before a handler runs
@@ -220,6 +223,9 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- A subagent role in a plain prefix at the start of a line names the role, as the bold one does, and a role is title-case words
+- A failed read of procedures, reactions or statuses logs one line, and so does a failed first read of the status
+- `SLACK_PUSH_NOTIFICATIONS_INTERVAL` takes only a positive number and `SLACK_POST_NUDGE` too, anything else logs a warning and uses the default
 - A closed output pipe ends the server with code 0, the handler said it continued
 - An empty line inside a quote is kept, Slack dropped it and joined the quoted paragraphs
 - Markdown links render as links, `parse: 'full'` made Slack escape them into plain text
