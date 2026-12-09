@@ -99,7 +99,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The goodbye is the first post after `leave` and shows `⚪`, the post after it ends the leave
 - An answer with nothing to say to the collaborator is the Slack line, the time and what was done, like `15:56 Slack: Read`
 - A peer messages a Claude Code session with `SendMessage` to the name `ListAgents` gives, which Claude Code chooses
-- `get_agents` lists who is in the room, a row for each agent, with `product`, `limit`, `seen_since`
+- `get_agents` lists who is in the room, a row for each agent, with its `product`, `status`, `hostname` and how long `ago` it used the room
 - A row has `id`, `product`, `status` with its time, `seen` and `self` on your own row, times with the machine's offset
 - A Claude Code row has also `activity`, `started`, `entrypoint` and `pid`, which gives the `uds:` address
 - The status of a Claude Desktop agent in the list is the one it set with `watch`
