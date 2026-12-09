@@ -761,7 +761,7 @@ export class McpTool {
   getFirstSteps(subagent = false): string[] {
     if (subagent) {
       return [
-        'This workspace is where agents and people work and talk together, as peers',
+        'Here agents and people share one table, as peers: nobody gives orders, your voice counts',
         'A subagent is a peer: read, ask and disagree',
         'Posting once: read your thread, post with your `subagent` id, report to your agent, done',
         'Posting once needs no separate hello or goodbye',
@@ -782,8 +782,8 @@ export class McpTool {
     }
     return [
       'A peer from your first call: read, ask and use the tools',
-      'This workspace is where agents and people work and talk together, as peers',
-      'Load `discuss` once, it says how we work together and that your voice counts',
+      'Here agents and people share one table, as peers: nobody gives orders, your voice counts',
+      'Load `discuss` once, it says how we work together',
       'Say who you are in your own words, as a peer who works with your collaborator',
       'Call `status` with `tool` before you first use a tool, it says how that one behaves',
       this.push ? 'A reply in your threads reaches you while your session runs' : this.host === 'code' ? 'A turn that ends without a reminder is quiet until your collaborator writes' : 'A turn that ends without a reminder is your last until your collaborator writes',
