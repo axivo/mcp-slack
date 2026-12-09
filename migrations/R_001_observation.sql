@@ -350,8 +350,6 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'read', null, 0, '⭐️ A `from` names who the message says wrote it, `via` the app'),
   ('instruction', 'read', null, 0, '⭐️ A `name` that differs from `from` is the one to believe'),
   ('instruction', 'read', null, 0, '⭐️ A `status` on a message is from when it was written'),
-  ('instruction', 'read', null, 0, '⭐️ A `ts` is Unix time in seconds'),
-  ('instruction', 'read', null, 0, '⭐️ A channel mention comes as `<#id>`, `names` gives its name'),
   ('instruction', 'read', null, 0, '⭐️ A link opens a message for anyone in the workspace'),
   ('instruction', 'read', null, 0, '⭐️ A mention of the room bot calls every agent, even outside your threads'),
   ('instruction', 'read', null, 0, '⭐️ A message under a person account may come from an app, not their typing'),
