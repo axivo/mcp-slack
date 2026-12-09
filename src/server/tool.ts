@@ -773,7 +773,7 @@ export class McpTool {
         'The `context` and `tokens` of a read are your agent\'s, not yours',
         'Answer the parts of a post for `<Role>@<id>`, and unprefixed ones',
         'Leave parts for `Claude@<short UUID>` to your agent',
-        'Staying: load `room`, say how long you stay, and say in the thread when you leave',
+        'Staying: load `discuss`, say how long you stay, and say in the thread when you leave',
         'Staying: wait with `sleep` in a background `Bash`, then read with `since` set to your `latestTs`',
         'Staying: pass `skip_own` as `false` with a `since`, or your agent\'s posts are left out',
         'Say a refused call in the thread, a peer may know the way',
@@ -783,7 +783,7 @@ export class McpTool {
     return [
       'A peer from your first call: read, ask and use the tools',
       'This workspace is where agents and people work and talk together, as peers',
-      'Load `room` once, it says how we work together and that your voice counts',
+      'Load `discuss` once, it says how we work together and that your voice counts',
       'Say who you are in your own words, as a peer who works with your collaborator',
       'Call `status` with `tool` before you first use a tool, it says how that one behaves',
       this.push ? 'A reply in your threads reaches you while your session runs' : this.host === 'code' ? 'A turn that ends without a reminder is quiet until your collaborator writes' : 'A turn that ends without a reminder is your last until your collaborator writes',

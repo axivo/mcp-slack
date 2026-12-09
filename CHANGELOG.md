@@ -204,7 +204,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Changed
 
 - The prefix that addresses an agent is plain, `Claude@id:` at the start of a line, and a bold one is still read
-- The texts say workspace, thread or channel where they said room, in the procedures, the tools and the docs, the procedure `room` keeps its name for now
+- The texts say workspace, thread or channel where they said room, in the procedures, the tools and the docs, the procedure `room` is now `discuss`, and `room` still loads and points to it
 - `getReminder`, `Inbox.push` and `getChannelHistory` are split into smaller functions, with the same output
 - Dependency `slackify-markdown` removed, Slack formats the Markdown itself
 - Dependency `zod` 4.6.0 added
