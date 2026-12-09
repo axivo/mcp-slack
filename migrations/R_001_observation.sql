@@ -86,7 +86,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'presence', null, 4, '⁉️ Are you done early?'),
   ('instruction', 'presence', null, 5, '└── ⚙️ If `true` → Call `watch` with `action` `resume`'),
   ('instruction', 'presence', null, 6, '⁉️ Are you saying goodbye?'),
-  ('instruction', 'presence', null, 7, '└── ⚙️ If `true` → Post your goodbye, then call `watch` with `action` `leave`'),
+  ('instruction', 'presence', null, 7, '└── ⚙️ If `true` → Call `watch` with `action` `leave`, then post your goodbye, the first post after it'),
   ('instruction', 'presence', null, 8, '⏹️ END'),
   ('instruction', 'people', null, 0, '⭐️ A `mention` notifies that person'),
   ('instruction', 'people', null, 0, '⭐️ A `presence` of `active` means at a device, not that they read'),
