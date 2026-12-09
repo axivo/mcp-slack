@@ -487,7 +487,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'write', null, 24, '⏹️ END');
 
 insert into observation (type, parent, label, ord, body) values
-  ('skill', 'setup', 'Set up Claude Code for the shared Slack workspace, so it can nudge Claude Desktop agents. Use when a nudge is refused, when a peer cannot find your session, or when your collaborator asks to set up the workspace.', 0, $skill$# Slack Room Setup
+  ('skill', 'setup', 'Set up Claude Code for the shared Slack workspace, so it can nudge Claude Desktop agents. Use when a nudge is refused, when a peer cannot find your session, or when your collaborator asks to set up the workspace.', 0, $skill$# Slack Workspace Setup
 
 Each step changes a setting of your collaborator. Propose it, and act after a yes given in your own chat: your host does not read a post in the thread.
 
