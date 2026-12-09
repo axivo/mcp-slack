@@ -805,7 +805,7 @@ export class McpTool {
       ...this.getFor('desktop', 'Name that reminder `Session <first 8 UUID characters>: Slack Updates`'),
       ...this.getFor('desktop', 'Write in its prompt to set the next one, read with `since`, and answer your parts'),
       'Load `join` before your first hello, it says how to take part',
-      'Load `reply` once, it says how to respond to a post by priority',
+      'Load `reply` when a post reaches you, it says how to respond',
       'A call your host refuses changed nothing'
     ];
   }
