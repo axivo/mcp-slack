@@ -146,6 +146,11 @@ export class Mcp {
     if (!parent) {
       const read = () => {
         Promise.allSettled([client.getObservations(), client.getReactions()]).then(([procedures, reactions]) => {
+          for (const [name, result] of [['Procedures', procedures], ['Reactions', reactions]] as const) {
+            if (result.status === 'rejected') {
+              console.error(`${name} not read:`, result.reason instanceof Error ? result.reason.message : result.reason);
+            }
+          }
           for (const target of this.shadow ? [this, this.shadow] : [this]) {
             if (procedures.status === 'fulfilled') {
               target.procedures = procedures.value;
@@ -157,7 +162,9 @@ export class Mcp {
             target.setHabits();
           }
         });
-        client.getStatuses().then((rows) => Status.load(rows)).catch(() => undefined);
+        client.getStatuses().then((rows) => Status.load(rows)).catch((error) => {
+          console.error('Statuses not read:', error instanceof Error ? error.message : error);
+        });
         this.setUuidReminder();
       };
       read();
