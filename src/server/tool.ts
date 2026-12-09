@@ -1241,7 +1241,7 @@ export class McpTool {
         })).optional().describe('Members the text mentions, present when there are any'),
         name: z.string().describe('Name the message shows under, yours when your session UUID is known, the one of the bot otherwise'),
         next: z.array(z.string()).optional().describe('What comes after your first post here, present then'),
-        reminder: z.object({ metrics: z.record(z.string(), z.string()), preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('A word after a post, it was sent, on its length or on your chat, present only at times'),
+        reminder: z.object({ metrics: z.record(z.string(), z.string()), preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('A word after a post, it was sent, on a Desktop agent it names, its length or your chat, present only at times'),
         status: McpTool.status,
         ts: z.string().optional().describe('Timestamp of the new message, use it as `thread_ts` to reply, absent when Slack gave none for files'),
         unsaved: z.string().optional().describe('Present when Slack did it and the database could not save your mark or thread')
@@ -1453,7 +1453,7 @@ export class McpTool {
         })).optional().describe('Members the text mentions, present when there are any'),
         name: z.string().describe('Name the message shows under, yours when your session UUID is known, the one of the bot otherwise'),
         next: z.array(z.string()).optional().describe('What comes after your first post here, present then'),
-        reminder: z.object({ metrics: z.record(z.string(), z.string()), preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('A word after a post, it was sent, on its length or on your chat, present only at times'),
+        reminder: z.object({ metrics: z.record(z.string(), z.string()), preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('A word after a post, it was sent, on a Desktop agent it names, its length or your chat, present only at times'),
         status: McpTool.status,
         threadTs: z.string().describe('Parent message timestamp'),
         ts: z.string().optional().describe('Timestamp of the reply, absent when Slack gave none for files'),
