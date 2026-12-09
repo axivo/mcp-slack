@@ -97,6 +97,7 @@ export class Mcp {
   private loaded = false;
   private machineId: string | undefined;
   private nudge: number;
+  private sentUsage = new Map<string, { context: number; limit: string }>();
   private procedures: ProcedureRow[] | undefined;
   private chatShown: Map<string, number> = new Map();
   private postShown: Map<string, number> = new Map();
@@ -139,6 +140,8 @@ export class Mcp {
   private static readonly rowMs = 30000;
   private static readonly sampleUuid = '00000000-0000-4000-8000-000000000000';
   private static readonly threadReplies = 20;
+  private static readonly usageAlert = 80;
+  private static readonly usageStep = 5;
   private static readonly uuidPattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
   /**
@@ -1056,6 +1059,8 @@ export class Mcp {
    * Both come from files Claude Code writes, found by the session UUID, which
    * an agent of either host has. The context usage is left out when the
    * transcript of the session is not found, the limits when none are cached.
+   * A read repeats neither: the limits come again only when they changed, and the
+   * context when it moved 5 points since the last time, or from 80 on.
    *
    * @private
    * @param {string} [uuid] - Session UUID of the caller, the session of the server by default
@@ -1070,7 +1075,11 @@ export class Mcp {
     const usage = transcript ? Usage.getContext(transcript, this.client.getContextWindow()) : undefined;
     await Usage.refresh();
     const limit = Usage.getLimit(Time.getServerZone());
-    return { ...(usage ? { context: usage.context } : {}), ...(limit.windows.length > 0 ? { limit } : {}), ...(usage ? { tokens: usage.tokens } : {}) };
+    const last = this.sentUsage.get(sessionId);
+    const showLimit = limit.windows.length > 0 && JSON.stringify(limit) !== last?.limit;
+    const showContext = usage !== undefined && (!last || Math.abs(usage.context - last.context) >= Mcp.usageStep || usage.context >= Mcp.usageAlert);
+    this.sentUsage.set(sessionId, { context: showContext && usage ? usage.context : last?.context ?? 0, limit: showLimit ? JSON.stringify(limit) : last?.limit ?? '' });
+    return { ...(showContext && usage ? { context: usage.context } : {}), ...(showLimit ? { limit } : {}), ...(showContext && usage ? { tokens: usage.tokens } : {}) };
   }
 
   /**
