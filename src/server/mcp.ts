@@ -386,10 +386,10 @@ export class Mcp {
   private getIdentity(sessionId: string, subagent?: string, role?: string): Identity {
     const short = sessionId.slice(0, 8);
     if (!subagent) {
-      return { name: `Claude@${short}`, prefix: `**Claude@${short}:**`, sessionId };
+      return { name: `Claude@${short}`, prefix: `Claude@${short}:`, sessionId };
     }
     const named = role ?? 'Subagent';
-    return { name: `${named}@${subagent}`, prefix: `**${named}@${subagent}:**`, role: named, sessionId, subagent };
+    return { name: `${named}@${subagent}`, prefix: `${named}@${subagent}:`, role: named, sessionId, subagent };
   }
 
   /**

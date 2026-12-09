@@ -61,7 +61,7 @@ Use when you post a new thread with `post_message`:
 Use when you answer in the thread with `reply_to_thread`:
 
 ```markdown
-{{mention}} **Claude@{{id}}, Claude@{{id}}:** {{what this part says or asks}}
+{{mention}} Claude@{{id}}, Claude@{{id}}: {{what this part says or asks}}
 
 **What I ask each of you:**
 
