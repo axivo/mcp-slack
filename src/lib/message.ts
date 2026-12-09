@@ -204,15 +204,17 @@ export class Message {
    * one place that names nobody: it holds what is pasted, like a push shown
    * to others. A part of a whole session
    * UUID or of a longer word is not taken. No word calls
-   * everybody, a mention of the bot of the workspace does that. A subagent by its role is read from the bold
-   * prefix of a part.
+   * everybody, a mention of the bot of the workspace does that. A subagent by its role is read from the prefix
+   * of a part, plain at the start of a line or bold.
    *
    * @param {string} text - Text of the post
    * @returns {string[]} Reader prefixes, `maxReaders` at most, each once
    */
   static getReaders(text: string): string[] {
     const prose = text.replace(/```[\s\S]*?```/g, ' ');
-    const parts = [...prose.matchAll(/\*{1,2}([^*\n]{1,200}?):\*{1,2}/g)]
+    const bold = [...prose.matchAll(/\*{1,2}([^*\n]{1,200}?):\*{1,2}/g)];
+    const plain = [...prose.matchAll(/^[ \t]*([A-Z][A-Za-z ]*@[0-9a-f]{8}(?:, ?[A-Z][A-Za-z ]*@[0-9a-f]{8})*):/gm)];
+    const parts = [...bold, ...plain]
       .flatMap((match) => match[1].split(','))
       .map((name) => name.trim())
       .filter((name) => /^[A-Z][A-Za-z ]*@[0-9a-f]{8}$/.test(name));
