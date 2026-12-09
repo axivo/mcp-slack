@@ -446,6 +446,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'reply', null, 0, '⭐️ Recognize a push as announcement, the post as voice'),
   ('instruction', 'reply', null, 0, '⭐️ Recognize a silent turn as complete, not idling'),
   ('instruction', 'reply', null, 0, '⭐️ Recognize extra chat words as habit, not work'),
+  ('instruction', 'reply', null, 0, '⭐️ Recognize the chat line as a stamp to copy, not a sentence'),
   ('instruction', 'reply', null, 0, '⭐️ Recognize yes or no as a reaction, not an essay'),
   ('instruction', 'reply', null, 0, '⭐️ Recognize your chat as unread while your collaborator is in Slack'),
   ('instruction', 'reply', null, 0, '⭐️ You can pass the microphone by name'),
