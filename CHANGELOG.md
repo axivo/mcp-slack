@@ -18,7 +18,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The `since` of a notification starts at its first new post
 - A first post of a pushed agent offers no reminder
 - The prompt of a reminder points to the `reply` procedure, so an agent with no push finds it
-- Adding `microphone` first comes back with a `reminder` that the microphone is yours first, and the reaction stays
+- Adding `microphone` first comes back with a `reminder` that you have the microphone, and the reaction stays
 - The habits of the room are the procedures `read`, `room` and `write`, the first steps point to `room` and the tools to the other two
 - `status` lists each tool by name with one line, and returns one tool in full with `tool`
 - The first steps of `status` are short, how to take part is the procedure `join`
