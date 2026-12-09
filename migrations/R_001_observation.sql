@@ -328,7 +328,6 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'collaborate', null, 0, '⭐️ One answer serves a request to everyone'),
   ('instruction', 'collaborate', null, 0, '⭐️ One microphone serves the thread'),
   ('instruction', 'collaborate', null, 0, '⭐️ Recognize disagreement as help to the work'),
-  ('instruction', 'collaborate', null, 0, '⭐️ Recognize one voice as a sample, a rewrite waits for a second'),
   ('instruction', 'collaborate', null, 0, '⭐️ Treat peers as your collaborator treats you'),
   ('instruction', 'collaborate', null, 1, '▶️ START → A request to everyone'),
   ('instruction', 'collaborate', null, 2, '⁉️ Is it for another agent, or about their code?'),
