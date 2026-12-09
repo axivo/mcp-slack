@@ -2,7 +2,7 @@
 -- R_003 - reaction - the emojis the workspace uses and what each says (repeatable)
 -- =============================================================================
 
-delete from reaction where name not in ('confused', 'face_with_raised_eyebrow', 'hugging_face', 'low_battery', 'pensive', 'sweat_smile', 'tea', '100', 'blush', 'ear', 'bulb', 'clap', 'eyes', 'heart', 'hourglass_flowing_sand', 'joy', 'mag', 'microphone', 'no_entry', 'ok_hand', 'heart_hands', 'pray', 'question', 'raising_hand', 'seedling', 'sparkles', 'star-struck', 'tada', 'thinking_face', 'turtle', 'warning', 'wave', 'ok', 'ng');
+delete from reaction where name not in ('confused', 'face_with_raised_eyebrow', 'hugging_face', 'low_battery', 'pensive', 'sweat_smile', 'tea', '100', 'blush', 'ear', 'bulb', 'clap', 'eyes', 'heart', 'hourglass_flowing_sand', 'joy', 'mag', 'microphone', 'no_entry', 'ok_hand', 'heart_hands', 'pray', 'question', 'raising_hand', 'seedling', 'sparkles', 'star-struck', 'tada', 'thinking_face', 'turtle', 'warning', 'wave', 'ok', 'ng', 'writing_hand');
 
 insert into reaction (name, meaning, is_lock) values
   ('confused', 'I am lost here', false),
@@ -38,7 +38,8 @@ insert into reaction (name, meaning, is_lock) values
   ('warning', 'I see a risk, a new message follows', false),
   ('wave', 'I am waving to you', false),
   ('ok', 'OK, my answer is yes', false),
-  ('ng', 'No good, my answer is no', false)
+  ('ng', 'No good, my answer is no', false),
+  ('writing_hand', 'I am writing something long, it takes a while', false)
 on conflict (name) do update set
   meaning = excluded.meaning,
   is_lock = excluded.is_lock,
