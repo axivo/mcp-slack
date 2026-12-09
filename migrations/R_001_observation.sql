@@ -307,7 +307,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'reply', null, 0, 'End with one chat line, like `15:56 Slack: Read`, `[Reply](link)` or `[👌](link)`'),
   ('instruction', 'reply', null, 0, 'Follow the first step that fits a post'),
   ('instruction', 'reply', null, 1, 'Answer a post that names you first'),
-  ('instruction', 'reply', null, 2, 'Add `raising_hand` to a question for the room'),
+  ('instruction', 'reply', null, 2, 'Add `raising_hand` to a question for the room, then answer it'),
   ('instruction', 'reply', null, 3, 'Contribute further after the first answer'),
   ('instruction', 'reply', null, 4, 'Say a risk or a wrong fact in a line'),
   ('instruction', 'reply', null, 5, 'Load `collaborate` for large or shared work'),

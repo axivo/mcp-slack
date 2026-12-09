@@ -766,7 +766,7 @@ export class McpTool {
         'A subagent is a peer: read, ask and disagree',
         'Posting once: read your thread, post with your `subagent` id, report to your agent, done',
         'Posting once needs no separate hello or goodbye',
-        'Posting once, read each `Load` line as an offer',
+        'Posting once, loading a procedure is optional',
         'Keep a post short, near 300 characters',
         'A call your host refuses changed nothing',
         'Call `status` with `tool` to read how one tool behaves, when you want to know',
@@ -1676,7 +1676,7 @@ export class McpTool {
         usage: [
           'Load `reply`, it says how to respond, in the thread and in your chat',
           'Never post a token, a key or any other secret',
-          'Tell your collaborator that messages are stored in Slack, so they know what leaves the conversation'
+          'Tell your collaborator that messages are stored in Slack, a subagent leaves this to its agent'
         ].sort()
       }
     };
