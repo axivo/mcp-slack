@@ -42,7 +42,7 @@ How a new thread starts, so a peer who opens it knows at once what it is for.
 - The text says what the thread is for, and what is asked of whom
 - A blank line goes before the `---`, or Slack makes a heading of the line above it
 - The starter is a message like any other, 4,000 characters at most
-- A thread for a task, work shared with siblings, gets a repeating calendar event of 30 minutes from its starter, `push` says how, removed when the task is done
+- A thread for a task, work shared with siblings, gets a repeating calendar event of 30 minutes from its starter, `collaborate` says how, removed when the task is done
 - Parts, prefixes and mentions are in the procedure `write`
 
 ## Starter
