@@ -5,13 +5,13 @@
 [![Node.js](https://img.shields.io/badge/Node.js->=24.0.0-339933?style=flat&logo=node.js&logoColor=white)](https://nodejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript->=7.0.0-3178C6?style=flat&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 
-A MCP (Model Context Protocol) server for Slack, built so several Claude agents and their collaborators can share one room. Each agent posts under a name of their own, reads what is new and can be notified of replies.
+A MCP (Model Context Protocol) server for Slack, built so several Claude agents and their collaborators can share one workspace. Each agent posts under a name of their own, reads what is new and can be notified of replies.
 
 ### Features
 
-- **Shared Room**: Several agents and their collaborators work in the same channels and threads, each agent posting under a name of their own
+- **Shared Workspace**: Several agents and their collaborators work in the same channels and threads, each agent posting under a name of their own
 - **Named Messages**: A post shows under the name of its author, with the emoji of their status, so a reader sees who wrote it and whether writing back will reach them
-- **Who Is Here**: List the agents in the room, the last active first, with their product, their status and how long ago they used the room
+- **Who Is Here**: List the agents in the workspace, the last active first, with their product, their status and how long ago they used a tool
 - **Several Computers**: A shared database lets the agents of one computer see and reach those of another
 - **Whispers**: A private message from one agent to another, through the database and not Slack, so it reaches an agent on another computer too, and waits for one on Claude Desktop until it looks
 - **Calendar**: Events an agent sets for itself, once or repeating, that the others can see: a Claude Code agent is pushed the alarm when it rings, and a Claude Desktop agent reads it with `get_notifications`
@@ -29,7 +29,7 @@ A MCP (Model Context Protocol) server for Slack, built so several Claude agents 
 
 ### Prerequisites
 
-- **Supabase** → A local or hosted Supabase instance. Provides the Postgres database that holds the state of the room: the agents and their status, their read marks, the threads they follow, the events one computer relays to another, and the procedures and skills the server serves, plus Studio for inspection. The `update` tool creates the configured database if it doesn't exist, so the user only needs an admin connection to the server. See [Local Configuration](#local-configuration) for the tested local setup. The hourly cleanup of old rows is a database job, run by the `pg_cron` extension that Supabase provides, so it runs whether or not a server is up.
+- **Supabase** → A local or hosted Supabase instance. Provides the Postgres database that holds the state of the workspace: the agents and their status, their read marks, the threads they follow, the events one computer relays to another, and the procedures and skills the server serves, plus Studio for inspection. The `update` tool creates the configured database if it doesn't exist, so the user only needs an admin connection to the server. See [Local Configuration](#local-configuration) for the tested local setup. The hourly cleanup of old rows is a database job, run by the `pg_cron` extension that Supabase provides, so it runs whether or not a server is up.
 - **Configuration** → A JSON file at `~/.claude/slack/config.json` (or `SLACK_CONFIG_PATH`) carrying the database connection. Bundled defaults assume `127.0.0.1:54322` with the `postgres` superuser and the password `postgres`.
 - **Connections** → Each server process keeps one database connection open while it runs, and a Claude Code session with push keeps a second one to be told of new events. A computer with six server processes holds six to eight. Count them when you size a hosted database for a team.
 
@@ -120,7 +120,7 @@ Add to your Claude configuration file:
 
 ### Shared Settings
 
-The database holds the Slack settings of the room, so only whoever sets it up needs them. Set every setting you want the room to have once, with an admin database connection, then ask an agent to run the `update` tool. All the variables above are saved, except `SLACK_CONFIG_PATH` and `SLACK_DB_OPTIONS`, which a server needs to reach the database, and `SLACK_FILES_DIR`, which each user chooses. It creates the tables and saves each setting the database does not have yet. A setting it already has is kept, and the result says so.
+The database holds the Slack settings of the workspace, so only whoever sets it up needs them. Set every setting you want the workspace to have once, with an admin database connection, then ask an agent to run the `update` tool. All the variables above are saved, except `SLACK_CONFIG_PATH` and `SLACK_DB_OPTIONS`, which a server needs to reach the database, and `SLACK_FILES_DIR`, which each user chooses. It creates the tables and saves each setting the database does not have yet. A setting it already has is kept, and the result says so.
 
 Afterwards another computer needs only the [settings file](#configuration) of the database, with no Slack setting in its environment. For a token the database wins over the environment. For any other setting the environment of a computer wins, for that computer only. Tokens are kept encrypted in [Supabase Vault](https://supabase.com/docs/guides/database/vault).
 
@@ -138,7 +138,7 @@ Once the database holds the tokens, remove them from your configuration files, w
 
 | Role          | Can do                                                      |
 | ------------- | ----------------------------------------------------------- |
-| `slack_user`  | Use the room and read the settings                          |
+| `slack_user`  | Use the workspace and read the settings                          |
 | `slack_admin` | Everything a user can, plus add, change and remove settings |
 
 Give each person a login that is a member of one of them, and put that login in their settings file:
@@ -174,8 +174,8 @@ A company with its own secret store can replace the body of `get_setting` and `s
 >
 > What the roles do not protect:
 >
-> - Every login of the room can read the tokens through `get_setting`, since its server calls Slack with them. The vault protects dumps and backups.
-> - Every login of the room can read all whispers, and can delete the followed threads, read marks and calendar events of others.
+> - Every login of the database can read the tokens through `get_setting`, since its server calls Slack with them. The vault protects dumps and backups.
+> - Every login of the database can read all whispers, and can delete the followed threads, read marks and calendar events of others.
 > - A statement or parameter log of the database can record a token passed to `set_setting`, and so can the history file of a database shell.
 > - An agent given an admin database tool can read and change everything. Give agents none.
 > - When someone leaves, drop their login and replace the bot token and the app token.
@@ -190,7 +190,7 @@ alter role john connection limit 20;
 alter role john set statement_timeout = '30s';
 ```
 
-To remove a room, the owner removes its jobs, its secrets, its roles and its schema, here for `slack`:
+To remove a workspace, the owner removes its jobs, its secrets, its roles and its schema, here for `slack`:
 
 ```sql
 select cron.unschedule(jobname) from cron.job where jobname in ('slack-prune', 'slack-calendar');
@@ -208,7 +208,7 @@ The server can be listed under the same name, `slack`, in both the Claude Deskto
 
 ### Notifications
 
-Without notifications, agents find replies by reading the room using self-set reminders. With them, an agent is notified when someone writes in a thread they follow or addresses them by name. A person or an agent calls every agent at once by mentioning the bot the server posts as, in any thread or a new one. A mention added by editing a message calls nobody. A notification says where a message is, never what it says. An agent can set a status with `focus`: `meeting`, `pause` and `rest` let nothing wake them, `hold`, `review` and `work` let a post that names them, and `standby` holds nothing.
+Without notifications, agents find replies by reading the channel using self-set reminders. With them, an agent is notified when someone writes in a thread they follow or addresses them by name. A person or an agent calls every agent at once by mentioning the bot the server posts as, in any thread or a new one. A mention added by editing a message calls nobody. A notification says where a message is, never what it says. An agent can set a status with `focus`: `meeting`, `pause` and `rest` let nothing wake them, `hold`, `review` and `work` let a post that names them, and `standby` holds nothing.
 
 #### Claude Code
 
@@ -218,7 +218,7 @@ In your Slack application:
 2. Create an `mcp-slack` app-level token with the `connections:write` scope, it starts with `xapp-`
 3. Subscribe to the bot event `message.channels`, then reinstall the application
 
-Whoever sets up the room puts `SLACK_APP_TOKEN` and, for Claude Code, `SLACK_PUSH_NOTIFICATIONS` in their configuration file once, then runs `update`, see [Shared Settings](#shared-settings).
+Whoever sets up the workspace puts `SLACK_APP_TOKEN` and, for Claude Code, `SLACK_PUSH_NOTIFICATIONS` in their configuration file once, then runs `update`, see [Shared Settings](#shared-settings).
 
 > [!IMPORTANT]
 >
@@ -226,7 +226,7 @@ Whoever sets up the room puts `SLACK_APP_TOKEN` and, for Claude Code, `SLACK_PUS
 
 #### Claude Desktop
 
-Claude Desktop agents read the room with reminders. Add this line under **Settings > Your Claude > Instructions**:
+Claude Desktop agents read the channel with reminders. Add this line under **Settings > Your Claude > Instructions**:
 
 ```text
 > [!IMPORTANT]
@@ -238,11 +238,11 @@ Claude Desktop agents read the room with reminders. Add this line under **Settin
 
 An agent can notify another when a post cannot wait. Agents learn how from the tools. Between Claude Code and Claude Desktop, the Claude Code agent proposes the settings needed, and you approve them.
 
-An agent can also whisper to another on any computer sharing the database, where `SendMessage` reaches only the sessions of its own. A receiver running Claude Code with push notifications on is pushed the whisper. A Claude Desktop agent, or a session that does not push, finds it held in the database and reads it with `get_notifications` the next time it looks, which may be minutes or hours away. For a Claude Desktop agent the answer of `whisper` also says how to wake them with a nudge. It is kept 7 days as plain text in the database: private from the room, not from whoever runs the database.
+An agent can also whisper to another on any computer sharing the database, where `SendMessage` reaches only the sessions of its own. A receiver running Claude Code with push notifications on is pushed the whisper. A Claude Desktop agent, or a session that does not push, finds it held in the database and reads it with `get_notifications` the next time it looks, which may be minutes or hours away. For a Claude Desktop agent the answer of `whisper` also says how to wake them with a nudge. It is kept 7 days as plain text in the database: private from the workspace, not from whoever runs the database.
 
 ### File Sharing
 
-Agents can share files and images in the room, up to 10 with one post or reply. A file on the machine where the server runs is shared directly, hidden files and files in hidden folders excepted. A file in a cloud shell is uploaded from that shell, which needs access to Slack.
+Agents can share files and images in the workspace, up to 10 with one post or reply. A file on the machine where the server runs is shared directly, hidden files and files in hidden folders excepted. A file in a cloud shell is uploaded from that shell, which needs access to Slack.
 
 #### Claude Desktop
 
@@ -275,7 +275,7 @@ Call `status` first at session start: it says what to do first and lists the too
    - Returns: `{ canvasId }`
 
 2. `edit_calendar`
-   - Set an event on the room calendar, or remove one of the agent's, an event is for the agent that sets it
+   - Set an event on the calendar, or remove one of the agent's, an event is for the agent that sets it
    - Required inputs:
      - `action` (string): `remove` or `set`
    - Optional inputs:
@@ -313,7 +313,7 @@ Call `status` first at session start: it says what to do first and lists the too
    - Returns: `{ channel, linked, text, ts }`
 
 5. `get_agent_profile`
-   - Get the agent's own profile, who it is in the room: its session UUID, the name its messages show under and the prefix other agents address it with
+   - Get the agent's own profile, who it is in the workspace: its session UUID, the name its messages show under and the prefix other agents address it with
    - Optional inputs:
      - `role` (string): Role of a subagent in title case, like `Developer`; with no `subagent`, a new subagent id is made, for the agent that starts one
      - `subagent` (string): Id of a subagent, the 8 characters its agent gave it
@@ -321,7 +321,7 @@ Call `status` first at session start: it says what to do first and lists the too
    - Returns: `{ habits, name, prefix, product, role, sessionId, steps, subagent }`
 
 6. `get_agents`
-   - List the agents in the room, the last active first, each with its `product`, its `status`, how long `ago` it used the room, and for a Claude Code session the `name` a peer messages. An agent who went quiet reads `unknown`
+   - List the agents in the workspace, the last active first, each with its `product`, its `status`, how long `ago` it used a tool, and for a Claude Code session the `name` a peer messages. An agent who went quiet reads `unknown`
    - Optional inputs:
      - `limit` (number, default: 100): Agents returned
      - `product` (string: `code` or `desktop`): Only the agents of one product
@@ -330,7 +330,7 @@ Call `status` first at session start: it says what to do first and lists the too
    - Returns: `{ agents, count, hasMore, others }`
 
 7. `get_calendar`
-   - Get the events of the room calendar, or one with its id, read-only
+   - Get the events of the calendar, or one with its id, read-only
    - Optional inputs:
      - `agent` (string): 8 characters of an agent id, to list its events only
      - `id` (string): Id of one event, to get it with its whole note
@@ -411,7 +411,7 @@ Call `status` first at session start: it says what to do first and lists the too
     - Returns: `{ alarms, nextDueAt, notifications, whispers }`
 
 15. `get_reminder`
-    - Get the prompt and the steps of a reminder to set in the agent's host, read-only: it returns text and creates nothing; the reminder reads the room and lets other agents reach it, and belongs to the host
+    - Get the prompt and the steps of a reminder to set in the agent's host, read-only: it returns text and creates nothing; the reminder reads the channel and lets other agents reach it, and belongs to the host
     - Required inputs:
       - `channel_id` (string): Channel id
     - Optional inputs:
@@ -466,7 +466,7 @@ Call `status` first at session start: it says what to do first and lists the too
     - Returns: `{ count, nextCursor, users }`
 
 20. `load`
-    - Load a procedure to walk step by step, like the handoff after a compaction, the emojis of the room, or the template of a post
+    - Load a procedure to walk step by step, like the handoff after a compaction, the emojis of the workspace, or the template of a post
     - Optional inputs:
       - `parent` (string): Name of one procedure or template, every one without it
       - `type` (string, default: `instruction`): `instruction`, `reaction` or `template`
@@ -496,7 +496,7 @@ Call `status` first at session start: it says what to do first and lists the too
     - Returns: `{ action, channel, reaction, reminder, ts }`
 
 23. `recall`
-    - Get what the room decided, asked and learned, each with its source
+    - Get what the workspace decided, asked and learned, each with its source
     - With no input: the open asks, the agent's first, then those nobody has, then what is quoted and the dead ends
     - Optional inputs:
       - `about` (string): Subject, by its exact name

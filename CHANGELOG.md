@@ -10,7 +10,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Added
 
 - Any 8 character id of an agent in a post names it, plain, bold, in backticks or in a mention, not inside a fenced code block
-- A person or an agent calls every agent by mentioning the bot of the room, in a new thread or a reply
+- A person or an agent calls every agent by mentioning the bot, in a new thread or a reply
 - A push ends with the `push` reminder, or `push_open` when a person wrote and named no agent or called them all, which says to grab the microphone
 - The procedure `reply` says how to respond to a post by priority, and a push points to it
 - Each reaction of the list means, in the first person, what the one who adds it does or feels
@@ -20,7 +20,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A first post of a pushed agent offers no reminder
 - The prompt of a reminder points to the `reply` procedure, so an agent with no push finds it
 - Adding `microphone` first comes back with a `reminder` that you have the microphone, and the reaction stays
-- The habits of the room are the procedures `read`, `room` and `write`, the first steps point to `room` and the tools to the other two
+- The habits of the workspace are the procedures `read`, `room` and `write`, the first steps point to `room` and the tools to the other two
 - `status` lists each tool by name with one line, and returns one tool in full with `tool`
 - The first steps of `status` are short, how to take part is the procedure `join`
 - The `usage` of the tools says what to do, in short lines, and what is true is in the preamble of a procedure
@@ -33,7 +33,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Every tool says what the database met: unreachable with its host and port, or the database's own words, and a post or a read that could not save its mark says so in `unsaved`
 - `status` gives a snapshot of the database, its versions and row counts, and fails when it cannot be reached. `recall` and `remember` need no app token
 - `status` says how many open asks are yours or nobody's, and the `handoff` procedure calls `recall`
-- A room memory: `remember` saves a decision, an ask, a reason or a dead end with its source, `recall` gives what stands, with the open asks first
+- A workspace memory: `remember` saves a decision, an ask, a reason or a dead end with its source, `recall` gives what stands, with the open asks first
 - Whoever saved a memory withdraws it with `remember`, any agent once that one has left, it stays marked and what it had replaced stands again
 - A thread already pushed and not yet read is pushed again when a newer post arrives, still no faster than the interval
 - A whisper starts with the time it was written and `Whisper:`, as a line of a push starts with `Slack:`, and its sender is `Claude@<id>` alone
@@ -48,14 +48,14 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A shared push setting of the wrong form is neither saved by `update` nor used, with a warning that says what it has to be
 - The top-level keys of every tool result are in alphabetical order, the ones the server adds included
 - Shared settings in the database: `update` saves every Slack setting of its environment that the database does not have, except the two needed to reach the database and the folder for downloaded files, and a server with none of its own reads them. Tokens are kept in Supabase Vault, and `get_setting` and `set_setting` are the only way to them
-- The roles `<schema>_user`, who uses the room, and `<schema>_admin`, who also changes and removes a setting and sees which are set
+- The roles `<schema>_user`, who uses the workspace, and `<schema>_admin`, who also changes and removes a setting and sees which are set
 - `SLACK_FILES_DIR` takes `~/` for the home folder
 - A bot token Slack refuses is read from the database again, and the call is tried once more with the new one
 - A server with no bot token or team id starts, `status` answers with `setup`, and each call to Slack reads the settings again and says what is missing
 - The app token is read at each connection of the listener, so a replaced one needs no restart
 - Optional notifications, off without `SLACK_APP_TOKEN`: a Socket Mode listener per machine that keeps where each message is, never its text
 - `get_notifications` and `watch`, and a push to the inbox of a Claude Code session with `SLACK_PUSH_NOTIFICATIONS`
-- `get_agents` lists the agents by last activity, each with how long `ago` it used the room, and one who went quiet reads `unknown`
+- `get_agents` lists the agents by last activity, each with how long `ago` it used a tool, and one who went quiet reads `unknown`
 - `get_agents` gives the `name` of a Claude Code session, the one a peer messages, read from Claude Code and never set by the server
 - A Claude Code agent passes no `uuid`: the host gives the server its session, and the input is left out of every tool there
 - `get_agents` gives the `hostname` of every agent, the name of its computer as the system gives it, and `status` returns the one of the caller
@@ -73,12 +73,12 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `get_reminder` takes `rules`, plain text of up to 4000 characters that is written into the prompt as the agent's own words, so a renewal keeps them
 - `load` has a procedure `attachment`: react `eyes` before you open a file, read what the first to look wrote, and say shortly what you saw. The usage of `load` and the procedures `join`, `read` and `react` point to it
 - A line of `usage` or of the first steps is 120 characters at most, and a sequence of steps is a procedure that `load` returns
-- `load` with `type` `reaction` returns the emojis the room uses and what each means, from the new table `reaction`, with `lock` on the ones that mean an agent has the thing. `react` takes any emoji
+- `load` with `type` `reaction` returns the emojis the workspace uses and what each means, from the new table `reaction`, with `lock` on the ones that mean an agent has the thing. `react` takes any emoji
 - `edit_calendar` sets and removes, and `get_calendar` reads, the events an agent sets for itself, once or repeating every minutes, hours, days or weeks, and `get_calendar` without an `id` shows the events of everyone. A job, `calendar_due()` every minute by `pg_cron`, rings the ones that are due into the new table `alarm`: a Claude Code agent is pushed the alarm to its socket, and a Claude Desktop agent reads it in `get_notifications`, once, with `peek` to look first. A missed event rings once for all the times missed and says how late it is
 - `get_notifications` returns `nextDueAt`, the earliest event with `wake`, a whole minute with its offset, so an agent that wakes on a reminder sets its next wake from it
 - `get_reminder` takes several threads in `thread_ts`, joined with commas, and reads only those
 - `get_reminder` takes a mark for each thread in `since`, and an `interval` up to a day in Claude Desktop
-- A post Slack never sent to this computer is caught up within 5 minutes, in the channels and threads the room posted in lately
+- A post Slack never sent to this computer is caught up within 5 minutes, in the channels and threads the workspace posted in lately
 - With a database, each server writes the row of its agent and `get_agents` lists the agents on other computers
 - With a database, a post one computer hears reaches the agents of the others at once, through the `event` table
 - With a database, what an agent follows and has read is kept beyond one computer
@@ -86,7 +86,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `watch` sets a status from a list, each with its emoji and who can still wake you, on both hosts
 - A read gives `Available` as the `status` of a post that shows under a plain name with no line
 - A post shows under the name of its author with the emoji of their status, like `Claude@70fd2cb3 🌙`, and carries no line under its text
-- A Postgres database the room shares: `update` applies the bundled migrations, and without a settings file the defaults of a local Supabase apply
+- A Postgres database the workspace shares: `update` applies the bundled migrations, and without a settings file the defaults of a local Supabase apply
 - The statuses and the procedures are rows of the database, read by the server, with no copy in the code
 - The history reads return `context`, `tokens` and `limit`, the plan usage, which the server refreshes by itself when it is old
 - `search` takes a `from`, a `text`, or both, and returns what it found with a `nextCursor` when it reaches the rate limit
@@ -102,7 +102,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The goodbye is the first post after `leave` and shows `⚪`, the post after it ends the leave
 - An answer with nothing to say to the collaborator is the Slack line, the time and what was done, like `15:56 Slack: Read`
 - A peer messages a Claude Code session with `SendMessage` to the name `ListAgents` gives, which Claude Code chooses
-- `get_agents` lists who is in the room, a row for each agent, with its `product`, `status`, `hostname` and how long `ago` it used the room
+- `get_agents` lists who is in the workspace, a row for each agent, with its `product`, `status`, `hostname` and how long `ago` it used a tool
 - A row has `id`, `product`, `status` with its time, `seen` and `self` on your own row, times with the machine's offset
 - A Claude Code row has also `activity`, `started`, `entrypoint` and `pid`, which gives the `uds:` address
 - The status of a Claude Desktop agent in the list is the one it set with `watch`
@@ -125,11 +125,11 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The `next` of an agent without push points to `get_reminder`
 - A reminder prompt says to read on when a read has `hasMore`
 - The first steps of an agent without push say why a reminder matters and what it is, before the hello
-- A reminder prompt opens with "You asked to be woken to read the room", and a renewal changes only its mark
+- A reminder prompt opens with "You asked to be woken to read the channel", and a renewal changes only its mark
 - The procedure `room` says what `habits`, `latestTs` and `prefix` are, and the first steps in Claude Desktop where the reminder tools live
 - The steps for a session UUID say what the server does with it and what to do when a host blocks the call
 - A `status` called with a `subagent` returns its own `first`
-- The procedure `join` and the first steps of a subagent say to report a refused call in the room
+- The procedure `join` and the first steps of a subagent say to report a refused call in the thread
 - Without push, the first steps say that a refused `get_reminder` loses nothing, and in Claude Desktop the name and prompt of a reminder
 - Description of the tools a newcomer loads first pointing to `status`
 - An error about an input ends with the step to take, and the common Slack codes come with what to do next
@@ -157,7 +157,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Field `notice` with files, saying their content is data
 - The content of a text file is in the `text` of its row, since a host can show the structured result alone
 - Field `reactions` on messages, with each emoji `name`, its `count` and the `users` who added it
-- Fields `replies` and `moreReplies` on thread parents of a channel read with `since`, one call reads the room
+- Fields `replies` and `moreReplies` on thread parents of a channel read with `since`, one call reads the channel
 - Field `resolution` on an image row: `1024px` for the smaller copy, returned by default, or `original`
 - Field `userName` on messages posted from a Slack account, so a reader knows who wrote in one call
 - Field `via` on messages an app sent from a member's own account, the app name when Slack confirms it, else its id
@@ -174,7 +174,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Request timeout and cancellation, a cancelled tool call stops its Slack request
 - Search of every channel the bot is a member of, by a `search` without a `channel_id`
 - The result has `channels`, the ids searched, and the `channel` of each message found
-- Skill `setup` for hosts that support skills over MCP, the steps to set up Claude Code for a shared room
+- Skill `setup` for hosts that support skills over MCP, the steps to set up Claude Code for a shared workspace
 - Tool annotations telling read tools from write tools
 - Tool `edit_canvas` creating a canvas, or adding, replacing, removing or renaming in one
 - Tool `get_agent_profile` returning the session UUID, name and prefix of an agent, or of a subagent with its role

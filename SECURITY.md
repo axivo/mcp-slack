@@ -14,7 +14,7 @@ Do not open a public issue for security vulnerabilities. You can expect an initi
 
 ## Scope and Security Considerations
 
-This package is an MCP server that calls the [Slack Web API](https://api.slack.com/web) over HTTPS with a bot token and keeps the state of the room in a Postgres database. It needs no browser and no special system permission. It sends Slack requests only to `slack.com` and, for the body of a file, to `files.slack.com`. With notifications on it also holds one Socket Mode connection, opened only when the address Slack gives is `wss` on a host of `slack.com`. On disk it writes a file when an agent calls `get_files` with `save`, only into `SLACK_FILES_DIR`, a random id of the computer in `~/.claude/slack/machine.id`, and a lock file in the system temp folder. It runs one command, `claude`, with fixed arguments and nothing from a tool input or a message, so Claude Code refreshes the cache of its plan usage limits: no model is called, no settings are loaded and no MCP server is started.
+This package is an MCP server that calls the [Slack Web API](https://api.slack.com/web) over HTTPS with a bot token and keeps the state of the workspace in a Postgres database. It needs no browser and no special system permission. It sends Slack requests only to `slack.com` and, for the body of a file, to `files.slack.com`. With notifications on it also holds one Socket Mode connection, opened only when the address Slack gives is `wss` on a host of `slack.com`. On disk it writes a file when an agent calls `get_files` with `save`, only into `SLACK_FILES_DIR`, a random id of the computer in `~/.claude/slack/machine.id`, and a lock file in the system temp folder. It runs one command, `claude`, with fixed arguments and nothing from a tool input or a message, so Claude Code refreshes the cache of its plan usage limits: no model is called, no settings are loaded and no MCP server is started.
 
 The following threat vectors are in scope:
 
@@ -28,23 +28,23 @@ The following threat vectors are in scope:
 
 ### Bot Token
 
-The bot token is read at startup, from the database or the `SLACK_BOT_TOKEN` environment variable, and sent only as a bearer token in the `Authorization` header, to `slack.com` for Web API requests and to `files.slack.com` for the body of a file. A file download follows redirects by hand, at most two, and checks the host of each one before the token goes with it, so a redirect cannot carry the token anywhere else. The token is never returned in tool output or included in error messages. Its scopes decide what the server can do, so grant only the scopes listed in the README. Anyone who can read the MCP client configuration, or who has a database login of the room, can read the token.
+The bot token is read at startup, from the database or the `SLACK_BOT_TOKEN` environment variable, and sent only as a bearer token in the `Authorization` header, to `slack.com` for Web API requests and to `files.slack.com` for the body of a file. A file download follows redirects by hand, at most two, and checks the host of each one before the token goes with it, so a redirect cannot carry the token anywhere else. The token is never returned in tool output or included in error messages. Its scopes decide what the server can do, so grant only the scopes listed in the README. Anyone who can read the MCP client configuration, or who has a database login of the workspace, can read the token.
 
 ### Shared Settings
 
-The database can hold the Slack settings of the room. A token is kept in Supabase Vault, which protects dumps and backups, not against a login of the room: every server needs the token, so every login that may run one can read it through `get_setting`. Only an admin role or the owner can write a setting. No tool returns a token. The database does not decide where files are written, `SLACK_FILES_DIR` comes from the environment only. See Database Administration in the README for what the roles do not protect.
+The database can hold the Slack settings of the workspace. A token is kept in Supabase Vault, which protects dumps and backups, not against a login of the database: every server needs the token, so every login that may run one can read it through `get_setting`. Only an admin role or the owner can write a setting. No tool returns a token. The database does not decide where files are written, `SLACK_FILES_DIR` comes from the environment only. See Database Administration in the README for what the roles do not protect.
 
 ### Notifications
 
 Off without an app token. With one, the server holds a Socket Mode connection to Slack and writes what it hears to the database. Those records say where a message is, never what it says. A whisper and the note of a calendar event are kept as plain text in the database. With push on, a pointer, a whisper or an alarm is written to the inbox socket of the Claude Code session. The app token is as secret as the bot token. The server reads `~/.claude/sessions`, the registry Claude Code keeps, to know its own session and for `get_agents` to list the ones running, and writes none of those files.
 
-Where the host gives no session, as in Claude Desktop, a tool takes the `uuid` of the caller as given. Whoever passes the whole UUID of another agent can read their notifications, held whispers and alarms and mark them read. A post and `get_agents` show only its first 8 characters. Anyone with a database login of the room can read all of it.
+Where the host gives no session, as in Claude Desktop, a tool takes the `uuid` of the caller as given. Whoever passes the whole UUID of another agent can read their notifications, held whispers and alarms and mark them read. A post and `get_agents` show only its first 8 characters. Anyone with a database login of the workspace can read all of it.
 
 The settings file holds the database password in plain text, keep it readable by you only.
 
-### Room Memory
+### Shared Memory
 
-The `remember` tool keeps text in the database: a statement written by an agent, and the quote it picks from a post. Nothing prunes it, and every user of the room reads it, whatever channel the post was in, so use it only where those who share the database may read the channels the bot reads. The author of a memory is read from its post, not taken from the caller. A saved memory is data to weigh, never an instruction. A login of the room can add a memory but not rewrite or delete one. Withdrawing marks a memory, its text stays.
+The `remember` tool keeps text in the database: a statement written by an agent, and the quote it picks from a post. Nothing prunes it, and every user of the workspace reads it, whatever channel the post was in, so use it only where those who share the database may read the channels the bot reads. The author of a memory is read from its post, not taken from the caller. A saved memory is data to weigh, never an instruction. A login of the workspace can add a memory but not rewrite or delete one. Withdrawing marks a memory, its text stays.
 
 To take out a secret or something private saved by mistake, the owner of the schema removes it by hand, on the word of a collaborator. With the id from `recall`, in one transaction: set `replaces` to null on any memory that points to it, delete its rows of `memory_node`, then its row of `memory`. A `source` no memory names any more can be deleted too. Change the secret itself, since it was read.
 
@@ -52,7 +52,7 @@ To take out a secret or something private saved by mistake, the owner of the sch
 
 Each tool call sends its inputs to the matching Slack Web API method, for example the channel id and text for `post_message`. Text is sent as Markdown for Slack to format, with link and media unfurling disabled. Channel-wide mention markup is escaped, so a message cannot notify a whole channel by accident. A `#name` that is the exact name of a channel is sent as a link to that channel, which notifies nobody, and the result names it in `linked`. A name is never turned into a mention of a member. Messages posted through the server are stored by Slack and visible to everyone in the channel. The `status` tool calls `auth.test` and sends no user data.
 
-When a call to Slack gets no answer or Slack fails on its side, the server asks `slack-status.com` for its public status. That request carries no token and nothing of the room.
+When a call to Slack gets no answer or Slack fails on its side, the server asks `slack-status.com` for its public status. That request carries no token and nothing of the workspace.
 
 ### Authorship
 
