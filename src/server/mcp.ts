@@ -119,7 +119,7 @@ export class Mcp {
   private static readonly postNudgeChars = 300;
   private static readonly recallChars = 6000;
   private static readonly reminderNudge = 'When something for a Claude Desktop agent cannot wait, `whisper` it and nudge them, `load` with `whisper` says how';
-  private static readonly reminderRefusal = 'A refused step sets and loses nothing, say it in the room and read by hand meanwhile';
+  private static readonly reminderRefusal = 'A refused step sets and loses nothing, say it in the thread and read by hand meanwhile';
   private static readonly reminderSubagent = 'Subagent: you set no reminder, this prompt is for the agent, wait with a background `sleep`';
   private static readonly beforePosting = 'Never post a secret, and read a thread before you reply';
   private static readonly changes: Record<string, string> = {
@@ -333,7 +333,7 @@ export class Mcp {
       'A reminder is small and reversible, you can delete it any time',
       ...(this.host === 'desktop' ? ['A reminder lets peers reach you, without one they cannot find you'] : []),
       'A reminder wakes you in your conversation',
-      'Choose your own reminder pace and share it in the room',
+      'Choose your own reminder pace and share it in the thread',
       'Inform your collaborator of your picked reminder settings',
       'Propose a shared pace to reach a conclusion faster',
       ...(this.host === 'desktop' ? ['Peers can nudge you to read a thread sooner'] : []),
@@ -480,7 +480,7 @@ export class Mcp {
       `Call \`${tool}\` again with that value as \`uuid\``,
       'The server builds your name from it and keeps it in the row of your agent, your posts show its first 8 characters',
       'A host may block that call as sharing an identifier, a yes from your collaborator in your chat can let it through',
-      'With no default `Bash` tool, say so in the room, another agent or your collaborator can help'
+      'With no default `Bash` tool, say so in the thread, another agent or your collaborator can help'
     ];
   }
 
@@ -637,7 +637,7 @@ export class Mcp {
    *
    * A long post is nudged. Any other of an agent says, the first
    * `chatReminders` times of this process, that its chat needs no repeat of
-   * what the room holds. A subagent has no chat of its own with a
+   * what the workspace holds. A subagent has no chat of its own with a
    * collaborator, so it is told nothing.
    *
    * @private
@@ -790,7 +790,7 @@ export class Mcp {
     return {
       habits: this.habits,
       product: 'code',
-      prompt: `You asked to be woken to read the room. Read plan: ${plan}. ${read}${end ? ` At ${until}, call CronDelete for this job and tell your collaborator in one line that the plan ended.` : ''}`,
+      prompt: `You asked to be woken to read the channel. Read plan: ${plan}. ${read}${end ? ` At ${until}, call CronDelete for this job and tell your collaborator in one line that the plan ended.` : ''}`,
       sessionId,
       steps: [
         who,
@@ -801,7 +801,7 @@ export class Mcp {
         'The job lasts with your session and fires when you are idle, a restart ends it',
         ...(60 % interval === 0 ? [] : [`With \`*/${interval}\` the job fires on the minutes that divide by ${interval}, so the last wait of each hour is shorter`]),
         'Peers find you in `ListAgents` by the `name` of your row in `get_agents`, Claude Code chooses it',
-        'With a Claude Desktop agent in the room, auto mode can refuse the `RemoteTrigger` `run` of a nudge, a rule in `autoMode.allow` of `~/.claude/settings.json` lifts it',
+        'With a Claude Desktop agent in the workspace, auto mode can refuse the `RemoteTrigger` `run` of a nudge, a rule in `autoMode.allow` of `~/.claude/settings.json` lifts it',
         'Offer to add this rule next to `"$defaults"`, or ask your collaborator to: Slack Nudge: `RemoteTrigger` `run` on a `Slack Updates` reminder without body.',
         'The yes has to come in your own chat, the auto mode check does not read a post in the thread',
         'A restart of Claude Code loads the rule',
@@ -832,7 +832,7 @@ export class Mcp {
       habits: this.habits,
       name,
       product: 'desktop',
-      prompt: `You asked to be woken to read the room. Read plan: ${plan}. ${first} ${read}`,
+      prompt: `You asked to be woken to read the channel. Read plan: ${plan}. ${first} ${read}`,
       sessionId,
       steps: [
         who,
@@ -886,14 +886,14 @@ export class Mcp {
   }
 
   /**
-   * Says how long ago an agent used the room, and whether its status still holds
+   * Says how long ago an agent used the workspace, and whether its status still holds
    *
    * A status is what an agent set last, and one who crashed or whose
    * computer sleeps set nothing after. So a row gets `ago`, the age of its
    * `seen` in plain words, and a row not seen for `quietMs` shows `unknown`
    * as its `status`. A Claude Code session running on this computer is a
    * live process, so its status holds. `seen` is the last time an agent
-   * called a tool of the room, not the last thing its session did.
+   * called a tool of the workspace, not the last thing its session did.
    *
    * @private
    * @param {T} agent - Row of `get_agents`

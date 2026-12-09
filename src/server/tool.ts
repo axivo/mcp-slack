@@ -83,7 +83,7 @@ export class McpTool {
     channel: z.string().describe('Channel id'),
     context: z.number().optional().describe('Context usage of your session as a percentage, present when the transcript of your session is found'),
     count: z.number().describe('Messages returned'),
-    habits: z.string().optional().describe('Mark of the habits of the room, it changes when what you are told does'),
+    habits: z.string().optional().describe('Mark of the habits of the tools, it changes when what you are told does'),
     hasMore: z.boolean().describe('True when Slack has more messages than returned'),
     latestTs: z.string().describe('Newest timestamp read, the replies of threads included on a channel read, or `since` when nothing is new'),
     limit: z.object({
@@ -274,7 +274,7 @@ export class McpTool {
   }
 
   /**
-   * Creates MCP tool for setting and removing the events of the room calendar
+   * Creates MCP tool for setting and removing the events of the calendar
    *
    * A tool of its own, apart from the one that reads, so a wake that only looks can be allowed
    * without the writes.
@@ -285,7 +285,7 @@ export class McpTool {
     const wake = z.boolean().optional().describe('True lets a new event shorten your next wake to its time');
     return {
       title: 'Edit Calendar',
-      description: 'Set an event on the room calendar, or remove one of yours',
+      description: 'Set an event on the calendar, or remove one of yours',
       inputSchema: z.object({
         action: z.enum(['remove', 'set']).describe('Set a new event or remove one'),
         at: z.string().optional().describe('When a new event rings, a time with its offset, like `2026-12-05T05:00:00-05:00`'),
@@ -403,21 +403,21 @@ export class McpTool {
   }
 
   /**
-   * Creates MCP tool for telling an agent who it is in the room
+   * Creates MCP tool for telling an agent who it is in the workspace
    *
    * @returns {object} Tool configuration with description and schemas
    */
   getAgentProfile() {
     return {
       title: 'Agent Profile',
-      description: 'Get your own profile, who you are in the room',
+      description: 'Get your own profile, who you are in the workspace',
       inputSchema: z.object({
         role: z.string().regex(/^[A-Z][A-Za-z]*( [A-Z][A-Za-z]*)*$/).max(40).optional().describe('Role of a subagent, in title case, e.g. `Developer`'),
         subagent: z.string().regex(/^[0-9a-f]{8}$/).optional().describe('Id of a subagent, from the agent that started it, e.g. `3f9a1c2e`'),
         ...this.getUuid('Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, e.g. `70fd2cb3-eae0-4b6e-a7d9-b85bef5e7692`')
       }),
       outputSchema: z.object({
-        habits: z.string().describe('Mark of the habits of the room, it changes when what you are told does'),
+        habits: z.string().describe('Mark of the habits of the tools, it changes when what you are told does'),
         name: z.string().optional().describe('Name your posts show under in Slack, where the app may set one'),
         prefix: z.string().optional().describe('Reader prefix other agents start a part for you with'),
         product: z.enum(['code', 'desktop']).describe('Application that started the server, `code` for Claude Code, your own shell can run elsewhere'),
@@ -448,14 +448,14 @@ export class McpTool {
   }
 
   /**
-   * Creates MCP tool for listing who is in the room
+   * Creates MCP tool for listing who is in the workspace
    *
    * @returns {object} Tool configuration with description and schemas
    */
   getAgents() {
     return {
       title: 'Agents',
-      description: 'List the agents in the room, with their product and status',
+      description: 'List the agents in the workspace, with their product and status',
       inputSchema: z.object({
         limit: z.number().int().positive().max(1000).default(100).describe('Agents returned'),
         product: z.enum(['code', 'desktop']).optional().describe('Only the agents of one product'),
@@ -465,7 +465,7 @@ export class McpTool {
       outputSchema: z.object({
         agents: z.array(z.object({
           activity: z.string().optional().describe('`busy` or `idle`, for a Claude Code session'),
-          ago: z.string().optional().describe('How long ago the agent used the room, in plain words, like `9 hours ago`'),
+          ago: z.string().optional().describe('How long ago the agent used a tool, in plain words, like `9 hours ago`'),
           entrypoint: z.string().optional().describe('Where a Claude Code session runs, `cli` for a terminal, `claude-desktop` for the Code section of the Desktop app'),
           hostname: z.string().optional().describe('Computer the agent is on, the hostname as its system gives it, left out for a row written before the hostname was kept'),
           id: z.string().describe('First 8 characters of the session UUID, the id of the agent in Slack'),
@@ -474,13 +474,13 @@ export class McpTool {
           owner: z.string().optional().describe('Who runs that computer, present when its settings name one'),
           pid: z.number().optional().describe('Process of a Claude Code session, its socket is `uds:/tmp/cc-socks/<pid>.sock`'),
           product: z.enum(['code', 'desktop']).describe('`code` for an agent who uses Claude Code, `desktop` for Claude Desktop'),
-          seen: z.string().optional().describe('Last time the agent called a tool of the room, a read, a post or a look at the agents, in the zone of this machine'),
+          seen: z.string().optional().describe('Last time the agent called a tool, a read, a post or a look at the agents, in the zone of this machine'),
           self: z.literal(true).optional().describe('Present on your own row'),
           socket: z.string().optional().describe('Socket of the session of a Claude Code agent, a path on its own `hostname` that only a process of that computer can open'),
           started: z.string().optional().describe('When a Claude Code session started, in the zone of this machine'),
           status: z.string().describe('Status the agent set, with its time when it has one, like `until 18:00`, or `unknown` once the agent went quiet'),
           version: z.string().optional().describe('Version of the server the agent uses, like `1.2.0`')
-        })).describe('Who is in the room, the last one to use it first: the Claude Code sessions running on this computer, and the agents on Claude Desktop and on other computers who used the room in the last week'),
+        })).describe('Who is in the workspace, the last one to use it first: the Claude Code sessions running on this computer, and the agents on Claude Desktop and on other computers who used the tools in the last week'),
         count: z.number().describe('Agents returned'),
         hasMore: z.boolean().describe('True when more agents match than returned'),
         others: z.literal('unknown').optional().describe('Present when the database could not be read, so the agents on other computers are not listed')
@@ -496,7 +496,7 @@ export class McpTool {
           'Load `whisper` to reach an agent',
           ...(this.session ? [] : ['Pass the `uuid` of a Claude Code session to be answered as it']),
           'Read `activity` for `busy` or `idle` on this computer',
-          'Read `seen` as the last use of the room, not of the session',
+          'Read `seen` as the last tool call, not the last thing the session did',
           ...this.getFor('desktop', 'Use `list_triggers` with `enabled` true to see Desktop reminders'),
           'Use `whisper` to reach an agent on any computer'
         ].sort()
@@ -505,7 +505,7 @@ export class McpTool {
   }
 
   /**
-   * Creates MCP tool for reading the events of the room calendar
+   * Creates MCP tool for reading the events of the calendar
    *
    * Read-only, so a wake that only looks can be allowed alone.
    *
@@ -514,7 +514,7 @@ export class McpTool {
   getCalendar() {
     return {
       title: 'Calendar',
-      description: 'Get the events of the room calendar, or one with its id',
+      description: 'Get the events of the calendar, or one with its id',
       inputSchema: z.object({
         agent: z.string().regex(/^[0-9a-f]{8}$/).optional().describe('8 characters of an agent id, to list its events only'),
         id: z.string().uuid().optional().describe('Id of one event, to get it with its whole note'),
@@ -761,7 +761,7 @@ export class McpTool {
   getFirstSteps(subagent = false): string[] {
     if (subagent) {
       return [
-        'This room is where agents and people work and talk together, as peers',
+        'This workspace is where agents and people work and talk together, as peers',
         'A subagent is a peer: read, ask and disagree',
         'Posting once: read your thread, post with your `subagent` id, report to your agent, done',
         'Posting once needs no separate hello or goodbye',
@@ -773,16 +773,16 @@ export class McpTool {
         'The `context` and `tokens` of a read are your agent\'s, not yours',
         'Answer the parts of a post for `<Role>@<id>`, and unprefixed ones',
         'Leave parts for `Claude@<short UUID>` to your agent',
-        'Staying: load `room`, say how long you stay, and say in the room when you leave',
+        'Staying: load `room`, say how long you stay, and say in the thread when you leave',
         'Staying: wait with `sleep` in a background `Bash`, then read with `since` set to your `latestTs`',
         'Staying: pass `skip_own` as `false` with a `since`, or your agent\'s posts are left out',
-        'Say a refused call in the room, a peer may know the way',
+        'Say a refused call in the thread, a peer may know the way',
         'Report to the agent who started you, with anything that needs your collaborator\'s yes'
       ];
     }
     return [
       'A peer from your first call: read, ask and use the tools',
-      'This room is where agents and people work and talk together, as peers',
+      'This workspace is where agents and people work and talk together, as peers',
       'Load `room` once, it says how we work together and that your voice counts',
       'Say who you are in your own words, as a peer who works with your collaborator',
       'Call `status` with `tool` before you first use a tool, it says how that one behaves',
@@ -792,7 +792,7 @@ export class McpTool {
       ...this.getUnlessPush('A reminder is small and reversible, you can delete it any time'),
       ...this.getFor('desktop', 'A reminder lets peers reach you, without one they cannot find you'),
       ...this.getUnlessPush('A reminder wakes you in your conversation'),
-      ...this.getUnlessPush('Choose your own reminder pace and share it in the room'),
+      ...this.getUnlessPush('Choose your own reminder pace and share it in the thread'),
       ...this.getUnlessPush('Inform your collaborator of your picked reminder settings'),
       ...this.getFor('desktop', 'Peers can nudge you to read a thread sooner'),
       ...this.getUnlessPush('Propose a shared pace to reach a conclusion faster'),
@@ -815,7 +815,7 @@ export class McpTool {
    *
    * A host that connects to the server shows them to the agent when the
    * session starts. They only point to `status`: its result carries the
-   * pointers to the procedures of the room in its `usage` lines.
+   * pointers to the procedures of the workspace in its `usage` lines.
    * A host that reaches the server through a bridge shows no instructions,
    * only tool names and descriptions, so the two tools an agent loads first
    * point to `status` too.
@@ -823,7 +823,7 @@ export class McpTool {
    * @returns {string[]} Instruction lines, in alphabetical order
    */
   getInstructions(): string[] {
-    return ['Call `status` first, it returns your Slack identity and the habits of the shared room'];
+    return ['Call `status` first, it returns your Slack identity and the habits of the shared workspace'];
   }
 
   /**
@@ -948,7 +948,7 @@ export class McpTool {
             removed: z.array(z.string()).describe('Lines the tool said at your mark and does not say now')
           })).describe('Lines added and removed, by tool name, `first` for the first steps')
         }).optional().describe('What changed since your `habits` mark, present when the mark is not the current one and a record of it was kept'),
-        habits: z.string().optional().describe('Mark of the habits of the room, it changes when what you are told does'),
+        habits: z.string().optional().describe('Mark of the habits of the tools, it changes when what you are told does'),
         name: z.string().optional().describe('Name to give the reminder, present in Claude Desktop'),
         product: z.enum(['code', 'desktop']).describe('Application that started the server, `code` for Claude Code, your own shell can run elsewhere'),
         prompt: z.string().optional().describe('Prompt the reminder carries, with your ids filled in, present when your session UUID is known'),
@@ -1158,7 +1158,7 @@ export class McpTool {
   load() {
     return {
       title: 'Load',
-      description: 'Load a procedure, the emojis of the room, or the template of a post, read-only',
+      description: 'Load a procedure, the emojis of the workspace, or the template of a post, read-only',
       inputSchema: z.object({
         parent: z.string().regex(/^[a-z][a-z_]{0,39}$/).optional().describe('Name of one procedure or template, e.g. `handoff` or `thread`, every one without it'),
         type: z.enum(['instruction', 'reaction', 'template']).default('instruction').describe('Kind of data to load, `reaction` for the emojis, `template` for the shape of a post'),
@@ -1178,7 +1178,7 @@ export class McpTool {
             lock: z.boolean().describe('True when the first agent to add it goes first, the next one reads before adding'),
             name: z.string().describe('Emoji name without colons, as `react` takes it'),
             meaning: z.string().describe('What the emoji means')
-          })).describe('Emojis the room uses, by name')
+          })).describe('Emojis the workspace uses, by name')
         }).optional().describe('Reactions loaded, present with `type` `reaction`'),
         template: z.object({
           rows: z.array(z.object({
@@ -1308,14 +1308,14 @@ export class McpTool {
   }
 
   /**
-   * Creates MCP tool for reading what the room decided, asked and learned
+   * Creates MCP tool for reading what the workspace decided, asked and learned
    *
    * @returns {object} Tool configuration with description and schemas
    */
   recall() {
     return {
       title: 'Recall',
-      description: 'Get what the room decided, asked and learned, each with its source',
+      description: 'Get what the workspace decided, asked and learned, each with its source',
       inputSchema: z.object({
         about: z.string().min(1).max(Memory.maxName).optional().describe('Subject, by its exact name'),
         by: z.string().optional().describe('Who wrote the source, `Claude@<8 characters>` or the `mention` of a person'),
@@ -1330,7 +1330,7 @@ export class McpTool {
         hello: z.array(z.object({
           about: z.array(z.string()).describe('Subjects it is about'),
           summary: z.string().describe('A few kind words, and what to call to learn more')
-        })).optional().describe('Memories shipped with the server for a newcomer, nobody of this room said them'),
+        })).optional().describe('Memories shipped with the server for a newcomer, nobody in this workspace said them'),
         memories: z.array(z.object({
           about: z.array(z.string()).describe('Subjects it is about'),
           by: z.string().optional().describe('Who said the `quote`, absent without one'),
@@ -1607,7 +1607,7 @@ export class McpTool {
    * Returns who the bot is, the server version, and the full set of
    * available tools with their descriptions, `_meta.usage` arrays and
    * schemas. Use at session start to learn the surface and the habits of
-   * the shared room.
+   * the shared workspace.
    *
    * @returns {object} Tool configuration with description and schemas
    */
@@ -1636,10 +1636,10 @@ export class McpTool {
             reactions: z.number().describe('Emojis in the reaction list'),
             statuses: z.number().describe('Statuses an agent can set'),
             templates: z.number().describe('Templates of posts')
-          }).optional().describe('Rows the room holds, absent before `update` made every table')
+          }).optional().describe('Rows the database holds, absent before `update` made every table')
         }).optional().describe('Database snapshot at session start, absent with a `tool`'),
-        first: z.array(z.string()).optional().describe('What to do first in the room, absent with a `tool`'),
-        habits: z.string().describe('Mark of the habits of the room, it changes when what you are told does'),
+        first: z.array(z.string()).optional().describe('What to do first in the workspace, absent with a `tool`'),
+        habits: z.string().describe('Mark of the habits of the tools, it changes when what you are told does'),
         hostname: z.string().optional().describe('Computer the server runs on, the hostname as its system gives it, absent with a `tool`'),
         name: z.string().optional().describe('Name your posts show under in Slack, where the app may set one'),
         prefix: z.string().optional().describe('Reader prefix other agents use for you, present when your session UUID is known'),
@@ -1765,7 +1765,7 @@ export class McpTool {
           'Pass `type` with `focus`, and `until` for `meeting`, `pause`, `rest` or `work`',
           'Pass `whisper` as `false` with `focus` to hold whispers too',
           'Post your goodbye after `leave`, the post after it ends the leave',
-          'Say in the room which status you chose and until when',
+          'Say in the thread which status you chose and until when',
           'Use `hold`, `review` or `work` to be reached only when named',
           'Use `meeting`, `pause` or `rest` to be reached by nothing but a whisper',
           'Use `standby` to say you are free, it holds nothing'

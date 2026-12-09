@@ -216,7 +216,7 @@ export class Listener {
    * Slack sends each event to one of the open connections of an app, so a
    * restart or a sleeping computer loses events without a word. The owner
    * asks the database for the turn, and reads each thread and channel the
-   * room wrote in lately, from the place the last scan got to, and writes
+   * workspace wrote in lately, from the place the last scan got to, and writes
    * what it finds, as a record with no text like a live one. A message the
    * table already has is left as it is. The read marks then decide who it
    * is news for, so a post an agent already read wakes nobody. Without the
@@ -227,7 +227,7 @@ export class Listener {
    * up to `maxCatchUpMs`, only when Slack limits the requests or every thread
    * failed. A channel with more missed posts than one request returns keeps
    * the newest, said once in the log.
-   * What is scanned goes by what the room wrote in lately, not by who follows.
+   * What is scanned goes by what the workspace wrote in lately, not by who follows.
    *
    * @private
    * @returns {Promise<void>}
@@ -479,7 +479,7 @@ export class Listener {
   }
 
   /**
-   * Asks once for the user id of the bot, to know a mention of the room
+   * Asks once for the user id of the bot, to know a mention of the workspace
    *
    * A failure is not kept, so the next message asks again. Until the id is
    * known a mention reads as an ordinary post.

@@ -20,7 +20,7 @@ export type MessageSender = {
 };
 
 /**
- * What a message in the room is, shared by the posts and the whispers
+ * What a message in the workspace is, shared by the posts and the whispers
  *
  * A post goes through Slack and a whisper goes through the database to the
  * inbox socket of one session. Both name their writer by the same label,
@@ -204,7 +204,7 @@ export class Message {
    * one place that names nobody: it holds what is pasted, like a push shown
    * to others. A part of a whole session
    * UUID or of a longer word is not taken. No word calls
-   * everybody, a mention of the bot of the room does that. A subagent by its role is read from the bold
+   * everybody, a mention of the bot of the workspace does that. A subagent by its role is read from the bold
    * prefix of a part.
    *
    * @param {string} text - Text of the post
@@ -248,7 +248,7 @@ export class Message {
   }
 
   /**
-   * Says whether a post mentions the bot of the room, which calls every agent
+   * Says whether a post mentions the bot of the workspace, which calls every agent
    *
    * Only a real mention counts, the one Slack writes as `<@id>` when the bot
    * is picked from its list. One inside code or a quoted line is there to be
@@ -257,7 +257,7 @@ export class Message {
    * @static
    * @param {string} text - Text of the post, as Slack sends it
    * @param {string} botId - User id of the bot the server posts as
-   * @returns {boolean} True when the post calls the room
+   * @returns {boolean} True when the post calls the workspace
    */
   static isRoomMention(text: string, botId: string): boolean {
     const said = text

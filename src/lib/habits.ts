@@ -31,7 +31,7 @@ export type HabitsSnapshot = {
 };
 
 /**
- * What the habits of a room told an agent, mark by mark
+ * What the habits of a workspace told an agent, mark by mark
  *
  * The mark is a hash of everything an agent is told. This keeps what it was
  * made of, the `usage` lines of each tool in full and a short hash of every

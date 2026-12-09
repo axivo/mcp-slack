@@ -77,7 +77,7 @@ export class Search {
   /**
    * Cuts a message found by a search to the text around the match
    *
-   * A hit is there to be located, and a room that quotes the searched words
+   * A hit is there to be located, and a thread that quotes the searched words
    * returns long posts. The row keeps `maxSnippetChars` on each side of the
    * match, with `...` where text was left out.
    *

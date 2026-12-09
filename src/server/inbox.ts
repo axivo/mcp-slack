@@ -353,7 +353,7 @@ export class Inbox {
    * A status that ended is not carried, so the lamp is never older than the
    * clock. A status that is not timed, like `hold`, ends after its minutes
    * when it was given no end of its own. An agent with no row follows nothing, and its news
-   * starts now, so nobody wakes to every event of the room.
+   * starts now, so nobody wakes to every event of the calendar.
    *
    * @private
    * @param {string} agent - First 8 characters of the session UUID
@@ -939,7 +939,7 @@ export class Inbox {
     }
     const id = await this.getId(agent);
     if (!id) {
-      throw new TypeError('Pass your session UUID as `uuid`, the room has no row for these 8 characters');
+      throw new TypeError('Pass your session UUID as `uuid`, the database has no row for these 8 characters');
     }
     const key = threadTs ? `${channelId}:${threadTs}` : channelId ?? '';
     if (action === 'focus') {

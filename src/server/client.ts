@@ -2,7 +2,7 @@
  * Slack API client and database operations
  *
  * Every request to Slack and every read and write of the Postgres database
- * the room shares. A connection to the database opens for one call and
+ * the workspace shares. A connection to the database opens for one call and
  * closes when it returns, except the one `listen()` holds.
  *
  * @module server/client
@@ -101,7 +101,7 @@ type CalendarRow = {
 };
 
 /**
- * Where a memory comes from: a post of the room, or a commit
+ * Where a memory comes from: a post of the workspace, or a commit
  */
 type MemorySource = {
   channelId?: string;
@@ -183,7 +183,7 @@ type CanvasContentResult = {
  * Options of a new canvas
  */
 /**
- * Rows the room holds, by kind
+ * Rows the workspace holds, by kind
  */
 type DatabaseStatistics = {
   agents: number;
@@ -251,7 +251,7 @@ type EditResult = {
 };
 
 /**
- * An emoji the room uses and its meaning, `lock` when the first agent to add it goes first
+ * An emoji the workspace uses and its meaning, `lock` when the first agent to add it goes first
  */
 type EmojiRow = {
   lock: boolean;
@@ -1605,7 +1605,7 @@ export class Client {
    * Asks the status page of Slack, only after a call to Slack failed
    *
    * The page is public and the request carries no token and nothing of the
-   * room. It has `statusPageMs` to answer, and gives nothing when it does not.
+   * workspace. It has `statusPageMs` to answer, and gives nothing when it does not.
    *
    * @private
    * @returns {Promise<string>} A sentence for the error, or empty
@@ -2888,7 +2888,7 @@ export class Client {
   /**
    * Gets the user id of the bot the server posts as
    *
-   * A post that mentions it calls every agent of the room.
+   * A post that mentions it calls every agent of the workspace.
    *
    * @returns {Promise<string | undefined>} User id, `undefined` when Slack gives none
    */
@@ -2985,7 +2985,7 @@ export class Client {
    * `maxScan` messages are read and only the news is kept: the newer
    * messages and the parents with a newer reply. Each of those parents
    * carries its new replies, up to `maxThreadNews`, in the order they were
-   * posted, so one call reads the room. A parent older than the mark comes
+   * posted, so one call reads the workspace. A parent older than the mark comes
    * back as its first line, the reader has seen it. The newest timestamp of
    * all, replies included, is one mark for the channel and its threads. With `before` the
    * read ends at that timestamp, so a reader can walk back through a channel.
@@ -2998,7 +2998,7 @@ export class Client {
    * at. A first call spends half of its threads on the ones that moved
    * last, whatever the age of their opener: a search of two
    * channels opened 10 threads in each and missed the thread with the
-   * newest replies of the room, opened days before. Such a thread is opened
+   * newest replies of the workspace, opened days before. Such a thread is opened
    * again when the walk reaches it, so a search carried on with a cursor
    * can return a reply twice and never skips one. A search that reaches
    * the rate limit while it opens threads returns what it found, and its
@@ -3125,7 +3125,7 @@ export class Client {
   /**
    * Reads a snapshot of the database, for `status`
    *
-   * The version applied and, once there is a schema, how many rows the room
+   * The version applied and, once there is a schema, how many rows the workspace
    * holds of each kind. Creates nothing, and waits 2 seconds at most for a
    * connection, so `status` stays quick at the start of a session. A database,
    * schema or tracking table that is missing is version 0, for `update` to
@@ -3699,7 +3699,7 @@ export class Client {
   }
 
   /**
-   * Reads the emojis the room uses and what each says
+   * Reads the emojis the workspace uses and what each says
    *
    * A vocabulary and not a gate: `react` takes any emoji. A row with `lock`
    * is one an agent adds to say it has the thing, so the next agent that is
@@ -3739,7 +3739,7 @@ export class Client {
    * time has passed, by the clock of the database, so two computers that
    * ask at once cannot both win, a round that ends early starts no other,
    * and a holder that dies costs one interval. The scan goes by what the
-   * room did, not by who follows: each channel and thread with an event in
+   * workspace did, not by who follows: each channel and thread with an event in
    * the last `maxEventDays`, the least recently tried first and then the
    * most alive, `maxScans` a turn, from the place the last read got to. A
    * post of the last `maxParentDays` counts as a thread too, since a thread
@@ -3980,7 +3980,7 @@ export class Client {
   /**
    * Writes a time in the zone of this machine, with its offset
    *
-   * The room reads times in the zone of its collaborator, and the machine
+   * The workspace reads times in the zone of its collaborator, and the machine
    * where the server runs is theirs: `2026-12-01T20:07:08-05:00`, no milliseconds.
    *
    * @param {number} ms - Unix time in milliseconds
@@ -4456,7 +4456,7 @@ export class Client {
    *
    * Each channel is searched as `getChannelHistory` searches one, and the
    * threads opened by a call are shared between the channels, so a search
-   * of the room costs about what a search of one channel does. The matches
+   * of the workspace costs about what a search of one channel does. The matches
    * come back together, newest first, each with its `channel`. A channel
    * with more to search is named in `nextCursor` with the timestamp to
    * carry on before, and a call with that cursor searches only those.
@@ -4938,7 +4938,7 @@ export class Client {
       return await sql.begin(async (tx) => {
         const found = await tx<{ end_at: Date | null; id: string; left_step: string | null; product: string | null; socket: string | null; status: string | null; whisper: boolean }[]>`select end_at, id, left_step, product, socket, status, whisper from agent where short = ${to} and type = 'agent'`;
         if (found.length === 0) {
-          throw new TypeError(`No agent with the id ${to} is in the room, \`get_agents\` lists them`);
+          throw new TypeError(`No agent with the id ${to} is in the workspace, \`get_agents\` lists them`);
         }
         if (found.length > 1) {
           throw new TypeError(`More than one agent has the id ${to}, ask for another way to reach it`);

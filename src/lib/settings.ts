@@ -50,7 +50,7 @@ export class Settings {
    * Decides what an import does with a value found in the environment
    *
    * A setting is written only when the database has none: it is shared by the
-   * whole room, so changing one is a deliberate act of a database
+   * whole workspace, so changing one is a deliberate act of a database
    * administrator and never a side effect of an environment. The line of a
    * setting that differs says both values, and never holds a token. A setting
    * that could not be read is left alone, as nothing says what it holds.
@@ -84,7 +84,7 @@ export class Settings {
   /**
    * Says what is wrong with a value, for the settings with a set form
    *
-   * A wrong value in the database would change the whole room without a word.
+   * A wrong value in the database would change the whole workspace without a word.
    * The message does not repeat the value.
    *
    * @static
@@ -106,7 +106,7 @@ export class Settings {
   }
 
   /**
-   * Lists the settings the room shares, the ones a database holds
+   * Lists the settings the workspace shares, the ones a database holds
    *
    * Left out are the path of the settings file and the options of the
    * connection, needed to reach the database, and the folder for downloaded

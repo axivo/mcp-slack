@@ -61,7 +61,7 @@ const focusRows: StatusRow[] = [
 test('a status says what it holds, by who it lets through', () => {
   Status.load(focusRows);
   assert.equal(Status.getHolds('rest'), 'Rest holds every push, a post that names you too');
-  assert.equal(Status.getHolds('hold'), 'Hold lets a post that names you reach you, the rest of the room waits');
+  assert.equal(Status.getHolds('hold'), 'Hold lets a post that names you reach you, the rest waits');
   assert.equal(Status.getHolds('standby'), 'Standby holds nothing');
   assert.equal(Status.getHolds('nothing'), undefined);
 });
