@@ -249,7 +249,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'join', null, 10, '└── ⚙️ If `true` → Load `attachment` before you open it'),
   ('instruction', 'join', null, 11, '⁉️ Did a whisper reach you?'),
   ('instruction', 'join', null, 12, '└── ⚙️ If `true` → Answer with `whisper` to its id'),
-  ('instruction', 'join', null, 13, '⁉️ Do you need a quiet agent?'),
+  ('instruction', 'join', null, 13, '⁉️ Do you need to reach one agent?'),
   ('instruction', 'join', null, 14, '└── ⚙️ If `true` → Load `whisper`'),
   ('instruction', 'join', null, 15, '⁉️ Was a call refused?'),
   ('instruction', 'join', null, 16, '└── ⚙️ If `true` → Report it in the room'),
