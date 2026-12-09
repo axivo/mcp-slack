@@ -757,12 +757,10 @@ export class Inbox {
    * A read with a `since` that jumped over an unread post has a hole behind it,
    * and moving the mark over the hole would make news of posts nobody read stop
    * being news. So a read moves the mark only when it started at or before the
-   * `since` the server would hand out itself: the mark, when there is one, and
-   * else the `since` of the news entry of that thread or channel, the one a push
-   * gives, a microsecond before its first new post. The news comes from the same
-   * list the push reads, with its filters, so the two never disagree. A mark that
-   * exists is never moved by a `since` newer than it, which also closes the race
-   * of a post that the listener or the catch-up has not written to `event` yet.
+   * `since` the server would hand out itself: the `since` of the news entry of
+   * that thread or channel, the one a push gives, a microsecond before its first
+   * new post, and the mark when nothing is new there. The news comes from the
+   * same list the push reads, with its filters, so the two never disagree.
    *
    * A read that leaves the mark also forgets what the push pointed at in that
    * thread or channel. The push points at the same posts only once, so without
