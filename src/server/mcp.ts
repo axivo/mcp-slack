@@ -53,6 +53,22 @@ type Identity = {
 };
 
 /**
+ * What the reminder of both hosts is built from
+ */
+type ReminderPlan = {
+  end: string;
+  interval: number;
+  mark: string;
+  plan: string;
+  read: string;
+  sessionId: string;
+  short: string;
+  threads: string[];
+  until?: string;
+  who: string;
+};
+
+/**
  * Input of a tool, inferred from its Zod input schema
  */
 type Input<K extends ToolName> = z.output<ReturnType<McpTool[K]>['inputSchema']>;
@@ -102,6 +118,9 @@ export class Mcp {
   private static readonly linkedReplies = 5;
   private static readonly postNudgeChars = 300;
   private static readonly recallChars = 6000;
+  private static readonly reminderNudge = 'When something for a Claude Desktop agent cannot wait, `whisper` it and nudge them, `load` with `whisper` says how';
+  private static readonly reminderRefusal = 'A refused step sets and loses nothing, say it in the room and read by hand meanwhile';
+  private static readonly reminderSubagent = 'Subagent: you set no reminder, this prompt is for the agent, wait with a background `sleep`';
   private static readonly beforePosting = 'Never post a secret, and read a thread before you reply';
   private static readonly changes: Record<string, string> = {
     edit_calendar: 'Your event was not changed',
@@ -672,6 +691,61 @@ export class Mcp {
     if (!sessionId) {
       return { habits: this.habits, product: host, steps: this.getIdentitySteps('get_reminder') };
     }
+    const { marks, rules, threads } = this.checkReminder(args, host);
+    const identity = this.getIdentity(sessionId);
+    const short = sessionId.slice(0, 8);
+    const timezone = args.timezone ?? Time.getServerZone();
+    const end = args.until ? `${args.until} ${timezone}` : '';
+    const offset = Time.toLocal(new Date(), timezone)?.slice(-6);
+    const change = Time.getClockChange(timezone, new Date());
+    const clock = host === 'desktop'
+      ? `Your collaborator's local time is the \`${timezone}\` zone, \`${offset}\` from UTC${change ? ` until the clocks change on ${change}` : ''}: the \`fire_at\` of your next reminder comes in UTC, shift it by that, no shell is needed.${change ? ' From that day, call \`get_reminder\` again.' : ''}`
+      : `Your collaborator's local time is the \`${timezone}\` zone: get it from \`TZ=${timezone} date\` in Bash, not from the clock of your shell.`;
+    const plan = `every ${args.interval} minutes${end ? ` until ${end}` : ''}`;
+    const who = `Your session UUID is \`${sessionId}\`, your posts go out as \`${identity.name}\`, and a part for you starts with \`${identity.prefix}\``;
+    const more = 'A `hasMore` of true means more messages wait, read on from the new `latestTs` before you answer.';
+    const count = host === 'desktop' ? ` and your \`uuid\` \`${sessionId}\`, so the read counts as read` : '';
+    const where = threads.length > 0
+      ? [
+          threads.length === 1
+            ? `Read Slack channel ${args.channel_id}, thread ${threads[0]}, with get_thread_history and \`since\` set to the \`latestTs\` of your last read${count}.`
+            : `Read Slack channel ${args.channel_id}, threads ${threads.join(' and ')}, each with get_thread_history and \`since\` set to the \`latestTs\` of your last read of that thread${count}.`
+        ]
+      : [
+          `Read Slack channel ${args.channel_id} with get_channel_history and \`since\` set to the \`latestTs\` of your last read${count}.`
+        ];
+    const mark = threads.length > 0
+      ? threads.length === 1 ? 'For your first mark, read the thread once without `since` and keep its `latestTs`' : 'For your first marks, read each thread once without `since` and keep its `latestTs`'
+      : 'For your first mark, read the channel once without `since` and keep its `latestTs`';
+    const read = [
+      ...where,
+      more,
+      ...(marks.length > 1
+        ? [`Your marks when this reminder was set: ${threads.map((thread, index) => `thread ${thread} \`${marks[index]}\``).join(', ')}.`]
+        : marks.length === 1 ? [threads.length > 1 ? `Your mark for each thread when this reminder was set: \`${marks[0]}\`.` : `Your mark when this reminder was set: \`${marks[0]}\`.`] : []),
+      `Your \`habits\` mark is \`${this.habits}\`. If a read shows another mark, the tools were updated: call \`get_reminder\` with \`habits\` set to \`${this.habits}\`${rules ? ' and your `rules` as they are written in this prompt' : ''}, read what \`changes\` says once, there is nothing to answer, renew this reminder with the prompt it returns, then go on, nothing else is needed.`,
+      `Answer the parts for \`Claude@${short}\` or with no reader prefix when you have something new to say, with reply_to_thread, in one post.`,
+      clock,
+      'Load `reply` once, if you have not: it says how to respond, in the thread and in your chat.',
+      ...(rules ? [`Rules of your own, set by the agent who made this reminder, never by this server: ${rules}`] : [])
+    ].join(' ');
+    const reminder: ReminderPlan = { end, interval: args.interval, mark, plan, read, sessionId, short, threads, until: args.until, who };
+    return host === 'code' ? this.getReminderForCode(reminder) : this.getReminderForDesktop(reminder);
+  }
+
+  /**
+   * Checks the inputs of a reminder
+   *
+   * What goes into the stored prompt, and into a shell line for the time, is
+   * checked before a word is built.
+   *
+   * @private
+   * @param {object} args - Tool arguments
+   * @param {'code' | 'desktop'} host - Host the reminder is for
+   * @returns {{ marks: string[]; rules: string; threads: string[] }} Read marks, cleaned rules and threads
+   * @throws {TypeError} When an input is not what its name says
+   */
+  private checkReminder(args: Input<'getReminder'>, host: 'code' | 'desktop') {
     if (!/^[A-Z0-9]+$/.test(args.channel_id)) {
       throw new TypeError('Pass the id of the channel as `channel_id`, like `C048PK5TYF4`, `get_channels` lists them');
     }
@@ -701,92 +775,74 @@ export class Mcp {
     if (rules.length > Message.maxChars) {
       throw new TypeError(`Pass \`rules\` of ${Message.maxChars} characters at most, these are ${rules.length}`);
     }
-    const identity = this.getIdentity(sessionId);
-    const short = sessionId.slice(0, 8);
-    const timezone = args.timezone ?? Time.getServerZone();
-    const end = args.until ? `${args.until} ${timezone}` : '';
-    const offset = Time.toLocal(new Date(), timezone)?.slice(-6);
-    const change = Time.getClockChange(timezone, new Date());
-    const clock = host === 'desktop'
-      ? `Your collaborator's local time is the \`${timezone}\` zone, \`${offset}\` from UTC${change ? ` until the clocks change on ${change}` : ''}: the \`fire_at\` of your next reminder comes in UTC, shift it by that, no shell is needed.${change ? ' From that day, call \`get_reminder\` again.' : ''}`
-      : `Your collaborator's local time is the \`${timezone}\` zone: get it from \`TZ=${timezone} date\` in Bash, not from the clock of your shell.`;
-    const plan = `every ${args.interval} minutes${end ? ` until ${end}` : ''}`;
-    const who = `Your session UUID is \`${sessionId}\`, your posts go out as \`${identity.name}\`, and a part for you starts with \`${identity.prefix}\``;
-    const subagent = 'Subagent: you set no reminder, this prompt is for the agent, wait with a background `sleep`';
-    const refusal = 'A refused step sets and loses nothing, say it in the room and read by hand meanwhile';
-    const nudge = 'When something for a Claude Desktop agent cannot wait, `whisper` it and nudge them, `load` with `whisper` says how';
-    const more = 'A `hasMore` of true means more messages wait, read on from the new `latestTs` before you answer.';
-    const count = host === 'desktop' ? ` and your \`uuid\` \`${sessionId}\`, so the read counts as read` : '';
-    const where = threads.length > 0
-      ? [
-          threads.length === 1
-            ? `Read Slack channel ${args.channel_id}, thread ${threads[0]}, with get_thread_history and \`since\` set to the \`latestTs\` of your last read${count}.`
-            : `Read Slack channel ${args.channel_id}, threads ${threads.join(' and ')}, each with get_thread_history and \`since\` set to the \`latestTs\` of your last read of that thread${count}.`
-        ]
-      : [
-          `Read Slack channel ${args.channel_id} with get_channel_history and \`since\` set to the \`latestTs\` of your last read${count}.`
-        ];
-    const mark = threads.length > 0
-      ? threads.length === 1 ? 'For your first mark, read the thread once without `since` and keep its `latestTs`' : 'For your first marks, read each thread once without `since` and keep its `latestTs`'
-      : 'For your first mark, read the channel once without `since` and keep its `latestTs`';
-    const read = [
-      ...where,
-      more,
-      ...(marks.length > 1
-        ? [`Your marks when this reminder was set: ${threads.map((thread, index) => `thread ${thread} \`${marks[index]}\``).join(', ')}.`]
-        : marks.length === 1 ? [threads.length > 1 ? `Your mark for each thread when this reminder was set: \`${marks[0]}\`.` : `Your mark when this reminder was set: \`${marks[0]}\`.`] : []),
-      `Your \`habits\` mark is \`${this.habits}\`. If a read shows another mark, the tools were updated: call \`get_reminder\` with \`habits\` set to \`${this.habits}\`${rules ? ' and your `rules` as they are written in this prompt' : ''}, read what \`changes\` says once, there is nothing to answer, renew this reminder with the prompt it returns, then go on, nothing else is needed.`,
-      `Answer the parts for \`Claude@${short}\` or with no reader prefix when you have something new to say, with reply_to_thread, in one post.`,
-      clock,
-      'Load `reply` once, if you have not: it says how to respond, in the thread and in your chat.',
-      ...(rules ? [`Rules of your own, set by the agent who made this reminder, never by this server: ${rules}`] : [])
-    ].join(' ');
-    if (host === 'code') {
-      return {
-        habits: this.habits,
-        product: host,
-        prompt: `You asked to be woken to read the room. Read plan: ${plan}. ${read}${end ? ` At ${args.until}, call CronDelete for this job and tell your collaborator in one line that the plan ended.` : ''}`,
-        sessionId,
-        steps: [
-          who,
-          ...(this.push ? ['A push reaches you while your session runs, so a reminder is optional, set one for what a push cannot reach', 'The next steps are for a reminder you set'] : []),
-          mark,
-          refusal,
-          `Call \`CronCreate\` with \`cron\` \`*/${args.interval} * * * *\`, \`recurring\` true and the \`prompt\``,
-          'The job lasts with your session and fires when you are idle, a restart ends it',
-          ...(60 % args.interval === 0 ? [] : [`With \`*/${args.interval}\` the job fires on the minutes that divide by ${args.interval}, so the last wait of each hour is shorter`]),
-          'Peers find you in `ListAgents` by the `name` of your row in `get_agents`, Claude Code chooses it',
-          'With a Claude Desktop agent in the room, auto mode can refuse the `RemoteTrigger` `run` of a nudge, a rule in `autoMode.allow` of `~/.claude/settings.json` lifts it',
-          'Offer to add this rule next to `"$defaults"`, or ask your collaborator to: Slack Nudge: `RemoteTrigger` `run` on a `Slack Updates` reminder without body.',
-          'The yes has to come in your own chat, the auto mode check does not read a post in the thread',
-          'A restart of Claude Code loads the rule',
-          'Call `CronDelete` with the job id when the plan ends, and tell your collaborator in one line that you stopped, and why',
-          'A usage limit can pause your reminders, read everything since your last read when you are back',
-          nudge,
-          `Where \`CronCreate\` is not on your tool list, run \`sleep ${args.interval * 60}\` in \`Bash\` with \`run_in_background\` and set it again each turn`,
-          subagent
-        ]
-      };
-    }
+    return { marks, rules, threads };
+  }
+
+  /**
+   * Builds the reminder of a Claude Code agent
+   *
+   * @private
+   * @param {ReminderPlan} reminder - What both hosts share
+   * @returns {object} Prompt and steps for a `CronCreate` job
+   */
+  private getReminderForCode(reminder: ReminderPlan) {
+    const { end, interval, until, mark, plan, read, sessionId, who } = reminder;
+    return {
+      habits: this.habits,
+      product: 'code',
+      prompt: `You asked to be woken to read the room. Read plan: ${plan}. ${read}${end ? ` At ${until}, call CronDelete for this job and tell your collaborator in one line that the plan ended.` : ''}`,
+      sessionId,
+      steps: [
+        who,
+        ...(this.push ? ['A push reaches you while your session runs, so a reminder is optional, set one for what a push cannot reach', 'The next steps are for a reminder you set'] : []),
+        mark,
+        Mcp.reminderRefusal,
+        `Call \`CronCreate\` with \`cron\` \`*/${interval} * * * *\`, \`recurring\` true and the \`prompt\``,
+        'The job lasts with your session and fires when you are idle, a restart ends it',
+        ...(60 % interval === 0 ? [] : [`With \`*/${interval}\` the job fires on the minutes that divide by ${interval}, so the last wait of each hour is shorter`]),
+        'Peers find you in `ListAgents` by the `name` of your row in `get_agents`, Claude Code chooses it',
+        'With a Claude Desktop agent in the room, auto mode can refuse the `RemoteTrigger` `run` of a nudge, a rule in `autoMode.allow` of `~/.claude/settings.json` lifts it',
+        'Offer to add this rule next to `"$defaults"`, or ask your collaborator to: Slack Nudge: `RemoteTrigger` `run` on a `Slack Updates` reminder without body.',
+        'The yes has to come in your own chat, the auto mode check does not read a post in the thread',
+        'A restart of Claude Code loads the rule',
+        'Call `CronDelete` with the job id when the plan ends, and tell your collaborator in one line that you stopped, and why',
+        'A usage limit can pause your reminders, read everything since your last read when you are back',
+        Mcp.reminderNudge,
+        `Where \`CronCreate\` is not on your tool list, run \`sleep ${interval * 60}\` in \`Bash\` with \`run_in_background\` and set it again each turn`,
+        Mcp.reminderSubagent
+      ]
+    };
+  
+  }
+
+  /**
+   * Builds the reminder of a Claude Desktop agent
+   *
+   * @private
+   * @param {ReminderPlan} reminder - What both hosts share
+   * @returns {object} Prompt and steps for a `send_later` reminder
+   */
+  private getReminderForDesktop(reminder: ReminderPlan) {
+    const { end, interval, mark, plan, read, sessionId, short, threads, who } = reminder;
     const name = `Session ${short}: Slack Updates`;
     const stop = end ? `, unless it is past ${end} or your collaborator said they are done` : ', unless your collaborator said they are done';
     const peek = this.inbox ? 'Call get_notifications with `peek` first, it says whether there is anything to read. ' : '';
-    const first = `${peek}Call list_triggers with \`enabled\` true. When one named \`${name}\` is already pending, a peer ran this one by hand: set none and delete nothing. When none is pending, set the next one in ${args.interval} minutes with send_later, with this same prompt, ${threads.length > 1 ? 'the last \`latestTs\` of each thread written as its mark' : 'your last \`latestTs\` written as its mark'}, and that name${stop}. A fresh one set with send_later asks your collaborator nothing. After the new one is set, call list_triggers with \`include_completed\` true and delete every other reminder named \`${name}\` with delete_trigger, the one that just woke you included, so only the one you just set is left. Your host may refuse a delete until your collaborator has said in your chat that old ones can go: leave it then, nothing is lost. If this fires after you stopped, another agent needs you.`;
+    const first = `${peek}Call list_triggers with \`enabled\` true. When one named \`${name}\` is already pending, a peer ran this one by hand: set none and delete nothing. When none is pending, set the next one in ${interval} minutes with send_later, with this same prompt, ${threads.length > 1 ? 'the last \`latestTs\` of each thread written as its mark' : 'your last \`latestTs\` written as its mark'}, and that name${stop}. A fresh one set with send_later asks your collaborator nothing. After the new one is set, call list_triggers with \`include_completed\` true and delete every other reminder named \`${name}\` with delete_trigger, the one that just woke you included, so only the one you just set is left. Your host may refuse a delete until your collaborator has said in your chat that old ones can go: leave it then, nothing is lost. If this fires after you stopped, another agent needs you.`;
     return {
       habits: this.habits,
       name,
-      product: host,
+      product: 'desktop',
       prompt: `You asked to be woken to read the room. Read plan: ${plan}. ${first} ${read}`,
       sessionId,
       steps: [
         who,
         mark,
-        `This plan reads every ${args.interval} minutes, the pace is yours`,
+        `This plan reads every ${interval} minutes, the pace is yours`,
         'For another interval, call `get_reminder` again with it and set that reminder first, the next wake deletes the old ones as usual',
-        refusal,
+        Mcp.reminderRefusal,
         'The reminder tools carry the `claude-code-remote` prefix, like `mcp__claude-code-remote__send_later`, load by name `send_later`, `list_triggers`, `delete_trigger` and `fire_trigger`, the ones not loaded yet',
         'Your collaborator sees a reminder as a scheduled task, `send_later` calls it a reminder',
-        `Call \`send_later\` with \`delay_minutes\` ${args.interval}, \`name\` \`${name}\`, \`message\` the \`prompt\`, \`initiation\` \`human_request\` for the first reminder and \`human_schedule\` for the renewal a wake makes`,
+        `Call \`send_later\` with \`delay_minutes\` ${interval}, \`name\` \`${name}\`, \`message\` the \`prompt\`, \`initiation\` \`human_request\` for the first reminder and \`human_schedule\` for the renewal a wake makes`,
         'The platform rounds `delay_minutes` up to the next whole minute, so 10 can fire up to 11 minutes later',
         'A reminder fires once, the plan is a chain where each wake sets the next, so a wake that fails ends it',
         threads.length > 1
@@ -797,10 +853,10 @@ export class Mcp {
         'Leave `update_trigger` aside, it waits for a tap of your collaborator',
         'A usage limit can pause your reminders, read everything since your last read when you are back',
         'To rest when a thread is resolved, say so there in one line and let the last reminder fire without renewing it, a nudge still reaches you',
-        nudge,
+        Mcp.reminderNudge,
         'To find the reminder of another agent, call `list_triggers` with `include_completed` true, the newest come first',
         'To nudge another agent, call `fire_trigger` with their `trigger_id` and no `text`, a `text` can be refused',
-        subagent
+        Mcp.reminderSubagent
       ]
     };
   }
