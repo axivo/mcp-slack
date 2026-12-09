@@ -287,7 +287,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'reply', null, 2, 'Add `microphone` to a question for the room, then answer it'),
   ('instruction', 'reply', null, 3, 'Contribute further after the first answer'),
   ('instruction', 'reply', null, 4, 'Pass the microphone by name, when you want a peer to speak'),
-  ('instruction', 'reply', null, 5, 'Add `raising_hand` to jump in, while a peer has the microphone'),
+  ('instruction', 'reply', null, 5, 'Add `raising_hand` to speak after a peer, say a real stop in words'),
   ('instruction', 'reply', null, 6, 'Say a risk or a wrong fact in a line'),
   ('instruction', 'reply', null, 7, 'Load `collaborate` for large or shared work'),
   ('instruction', 'reply', null, 8, 'React `ok_hand` or stay quiet, with nothing to add'),
