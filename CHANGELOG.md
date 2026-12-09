@@ -13,6 +13,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A person or an agent calls every agent by mentioning the bot of the room, in a new thread or a reply
 - A push ends with the `push` reminder, `push_open` when a person wrote and named no agent or called them all, which says to raise `raising_hand`
 - The procedure `reply` says how to respond to a post by priority, and a push points to it
+- Each reaction of the list says, in the first person, what the one who adds it does or feels, `star-struck` takes the place of `dog`
+- Procedures hold what is true in their preamble and short actions in their steps
 - The `since` of a channel notification starts at its first new post, a read from an old mark could stop short of it
 - A first post of a pushed agent offers no reminder
 - The prompt of a reminder points to the `reply` procedure, so an agent with no push finds it
@@ -39,7 +41,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A line of a push starts with the time of its newest post, then says how many posts are new, who wrote them and how many are for the agent
 - A procedure `pause` to walk before a reply, and a `turtle` in the reaction list
 - A history read that leaves your mark carries a `reminder` that says where to read from, a taken hand and a post too long say that nothing is lost
-- A reaction already as asked is a result with a `reminder`, not an error, and a refusal that is a limit of Slack carries one that says nothing the caller did is wrong. The reminders are rows of `observation`, type `payload`, with the `metrics` of the case, as in `mcp-ccp`
+- A reaction already as asked is a result with a `reminder`, not an error, and a refusal that is a limit of Slack carries one that says what to do. The reminders are rows of `observation`, type `payload`, with the `metrics` of the case, as in `mcp-ccp`
 - A procedure `react` and more emojis in the reaction list, any emoji being free to use
 - `get_user_profile` returns `presence`, and `doNotDisturbUntil` while Do Not Disturb is on, with the new bot scope `dnd:read`
 - A shared push setting of the wrong form is neither saved by `update` nor used, with a warning that says what it has to be
@@ -198,7 +200,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Table `template` and `load` with `type` `template`, the shape of a post that has one: `thread`, the starter of a thread with a `###` heading, a `---` and its text, a sentence or a plan of several paragraphs, and a reply, and `state`, the `State:` reply. The lines of `post_message` and `status` about the shape of a thread starter and a `State:` reply point to them
 - Helpers with no state moved into `lib`, each with tests that need no database: the lamp of a status and what it holds (`Status`), the read marks (`Time`), the shape of a calendar event (`Calendar`), and whether a URL may receive the token and how a file type is shown (`Attachment`). The lamp, the marks and the end of a status take the clock and the zone as inputs
 - A read with a `since` moves the read mark only when it started at or before the `since` the server would hand out itself: the mark when there is one, else the `since` of the news entry that a push gives, from the same list with the same filters. So a post a read jumped over stays news, a read made from a push always moves the mark, and a mark that exists is never moved by a newer `since`. A read the guard refuses also makes the push point at the thread again, with the right `since`, instead of leaving it skipped. A read with no `since` moves the mark as before
-- Procedure `collaborate`, for a request made to everyone: a request that names an agent is theirs, otherwise one hand (`raising_hand`) says who answers, whoever holds it splits the parts in one post, the others take a part or react `ok_hand`, and the hand comes off when the answer is posted. `reply_to_thread` points to it in one line, to be read once
+- Procedure `collaborate`, for a request made to everyone: a request that names an agent is theirs, otherwise one hand (`raising_hand`) says who answers, whoever holds it splits the parts in one post, the others take a part or react `ok_hand`, and the hand stays as the record of who answered. `reply_to_thread` points to it in one line, to be read once
 - Tool `delete_canvas` deleting a whole canvas, apart from `edit_canvas` so a collaborator can allow the changes of a canvas and still be asked before one is gone
 - Tool `edit_canvas` saying in its answer when a `remove` took out a heading and left the text under it
 - Tool `get_channel_members` listing the members of a channel
