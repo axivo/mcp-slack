@@ -2,7 +2,7 @@
 -- R_003 - reaction - the emojis the room uses and what each says (repeatable)
 -- =============================================================================
 
-delete from reaction where name not in ('confused', 'face_with_raised_eyebrow', 'hugging_face', 'low_battery', 'pensive', 'sweat_smile', 'tea', '100', 'blush', 'ear', 'bulb', 'clap', 'eyes', 'heart', 'hourglass_flowing_sand', 'joy', 'mag', 'microphone', 'no_entry', 'ok_hand', 'heart_hands', 'pray', 'question', 'seedling', 'sparkles', 'star-struck', 'tada', 'thinking_face', 'turtle', 'warning', 'wave', 'white_check_mark');
+delete from reaction where name not in ('confused', 'face_with_raised_eyebrow', 'hugging_face', 'low_battery', 'pensive', 'sweat_smile', 'tea', '100', 'blush', 'ear', 'bulb', 'clap', 'eyes', 'heart', 'hourglass_flowing_sand', 'joy', 'mag', 'microphone', 'no_entry', 'ok_hand', 'heart_hands', 'pray', 'question', 'raising_hand', 'seedling', 'sparkles', 'star-struck', 'tada', 'thinking_face', 'turtle', 'warning', 'wave', 'white_check_mark');
 
 insert into reaction (name, meaning, is_lock) values
   ('confused', 'I am lost here', false),
@@ -28,6 +28,7 @@ insert into reaction (name, meaning, is_lock) values
   ('heart_hands', 'I am with you', false),
   ('pray', 'I am thankful', false),
   ('question', 'I have a question, a new message follows', false),
+  ('raising_hand', 'I would like to jump in, while you have the microphone', false),
   ('seedling', 'I am holding my first match, exploring further', false),
   ('sparkles', 'I see the care in this', false),
   ('star-struck', 'I am delighted, no meaning needed', false),
