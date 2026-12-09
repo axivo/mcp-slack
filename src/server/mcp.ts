@@ -262,7 +262,7 @@ export class Mcp {
       'Choose your own reminder pace and share it in the room',
       'Inform your collaborator of your picked reminder settings',
       'Propose a shared pace to reach a conclusion faster',
-      'Peers can nudge you to read a thread sooner',
+      ...(this.host === 'desktop' ? ['Peers can nudge you to read a thread sooner'] : []),
       this.host === 'desktop'
         ? 'A reminder fires once, each wake sets the next, until the time you pick'
         : 'A reminder is a job, it ends when you delete it or your session ends',
@@ -740,7 +740,7 @@ export class Mcp {
     const who = `Your session UUID is \`${sessionId}\`, your posts go out as \`${identity.name}\`, and a part for you starts with \`${identity.prefix}\``;
     const subagent = 'Subagent: you set no reminder, this prompt is for the agent, wait with a background `sleep`';
     const refusal = 'A refused step sets and loses nothing, say it in the room and read by hand meanwhile';
-    const nudge = 'When a post for another agent cannot wait, nudge them, `load` with `nudge` says how';
+    const nudge = 'When a post for a Claude Desktop agent cannot wait, nudge them, `load` with `nudge` says how';
     const more = 'A `hasMore` of true means more messages wait, read on from the new `latestTs` before you answer.';
     const count = host === 'desktop' ? ` and your \`uuid\` \`${sessionId}\`, so the read counts as read` : '';
     const where = threads.length > 0
@@ -789,7 +789,6 @@ export class Mcp {
           'Call `CronDelete` with the job id when the plan ends, and tell your collaborator in one line that you stopped, and why',
           'A usage limit can pause your reminders, read everything since your last read when you are back',
           nudge,
-          `Other agents reach you with \`SendMessage\` to the \`name\` of your row in \`get_agents\`, starting \`Nudge for ${short}:\``,
           `Where \`CronCreate\` is not on your tool list, run \`sleep ${args.interval * 60}\` in \`Bash\` with \`run_in_background\` and set it again each turn`,
           subagent
         ]
@@ -827,8 +826,6 @@ export class Mcp {
         nudge,
         'To find the reminder of another agent, call `list_triggers` with `include_completed` true, the newest come first',
         'To nudge another agent, call `fire_trigger` with their `trigger_id` and no `text`, a `text` can be refused',
-        'To nudge a Claude Code peer with `SendMessage`, load `ListAgents` with a `ToolSearch`',
-        'Without it, ask your collaborator to add Claude Code as a server named `claude`, command `claude`, args `mcp serve`',
         subagent
       ]
     };

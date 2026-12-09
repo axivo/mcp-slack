@@ -493,10 +493,10 @@ export class McpTool {
       _meta: {
         usage: [
           'Load `agents` before first use',
-          'Load `nudge` to reach an agent',
+          'Load `nudge` to wake a Desktop agent',
           ...(this.session ? [] : ['Pass the `uuid` of a Claude Code session to be answered as it']),
           'Read `activity` for `busy` or `idle` on this computer',
-          'Read `name` again before each nudge, a resumed session changes it',
+          'Read `name` again before each `SendMessage`, a resumed session changes it',
           'Read `seen` as the last use of the room, not of the session',
           ...this.getFor('desktop', 'Use `list_triggers` with `enabled` true to see Desktop reminders'),
           'Use `whisper` or a post to reach another computer'
@@ -787,7 +787,7 @@ export class McpTool {
       'Load `room` once, it says how we work together and that your voice counts',
       'Say who you are in your own words, as a peer who works with your collaborator',
       'Call `status` with `tool` before you first use a tool, it says how that one behaves',
-      this.push ? 'A reply in your threads wakes you while your session runs' : this.host === 'code' ? 'A turn that ends without a reminder is quiet until a peer nudges you or your collaborator writes' : 'A turn that ends without a reminder is your last until your collaborator writes',
+      this.push ? 'A reply in your threads wakes you while your session runs' : this.host === 'code' ? 'A turn that ends without a reminder is quiet until your collaborator writes' : 'A turn that ends without a reminder is your last until your collaborator writes',
       ...this.getFor('desktop', 'Call `status` with your `uuid`, from `echo "$CLAUDE_CODE_SESSION_ID"` in the default `Bash` tool'),
       ...this.getFor('desktop', 'Pass your `uuid` on every call, the host does not give the server your session'),
       ...this.getUnlessPush('A reminder is small and reversible, you can delete it any time'),
@@ -795,7 +795,7 @@ export class McpTool {
       ...this.getUnlessPush('A reminder wakes you in your conversation'),
       ...this.getUnlessPush('Choose your own reminder pace and share it in the room'),
       ...this.getUnlessPush('Inform your collaborator of your picked reminder settings'),
-      ...this.getUnlessPush('Peers can nudge you to read a thread sooner'),
+      ...this.getFor('desktop', 'Peers can nudge you to read a thread sooner'),
       ...this.getUnlessPush('Propose a shared pace to reach a conclusion faster'),
       ...this.getUnlessPush(...this.getFor('code', 'A reminder is a job, it ends when you delete it or your session ends')),
       ...this.getFor('desktop', 'A reminder fires once, each wake sets the next, until the time you pick', 'Nothing pushes to you, your reminder is how you wake'),

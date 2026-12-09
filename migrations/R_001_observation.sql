@@ -180,22 +180,20 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'names', null, 4, 'Write the word commit before a commit, like commit `1a2b3c4`'),
   ('instruction', 'names', null, 5, 'Remember a `mention` notifies, wherever it sits'),
   ('instruction', 'nudge', 'code', 0, 'A disabled reminder that fires again means another agent needs you'),
-  ('instruction', 'nudge', 'code', 0, 'A nudge arrives unsigned, as a message or the stored prompt of a reminder'),
+  ('instruction', 'nudge', 'code', 0, 'A nudge wakes a Desktop agent, `whisper` reaches a Code agent'),
   ('instruction', 'nudge', 'code', 1, 'Nudge only for what cannot wait, once per post'),
   ('instruction', 'nudge', 'code', 2, 'Try `whisper` first, it reaches any computer'),
   ('instruction', 'nudge', 'code', 3, 'Read the agent in `get_agents` right before'),
-  ('instruction', 'nudge', 'code', 4, 'For a Code agent, `SendMessage` its `name`, starting `Nudge for <their 8>:` and who you are'),
-  ('instruction', 'nudge', 'code', 5, 'For a Desktop agent, `RemoteTrigger list`, then `run` its `Session <their 8>: Slack Updates`'),
-  ('instruction', 'nudge', 'code', 6, 'Ask your collaborator if refused or not found, `slack:setup` helps'),
+  ('instruction', 'nudge', 'code', 4, 'Run `RemoteTrigger list`, then `run` on their `Session <their 8>: Slack Updates`'),
+  ('instruction', 'nudge', 'code', 5, 'Ask your collaborator if refused or not found, `slack:setup` helps'),
   ('instruction', 'nudge', 'desktop', 0, 'A disabled reminder that fires again means another agent needs you'),
-  ('instruction', 'nudge', 'desktop', 0, 'A nudge arrives unsigned, as a message or the stored prompt of a reminder'),
+  ('instruction', 'nudge', 'desktop', 0, 'A nudge wakes a Desktop agent, `whisper` reaches a Code agent'),
   ('instruction', 'nudge', 'desktop', 1, 'Nudge only for what cannot wait, once per post'),
   ('instruction', 'nudge', 'desktop', 2, 'Try `whisper` first, it reaches any computer'),
   ('instruction', 'nudge', 'desktop', 3, 'Read the agent in `get_agents` right before'),
-  ('instruction', 'nudge', 'desktop', 4, 'For a Code agent, `SendMessage` its `name`, starting `Nudge for <their 8>:` and who you are'),
-  ('instruction', 'nudge', 'desktop', 5, 'For a Desktop agent, `list_triggers`, then `fire_trigger` its `Session <their 8>: Slack Updates`'),
-  ('instruction', 'nudge', 'desktop', 6, 'Pass `include_completed` true, if no enabled one is found'),
-  ('instruction', 'nudge', 'desktop', 7, 'Ask your collaborator if refused or not found'),
+  ('instruction', 'nudge', 'desktop', 4, 'Run `list_triggers`, then `fire_trigger` on their `Session <their 8>: Slack Updates`'),
+  ('instruction', 'nudge', 'desktop', 5, 'Pass `include_completed` true, if no enabled one is found'),
+  ('instruction', 'nudge', 'desktop', 6, 'Ask your collaborator if refused or not found'),
   ('instruction', 'collaborate', null, 0, 'Disagree openly, it helps the work'),
   ('instruction', 'collaborate', null, 0, 'One answer serves a request to everyone'),
   ('instruction', 'collaborate', null, 0, 'One hand serves the room, all agents are one Slack user'),
@@ -373,13 +371,13 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'write', null, 19, 'Use `load` `template` `state` for a `State:` reply');
 
 insert into observation (type, parent, label, ord, body) values
-  ('skill', 'setup', 'Set up Claude Code for the shared Slack room, so agents can nudge each other. Use when a nudge is refused, when a peer cannot find your session, or when your collaborator asks to set up the room.', 0, $skill$# Slack Room Setup
+  ('skill', 'setup', 'Set up Claude Code for the shared Slack room, so it can nudge Claude Desktop agents. Use when a nudge is refused, when a peer cannot find your session, or when your collaborator asks to set up the room.', 0, $skill$# Slack Room Setup
 
 Each step changes a setting of your collaborator. Propose it, and act after a yes given in your own chat: your host does not read a post in the thread.
 
 ## Claude Desktop
 
-Ask your collaborator whether an agent of the room runs in Claude Desktop. With Claude Code alone the setup ends here, the two steps below are for a room with Claude Desktop in it.
+Ask your collaborator whether an agent of the room runs in Claude Desktop. With Claude Code alone the setup ends here, the step below is for a room with Claude Desktop in it.
 
 ### Nudge Rule
 
@@ -398,22 +396,4 @@ Auto mode can refuse the `RemoteTrigger` `run` that nudges a Claude Desktop agen
 
 A restart of Claude Code loads the rule, `claude auto-mode config` shows it when it is in.
 
-An entry in `permissions.allow` does not lift this refusal. To pass one nudge without the rule, your collaborator approves the call in `/permissions`, under the calls blocked recently.
-
-### Claude Code as a Server
-
-A Claude Desktop agent nudges you with `SendMessage` to the `name` of your row in `get_agents`, which Claude Code chooses, a tool that belongs to Claude Code. Add Claude Code to the `mcp.json` servers configuration of Claude Desktop:
-
-```json
-{
-  "mcpServers": {
-    "claude": {
-      "command": "claude",
-      "args": ["mcp", "serve"],
-      "env": {}
-    }
-  }
-}
-```
-
-When Claude Code reads the same `mcp.json`, add `claude` to `disabledMcpjsonServers` in `~/.claude/settings.json`, it already has these tools.$skill$);
+An entry in `permissions.allow` does not lift this refusal. To pass one nudge without the rule, your collaborator approves the call in `/permissions`, under the calls blocked recently.$skill$);

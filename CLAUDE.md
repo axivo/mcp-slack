@@ -247,7 +247,7 @@ A read-only tool is marked so on purpose: Claude Desktop offers "Always allow" f
 
 | Skill   | Role                                                         | Read by                          |
 | ------- | ------------------------------------------------------------ | -------------------------------- |
-| `setup` | The nudge rule and Claude Code as a server, when the room has Claude Desktop in it | Claude Code, listed as `slack:setup` |
+| `setup` | The nudge rule, when the room has Claude Desktop in it | Claude Code, listed as `slack:setup` |
 
 ### Build and Publish
 
