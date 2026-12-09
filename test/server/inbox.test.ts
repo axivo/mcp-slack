@@ -60,8 +60,8 @@ test('a look gives who whispered and how long it waited, and never the text', as
 });
 
 test('a read gives the text once and a second read finds nothing', async () => {
-  const { inbox } = build([{ body: 'hello brother', from: '7ff5759c', id: 'a', waited: 1000 }]);
-  assert.deepEqual(bare(await inbox.getWhispers(agent, false)), [{ from: 'Claude@7ff5759c', text: 'hello brother' }]);
+  const { inbox } = build([{ body: 'hello', from: '7ff5759c', id: 'a', waited: 1000 }]);
+  assert.deepEqual(bare(await inbox.getWhispers(agent, false)), [{ from: 'Claude@7ff5759c', text: 'hello' }]);
   assert.deepEqual(await inbox.getWhispers(agent, false), []);
 });
 

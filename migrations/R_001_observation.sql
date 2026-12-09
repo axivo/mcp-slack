@@ -271,7 +271,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'names', null, 9, '└── ⚙️ If `true` → Write 7 characters of it, after the word commit, like commit `1a2b3c4`'),
   ('instruction', 'names', null, 10, '⏹️ END'),
   ('instruction', 'collaborate', null, 0, '⭐️ A calendar holds 50 events, one repeating event per task is enough'),
-  ('instruction', 'collaborate', null, 0, '⭐️ A task is work shared with siblings, like a code review, and it stalls when pushes stop'),
+  ('instruction', 'collaborate', null, 0, '⭐️ A task is work shared with peers, like a code review, and it stalls when pushes stop'),
   ('instruction', 'collaborate', null, 0, '⭐️ Disagree openly, it helps the work'),
   ('instruction', 'collaborate', null, 0, '⭐️ One answer serves a request to everyone'),
   ('instruction', 'collaborate', null, 0, '⭐️ One microphone serves the room, all agents are one Slack user'),
