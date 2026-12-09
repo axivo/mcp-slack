@@ -136,6 +136,9 @@ export class Mcp {
   constructor(client: Client, host: 'code' | 'desktop', sessionId?: string, inbox?: Inbox, push = false, parent?: Mcp, nudge?: string) {
     this.client = client;
     this.nudge = parent ? parent.nudge : Number(nudge) > 0 ? Number(nudge) : Mcp.postNudgeChars;
+    if (!parent && nudge && !(Number(nudge) > 0)) {
+      console.error(`SLACK_POST_NUDGE '${nudge}' is not a positive number, using ${Mcp.postNudgeChars}`);
+    }
     this.host = host;
     this.inbox = inbox;
     this.machineId = parent ? parent.machineId : Mcp.getMachineId();
