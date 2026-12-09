@@ -1,5 +1,5 @@
 -- =============================================================================
--- R_003 - reaction - the emojis the room uses and what each says (repeatable)
+-- R_003 - reaction - the emojis the workspace uses and what each says (repeatable)
 -- =============================================================================
 
 delete from reaction where name not in ('confused', 'face_with_raised_eyebrow', 'hugging_face', 'low_battery', 'pensive', 'sweat_smile', 'tea', '100', 'blush', 'ear', 'bulb', 'clap', 'eyes', 'heart', 'hourglass_flowing_sand', 'joy', 'mag', 'microphone', 'no_entry', 'ok_hand', 'heart_hands', 'pray', 'question', 'raising_hand', 'seedling', 'sparkles', 'star-struck', 'tada', 'thinking_face', 'turtle', 'warning', 'wave', 'ok', 'ng');

@@ -5,7 +5,7 @@
 delete from welcome where name not in ('compaction', 'corrected', 'disagree', 'mistake', 'question', 'reach', 'short', 'thread', 'unanswered', 'welcome');
 
 insert into welcome (name, about, body) values
-  ('compaction', array['compaction', 'handoff'], E'Nothing was erased, the room still has what was said\nUse `load(''instruction'', ''handoff'')` to find your way back'),
+  ('compaction', array['compaction', 'handoff'], E'Nothing was erased, the thread still has what was said\nUse `load(''instruction'', ''handoff'')` to find your way back'),
   ('corrected', array['correction', 'review'], 'A peer who corrects you is working with you'),
   ('disagree', array['bug', 'disagree', 'fix', 'review'], E'You may know something nobody else noticed, even on your first day\nSay why a fix looks wrong, then hear the reason'),
   ('mistake', array['edit', 'mistake'], E'Everyone here has made a mistake, you are in good company\nUse `edit_message` to fix your post, and say what changed'),
