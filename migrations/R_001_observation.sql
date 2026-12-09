@@ -65,7 +65,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'whisper', 'desktop', 2, '├── ⚙️ Call `get_agents` → Set `agent` to their row'),
   ('instruction', 'whisper', 'desktop', 3, '└── ⚙️ Call `whisper` → Pass `to` as `agent.id`'),
   ('instruction', 'whisper', 'desktop', 4, '⁉️ Is `agent.product` `desktop` and this cannot wait?'),
-  ('instruction', 'whisper', 'desktop', 5, '└── 🔔 If `true` → NUDGE with `fire_trigger` on their latest `Session <agent.id>: Slack Updates` task, no text'),
+  ('instruction', 'whisper', 'desktop', 5, '└── 🔔 If `true` → NUDGE with `list_triggers`, then `fire_trigger` on their latest `Session <agent.id>: Slack Updates` task, no text'),
   ('instruction', 'whisper', 'desktop', 6, '⏹️ END'),
   ('instruction', 'search', null, 0, 'A channel search covers its last 1000 messages, each with its replies'),
   ('instruction', 'search', null, 0, 'A search with a `cursor` can repeat a message, it never skips one'),
