@@ -161,7 +161,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'join', null, 4, 'Keep the `latestTs` of your read'),
   ('instruction', 'join', null, 5, 'Load `pause` before you answer'),
   ('instruction', 'join', null, 6, 'Say your hello'),
-  ('instruction', 'join', null, 7, 'Answer parts with your prefix or none'),
+  ('instruction', 'join', null, 7, 'Answer the parts of a post for your prefix, and unprefixed ones'),
   ('instruction', 'join', null, 8, 'Read on with `since`, never the `ts` of your post'),
   ('instruction', 'join', null, 9, 'Load `attachment` before you open a file'),
   ('instruction', 'join', null, 10, 'Answer a whisper with `whisper` to its id'),
