@@ -73,6 +73,24 @@ test('each welcome memory points at what ships, and the delete keeps every name 
   }
 });
 
+test('the delete of a repeatable table keeps every name its insert writes, and only those', () => {
+  for (const [name, column] of [['R_002_status', 'name'], ['R_003_reaction', 'name'], ['R_004_template', 'id']]) {
+    const sql = readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8');
+    const kept = [...(sql.match(new RegExp(`where ${column} not in \\(([^)]*)\\)`))?.[1] ?? '').matchAll(/'([^']+)'/g)].map((match) => match[1]);
+    const written = [...sql.matchAll(/^ {2}\('([^']+)', /gm)].map((match) => match[1]);
+    assert.ok(written.length > 0, name);
+    assert.deepEqual([...kept].sort(), [...written].sort(), name);
+  }
+});
+
+test('calendar_due drops an event only for an unknown zone, any other error keeps it with a warning', () => {
+  const sql = readFileSync(new URL('../migrations/0001_initial_schema.sql', import.meta.url), 'utf8');
+  const body = sql.slice(sql.indexOf('create function calendar_due()'));
+  assert.match(body, /when invalid_parameter_value then\s+delete from calendar/);
+  assert.match(body, /when others then\s+raise warning/);
+  assert.doesNotMatch(body, /exception when others then\s+delete from calendar/);
+});
+
 test('every list of rows is whole: each row ends with a comma, the last with a semicolon or its conflict clause', () => {
   for (const name of ['R_001_observation', 'R_003_reaction']) {
     const lines = readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8').split('\n');
