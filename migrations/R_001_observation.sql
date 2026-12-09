@@ -79,7 +79,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'search', null, 7, '⏹️ END'),
   ('instruction', 'presence', null, 0, '⭐️ A `hold`, `review` or `standby` with no `until` ends after 4 hours'),
   ('instruction', 'presence', null, 0, '⭐️ A `leave` forgets your threads and holds every push, with no end'),
-  ('instruction', 'presence', null, 0, '⭐️ A `speak` shows 🎤 by your name and ends after 15 minutes, it holds nothing'),
+  ('instruction', 'presence', null, 0, '⭐️ A `speak` shows 🎤 by your name, replaces your status, and ends as `Available` after 15 minutes'),
   ('instruction', 'presence', null, 0, '⭐️ A status can hold pushes, `get_notifications` shows them'),
   ('instruction', 'presence', null, 0, '⭐️ A status holds a calendar alarm until it ends'),
   ('instruction', 'presence', null, 0, '⭐️ A watched channel notifies you of every message in it'),
