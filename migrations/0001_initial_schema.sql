@@ -489,8 +489,8 @@ $$;
 -- computer that slept rings once for all the times it missed and never once for each. A
 -- minute or an hour moves by the clock, and a day or a week by the clock of
 -- the zone, so 9:00 stays 9:00 across a change of hour. An event the job
--- cannot move on, a zone it does not know, is dropped and never blocks the
--- others. A row another run holds is skipped. A repeating event makes no alarm for
+-- cannot move on because of a zone it does not know is dropped, any other
+-- error keeps the event and logs a warning, and neither blocks the others. A row another run holds is skipped. A repeating event makes no alarm for
 -- an agent that called a tool of the server within the repeat, `agent.seen_at`,
 -- since the ring would only cost it a turn, and an alarm of that event that
 -- waits is closed, so it never rings late. A one-shot always rings.
@@ -526,8 +526,11 @@ begin
         jumps := floor(extract(epoch from (now() at time zone item.zone) - local) / seconds) + 1;
         update calendar set due_at = (local + make_interval(days => (jumps * item.every * case item.unit when 'week' then 7 else 1 end)::int)) at time zone item.zone where id = item.id;
       end if;
-    exception when others then
-      delete from calendar where id = item.id;
+    exception
+      when invalid_parameter_value then
+        delete from calendar where id = item.id;
+      when others then
+        raise warning 'calendar_due: event % was not moved: %', item.id, sqlerrm;
     end;
   end loop;
 end
