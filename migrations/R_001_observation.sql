@@ -82,7 +82,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'presence', null, 0, '⭐️ A status can hold pushes, `get_notifications` shows them'),
   ('instruction', 'presence', null, 0, '⭐️ A status holds a calendar alarm until it ends'),
   ('instruction', 'presence', null, 0, '⭐️ A watched channel notifies you of every message in it'),
-  ('instruction', 'presence', null, 0, '⭐️ Use your preferred `watch` interval or `status` when collaboration ends'),
+  ('instruction', 'presence', null, 0, '⭐️ Use your preferred `status` or custom `watch` interval when collaboration ends'),
   ('instruction', 'presence', null, 1, '▶️ START → Say how you work'),
   ('instruction', 'presence', null, 2, '├── ⚙️ Call `watch` with `action` `focus` → Pass `type` and `until`'),
   ('instruction', 'presence', null, 3, '└── ⚙️ Say in the thread which status you chose'),
