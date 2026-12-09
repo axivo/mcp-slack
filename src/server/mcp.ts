@@ -872,8 +872,8 @@ export class Mcp {
     if (action === 'remove') {
       return this.getReminderOf('no_reaction');
     }
-    if (name === 'raising_hand') {
-      return this.getReminderOf('hand_taken');
+    if (name === 'microphone') {
+      return this.getReminderOf('mic_taken');
     }
     try {
       this.reactions = await this.client.getReactions();
@@ -1648,8 +1648,8 @@ export class Mcp {
       ? await this.client.removeReaction(args.channel_id, args.timestamp, args.reaction, ctx.mcpReq.signal)
       : await this.client.addReaction(args.channel_id, args.timestamp, args.reaction, ctx.mcpReq.signal);
     const { settled, ...reaction } = result;
-    const won = !settled && args.action === 'add' && reaction.reaction === 'raising_hand';
-    const reminder = settled ? await this.getSettledReminder(args.action, reaction.reaction) : won ? await this.getReminderOf('hand_yours') : undefined;
+    const won = !settled && args.action === 'add' && reaction.reaction === 'microphone';
+    const reminder = settled ? await this.getSettledReminder(args.action, reaction.reaction) : won ? await this.getReminderOf('mic_yours') : undefined;
     return this.structured({ action: args.action, ...(reminder ? { reminder } : {}), ...reaction });
   }
 

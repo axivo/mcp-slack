@@ -142,7 +142,7 @@ export class Inbox {
    * Builds the guidance that ends a push, from the rows of the `push` reminder
    *
    * A push with a post of a person for anyone takes `push_open`, which says to
-   * raise a hand. With the rows not read, the push goes without guidance.
+   * grab the microphone. With the rows not read, the push goes without guidance.
    *
    * @private
    * @param {boolean} open - Whether such a post is in the push

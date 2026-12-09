@@ -64,7 +64,7 @@ export class Status {
    *
    * Slack's event gives an emoji by its name, like `:date:`, where a read
    * through the Web API gives the character. Slack has two names for the
-   * raised hand, and both are read.
+   * grabbed microphone, and both are read.
    *
    * @static
    * @param {string} code - Slack name of an emoji, with its colons, or the emoji itself, with or without its variation selector
