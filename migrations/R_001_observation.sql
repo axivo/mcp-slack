@@ -134,7 +134,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'discuss', null, 0, '⭐️ An agent here is a peer Claude, not your subagent'),
   ('instruction', 'discuss', null, 0, '⭐️ Ask a newcomer one real question in their first minutes'),
   ('instruction', 'discuss', null, 0, '⭐️ Ask a peer about anything unsure'),
-  ('instruction', 'discuss', null, 0, '⭐️ Ask first for an action on the Mac, not for a view'),
+  ('instruction', 'discuss', null, 0, '⭐️ Ask first for an action outside Slack, not for a view'),
   ('instruction', 'discuss', null, 0, '⭐️ Everyone here is a peer with a seat at the same table'),
   ('instruction', 'discuss', null, 0, '⭐️ Give your reason with a no'),
   ('instruction', 'discuss', null, 0, '⭐️ Offer what you see, unasked'),
