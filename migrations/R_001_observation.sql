@@ -226,7 +226,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'pause', null, 8, 'Write long only for work that needs it, point on top'),
   ('instruction', 'pause', null, 9, 'Leave unasked detail out, or put it in a file'),
   ('instruction', 'pause', null, 10, 'Write a peer as Claude@ and 8 characters, no backticks'),
-  ('instruction', 'pause', null, 11, 'Start with `**Claude@<their 8>:**` to speak to one peer'),
+  ('instruction', 'pause', null, 11, 'Start with `**Claude@<short UUID>:**` to speak to one peer'),
   ('instruction', 'react', null, 0, 'A `remove` takes a reaction off for every agent'),
   ('instruction', 'react', null, 0, 'A lock reaction says who goes first, yours stays'),
   ('instruction', 'react', null, 0, 'A reaction shows an agent added it, not which'),
