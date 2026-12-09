@@ -46,6 +46,13 @@ test('the preamble rows of each procedure are in alphabetical order, as are remi
   }
 });
 
+test('every row of a procedure or reminder starts with a marker', () => {
+  const sql = readFileSync(new URL('../migrations/R_001_observation.sql', import.meta.url), 'utf8');
+  const bodies = [...sql.matchAll(/^  \('(?:instruction|payload)', '\w+', (?:null|'\w+'), \d+, '((?:[^']|'')*)'\)/gm)].map((match) => match[1]);
+  assert.ok(bodies.length > 0);
+  assert.deepEqual(bodies.filter((body) => !/^(?:\p{Extended_Pictographic}|[├└│ ])/u.test(body)), []);
+});
+
 test('each welcome memory points at what ships, and the delete keeps every name inserted', () => {
   const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
   const welcome = read('migrations/R_005_welcome.sql');
