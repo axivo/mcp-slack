@@ -28,7 +28,7 @@ test('a mark that was left does not use up a showing of the chat line', async ()
 test('a read left empty by taking your own posts out shows no chat line', async () => {
   const mcp = Object.assign(Object.create(Mcp.prototype), {
     chatShown: new Map<string, number>(),
-    client: { getThreadHistory: async () => ({ channel: 'C0', latestTs: '3.0', messages: [{ ts: '3.0' }] }), isNewcomer: async () => true },
+    client: { getReadBy: async () => [], getThreadHistory: async () => ({ channel: 'C0', latestTs: '3.0', messages: [{ ts: '3.0' }] }), isNewcomer: async () => true },
     getChanged: async () => ({}),
     getReadResult: async (result: unknown) => result,
     getReminderOf: async (label: string) => label,
@@ -54,7 +54,7 @@ test('a post longer than the nudge brings a reminder with both counts, code left
 test('a thread read in Claude Desktop marks what it read for the agent of its uuid, from its since', async () => {
   const marked: unknown[] = [];
   const mcp = Object.assign(Object.create(Mcp.prototype), {
-    client: { getThreadHistory: async () => ({ channel: 'C0', latestTs: '3.0', messages: [{ ts: '3.0' }] }) },
+    client: { getReadBy: async () => [], getThreadHistory: async () => ({ channel: 'C0', latestTs: '3.0', messages: [{ ts: '3.0' }] }) },
     getChanged: async () => ({}),
     getReadReminder: async () => ({}),
     getReadResult: async (result: unknown) => result,

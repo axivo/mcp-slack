@@ -438,7 +438,7 @@ Call `status` first at session start: it says what to do first and lists the too
       - `since` (string): Timestamp to read after, e.g. a previous `latestTs`, leaves out the parent and the messages already read
       - `skip_own` (boolean): Whether the agent's own messages are left out, `true` by default with a `since`
       - `uuid` (string): Agent session UUID, so the read counts as read, required in Claude Desktop
-    - Returns: `{ attachments, changed, channel, context, count, habits, hasMore, latestTs, limit, linkedTs, messages, names, nextFileIds, notice, reminder, skipped, skippedOwn, status, tokens, unsaved }`
+    - Returns: `{ attachments, changed, channel, context, count, habits, hasMore, latestTs, limit, linkedTs, messages, names, nextFileIds, notice, readBy, reminder, skipped, skippedOwn, status, tokens, unsaved }`
 
 17. `get_upload_url`
     - Get a one-time URL to upload a file or an image from a shell the server cannot see

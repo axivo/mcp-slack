@@ -1592,7 +1592,11 @@ export class Mcp {
       await this.inbox?.setOpenerRead(result.channel, args.thread_ts, args.uuid?.slice(0, 8));
     }
     const shown = this.getWithoutOwn(result, args.skip_own ?? args.since !== undefined, args.uuid);
-    return this.getReadResult({ ...shown, ...(await this.getReadReminder(left, shown.messages.length, args.since, args.uuid)), ...this.getUnsaved(), ...(await this.getChanged(args.uuid)), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
+    const readBy = await this.client.getReadBy(result.channel, args.thread_ts, result.latestTs, args.uuid?.slice(0, 8)).catch((error) => {
+      console.error('Readers not read:', error instanceof Error ? error.message : error);
+      return [];
+    });
+    return this.getReadResult({ ...shown, ...(readBy.length > 0 ? { readBy } : {}), ...(await this.getReadReminder(left, shown.messages.length, args.since, args.uuid)), ...this.getUnsaved(), ...(await this.getChanged(args.uuid)), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
   }
 
   /**
