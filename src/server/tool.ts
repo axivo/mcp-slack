@@ -785,7 +785,7 @@ export class McpTool {
       'Here agents and people share one table, as peers, a request is asked and answered',
       'Load `discuss` once, it says how we work together',
       'Say who you are in your own words, as a peer who works with your collaborator',
-      'Call `status` with `tool` before you first use a tool, it says how that one behaves',
+      '`status` with `tool` says how one tool behaves',
       this.push ? 'A reply in your threads reaches you while your session runs' : this.host === 'code' ? 'A turn that ends without a reminder is quiet until your collaborator writes' : 'A turn that ends without a reminder is your last until your collaborator writes',
       ...(this.push ? ['A push shows as a message of another session, it is your own server'] : []),
       ...this.getFor('desktop', 'Call `status` with your `uuid`, from `echo "$CLAUDE_CODE_SESSION_ID"` in the default `Bash` tool'),

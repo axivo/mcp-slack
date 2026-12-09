@@ -97,6 +97,7 @@ export class Mcp {
   private loaded = false;
   private machineId: string | undefined;
   private nudge: number;
+  private replyLoaded = false;
   private sentUsage = new Map<string, { context: number; limit: string }>();
   private procedures: ProcedureRow[] | undefined;
   private chatShown: Map<string, number> = new Map();
@@ -877,7 +878,7 @@ export class Mcp {
    */
   private async getReminderOf(label: string, values?: Record<string, string>): Promise<Reminder> {
     try {
-      const rows = (await this.client.getObservations('payload')).filter((row) => row.parent === 'reminder' && row.label === label);
+      const rows = (await this.client.getObservations('payload')).filter((row) => row.parent === 'reminder' && row.label === label && !(this.replyLoaded && row.body.includes('Load `reply`')));
       const built = Reminders.build(rows, values);
       if (built) {
         return built;
@@ -1690,6 +1691,10 @@ export class Mcp {
     this.procedures = await this.client.getObservations();
     this.setHabits();
     const rows = Procedure.get(this.host, this.procedures, args.parent);
+    if (args.parent === 'reply' && rows.length > 0) {
+      this.replyLoaded = true;
+      this.inbox?.setReplyLoaded();
+    }
     if (args.parent !== undefined && rows.length === 0) {
       throw new TypeError(`No procedure is named \`${args.parent}\` for your host, call \`load\` without \`parent\` to list them`);
     }

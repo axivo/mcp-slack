@@ -102,6 +102,7 @@ export class Inbox {
   private notifyFrom: string[];
   private pushed = new Map<string, string>();
   private pushing = false;
+  private replyLoaded = false;
   private sessionId: string | undefined;
   private socketPath: string | undefined;
   private store: Store;
@@ -151,7 +152,8 @@ export class Inbox {
   private async getFooter(open: boolean): Promise<string> {
     const label = open ? 'push_open' : 'push';
     try {
-      const reminder = Reminders.build((await this.store.getObservations('payload')).filter((row) => row.parent === 'reminder' && row.label === label));
+      const rows = (await this.store.getObservations('payload')).filter((row) => row.parent === 'reminder' && row.label === label && !(this.replyLoaded && row.body.includes('Load `reply`')));
+      const reminder = Reminders.build(rows);
       return reminder ? `${Reminders.getText(reminder)}\n` : '';
     } catch (error) {
       console.error('Reminder not read:', error instanceof Error ? error.message : error);
@@ -835,6 +837,17 @@ export class Inbox {
       console.error('Read mark not saved:', error instanceof Error ? error.message : error);
     }
     return undefined;
+  }
+
+  /**
+   * Notes that the agent loaded the procedure `reply`
+   *
+   * A push no longer tells it to load that procedure once it did.
+   *
+   * @returns {void}
+   */
+  setReplyLoaded(): void {
+    this.replyLoaded = true;
   }
 
   /**
