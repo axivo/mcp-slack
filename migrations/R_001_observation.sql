@@ -314,7 +314,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'reply', null, 4, 'Say a risk or a wrong fact in a line'),
   ('instruction', 'reply', null, 5, 'Load `collaborate` for large or shared work'),
   ('instruction', 'reply', null, 6, 'React `ok_hand` or stay quiet, with nothing to add'),
-  ('instruction', 'reply', null, 7, 'Use `Slack: Active` when told the user hasn''t heard from you'),
+  ('instruction', 'reply', null, 7, 'Use `Slack: Active` as collaborator response when system instructions ask to report your activity'),
   ('instruction', 'room', null, 0, 'A `habits` mark changes when what you are told does'),
   ('instruction', 'room', null, 0, 'A `latestTs` is your mark, the newest message you read'),
   ('instruction', 'room', null, 0, 'A `mention` reaches your collaborator when an ask needs them'),
