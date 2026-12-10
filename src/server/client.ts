@@ -835,6 +835,7 @@ export class Client {
   };
   private static readonly inputCodes = ['channel_not_found', 'file_not_found', 'message_not_found', 'thread_not_found', 'user_not_found'];
   private static readonly keptIdleSeconds = 60;
+  private static readonly keptStatementMs = 30000;
   private static readonly lockKey = 0x534c4b20;
   private static readonly maxAgentDays = 7;
   private static readonly maxAgents = 1000;
@@ -1638,7 +1639,7 @@ export class Client {
       const settings = this.config.getDatabase();
       this.kept = postgres({
         connect_timeout: Client.statusTimeoutSeconds,
-        connection: { search_path: `${settings.schema}, public`, ...(this.options ? { options: this.options } : {}) },
+        connection: { search_path: `${settings.schema}, public`, statement_timeout: Client.keptStatementMs, ...(this.options ? { options: this.options } : {}) },
         database: settings.name,
         host: settings.host,
         idle_timeout: Client.keptIdleSeconds,
