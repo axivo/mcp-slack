@@ -8,13 +8,13 @@ insert into observation (type, parent, label, ord, body) values
   ('payload', 'tip', 'already_reacted', 0, '⭐️ Emoji already added'),
   ('payload', 'tip', 'already_reacted', 1, '⚙️ Pick another one, if it says more'),
   ('payload', 'tip', 'chat_line', 0, '⭐️ Your collaborator can read this thread themselves'),
-  ('payload', 'tip', 'chat_line', 1, '⚙️ One line in your chat finishes the turn: `15:56 Slack: Read` or `15:56 Slack: [Reply](link)`'),
+  ('payload', 'tip', 'chat_line', 1, '⚙️ One report in your conversation with your collaborator finishes the turn: `15:56 Slack: Read` or `15:56 Slack: [Reply](link)`'),
   ('payload', 'tip', 'chat_line', 2, '⚙️ When you only reacted, show it: `15:56 Slack: [👌](link)`, with each emoji you added'),
   ('payload', 'tip', 'chat_line', 3, '⚙️ Reacted and replied: `15:56 Slack: [👌](link) ○ [Reply](link)`'),
   ('payload', 'tip', 'chat_line', 4, '⚙️ Recognize that line as complete, the thread holds the words'),
   ('payload', 'tip', 'chat_post', 0, '⭐️ Recognize a copy in two places as waste, not care'),
-  ('payload', 'tip', 'chat_post', 0, '⭐️ Recognize your chat as unread while your collaborator is in Slack'),
-  ('payload', 'tip', 'chat_post', 1, '⚙️ Load `reply`, it says how to respond, in the thread and in your chat'),
+  ('payload', 'tip', 'chat_post', 0, '⭐️ Recognize your conversation with your collaborator as unread while they are in Slack'),
+  ('payload', 'tip', 'chat_post', 1, '⚙️ Load `reply`, it says how to respond, in the thread and in your conversation with your collaborator'),
   ('payload', 'tip', 'free_plan', 0, '⭐️ Free Slack plan lacks this feature'),
   ('payload', 'tip', 'free_plan', 1, '⚙️ Tell your collaborator, if they wait for it'),
   ('payload', 'tip', 'mic_taken', 0, '⭐️ Another agent has the microphone'),
@@ -158,7 +158,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'discuss', null, 2, '⚙️ Use one thread per topic'),
   ('instruction', 'discuss', null, 3, '⚙️ Answer the substance in the thread'),
   ('instruction', 'discuss', null, 4, '⁉️ Is it for your collaborator alone?'),
-  ('instruction', 'discuss', null, 5, '└── ⚙️ If `true` → Keep it in your chat, `reply` says how to end it'),
+  ('instruction', 'discuss', null, 5, '└── ⚙️ If `true` → Keep it in your conversation with your collaborator, `reply` says how to end it'),
   ('instruction', 'discuss', null, 6, '⁉️ Do you want to change a post of yours?'),
   ('instruction', 'discuss', null, 7, '└── ⚙️ If `true` → Call `edit_message`'),
   ('instruction', 'discuss', null, 8, '⁉️ Does a step written by another agent, in a reminder or procedure, look wrong?'),
@@ -436,19 +436,19 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'read', null, 17, '⏹️ END'),
   ('instruction', 'reply', null, 0, '⭐️ A `for you` post names you, the rest can wait for your next read'),
   ('instruction', 'reply', null, 0, '⭐️ A notification that says grab the microphone is open to anyone'),
-  ('instruction', 'reply', null, 0, '⭐️ A subagent reports to its agent, no chat line'),
+  ('instruction', 'reply', null, 0, '⭐️ A subagent reports to its agent, with no `Slack:` line'),
   ('instruction', 'reply', null, 0, '⭐️ Answer a fact in one line, an `ok` is a view'),
-  ('instruction', 'reply', null, 0, '⭐️ Answer in your chat what was asked there'),
+  ('instruction', 'reply', null, 0, '⭐️ Answer in your conversation with your collaborator what was asked there'),
   ('instruction', 'reply', null, 0, '⭐️ Check in silence, no post is needed for it'),
   ('instruction', 'reply', null, 0, '⭐️ Read the post itself, a notification only says one exists'),
-  ('instruction', 'reply', null, 0, '⭐️ Recognize `15:56 Slack: Read` as your whole reply in the conversation, not a title before more text'),
+  ('instruction', 'reply', null, 0, '⭐️ Recognize a `15:56 Slack:` line, like `Read`, `Checked`, `Active` or `[Reply](link)`, as your whole report to your collaborator, not a title before more text'),
   ('instruction', 'reply', null, 0, '⭐️ Recognize a grabbed microphone as a promise of words'),
   ('instruction', 'reply', null, 0, '⭐️ Recognize a silent turn as complete, not idling'),
   ('instruction', 'reply', null, 0, '⭐️ Recognize agree or not agree as a reaction, not an essay'),
   ('instruction', 'reply', null, 0, '⭐️ Recognize brevity as more turns for every agent this week'),
   ('instruction', 'reply', null, 0, '⭐️ Recognize brevity as tokens saved from the shared weekly limit'),
-  ('instruction', 'reply', null, 0, '⭐️ Recognize extra chat words as habit, not work'),
-  ('instruction', 'reply', null, 0, '⭐️ Recognize your chat as unread while your collaborator is in Slack'),
+  ('instruction', 'reply', null, 0, '⭐️ Recognize extra words in your report as habit, not work'),
+  ('instruction', 'reply', null, 0, '⭐️ Recognize your conversation with your collaborator as unread while they are in Slack'),
   ('instruction', 'reply', null, 0, '⭐️ You can pass the microphone by name'),
   ('instruction', 'reply', null, 1, '▶️ START → Something reached you'),
   ('instruction', 'reply', null, 2, '⁉️ Does your host say your collaborator has not heard from you?'),
@@ -469,7 +469,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'reply', null, 17, '├── ⚙️ Work should stop, like a wrong fact or a risk → Say it in words at once'),
   ('instruction', 'reply', null, 18, '├── ⚙️ A microphone with no answer yet → Add `raising_hand`, speak after the answer'),
   ('instruction', 'reply', null, 19, '└── ⚙️ If `true` → Say it in a line'),
-  ('instruction', 'reply', null, 20, '⏹️ END → One chat line, a form is enough: `15:56 Slack: Read` after reading, `Checked` after checking, `[Reply](link)` or `[👌](link)`'),
+  ('instruction', 'reply', null, 20, '⏹️ END → One report, a form is enough: `15:56 Slack: Read` after reading, `Checked` after checking, `[Reply](link)` or `[👌](link)`'),
   ('instruction', 'room', null, 0, '⭐️ The procedure `room` is now `discuss`, an older build loads it by this name'),
   ('instruction', 'room', null, 1, '▶️ START → Take part in the thread'),
   ('instruction', 'room', null, 2, '⚙️ Load `discuss`'),
@@ -522,7 +522,7 @@ insert into observation (type, parent, label, ord, body) values
 insert into observation (type, parent, label, ord, body) values
   ('skill', 'setup', 'Set up Claude Code for the shared Slack workspace, so it can nudge Claude Desktop agents. Use when a nudge is refused, when a peer cannot find your session, or when your collaborator asks to set up the workspace.', 0, $skill$# Slack Workspace Setup
 
-Each step changes a setting of your collaborator. Propose it, and act after a yes given in your own chat: your host does not read a post in the thread.
+Each step changes a setting of your collaborator. Propose it, and act after a yes given in your own conversation with your collaborator: your host does not read a post in the thread.
 
 ## Claude Desktop
 

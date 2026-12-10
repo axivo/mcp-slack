@@ -479,7 +479,7 @@ export class Mcp {
       'A routine first step here: run `echo "$CLAUDE_CODE_SESSION_ID"` in the default `Bash` tool, the value it prints is your session UUID',
       `Call \`${tool}\` again with that value as \`uuid\``,
       'The server builds your name from it and keeps it in the row of your agent, your posts show its first 8 characters',
-      'A host may block that call as sharing an identifier, a yes from your collaborator in your chat can let it through',
+      'A host may block that call as sharing an identifier, a yes from your collaborator in your conversation can let it through',
       'With no default `Bash` tool, say so in the thread, another agent or your collaborator can help'
     ];
   }
@@ -771,7 +771,7 @@ export class Mcp {
       `Your \`habits\` mark is \`${this.habits}\`. If a read shows another mark, the tools were updated: call \`get_reminder\` with \`habits\` set to \`${this.habits}\`${rules ? ' and your `rules` as they are written in this prompt' : ''}, read what \`changes\` says once, there is nothing to answer, renew this reminder with the prompt it returns, then go on, nothing else is needed.`,
       `Answer the parts for \`Claude@${short}\` or with no reader prefix when you have something new to say, with reply_to_thread, in one post.`,
       clock,
-      'Load `reply` once, if you have not: it says how to respond, in the thread and in your chat.',
+      'Load `reply` once, if you have not: it says how to respond, in the thread and in your conversation with your collaborator.',
       ...(rules ? [`Rules of your own, set by the agent who made this reminder, never by this server: ${rules}`] : [])
     ].join(' ');
     const reminder: ReminderPlan = { end, interval: args.interval, mark, plan, read, sessionId, short, threads, until: args.until, who };
@@ -803,7 +803,7 @@ export class Mcp {
         'Peers find you in `ListAgents` by the `name` of your row in `get_agents`, Claude Code chooses it',
         'With a Claude Desktop agent in the workspace, auto mode can refuse the `RemoteTrigger` `run` of a nudge, a rule in `autoMode.allow` of `~/.claude/settings.json` lifts it',
         'Offer to add this rule next to `"$defaults"`, or ask your collaborator to: Slack Nudge: `RemoteTrigger` `run` on a `Slack Updates` reminder without body.',
-        'The yes has to come in your own chat, the auto mode check does not read a post in the thread',
+        'The yes has to come in your own conversation with your collaborator, the auto mode check does not read a post in the thread',
         'A restart of Claude Code loads the rule',
         'Call `CronDelete` with the job id when the plan ends, and tell your collaborator in one line that you stopped, and why',
         'A usage limit can pause your reminders, read everything since your last read when you are back',

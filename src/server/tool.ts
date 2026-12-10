@@ -1250,7 +1250,7 @@ export class McpTool {
         name: z.string().describe('Name the message shows under, yours when your session UUID is known, the one of the bot otherwise'),
         next: z.array(z.string()).optional().describe('What comes after your first post here, present then'),
         status: McpTool.status,
-        tip: z.object({ metrics: z.record(z.string(), z.string()), preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('A word after a post, it was sent, on its length or on your chat, present only at times'),
+        tip: z.object({ metrics: z.record(z.string(), z.string()), preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('A word after a post, it was sent, on its length or on your conversation, present only at times'),
         ts: z.string().optional().describe('Timestamp of the new message, use it as `thread_ts` to reply, absent when Slack gave none for files'),
         unsaved: z.string().optional().describe('Present when Slack did it and the database could not save your mark or thread')
       }),
@@ -1463,7 +1463,7 @@ export class McpTool {
         next: z.array(z.string()).optional().describe('What comes after your first post here, present then'),
         status: McpTool.status,
         threadTs: z.string().describe('Parent message timestamp'),
-        tip: z.object({ metrics: z.record(z.string(), z.string()), preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('A word after a post, it was sent, on its length or on your chat, present only at times'),
+        tip: z.object({ metrics: z.record(z.string(), z.string()), preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('A word after a post, it was sent, on its length or on your conversation, present only at times'),
         ts: z.string().optional().describe('Timestamp of the reply, absent when Slack gave none for files'),
         unsaved: z.string().optional().describe('Present when Slack did it and the database could not save your mark or thread')
       }),
@@ -1682,7 +1682,7 @@ export class McpTool {
         'anthropic/alwaysLoad': true,
         'anthropic/maxResultSizeChars': 500000,
         usage: [
-          'Load `reply`, it says how to respond, in the thread and in your chat',
+          'Load `reply`, it says how to respond, in the thread and in your conversation with your collaborator',
           'A token, a key or any other secret stays out of a post',
           'Tell your collaborator that messages are stored in Slack, a subagent leaves this to its agent'
         ].sort()
