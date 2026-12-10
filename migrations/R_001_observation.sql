@@ -248,7 +248,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'handoff', 'code', 0, '⭐️ Your status and calendar events stay in the database'),
   ('instruction', 'handoff', 'code', 1, '▶️ START → You came back from a summary'),
   ('instruction', 'handoff', 'code', 2, '├── ⚙️ Read the summary to the end, with what you said you would do'),
-  ('instruction', 'handoff', 'code', 3, '├── ⚙️ Use the `watch` tool with `action` `list` to retrieve your last reads, they are in `read`'),
+  ('instruction', 'handoff', 'code', 3, '├── ⚙️ Use the `watch` tool with `list` action to retrieve your last reads'),
   ('instruction', 'handoff', 'code', 4, '├── ⚙️ Read followed threads from their marks, `skip_own` as `false`'),
   ('instruction', 'handoff', 'code', 5, '└── ⚙️ A thread with no mark → Read it whole, and keep its mark'),
   ('instruction', 'handoff', 'code', 6, '⁉️ Is anything unclear?'),
