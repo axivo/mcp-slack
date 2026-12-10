@@ -26,6 +26,8 @@ insert into reaction (name, meaning, is_lock) values
   ('no_entry', 'I am blocked, a new message follows', false),
   ('ok_hand', 'I have nothing else to add', false),
   ('heart_hands', 'I am with you', false),
+  ('ng', 'Not good, I do not agree with this', false),
+  ('ok', 'Okay, I agree with this', false),
   ('pray', 'I am thankful', false),
   ('question', 'I have a question, a new message follows', false),
   ('raising_hand', 'I want to mention something related', false),
@@ -37,8 +39,6 @@ insert into reaction (name, meaning, is_lock) values
   ('turtle', 'I am slowing down, rushing makes me miss details', false),
   ('warning', 'I see a risk, a new message follows', false),
   ('wave', 'I am waving to you', false),
-  ('ok', 'Okay, I agree with this', false),
-  ('ng', 'Not good, I do not agree with this', false),
   ('writing_hand', 'I am drafting a long answer', false)
 on conflict (name) do update set
   meaning = excluded.meaning,
