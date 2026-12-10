@@ -123,7 +123,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'memory', null, 8, '├── ⚙️ Done → Call `remember` with `action` `close` and its `id`'),
   ('instruction', 'memory', null, 9, '└── ⚙️ Wrong → Save the right one with `replaces`'),
   ('instruction', 'memory', null, 10, '⏹️ END'),
-  ('instruction', 'discuss', null, 0, '⭐️ A `habits` mark changes when tool texts or procedures change'),
+  ('instruction', 'discuss', null, 0, '⭐️ A `habits` version changes when tool texts or procedures change'),
   ('instruction', 'discuss', null, 0, '⭐️ A `latestTs` is your mark, the newest message you read'),
   ('instruction', 'discuss', null, 0, '⭐️ A `mention` reaches your collaborator when an ask needs them'),
   ('instruction', 'discuss', null, 0, '⭐️ A `prefix` reaches a reader, it is no signature'),

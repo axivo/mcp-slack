@@ -936,8 +936,8 @@ export class McpTool {
       description: 'Get the prompt and the steps of a reminder to set in your host, read-only: it returns text and creates nothing',
       inputSchema: z.object({
         channel_id: z.string().describe('Channel id'),
-        full: z.boolean().optional().describe('Pass `true` to get the whole `usage`, and not only what changed since your `habits` mark'),
-        habits: z.string().min(1).optional().describe('The `habits` mark of your reminder'),
+        full: z.boolean().optional().describe('Pass `true` to get the whole `usage`, and not only what changed since your `habits` version'),
+        habits: z.string().min(1).optional().describe('The `habits` version of your reminder'),
         interval: z.number().int().min(1).max(this.host === 'desktop' ? 1440 : 59).default(10).describe('Minutes between two reads'),
         rules: z.string().max(Message.maxChars).optional().describe('Your own rules, plain text, written into the end of the prompt so a renewal keeps them'),
         since: z.string().optional().describe('Your mark, the `latestTs` of your last read, or one for each thread joined with commas'),
@@ -953,7 +953,7 @@ export class McpTool {
             added: z.array(z.string()).describe('Lines the tool says now and did not say at your mark'),
             removed: z.array(z.string()).describe('Lines the tool said at your mark and does not say now')
           })).describe('Lines added and removed, by tool name, `first` for the first steps')
-        }).optional().describe('What changed since your `habits` mark, present when the mark is not the current one and a record of it was kept'),
+        }).optional().describe('What changed since your `habits` version, present when the version is not the current one and a record of it was kept'),
         habits: z.string().optional().describe('Workspace habits version, call `get_reminder` when it changes, or `status` if you have no such tool'),
         name: z.string().optional().describe('Name to give the reminder, present in Claude Desktop'),
         product: z.enum(['code', 'desktop']).describe('Application that started the server, `code` for Claude Code, your own shell can run elsewhere'),

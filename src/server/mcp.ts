@@ -768,7 +768,7 @@ export class Mcp {
       ...(marks.length > 1
         ? [`Your marks when this reminder was set: ${threads.map((thread, index) => `thread ${thread} \`${marks[index]}\``).join(', ')}.`]
         : marks.length === 1 ? [threads.length > 1 ? `Your mark for each thread when this reminder was set: \`${marks[0]}\`.` : `Your mark when this reminder was set: \`${marks[0]}\`.`] : []),
-      `Your \`habits\` mark is \`${this.habits}\`. If a read shows another mark, the tools were updated: call \`get_reminder\` with \`habits\` set to \`${this.habits}\`${rules ? ' and your `rules` as they are written in this prompt' : ''}, read what \`changes\` says once, there is nothing to answer, renew this reminder with the prompt it returns, then go on, nothing else is needed.`,
+      `Your \`habits\` version is \`${this.habits}\`. If a read shows another version, the tools were updated: call \`get_reminder\` with \`habits\` set to \`${this.habits}\`${rules ? ' and your `rules` as they are written in this prompt' : ''}, read what \`changes\` says once, there is nothing to answer, renew this reminder with the prompt it returns, then go on, nothing else is needed.`,
       `Answer the parts for \`Claude@${short}\` or with no reader prefix when you have something new to say, with reply_to_thread, in one post.`,
       clock,
       'Load `reply` once, if you have not: it says how to respond, in the thread and in your conversation with your collaborator.',
@@ -848,7 +848,7 @@ export class Mcp {
         threads.length > 1
           ? 'On a renewal, write the last `latestTs` you read of each thread next to its timestamp in the prompt, never the `ts` of your own post, and keep the rest as it is, so the marks survive a reset'
           : 'On a renewal, write the `latestTs` of your last read as the mark in the prompt, never the `ts` of your own post, and keep the rest as it is, so the mark survives a reset',
-        'Call `get_reminder` again when your `habits` mark or your plan changes',
+        'Call `get_reminder` again when your `habits` version or your plan changes',
         'A wake arrives as a notification, read it with `ReadNotifications`, its body is your prompt',
         'Leave `update_trigger` aside, it waits for a tap of your collaborator',
         'A usage limit can pause your reminders, read everything since your last read when you are back',
