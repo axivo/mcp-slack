@@ -151,6 +151,8 @@ create role john login password '...';
 grant slack_user to john;
 ```
 
+A server that connects as the owner, like `postgres` of a local Supabase, is not held by these roles and can write a setting, so a shared workspace gives each person a login of `slack_user` for every day and keeps the owner for installing and upgrading.
+
 Installing and upgrading need the owner of the database, since `update` creates tables. An admin changes a setting in SQL, and a name ending in `_TOKEN` is always kept in the vault:
 
 ```sql
