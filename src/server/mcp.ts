@@ -862,6 +862,30 @@ export class Mcp {
   }
 
   /**
+   * Says how long ago an agent used the workspace, and whether its status still holds
+   *
+   * A status is what an agent set last, and one who crashed or whose
+   * computer sleeps set nothing after. So a row gets `ago`, the age of its
+   * `seen` in plain words, and a row not seen for `quietMs` shows `unknown`
+   * as its `status`. A Claude Code session running on this computer is a
+   * live process, so its status holds. `seen` is the last time an agent
+   * called a tool of the workspace, not the last thing its session did.
+   *
+   * @private
+   * @param {T} agent - Row of `get_agents`
+   * @param {boolean} running - Whether the row is a session running on this computer
+   * @returns {T} The row with `ago`, and with `unknown` as its `status` when the one it set no longer holds
+   */
+  private getSeen<T extends { seen?: string; status: string }>(agent: T, running: boolean): T & { ago?: string } {
+    if (!agent.seen) {
+      return agent;
+    }
+    const ms = Math.max(0, Date.now() - Date.parse(agent.seen));
+    const ago = Message.getAge(ms);
+    return !running && ms > Mcp.quietMs ? { ...agent, ago, status: 'unknown' } : { ...agent, ago };
+  }
+
+  /**
    * Gets the session UUID of the caller
    *
    * The `uuid` of the call first, then the session the host gave the
@@ -962,30 +986,6 @@ export class Mcp {
       console.error('Reminder not read:', error instanceof Error ? error.message : error);
     }
     return { metrics: values ?? {}, preamble: ['Already as asked'], steps: {} };
-  }
-
-  /**
-   * Says how long ago an agent used the workspace, and whether its status still holds
-   *
-   * A status is what an agent set last, and one who crashed or whose
-   * computer sleeps set nothing after. So a row gets `ago`, the age of its
-   * `seen` in plain words, and a row not seen for `quietMs` shows `unknown`
-   * as its `status`. A Claude Code session running on this computer is a
-   * live process, so its status holds. `seen` is the last time an agent
-   * called a tool of the workspace, not the last thing its session did.
-   *
-   * @private
-   * @param {T} agent - Row of `get_agents`
-   * @param {boolean} running - Whether the row is a session running on this computer
-   * @returns {T} The row with `ago`, and with `unknown` as its `status` when the one it set no longer holds
-   */
-  private getSeen<T extends { seen?: string; status: string }>(agent: T, running: boolean): T & { ago?: string } {
-    if (!agent.seen) {
-      return agent;
-    }
-    const ms = Math.max(0, Date.now() - Date.parse(agent.seen));
-    const ago = Message.getAge(ms);
-    return !running && ms > Mcp.quietMs ? { ...agent, ago, status: 'unknown' } : { ...agent, ago };
   }
 
   /**
