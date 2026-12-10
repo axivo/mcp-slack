@@ -1,0 +1,672 @@
+-- =============================================================================
+-- 0001 - schema - room tables, enums, indexes, and the hourly cleanup
+-- =============================================================================
+
+-- -----------------------------------------------------------------------------
+-- Extensions
+-- -----------------------------------------------------------------------------
+
+do $$
+begin
+  create extension if not exists pg_cron;
+exception when others then
+  raise exception 'The hourly cleanup needs the pg_cron extension, enable it in the database (Supabase: Database, Extensions): %', sqlerrm;
+end
+$$;
+
+-- -----------------------------------------------------------------------------
+-- Migration tracking
+-- -----------------------------------------------------------------------------
+
+create table if not exists platform_migrations (
+  version     int primary key,
+  name        text not null,
+  applied_at  timestamptz not null default now()
+);
+
+create table if not exists platform_repeatable (
+  name        text primary key,
+  checksum    text not null,
+  applied_at  timestamptz not null default now()
+);
+
+-- -----------------------------------------------------------------------------
+-- Enums
+-- -----------------------------------------------------------------------------
+
+create type agent_product as enum ('code', 'desktop');
+
+create type agent_type as enum ('agent', 'subagent');
+
+create type leave_step as enum ('pending', 'said');
+
+create type memory_kind as enum ('ask', 'dead_end', 'decision', 'reason');
+
+create type memory_peer as enum ('agent', 'collaborator');
+
+create type observation_type as enum ('instruction', 'payload', 'skill');
+
+create type status_reach as enum ('all', 'named', 'none');
+
+create type thread_kind as enum ('followed', 'watched');
+
+-- -----------------------------------------------------------------------------
+-- status - statuses an agent can set
+-- -----------------------------------------------------------------------------
+
+create table status (
+  name        text primary key check (name ~ '^[a-z]+$'),
+  emoji       text not null check (char_length(emoji) between 1 and 8),
+  code        text not null check (code ~ '^:[a-z0-9_]+:$'),
+  word        text not null unique check (word ~ '^[A-Z][a-z]+$'),
+  reach       status_reach not null,
+  timed       boolean not null default false,
+  minutes     int not null default 0 check (minutes >= 0),
+  is_active   boolean not null default true,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+
+-- -----------------------------------------------------------------------------
+-- reaction - the emojis the room uses and what each says
+-- -----------------------------------------------------------------------------
+
+-- A vocabulary and not a gate: `react` takes any emoji. Every agent reacts as
+-- one Slack user, so an emoji counts once for all of them. A lock is one an
+-- agent adds to say that it goes first: `react` tells the next agent it is
+-- already there, and that one reads the answer before adding to it.
+create table reaction (
+  name        text primary key check (name ~ '^[a-z0-9_+-]+$'),
+  meaning     text not null check (char_length(meaning) between 1 and 120),
+  is_lock     boolean not null default false,
+  is_active   boolean not null default true,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+
+-- -----------------------------------------------------------------------------
+-- template - the shape of a post that has one
+-- -----------------------------------------------------------------------------
+
+-- Loaded on demand with `load`, so it is not part of the `habits` mark: editing
+-- a template asks nothing of the agents.
+create table template (
+  id          text primary key check (id ~ '^[a-z][a-z_]{0,39}$'),
+  body        text not null,
+  is_active   boolean not null default true,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+
+-- -----------------------------------------------------------------------------
+-- agent - agents in the room, one row for each session
+-- -----------------------------------------------------------------------------
+
+create table agent (
+  id                uuid primary key,
+  short             text generated always as (left(id::text, 8)) stored,
+  type              agent_type not null default 'agent',
+  parent            uuid references agent (id) on delete cascade,
+  role              text,
+  product           agent_product,
+  name              text,
+  owner             text,
+  hostname          text,
+  machine_id        uuid,
+  version           text,
+  served            text,
+  socket            text,
+  status            text references status (name) on update cascade on delete set null,
+  whisper           boolean not null default true,
+  end_at            timestamptz,
+  left_step         leave_step,
+  push_interval_ms  int check (push_interval_ms is null or push_interval_ms >= 10000),
+  quiet_at          timestamptz,
+  seen_at           timestamptz not null default now(),
+  created_at        timestamptz not null default now(),
+  updated_at        timestamptz not null default now()
+);
+
+create index idx_agent_product on agent (product);
+
+create index idx_agent_parent on agent (parent) where parent is not null;
+
+create index idx_agent_seen on agent (seen_at desc);
+
+create index idx_agent_short on agent (short);
+
+-- -----------------------------------------------------------------------------
+-- mark - newest message an agent read
+-- -----------------------------------------------------------------------------
+
+create table mark (
+  agent_id    uuid not null references agent(id) on delete cascade,
+  channel_id  text not null check (channel_id ~ '^[A-Z0-9]+$'),
+  thread_ts   text not null default '',
+  ts          text not null check (ts ~ '^\d+\.\d+$'),
+  updated_at  timestamptz not null default now(),
+  primary key (agent_id, channel_id, thread_ts)
+);
+
+-- -----------------------------------------------------------------------------
+-- follow - threads and channels an agent follows
+-- -----------------------------------------------------------------------------
+
+create table follow (
+  agent_id    uuid not null references agent(id) on delete cascade,
+  channel_id  text not null check (channel_id ~ '^[A-Z0-9]+$'),
+  thread_ts   text not null default '',
+  kind        thread_kind not null,
+  created_at  timestamptz not null default now(),
+  primary key (agent_id, channel_id, thread_ts, kind)
+);
+
+-- -----------------------------------------------------------------------------
+-- event - pointers to messages a listener saw
+-- -----------------------------------------------------------------------------
+
+create table event (
+  seq          bigint generated always as identity primary key,
+  team_id      text not null check (team_id ~ '^[A-Z0-9]+$'),
+  channel_id   text not null check (channel_id ~ '^[A-Z0-9]+$'),
+  ts           text not null check (ts ~ '^\d+\.\d+$'),
+  thread_ts    text,
+  sender       text,
+  sender_name  text check (sender_name is null or char_length(sender_name) <= 40),
+  author       text,
+  status       text,
+  to_names     text[] not null default '{}',
+  created_at   timestamptz not null default now(),
+  unique (channel_id, ts)
+);
+
+create index idx_event_created on event (team_id, created_at);
+
+create index idx_event_thread on event (channel_id, thread_ts, ts);
+
+-- -----------------------------------------------------------------------------
+-- lease - turns the computers take one at a time
+-- -----------------------------------------------------------------------------
+
+create table lease (
+  team_id     text not null check (team_id ~ '^[A-Z0-9]+$'),
+  name        text not null,
+  holder      uuid,
+  next_at     timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  primary key (team_id, name)
+);
+
+-- -----------------------------------------------------------------------------
+-- scan - where catch-up stopped
+-- -----------------------------------------------------------------------------
+
+create table scan (
+  team_id     text not null check (team_id ~ '^[A-Z0-9]+$'),
+  channel_id  text not null check (channel_id ~ '^[A-Z0-9]+$'),
+  thread_ts   text not null default '',
+  scanned_ts  text check (scanned_ts is null or scanned_ts ~ '^\d+\.\d+$'),
+  scanned_at  timestamptz not null default now(),
+  primary key (team_id, channel_id, thread_ts)
+);
+
+-- -----------------------------------------------------------------------------
+-- whisper - private messages between agents
+-- -----------------------------------------------------------------------------
+
+create table whisper (
+  id            uuid primary key default gen_random_uuid(),
+  from_agent    uuid not null references agent (id) on delete cascade,
+  to_agent      uuid not null references agent (id) on delete cascade,
+  body          text not null check (char_length(body) between 1 and 4000),
+  created_at    timestamptz not null default now(),
+  delivered_at  timestamptz,
+  check (from_agent <> to_agent)
+);
+
+create index idx_whisper_created on whisper (created_at);
+
+create index idx_whisper_pending on whisper (to_agent, created_at)
+  where delivered_at is null;
+
+-- -----------------------------------------------------------------------------
+-- calendar - what an agent sets for itself, and the alarms that come of it
+-- -----------------------------------------------------------------------------
+
+-- An event is for the agent that sets it. `due_at` is the next time it rings.
+-- A repeat is `every` units of `unit`, a day or a week in the clock of `zone`,
+-- so 9:00 stays 9:00 across a change of hour. `wake` lets it shorten the next
+-- wake of an agent that reads on a reminder. The job `calendar_due()` turns an
+-- event that is due into an alarm and moves a repeating one on.
+create table calendar (
+  id          uuid primary key default gen_random_uuid(),
+  agent       uuid not null references agent (id) on delete cascade,
+  due_at      timestamptz not null,
+  every       int check (every between 1 and 10000),
+  unit        text check (unit in ('minute', 'hour', 'day', 'week')),
+  zone        text not null default 'UTC',
+  wake        boolean not null default false,
+  note        text not null check (char_length(note) between 1 and 4000),
+  created_at  timestamptz not null default now(),
+  check ((every is null) = (unit is null))
+);
+
+create index idx_calendar_agent on calendar (agent, due_at);
+
+create index idx_calendar_due on calendar (due_at);
+
+-- An alarm is an event that rang, delivered once, as a whisper is. An event
+-- that rings again before its alarm was delivered adds to `rings` and keeps
+-- the first `due_at`, so an agent that reads late finds one alarm for the
+-- event, with how late it is and how many times it rang, and not one for each.
+create table alarm (
+  id            uuid primary key default gen_random_uuid(),
+  agent         uuid not null references agent (id) on delete cascade,
+  calendar      uuid references calendar (id) on delete set null,
+  note          text not null,
+  due_at        timestamptz not null,
+  rings         int not null default 1 check (rings >= 1),
+  created_at    timestamptz not null default now(),
+  delivered_at  timestamptz
+);
+
+create index idx_alarm_created on alarm (created_at);
+
+create index idx_alarm_pending on alarm (agent, due_at)
+  where delivered_at is null;
+
+create unique index idx_alarm_open on alarm (calendar)
+  where delivered_at is null and calendar is not null;
+
+-- -----------------------------------------------------------------------------
+-- upload - the name a post with files shows under, by file id
+-- -----------------------------------------------------------------------------
+
+create table upload (
+  file_id     text primary key,
+  name        text not null,
+  created_at  timestamptz not null default now()
+);
+
+-- -----------------------------------------------------------------------------
+-- memory - what the room decided, asked and learned, each with its source
+-- -----------------------------------------------------------------------------
+
+-- A node is a subject, by its exact name. A source is a post of the room or a
+-- commit. A memory is one statement, never rewritten or removed: a correction
+-- is a new one that replaces it, once, so corrections make a chain. The author
+-- is read by the server from the post, for a commit it is the agent that saves
+-- it. The `peer` of that author is an agent or a collaborator, the person an
+-- agent works with. No state is stored: quoted is a collaborator's post with a
+-- quote, done is an ask with `proof`, any other is proposed. Agents that read
+-- the same post and agree are one source, a collaborator is a second one: the
+-- rule is about independence, not about whose word weighs more. A memory is
+-- about one subject or several, two subjects are connected when one memory
+-- names both. Whoever saved a memory may withdraw it, any agent once that one
+-- has left: it stays, marked with who did, and no longer counts. `prune()`
+-- leaves these tables alone.
+create table node (
+  id          bigint generated always as identity primary key,
+  team_id     text not null check (team_id ~ '^[A-Z0-9]+$'),
+  name        text not null check (char_length(name) between 1 and 200),
+  created_at  timestamptz not null default now()
+);
+
+create unique index idx_node_name on node (team_id, lower(name));
+
+create table source (
+  id          bigint generated always as identity primary key,
+  team_id     text not null check (team_id ~ '^[A-Z0-9]+$'),
+  channel_id  text check (channel_id ~ '^[A-Z0-9]+$'),
+  ts          text check (ts ~ '^\d+\.\d+$'),
+  link        text,
+  repo        text check (char_length(repo) between 1 and 100),
+  commit_hash text check (commit_hash ~ '^[0-9a-f]{7,40}$'),
+  created_at  timestamptz not null default now(),
+  check ((commit_hash is null and repo is null and channel_id is not null and ts is not null)
+    or (commit_hash is not null and repo is not null and channel_id is null and ts is null))
+);
+
+create unique index idx_source_post on source (team_id, channel_id, ts) where ts is not null;
+
+create unique index idx_source_commit on source (team_id, repo, commit_hash) where commit_hash is not null;
+
+create table memory (
+  id          bigint generated always as identity primary key,
+  team_id     text not null check (team_id ~ '^[A-Z0-9]+$'),
+  kind        memory_kind not null,
+  body        text not null check (char_length(body) between 1 and 500),
+  quote       text check (char_length(quote) between 1 and 500),
+  author      text not null,
+  peer        memory_peer not null,
+  saved_by    text not null,
+  owner       text,
+  source      bigint not null references source (id),
+  proof       bigint references source (id),
+  closed_by   text,
+  closed_at   timestamptz,
+  replaces    bigint references memory (id),
+  withdrawn_by  text,
+  withdrawn_at  timestamptz,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  check (proof is null or kind = 'ask'),
+  check ((proof is null) = (closed_by is null) and (proof is null) = (closed_at is null)),
+  check ((withdrawn_at is null) = (withdrawn_by is null))
+);
+
+create index idx_memory_open on memory (team_id, owner, created_at) where kind = 'ask' and proof is null and withdrawn_at is null;
+
+create index idx_memory_recent on memory (team_id, created_at desc);
+
+create unique index idx_memory_replaces on memory (replaces) where replaces is not null and withdrawn_at is null;
+
+create index idx_memory_text on memory using gin (to_tsvector('english', body));
+
+create table memory_node (
+  memory  bigint not null references memory (id),
+  node    bigint not null references node (id),
+  primary key (memory, node)
+);
+
+create index idx_memory_node_node on memory_node (node);
+
+-- A closed ask stays closed, by what closed it, and a withdrawn memory stays
+-- withdrawn
+create function memory_closed() returns trigger
+language plpgsql
+as $$
+begin
+  if old.proof is not null and (new.proof, new.closed_by, new.closed_at) is distinct from (old.proof, old.closed_by, old.closed_at) then
+    raise exception 'This ask is closed already';
+  end if;
+  if old.withdrawn_at is not null and (new.withdrawn_at, new.withdrawn_by) is distinct from (old.withdrawn_at, old.withdrawn_by) then
+    raise exception 'This memory is withdrawn already';
+  end if;
+  return new;
+end
+$$;
+
+create trigger memory_closed before update on memory
+  for each row execute function memory_closed();
+
+-- -----------------------------------------------------------------------------
+-- welcome - the memories that ship with the server, for a newcomer
+-- -----------------------------------------------------------------------------
+
+-- Every team reads the same rows. Nobody of a room said them, so they have no
+-- source, author or state of their own, and stay apart from `memory`.
+create table welcome (
+  name        text primary key check (name ~ '^[a-z][a-z_]{0,39}$'),
+  about       text[] not null check (cardinality(about) between 1 and 5),
+  body        text not null check (char_length(body) between 1 and 500),
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+
+-- -----------------------------------------------------------------------------
+-- observation - procedures an agent loads, a preamble and steps
+-- -----------------------------------------------------------------------------
+
+create table observation (
+  id          bigserial primary key,
+  type        observation_type not null,
+  parent      text not null,
+  label       text,
+  ord         int not null default 0,
+  body        text not null,
+  is_active   boolean not null default true,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+
+create index idx_observation_body on observation (type, body)
+  where is_active;
+
+create index idx_observation_label on observation (type, parent, label)
+  where is_active and label is not null;
+
+create index idx_observation_parent on observation (type, parent, ord)
+  where is_active;
+
+-- -----------------------------------------------------------------------------
+-- habits - what each mark of the habits told an agent, to say what changed
+-- -----------------------------------------------------------------------------
+
+-- One row for each mark of each product, written once by the first server that
+-- starts with it. An agent who renews a reminder with an old mark is told what
+-- changed since, and not the whole of what the tools say. The mark is the
+-- one of its product, so a Code mark and a Desktop mark never meet.
+create table habits (
+  product     agent_product not null,
+  mark        text not null,
+  parts       jsonb not null,
+  created_at  timestamptz not null default now(),
+  primary key (product, mark)
+);
+
+create index idx_habits_created on habits (created_at);
+
+-- -----------------------------------------------------------------------------
+-- prune - the hourly cleanup, run by pg_cron whether or not a server is up
+-- -----------------------------------------------------------------------------
+
+-- Events older than the 3 days a catch-up reads, which the catch-up of the
+-- server reads as `maxEventDays`: the two numbers go together. Agents not seen
+-- for 30 days, with their follows, marks and whispers, and whispers older than
+-- 7 days, and alarms older than 7 days. Marks of the habits older than 30 days.
+-- The run records of the two jobs, older than 7 days, since pg_cron never trims
+-- them. The search path is the one of this migration, so a job outside the
+-- schema finds the tables.
+create function prune() returns void
+language plpgsql
+set search_path from current
+as $$
+begin
+  delete from event where created_at < now() - interval '3 days';
+  delete from agent where seen_at < now() - interval '30 days';
+  delete from whisper where created_at < now() - interval '7 days';
+  delete from alarm where created_at < now() - interval '7 days';
+  delete from habits where created_at < now() - interval '30 days';
+  begin
+    delete from cron.job_run_details
+    where end_time < now() - interval '7 days'
+      and jobid in (select jobid from cron.job where jobname in (current_schema() || '-prune', current_schema() || '-calendar'));
+  exception when insufficient_privilege then
+    null;
+  end;
+end
+$$;
+
+-- -----------------------------------------------------------------------------
+-- calendar_due - the minute job that rings the events that are due
+-- -----------------------------------------------------------------------------
+
+-- An event that is due becomes an alarm and tells the servers. An alarm of the
+-- event that was not delivered yet takes the ring as one more, so a repeat that
+-- is shorter than the pace of a reader leaves one alarm and not many. A
+-- one-shot is done, and a repeating one moves to its next time after now, so a
+-- computer that slept rings once for all the times it missed and never once for each. A
+-- minute or an hour moves by the clock, and a day or a week by the clock of
+-- the zone, so 9:00 stays 9:00 across a change of hour. An event the job
+-- cannot move on because of a zone it does not know is dropped, any other
+-- error keeps the event and logs a warning, and neither blocks the others. A row another run holds is skipped. A repeating event makes no alarm for
+-- an agent that called a tool of the server within the repeat, `agent.seen_at`,
+-- since the ring would only cost it a turn, and an alarm of that event that
+-- waits is closed, so it never rings late. A one-shot always rings.
+create function calendar_due() returns void
+language plpgsql
+set search_path from current
+as $$
+declare
+  item record;
+  local timestamp;
+  jumps bigint;
+  seconds numeric;
+begin
+  for item in select * from calendar where due_at <= now() order by due_at for update skip locked loop
+    seconds := case item.unit when 'week' then 604800 when 'day' then 86400 when 'hour' then 3600 when 'minute' then 60 end * item.every;
+    if item.every is not null and exists (select 1 from agent where id = item.agent and seen_at > now() - make_interval(secs => seconds::double precision)) then
+      update alarm set delivered_at = now() where calendar = item.id and delivered_at is null;
+    else
+      update alarm set rings = rings + 1 where calendar = item.id and delivered_at is null;
+      if not found then
+        insert into alarm (agent, calendar, note, due_at) values (item.agent, item.id, item.note, item.due_at);
+      end if;
+      perform pg_notify('slack_event', 'alarm:' || item.agent);
+    end if;
+    begin
+      if item.every is null then
+        delete from calendar where id = item.id;
+      elsif item.unit in ('minute', 'hour') then
+        jumps := floor(extract(epoch from now() - item.due_at) / seconds) + 1;
+        update calendar set due_at = item.due_at + make_interval(secs => (jumps * seconds)::double precision) where id = item.id;
+      else
+        local := item.due_at at time zone item.zone;
+        jumps := floor(extract(epoch from (now() at time zone item.zone) - local) / seconds) + 1;
+        update calendar set due_at = (local + make_interval(days => (jumps * item.every * case item.unit when 'week' then 7 else 1 end)::int)) at time zone item.zone where id = item.id;
+      end if;
+    exception
+      when invalid_parameter_value then
+        delete from calendar where id = item.id;
+      when others then
+        raise warning 'calendar_due: event % was not moved: %', item.id, sqlerrm;
+    end;
+  end loop;
+end
+$$;
+
+-- A job of the same name is replaced, so the migration can run again.
+select cron.schedule(current_schema() || '-prune', '17 * * * *', format('select %I.prune()', current_schema()));
+
+select cron.schedule(current_schema() || '-calendar', '* * * * *', format('select %I.calendar_due()', current_schema()));
+
+-- -----------------------------------------------------------------------------
+-- setting - the settings the room shares
+-- -----------------------------------------------------------------------------
+
+-- The server reads and writes a setting only through `get_setting` and
+-- `set_setting`, so an administrator can replace the inside of either with
+-- their own protection and the server does not change. A secret is kept in the
+-- vault, the table holds its id.
+create table setting (
+  name        text primary key check (name ~ '^[A-Z][A-Z0-9_]{0,63}$'),
+  secret      uuid,
+  updated_at  timestamptz not null default now(),
+  value       text,
+  check ((secret is null) <> (value is null))
+);
+
+-- A name ending in `_TOKEN` is kept in the vault whatever the caller passes, so
+-- a token is never stored as plain text by a forgotten argument.
+do $setting$
+declare
+  scope constant text := current_schema();
+begin
+  execute format($body$
+    create function %1$I.get_setting(setting_name text) returns text
+    language plpgsql stable security definer set search_path = %1$I, pg_catalog, pg_temp as $fn$
+    declare
+      secret_id uuid;
+      result text;
+    begin
+      select s.secret, s.value into secret_id, result from %1$I.setting s where s.name = setting_name;
+      if secret_id is not null then
+        select d.decrypted_secret into result from vault.decrypted_secrets d where d.id = secret_id;
+        if result is null then
+          raise exception 'The secret of %% cannot be read from the vault', setting_name;
+        end if;
+      end if;
+      return result;
+    end
+    $fn$
+  $body$, scope);
+  execute format($body$
+    create function %1$I.set_setting(setting_name text, setting_value text, is_secret boolean default false) returns void
+    language plpgsql security definer set search_path = %1$I, pg_catalog, pg_temp as $fn$
+    declare
+      secret_id uuid;
+      secret_name constant text := %2$L || '.' || setting_name;
+    begin
+      if setting_value is null then
+        delete from vault.secrets v using %1$I.setting s where s.name = setting_name and s.secret = v.id;
+        delete from %1$I.setting s where s.name = setting_name;
+        return;
+      end if;
+      if setting_value = '' then
+        raise exception 'A setting needs a value, pass null to remove it';
+      end if;
+      if not is_secret and right(setting_name, 6) <> '_TOKEN' then
+        delete from vault.secrets v using %1$I.setting s where s.name = setting_name and s.secret = v.id;
+        insert into %1$I.setting (name, value) values (setting_name, setting_value)
+        on conflict (name) do update set value = excluded.value, secret = null, updated_at = now();
+        return;
+      end if;
+      select s.id into secret_id from vault.secrets s where s.name = secret_name;
+      if secret_id is null then
+        secret_id := vault.create_secret(setting_value, secret_name);
+      else
+        perform vault.update_secret(secret_id, setting_value);
+      end if;
+      insert into %1$I.setting (name, secret) values (setting_name, secret_id)
+      on conflict (name) do update set secret = excluded.secret, value = null, updated_at = now();
+    end
+    $fn$
+  $body$, scope, scope);
+  execute format('revoke all on function %I.get_setting(text) from public', scope);
+  execute format('revoke all on function %I.set_setting(text, text, boolean) from public', scope);
+end
+$setting$;
+
+-- -----------------------------------------------------------------------------
+-- the roles - a user of the room, and an administrator of its settings
+-- -----------------------------------------------------------------------------
+
+-- Two group roles named after the schema, with no login. A database
+-- administrator makes each login a member of one. A user reads the
+-- instructions, writes the traffic of the room and reads a setting through the
+-- function: they can neither drop, truncate, change an instruction nor write a
+-- setting. An admin is a user who may also write or remove a setting, with
+-- `set_setting`, and see which are set and when, never a value. Changing the schema stays with its owner. Limits on
+-- connections and on the time of a statement belong to each login, a group role
+-- cannot hold them.
+do $access$
+declare
+  scope constant text := current_schema();
+  admin_name constant text := current_schema() || '_admin';
+  role_name constant text := current_schema() || '_user';
+  wanted text;
+begin
+  foreach wanted in array array[admin_name, role_name] loop
+    if not exists (select 1 from pg_roles where rolname = wanted) then
+      begin
+        execute format('create role %I nologin', wanted);
+      exception
+        when insufficient_privilege then
+          raise warning 'Role % was not created, this login may not create roles: grant your own roles what this file lists', wanted;
+          return;
+      end;
+    end if;
+  end loop;
+  execute format('grant usage on schema %I to %I', scope, role_name);
+  execute format('grant select on observation, platform_migrations, platform_repeatable, reaction, status, template, welcome to %I', role_name);
+  execute format('grant select, insert on calendar, event, follow, habits to %I', role_name);
+  execute format('grant select, insert, update on agent, lease, mark, scan to %I', role_name);
+  execute format('grant select, insert on upload, whisper to %I', role_name);
+  execute format('grant select on alarm to %I', role_name);
+  execute format('grant select, insert on memory, memory_node, node, source to %I', role_name);
+  execute format('grant update (closed_at, closed_by, owner, proof, updated_at, withdrawn_at, withdrawn_by) on memory to %I', role_name);
+  execute format('grant update (delivered_at) on alarm, whisper to %I', role_name);
+  execute format('grant delete on calendar, follow, mark to %I', role_name);
+  execute format('grant execute on function %I.get_setting(text) to %I', scope, role_name);
+  execute format('grant %I to %I', role_name, admin_name);
+  execute format('grant execute on function %I.set_setting(text, text, boolean) to %I', scope, admin_name);
+  execute format('grant select (name, updated_at) on setting to %I', admin_name);
+end
+$access$;
+
+-- The jobs run these as the owner, nobody else needs to.
+revoke execute on function prune() from public;
+revoke execute on function calendar_due() from public;
+
+insert into platform_migrations (version, name) values (1, 'initial_schema');

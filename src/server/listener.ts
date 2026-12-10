@@ -1,0 +1,659 @@
+/**
+ * Slack Socket Mode listener
+ *
+ * One process per machine holds the Socket Mode connection, since Slack
+ * spreads the events of an app across its open connections. A row of the
+ * `lease` table says which one, and the others take over when it stops
+ * renewing it. Each event is written to
+ * the `event` table, where every server of every computer reads its news.
+ * A record points at a message and never carries its text.
+ *
+ * @module server/listener
+ * @author AXIVO
+ * @license BSD-3-Clause
+ */
+
+import { Message } from '../lib/message.js';
+
+/**
+ * What the listener needs to run
+ */
+type ListenerOptions = {
+  appToken: () => Promise<string>;
+  channelIds?: string;
+  getBotId?: () => Promise<string | undefined>;
+  getMissed?: (channelId: string, threadTs: string | undefined, oldest: string) => Promise<{ messages: SlackEvent[]; more: boolean; threads?: string[] }>;
+  getName?: (userId: string) => Promise<string | undefined>;
+  getNamed?: (username?: string, botId?: string) => string | undefined;
+  getUploadNames?: (fileIds: string[]) => Promise<Map<string, string>>;
+  notifyFrom?: string;
+  relay?: Relay;
+};
+
+/**
+ * What passes records between computers, a database in practice
+ */
+type Relay = {
+  lease: () => Promise<boolean>;
+  plan: () => Promise<{ channel: string; oldest: string; threadTs?: string }[] | undefined>;
+  release: () => Promise<void>;
+  scanned: (channel: string, threadTs?: string, ts?: string) => Promise<void>;
+  set: (record: EventRecord) => Promise<void>;
+};
+
+/**
+ * A message event as Slack sends it, with the fields the listener reads
+ */
+type SlackEvent = {
+  bot_id?: string;
+  channel?: string;
+  subtype?: string;
+  text?: string;
+  thread_ts?: string;
+  ts?: string;
+  type?: string;
+  user?: string;
+  username?: string;
+  files?: { id: string }[];
+};
+
+/**
+ * One record of the `event` table: where a message is and who it is for, no text
+ */
+type EventRecord = {
+  author?: string;
+  channel: string;
+  from?: string;
+  name?: string;
+  threadTs?: string;
+  to: string[];
+  ts: string;
+};
+
+/**
+ * A thread or a channel to catch up, from the place to read after
+ */
+type Target = {
+  channel: string;
+  key: string;
+  oldest: string;
+  threadTs?: string;
+};
+
+/**
+ * Slack Socket Mode listener with a lease
+ *
+ * @class Listener
+ */
+export class Listener {
+  private appToken: () => Promise<string>;
+  private asking = new Map<string, Promise<void>>();
+  private beating = false;
+  private botId: string | undefined;
+  private catchUpDelay: number;
+  private catching = false;
+  private channelIds: string[];
+  private connecting = false;
+  private cutKeys = new Set<string>();
+  private getBotId: (() => Promise<string | undefined>) | undefined;
+  private getMissed: ((channelId: string, threadTs: string | undefined, oldest: string) => Promise<{ messages: SlackEvent[]; more: boolean; threads?: string[] }>) | undefined;
+  private getName: ((userId: string) => Promise<string | undefined>) | undefined;
+  private getNamed: ((username?: string, botId?: string) => string | undefined) | undefined;
+  private getUploadNames: ((fileIds: string[]) => Promise<Map<string, string>>) | undefined;
+  private lastBeat = 0;
+  private lastCatchUp = 0;
+  private names = new Map<string, string>();
+  private notifyFrom: string[];
+  private owner = false;
+  private relay: Relay | undefined;
+  private relayDown = false;
+  private relayQueue: Promise<void> = Promise.resolve();
+  private relayWaiting = 0;
+  private retries = 0;
+  private seen = new Set<string>();
+  private socket: WebSocket | undefined;
+  private stopped = false;
+  private timer: NodeJS.Timeout | undefined;
+  private static readonly apiUrl = 'https://slack.com/api/apps.connections.open';
+  private static readonly beatMs = 10000;
+  private static readonly catchUpMs = 5 * 60 * 1000;
+  private static readonly catchUpOverlapSeconds = 120;
+  private static readonly maxCatchUpKeys = 20;
+  private static readonly maxCatchUpMs = 30 * 60 * 1000;
+  private static readonly maxNameChars = 40;
+  private static readonly maxRelayWaiting = 500;
+  private static readonly maxRetryMs = 30000;
+  private static readonly maxSeen = 1000;
+  private static readonly nameWaitMs = 2000;
+  private static readonly relayAheadSeconds = 300;
+  private static readonly relayMs = 60 * 1000;
+  private static readonly skipped = ['channel_join', 'channel_leave', 'message_changed', 'message_deleted', 'message_replied'];
+  private static readonly staleMs = 30000;
+
+  /**
+   * Creates a new Listener instance
+   *
+   * @param {ListenerOptions} options - Token, filters, name readers and the relay
+   */
+  constructor(options: ListenerOptions) {
+    this.appToken = options.appToken;
+    this.catchUpDelay = Listener.catchUpMs;
+    this.channelIds = Listener.getList(options.channelIds);
+    this.getBotId = options.getBotId;
+    this.getMissed = options.getMissed;
+    this.getName = options.getName;
+    this.getNamed = options.getNamed;
+    this.getUploadNames = options.getUploadNames;
+    this.notifyFrom = Listener.getList(options.notifyFrom);
+    this.relay = options.relay;
+  }
+
+  /**
+   * Keeps the lease of this computer, or tries to take it
+   *
+   * One row of the `lease` table for each computer says which process holds
+   * the Socket Mode connection. The holder renews it at each beat, and a
+   * process that asks wins only once the time of the row has passed, by the
+   * clock of the database, so two cannot both win. Two processes that both
+   * hear Slack for a moment cost nothing: the table keeps one row for a
+   * message. With a database that does not answer nothing changes, the
+   * holder keeps its connection and the others wait. A beat that comes much
+   * later than the one before means the process was stopped, as by a
+   * sleeping computer, where a connection can die without a `close` event.
+   * The connection is then opened again.
+   *
+   * @private
+   * @returns {Promise<void>}
+   */
+  private async beat(): Promise<void> {
+    if (this.beating || this.stopped || !this.relay) {
+      return;
+    }
+    this.beating = true;
+    const stopped = this.lastBeat > 0 && Date.now() - this.lastBeat > Listener.staleMs;
+    this.lastBeat = Date.now();
+    try {
+      const held = await this.relay.lease();
+      this.setRelayState(false);
+      if (this.stopped) {
+        return;
+      }
+      if (!held) {
+        if (this.owner) {
+          this.owner = false;
+          this.socket?.close();
+          this.socket = undefined;
+        }
+        return;
+      }
+      if (!this.owner) {
+        this.owner = true;
+        this.connect().catch((error) => this.retry(error));
+        return;
+      }
+      if (stopped && this.socket) {
+        const socket = this.socket;
+        this.socket = undefined;
+        socket.close();
+        this.retry();
+      }
+      if (stopped) {
+        this.lastCatchUp = 0;
+      }
+      if (Date.now() - this.lastCatchUp >= this.catchUpDelay) {
+        this.catchUp().catch((error) => console.error('Listener catch-up failed:', error instanceof Error ? error.message : error));
+      }
+    } catch (error) {
+      this.setRelayState(true, error);
+    } finally {
+      this.beating = false;
+    }
+  }
+
+  /**
+   * Writes the messages Slack never sent to any connection
+   *
+   * Slack sends each event to one of the open connections of an app, so a
+   * restart or a sleeping computer loses events without a word. The owner
+   * asks the database for the turn, and reads each thread and channel the
+   * workspace wrote in lately, from the place the last scan got to, and writes
+   * what it finds, as a record with no text like a live one. A message the
+   * table already has is left as it is. The read marks then decide who it
+   * is news for, so a post an agent already read wakes nobody. Without the
+   * turn, or with a database that does not answer, nothing is scanned: what
+   * a scan finds could not be kept. A thread that fails is passed over until the next
+   * round and keeps the place it had read to, so a deleted one does not
+   * stop the others and a timeout loses nothing, and the wait doubles,
+   * up to `maxCatchUpMs`, only when Slack limits the requests or every thread
+   * failed. A channel with more missed posts than one request returns keeps
+   * the newest, said once in the log.
+   * What is scanned goes by what the workspace wrote in lately, not by who follows.
+   *
+   * @private
+   * @returns {Promise<void>}
+   */
+  private async catchUp(): Promise<void> {
+    if (!this.getMissed || this.catching || this.stopped || !this.owner) {
+      return;
+    }
+    this.catching = true;
+    this.lastCatchUp = Date.now();
+    const start = (Date.now() / 1000 - Listener.catchUpOverlapSeconds).toFixed(6);
+    try {
+      const targets = await this.getShared();
+      if (!targets) {
+        this.catchUpDelay = Listener.relayMs;
+        return;
+      }
+      await this.loadBotId();
+      const planned = targets.length;
+      let failed = 0;
+      for (const { channel, key, oldest, threadTs } of targets) {
+        let missed: { messages: SlackEvent[]; more: boolean; threads?: string[] };
+        try {
+          missed = await this.getMissed(channel, threadTs, oldest);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          if ((error as { code?: string }).code === 'rate_limited') {
+            throw error;
+          }
+          failed++;
+          console.error(`Listener catch-up skipped ${key}:`, message);
+          this.relay?.scanned(channel, threadTs).catch(() => undefined);
+          continue;
+        }
+        if (this.stopped || !this.owner) {
+          return;
+        }
+        const { messages, more } = missed;
+        for (const thread of threadTs ? [] : missed.threads ?? []) {
+          if (/^\d+\.\d+$/.test(thread) && targets.length < planned + Listener.maxCatchUpKeys && !targets.some((target) => target.channel === channel && target.threadTs === thread)) {
+            targets.push({ channel, key: `${channel}:${thread}`, oldest, threadTs: thread });
+          }
+        }
+        if (more && !threadTs && !this.cutKeys.has(key)) {
+          this.cutKeys.add(key);
+          console.error(`Listener catch-up read the newest ${messages.length} posts of ${key}, older ones were left`);
+        }
+        let newest = oldest;
+        for (const message of [...messages].sort((left, right) => Number(left.ts) - Number(right.ts))) {
+          newest = Number(message.ts) > Number(newest) ? message.ts ?? newest : newest;
+          if (!message.ts || this.seen.has(`${channel}:${message.ts}`)) {
+            continue;
+          }
+          await this.loadName(message.user);
+          const record = this.getRecord({ ...message, channel, type: 'message' });
+          if (record) {
+            this.setSeen(record);
+            this.write(record);
+          }
+        }
+        const place = more && threadTs ? newest : start;
+        this.relay?.scanned(channel, threadTs, place).catch(() => undefined);
+      }
+      if (targets.length > 0 && failed >= targets.length) {
+        throw new Error('every thread failed');
+      }
+      this.catchUpDelay = Listener.catchUpMs;
+    } catch (error) {
+      this.catchUpDelay = Math.min(this.catchUpDelay * 2, Listener.maxCatchUpMs);
+      throw error;
+    } finally {
+      this.catching = false;
+    }
+  }
+
+  /**
+   * Opens a Socket Mode connection
+   *
+   * @private
+   * @returns {Promise<void>}
+   * @throws {Error} When Slack refuses to open a connection
+   */
+  private async connect(): Promise<void> {
+    if (this.stopped || !this.owner || this.connecting || this.socket) {
+      return;
+    }
+    this.connecting = true;
+    try {
+      await this.open();
+    } finally {
+      this.connecting = false;
+    }
+  }
+
+  /**
+   * Splits a comma separated setting
+   *
+   * @private
+   * @static
+   * @param {string} [value] - Setting
+   * @returns {string[]} Entries, none when unset
+   */
+  private static getList(value?: string): string[] {
+    return value ? value.split(',').map((entry) => entry.trim()).filter((entry) => entry.length > 0) : [];
+  }
+
+  /**
+   * Builds the record of an event, if it is one to keep
+   *
+   * @private
+   * @param {SlackEvent} event - Slack event
+   * @returns {EventRecord | undefined} Record, `undefined` for an event that notifies nobody
+   */
+  private getRecord(event: SlackEvent): EventRecord | undefined {
+    const { channel, ts } = event;
+    if (event.type !== 'message' || !channel || !ts || Listener.skipped.includes(event.subtype ?? '')) {
+      return undefined;
+    }
+    const from = event.user ?? event.bot_id;
+    if ((this.channelIds.length > 0 && !this.channelIds.includes(channel)) || (this.notifyFrom.length > 0 && !this.notifyFrom.includes(from ?? ''))) {
+      return undefined;
+    }
+    const text = event.text ?? '';
+    const readers = Message.getReaders(text);
+    const named = this.getNamed?.(event.username, event.bot_id);
+    const caller = named !== undefined || (event.user !== undefined && !event.bot_id);
+    const to = caller && this.botId && Message.isRoomMention(text, this.botId) ? [Message.room, ...readers] : readers;
+    return {
+      author: named,
+      channel,
+      from,
+      name: this.getSender(event.user),
+      threadTs: event.thread_ts && event.thread_ts !== ts ? event.thread_ts : undefined,
+      to,
+      ts
+    };
+  }
+
+  /**
+   * Gets the name of a member who wrote, when it is known
+   *
+   * The first message of a member starts the request for their name, which
+   * `loadName()` waits for, and the answer is kept for the next ones.
+   * A name is not text of a message, but a member chooses it and a session
+   * reads it in a push, so only letters, digits, space, dot, hyphen and
+   * underscore are kept, `maxNameChars` at most.
+   *
+   * @private
+   * @param {string} [userId] - User id of the event
+   * @returns {string | undefined} Name kept for that user, `undefined` until Slack gave one
+   */
+  private getSender(userId?: string): string | undefined {
+    if (!userId || !this.getName) {
+      return undefined;
+    }
+    if (!this.names.has(userId)) {
+      this.names.set(userId, '');
+      const asked = this.getName(userId)
+        .then((found) => {
+          const name = (found ?? '').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, Listener.maxNameChars);
+          if (name) {
+            this.names.set(userId, name);
+          } else {
+            this.names.delete(userId);
+          }
+        })
+        .catch(() => {
+          this.names.delete(userId);
+        })
+        .finally(() => {
+          this.asking.delete(userId);
+        });
+      this.asking.set(userId, asked);
+    }
+    return this.names.get(userId) || undefined;
+  }
+
+  /**
+   * Asks the relay whether this computer scans for all of them this round
+   *
+   * With a relay one computer at a time asks Slack, and what it finds reaches
+   * the others through the relay: 20 computers that each scanned what their
+   * agents follow would pass the limit Slack sets for the whole app. A row
+   * of the plan is input from the database and is checked like one. A
+   * computer told the turn is not due asks again a minute later, which
+   * costs one query and no request to Slack: asking only every 5 minutes
+   * let a due turn wait up to 5 more.
+   *
+   * @private
+   * @returns {Promise<Target[] | null | undefined>} What to scan, `null` when another computer has the turn, `undefined` without a relay or when it does not answer, and nothing is scanned then
+   */
+  private async getShared(): Promise<Target[] | null | undefined> {
+    if (!this.relay) {
+      return undefined;
+    }
+    try {
+      const plan = await this.relay.plan();
+      this.setRelayState(false);
+      if (!plan) {
+        return null;
+      }
+      const stamp = /^\d+\.\d+$/;
+      const ahead = Date.now() / 1000 + Listener.relayAheadSeconds;
+      return plan
+        .filter((row) => typeof row?.channel === 'string' && /^[A-Z0-9]+$/.test(row.channel) && typeof row.oldest === 'string' && stamp.test(row.oldest) && Number(row.oldest) <= ahead && (row.threadTs === undefined || (typeof row.threadTs === 'string' && stamp.test(row.threadTs))))
+        .filter((row) => this.channelIds.length === 0 || this.channelIds.includes(row.channel))
+        .slice(0, Listener.maxCatchUpKeys)
+        .map((row) => ({ channel: row.channel, key: row.threadTs ? `${row.channel}:${row.threadTs}` : row.channel, oldest: row.oldest, threadTs: row.threadTs }));
+    } catch (error) {
+      this.setRelayState(true, error);
+      return undefined;
+    }
+  }
+
+  /**
+   * Acknowledges an envelope and writes its message
+   *
+   * @private
+   * @param {WebSocket} socket - Connection the envelope came on
+   * @param {string} data - Envelope as JSON
+   */
+  private async handle(socket: WebSocket, data: string): Promise<void> {
+    try {
+      const envelope = JSON.parse(data) as { envelope_id?: string; payload?: { event?: SlackEvent }; type?: string };
+      if (envelope.envelope_id) {
+        socket.send(JSON.stringify({ envelope_id: envelope.envelope_id }));
+      }
+      if (envelope.type === 'hello') {
+        this.retries = 0;
+      }
+      if (envelope.type === 'disconnect') {
+        socket.close();
+      }
+      const event = envelope.payload?.event;
+      const fileId = event?.bot_id && !event.username ? event.files?.[0]?.id : undefined;
+      if (event && fileId) {
+        event.username = (await this.getUploadNames?.([fileId]))?.get(fileId);
+      }
+      await this.loadBotId();
+      await this.loadName(event?.user);
+      const record = event ? this.getRecord(event) : undefined;
+      if (record && !this.seen.has(`${record.channel}:${record.ts}`)) {
+        this.setSeen(record);
+        this.write(record);
+      }
+    } catch (error) {
+      console.error('Listener event skipped:', error instanceof Error ? error.message : error);
+    }
+  }
+
+  /**
+   * Asks once for the user id of the bot, to know a mention of the workspace
+   *
+   * A failure is not kept, so the next message asks again. Until the id is
+   * known a mention reads as an ordinary post.
+   *
+   * @private
+   * @returns {Promise<void>}
+   */
+  private async loadBotId(): Promise<void> {
+    this.botId ??= await this.getBotId?.().catch(() => undefined);
+  }
+
+  /**
+   * Waits for the name of a member not known yet, so their first message after
+   * a start does not show as an id
+   *
+   * The wait ends after `nameWaitMs`, so a slow Slack holds no notification
+   * back. The record then goes without the name, and the answer is still
+   * kept when it comes.
+   *
+   * @private
+   * @param {string} [userId] - User id of the event
+   * @returns {Promise<void>}
+   */
+  private async loadName(userId?: string): Promise<void> {
+    this.getSender(userId);
+    const asked = userId ? this.asking.get(userId) : undefined;
+    if (!asked) {
+      return;
+    }
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([asked, new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, Listener.nameWaitMs);
+    })]);
+    clearTimeout(timer);
+  }
+
+  /**
+   * Asks Slack for a connection and opens it
+   *
+   * The app token is read at each connection, so one an administrator
+   * replaced is taken up with no restart. The address Slack gives is used only when it is `wss` on a host of
+   * `slack.com`, as a file is fetched only from `files.slack.com`.
+   *
+   * @private
+   * @returns {Promise<void>}
+   * @throws {Error} When Slack refuses to open a connection, or gives one outside `slack.com`
+   */
+  private async open(): Promise<void> {
+    const response = await fetch(Listener.apiUrl, { headers: { Authorization: `Bearer ${await this.appToken()}` }, method: 'POST', signal: AbortSignal.timeout(Listener.staleMs) });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error(`Slack 'apps.connections.open' answered HTTP ${response.status}`);
+    }
+    const data = (await response.json()) as { error?: string; ok: boolean; url?: string };
+    if (!data.ok || !data.url) {
+      throw new Error(`Slack 'apps.connections.open' failed: ${data.error ?? response.status}`);
+    }
+    if (this.stopped || !this.owner) {
+      return;
+    }
+    const target = new URL(data.url);
+    if (target.protocol !== 'wss:' || !target.hostname.endsWith('.slack.com')) {
+      throw new Error(`Slack 'apps.connections.open' gave a connection outside slack.com, '${target.hostname}'`);
+    }
+    const socket = new WebSocket(data.url);
+    socket.addEventListener('message', (message) => void this.handle(socket, String(message.data)));
+    socket.addEventListener('close', () => {
+      if (this.socket === socket) {
+        this.socket = undefined;
+        this.retry();
+      }
+    });
+    this.socket = socket;
+  }
+
+  /**
+   * Connects again after a delay that grows with each failure
+   *
+   * @private
+   * @param {unknown} [error] - What failed, if anything
+   */
+  private retry(error?: unknown): void {
+    if (error) {
+      console.error('Listener connection failed:', error instanceof Error ? error.message : error);
+    }
+    if (this.stopped || !this.owner) {
+      return;
+    }
+    const delay = Math.min(1000 * 2 ** this.retries++, Listener.maxRetryMs);
+    setTimeout(() => this.connect().catch((failure) => this.retry(failure)), delay).unref();
+  }
+
+  /**
+   * Notes whether the relay answers, and says it when that changes
+   *
+   * @private
+   * @param {boolean} down - Whether the last read or write failed
+   * @param {unknown} [error] - What failed
+   */
+  private setRelayState(down: boolean, error?: unknown): void {
+    if (down === this.relayDown) {
+      return;
+    }
+    this.relayDown = down;
+    console.error(down ? `Listener relay is off until the database answers: ${error instanceof Error ? error.message : error}` : 'Listener relay works again');
+  }
+
+  /**
+   * Remembers a message as written, `maxSeen` of them at most
+   *
+   * @private
+   * @param {EventRecord} record - Record about to be written
+   */
+  private setSeen(record: EventRecord): void {
+    this.seen.add(`${record.channel}:${record.ts}`);
+    if (this.seen.size > Listener.maxSeen) {
+      this.seen.delete(this.seen.values().next().value ?? '');
+    }
+  }
+
+  /**
+   * Writes a record to the `event` table, in the background
+   *
+   * The writes go one at a time, in the order they came, so a catch-up that
+   * finds many posts opens one connection and not one for each. When
+   * `maxRelayWaiting` records wait, the database is down or far behind, and a
+   * new one is left to the catch-up, which reads it from Slack again once
+   * the database answers.
+   *
+   * @private
+   * @param {EventRecord} record - Record to write
+   */
+  private write(record: EventRecord): void {
+    const relay = this.relay;
+    if (relay && this.relayWaiting < Listener.maxRelayWaiting) {
+      this.relayWaiting += 1;
+      this.relayQueue = this.relayQueue
+        .then(() => relay.set(record))
+        .then(() => this.setRelayState(false), (error) => this.setRelayState(true, error))
+        .finally(() => {
+          this.relayWaiting -= 1;
+        });
+    }
+  }
+
+  /**
+   * Starts the heartbeat
+   *
+   * @returns {void}
+   */
+  start(): void {
+    this.beat().catch(() => undefined);
+    this.timer = setInterval(() => {
+      this.beat().catch(() => undefined);
+    }, Listener.beatMs);
+    this.timer.unref();
+  }
+
+  /**
+   * Closes the connection and gives the lease back
+   *
+   * The time of the row is set to now, so the next process of this computer
+   * that asks takes over at once.
+   *
+   * @returns {Promise<void>}
+   */
+  async stop(): Promise<void> {
+    this.stopped = true;
+    clearInterval(this.timer);
+    this.socket?.close();
+    this.socket = undefined;
+    if (this.owner) {
+      this.owner = false;
+      await this.relay?.release().catch((error) => console.error('Listener lease not given back:', error instanceof Error ? error.message : error));
+    }
+  }
+}

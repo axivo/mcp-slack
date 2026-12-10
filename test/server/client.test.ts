@@ -1,0 +1,77 @@
+/**
+ * Tests of the calls the client sends to Slack
+ *
+ * @module test/client
+ * @author AXIVO
+ * @license BSD-3-Clause
+ */
+
+import assert from 'node:assert/strict';
+import { mock, test } from 'node:test';
+import { Client } from '../../dist/server/client.js';
+
+test('the text of a post with files is sent as a Markdown block, with no comment beside it', async () => {
+  const sent: Record<string, unknown>[] = [];
+  mock.method(globalThis, 'fetch', async (url: string | URL, init?: RequestInit) => {
+    if (String(url).includes('files.completeUploadExternal')) {
+      sent.push(JSON.parse(String(init?.body)));
+    }
+    const shares = { public: { C1: [{ ts: `${Math.floor(Date.now() / 1000)}.000100` }] } };
+    return new Response(JSON.stringify({ file: { shares }, ok: true, permalink: 'https://example.slack.com/p1' }));
+  });
+  const saved: unknown[][] = [];
+  mock.method(Client.prototype as unknown as Record<'setUploadNames', (...args: unknown[]) => unknown>, 'setUploadNames', async (...args: unknown[]) => {
+    saved.push(args);
+  });
+  const text = '### Title\n\n---\nBody';
+  await new Client('xoxb-test', 'T1', {} as never).postMessage('C1', text, undefined, undefined, [{ fileId: 'F1' }]);
+  assert.deepEqual(sent[0].blocks, [{ text, type: 'markdown' }]);
+  assert.equal('initial_comment' in sent[0], false);
+  await assert.rejects(new Client('xoxb-test', 'T1', {} as never).postMessage('C1', 'a'.repeat(4001), undefined, undefined, [{ fileId: 'F1' }]), /over what Slack keeps/);
+  assert.equal(sent.length, 1);
+  await new Client('xoxb-test', 'T1', {} as never).postMessage('C1', text, undefined, 'Claude@0a1b2c3d', [{ fileId: 'F1' }]);
+  assert.deepEqual(sent[1].blocks, [{ text, type: 'markdown' }], 'nothing is written under the text of a post');
+  assert.deepEqual(saved, [[['F1'], 'Claude@0a1b2c3d']], 'the name is saved for each file, once, when there is an author');
+  mock.restoreAll();
+});
+
+test('news past the limit keeps the newest events, given oldest first', async () => {
+  let query = '';
+  mock.method(Client.prototype as unknown as Record<'getPool', () => unknown>, 'getPool', () => async (strings: TemplateStringsArray) => {
+    query += strings.join('?');
+    return [];
+  });
+  await new Client('xoxb-test', 'T1', {} as never).getNews('00000000-1111-4222-8333-444444444444', 'Claude@00000000');
+  assert.match(query, /order by e\.ts::numeric desc\s+limit \?\) newest\s+order by ts::numeric/);
+  assert.match(query, /min\(e\.ts::numeric\) over \(partition by e\.channel_id, coalesce\(e\.thread_ts, ''\)\)::text as first_ts/);
+  mock.restoreAll();
+});
+
+test('a refused auth.test is not kept as no custom names', async () => {
+  const answers = [{ body: { error: 'invalid_auth', ok: false }, scopes: '' }, { body: { ok: true }, scopes: 'chat:write.customize' }];
+  mock.method(globalThis, 'fetch', async () => {
+    const answer = answers.shift() ?? { body: { ok: false }, scopes: '' };
+    return new Response(JSON.stringify(answer.body), { headers: answer.scopes ? { 'x-oauth-scopes': answer.scopes } : {} });
+  });
+  const client = new Client('xoxb-test', 'T1', {} as never) as unknown as { getCustomize: () => Promise<boolean> };
+  assert.equal(await client.getCustomize(), false);
+  assert.equal(await client.getCustomize(), true);
+  mock.restoreAll();
+});
+
+test('a reply in a thread the agent follows asks the table, not Slack, whether it is the first', async () => {
+  const asked: string[] = [];
+  mock.method(globalThis, 'fetch', async (url: string | URL) => {
+    asked.push(String(url));
+    return new Response(JSON.stringify({ messages: [], ok: true }));
+  });
+  let rows: unknown[] = [{ found: 1 }];
+  mock.method(Client.prototype as unknown as Record<'getPool', () => unknown>, 'getPool', () => async () => rows);
+  const client = new Client('xoxb-test', 'T1', {} as never);
+  assert.equal(await client.getArrival('C1', 'Claude@0a1b2c3d', '2.0', '1.0'), undefined);
+  assert.equal(asked.length, 0);
+  rows = [];
+  assert.equal(await client.getArrival('C1', 'Claude@0a1b2c3d', '2.0', '1.0'), 'named');
+  assert.equal(asked.length, 1);
+  mock.restoreAll();
+});

@@ -1,0 +1,81 @@
+/**
+ * Tests of what a memory is checked and shaped by
+ *
+ * @module test/memory
+ * @author AXIVO
+ * @license BSD-3-Clause
+ */
+
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import { Memory } from '../../dist/lib/memory.js';
+
+const row = {
+  about: ['signature line'],
+  author: '<@U0EXAMPLE1>',
+  createdAt: new Date('2026-12-06T12:00:00Z'),
+  id: 1,
+  kind: 'ask' as const,
+  link: 'https://example.slack.com/archives/C1/p1',
+  owner: 'Claude@1a2b3c4d',
+  peer: 'collaborator' as const,
+  savedBy: 'Claude@1a2b3c4d',
+  state: 'proposed' as const,
+  summary: 'Remove the line'
+};
+
+describe('Memory', () => {
+  test('takes an agent or a person as owner, and nothing else', () => {
+    assert.equal(Memory.checkOwner('Claude@1a2b3c4d'), 'Claude@1a2b3c4d');
+    assert.equal(Memory.checkOwner('<@U0EXAMPLE1>'), '<@U0EXAMPLE1>');
+    assert.throws(() => Memory.checkOwner('Floren'), TypeError);
+    assert.throws(() => Memory.checkOwner('<@1a2b3c4d>'), TypeError);
+  });
+
+  test('takes a quote only when the post holds its words', () => {
+    assert.equal(Memory.checkQuote('remove   it\neverywhere', 'Sure, remove it everywhere.'), 'remove it everywhere');
+    assert.throws(() => Memory.checkQuote('keep it', 'Sure, remove it everywhere.'), TypeError);
+    assert.throws(() => Memory.checkQuote('  ', 'Sure'), TypeError);
+  });
+
+  test('tells a waking agent of its asks and the free ones, and of no others', () => {
+    const viewer = 'Claude@1a2b3c4d';
+    const other = { ...row, owner: 'Claude@5e6f7a8b' };
+    assert.equal(Memory.getAsks([row, { ...row, owner: undefined }, { ...other, ownerLeft: true }, other], viewer), "Open asks: 1 yours, 2 nobody's, `recall` shows them");
+    assert.equal(Memory.getAsks([other, { ...row, state: 'done' as const }], viewer), undefined);
+  });
+
+  test('names who said something only beside their quote', () => {
+    assert.equal('by' in Memory.getItem(row, Date.now()), false);
+    assert.equal(Memory.getItem({ ...row, quote: 'remove it' }, Date.now()).by, row.author);
+  });
+
+  test('searches for any word only when there are several', () => {
+    assert.equal(Memory.getAnyWord('mention notify'), 'mention or notify');
+    assert.equal(Memory.getAnyWord('mention'), undefined);
+    assert.equal(Memory.getAnyWord('this or that'), 'this or that');
+  });
+
+  test('gives the title of a thread with no Markdown marks', () => {
+    assert.equal(Memory.getTitle('### Room **Memory**\n\n---\nwords'), 'Room Memory');
+    assert.equal(Memory.getTitle('---\n\nplain first line'), 'plain first line');
+    assert.equal(Memory.getTitle(''), '');
+    assert.equal(Memory.getTitle('x'.repeat(300)).length, Memory.maxName);
+  });
+
+  test('shows no owner once the owner has left, and counts whole days', () => {
+    const now = Date.parse('2026-12-08T13:00:00Z');
+    assert.equal(Memory.getItem(row, now).owner, 'Claude@1a2b3c4d');
+    assert.equal(Memory.getItem(row, now).days, 2);
+    assert.equal('owner' in Memory.getItem({ ...row, ownerLeft: true }, now), false);
+    assert.equal(Memory.getItem({ ...row, commit: 'f68fda2', link: undefined, repo: 'mcp-slack' }, now).source, 'mcp-slack@f68fda2');
+  });
+
+  test('keeps the first memories that fit, one at least', () => {
+    const items = [1, 2, 3].map((id) => Memory.getItem({ ...row, id }, Date.now()));
+    const size = JSON.stringify(items[0]).length;
+    assert.deepEqual(Memory.getFitting(items, size * 2).map((item) => item.id), [1, 2]);
+    assert.deepEqual(Memory.getFitting(items, 1).map((item) => item.id), [1]);
+    assert.equal(Memory.getFitting(items, size * 10).length, 3);
+  });
+});

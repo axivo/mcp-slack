@@ -1,0 +1,168 @@
+/**
+ * Tests of the lines an agent reads, in the first steps and in the usage of each tool
+ *
+ * @module test/tool
+ * @author AXIVO
+ * @license BSD-3-Clause
+ */
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Mcp } from '../../dist/server/mcp.js';
+import { McpTool } from '../../dist/server/tool.js';
+
+type Case = { host: 'code' | 'desktop'; push: boolean; session: boolean };
+type Config = { _meta?: { usage?: unknown } };
+
+const cases: Case[] = [];
+const maxChars = 120;
+const skipped = new Set(['constructor']);
+
+for (const host of ['code', 'desktop'] as const) {
+  for (const push of [false, true]) {
+    for (const session of [false, true]) {
+      cases.push({ host, push, session });
+    }
+  }
+}
+
+/**
+ * Gets the usage lines of every tool for one case, by name of the tool
+ *
+ * A method that is not a tool, or one that needs an input, is left out.
+ */
+function getUsage(item: Case): Map<string, string[]> {
+  const tool = new McpTool(item.host, item.push, item.session) as unknown as Record<string, () => Config>;
+  const lines = new Map<string, string[]>();
+  for (const name of Object.getOwnPropertyNames(Object.getPrototypeOf(tool))) {
+    if (skipped.has(name) || /^(get|set)(For|FirstSteps|Instructions|UnlessPush|Uuid)/.test(name)) {
+      continue;
+    }
+    try {
+      const usage = tool[name]?.()._meta?.usage;
+      if (Array.isArray(usage)) {
+        lines.set(name, usage as string[]);
+      }
+    } catch {
+      continue;
+    }
+  }
+  return lines;
+}
+
+test('no first step passes 120 characters, for an agent and for a subagent', () => {
+  for (const item of cases) {
+    const tool = new McpTool(item.host, item.push, item.session);
+    for (const line of [...tool.getFirstSteps(), ...tool.getFirstSteps(true)]) {
+      assert.ok(line.length <= maxChars, `${line.length} characters: ${line}`);
+    }
+  }
+});
+
+test('no usage line passes 120 characters, in any host, push and session case', () => {
+  for (const item of cases) {
+    assert.ok(getUsage(item).size > 20, 'the usage of the tools was not read');
+    for (const [name, usage] of getUsage(item)) {
+      for (const line of usage) {
+        assert.ok(line.length <= maxChars, `${name}, ${line.length} characters: ${line}`);
+      }
+    }
+  }
+});
+
+test('the usage lines of each tool are in the order sort() gives', () => {
+  for (const item of cases) {
+    for (const [name, usage] of getUsage(item)) {
+      assert.deepEqual(usage, [...usage].sort(), `${name} is out of order`);
+    }
+  }
+});
+
+test('no usage line starts with a backtick', () => {
+  for (const item of cases) {
+    for (const [name, usage] of getUsage(item)) {
+      for (const line of usage) {
+        assert.ok(!line.startsWith('`'), `${name}: ${line}`);
+      }
+    }
+  }
+});
+
+test('the keys of every output schema are sorted by code point', () => {
+  for (const item of cases) {
+    const tool = new McpTool(item.host, item.push, item.session) as unknown as Record<string, () => { outputSchema?: { shape?: Record<string, unknown> } }>;
+    for (const name of getUsage(item).keys()) {
+      const keys = Object.keys(tool[name]().outputSchema?.shape ?? {});
+      assert.deepEqual(keys, [...keys].sort(), `output keys of ${name}`);
+    }
+  }
+});
+
+test('a result comes out with its keys sorted, the added ones included', () => {
+  const structured = (Mcp.prototype as unknown as { structured: (output: Record<string, unknown>) => { content: { text: string }[]; structuredContent: Record<string, unknown> } }).structured;
+  const result = structured({ habits: 'h', names: {}, channel: 'C1', messages: [{ ts: '1', text: 'x' }], context: 1 });
+  assert.deepEqual(Object.keys(result.structuredContent), ['channel', 'context', 'habits', 'messages', 'names']);
+  assert.equal(result.content[0].text, JSON.stringify(result.structuredContent));
+  assert.match(result.content[0].text, /"messages":\[\{"ts":"1","text":"x"\}\]/, 'a row inside keeps its order');
+});
+
+test('the keys of every input schema are sorted by code point', () => {
+  for (const item of cases) {
+    const tool = new McpTool(item.host, item.push, item.session) as unknown as Record<string, () => { inputSchema?: { shape?: Record<string, unknown> } }>;
+    for (const name of getUsage(item).keys()) {
+      const keys = Object.keys(tool[name]().inputSchema?.shape ?? {});
+      assert.deepEqual(keys, [...keys].sort(), `input keys of ${name}`);
+    }
+  }
+});
+
+test('a result written in lines is the same JSON, a line for each item of a list', () => {
+  const structured = (Mcp.prototype as unknown as { structured: (output: Record<string, unknown>, lines: boolean) => { content: { text: string }[]; structuredContent: Record<string, unknown> } }).structured;
+  const result = structured({ b: [{ x: 1 }, { x: 2 }], a: { c: 2 }, gone: undefined }, true);
+  assert.deepEqual(JSON.parse(result.content[0].text), { a: { c: 2 }, b: [{ x: 1 }, { x: 2 }] });
+  assert.equal(result.content[0].text.split('\n').length, 7);
+});
+
+test('a session UUID is required in Claude Desktop only, with the words of the reminder', () => {
+  type Schema = { inputSchema: { safeParse: (input: unknown) => { success: boolean; error?: { issues: { message: string; path: string[] }[] } }; shape: Record<string, unknown> } };
+  for (const item of cases) {
+    const tool = new McpTool(item.host, item.push, item.session) as unknown as Record<string, () => Schema>;
+    for (const name of ['postMessage', 'replyToThread']) {
+      const schema = tool[name]().inputSchema;
+      const issue = schema.safeParse({ channel_id: 'C1', text: 'x', thread_ts: '1.000000' }).error?.issues.find((entry) => entry.path[0] === 'uuid');
+      if (item.host === 'code') {
+        assert.equal(issue, undefined, `${name} requires a uuid in Claude Code`);
+        assert.equal(schema.shape.uuid === undefined, item.session, `${name} asks for a uuid the host gave`);
+        continue;
+      }
+      assert.equal(issue?.message, 'Desktop environment requires session UUID\n1. Run `echo "$CLAUDE_CODE_SESSION_ID"` in the default `Bash` tool\n2. Call the tool again with that value as `uuid`', name);
+    }
+  }
+});
+
+test('the words of a missing session UUID can be changed after the tools are built', () => {
+  const tool = new McpTool('desktop', false, false);
+  const schema = tool.replyToThread().inputSchema;
+  tool.setUuidReminder('Other words');
+  const issue = schema.safeParse({ channel_id: 'C1', text: 'x', thread_ts: '1.000000' }).error?.issues.find((entry) => entry.path[0] === 'uuid');
+  assert.equal(issue?.message, 'Other words');
+});
+
+test('every session UUID input says it is not for a post', () => {
+  const tool = new McpTool('desktop', false, false) as unknown as Record<string, () => { inputSchema?: { shape?: { uuid?: { description?: string } } } }>;
+  for (const name of ['getAgents', 'postMessage', 'replyToThread', 'status']) {
+    assert.match(tool[name]().inputSchema?.shape?.uuid?.description ?? '', /\. It is for passing, never for posting$/, name);
+  }
+});
+
+test('status lists each tool by name and one line, and returns one tool whole, both fit its output schema', () => {
+  const mcp = Object.create(Mcp.prototype) as unknown as { getListed: (tools: Record<string, unknown>, name?: string) => Record<string, unknown>[] };
+  const tool = new McpTool('code', true, true);
+  const tools = { post_message: tool.postMessage(), status: tool.status() };
+  const listed = mcp.getListed(tools);
+  assert.deepEqual(listed.map((row) => [row.name, 'usage' in row, 'inputSchema' in row]), [['status', true, false], ['post_message', false, false]]);
+  const [one] = mcp.getListed(tools, 'post_message');
+  assert.ok(Array.isArray(one.usage) && one.inputSchema);
+  assert.equal(tool.status().outputSchema.safeParse({ habits: 'h', product: 'code', tools: [one], version: '1.1.0' }).success, true);
+  assert.throws(() => mcp.getListed(tools, 'nope'), /No tool is named/);
+});

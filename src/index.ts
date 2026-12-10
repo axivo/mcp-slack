@@ -1,59 +1,113 @@
 #!/usr/bin/env node
 /**
  * Slack MCP Server Entry Point
- * 
- * Main entry point for the Slack MCP server application. Handles environment
- * validation, server initialization, and transport setup.
- * 
+ *
+ * Main entry point for the Slack MCP server application. Handles
+ * environment validation, server initialization and stdio serving.
+ *
  * @module index
  * @author AXIVO
  * @license BSD-3-Clause
  */
 
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { SlackMcpServer } from './server/mcp.js';
+import { serveStdio } from '@modelcontextprotocol/server/stdio';
+import { randomUUID } from 'node:crypto';
+import { Settings } from './lib/settings.js';
+import { Status } from './lib/status.js';
+import { Client } from './server/client.js';
+import { Config } from './server/config.js';
+import { Inbox } from './server/inbox.js';
+import { Listener } from './server/listener.js';
+import { Mcp } from './server/mcp.js';
 
 /**
  * Main entry point for the Slack MCP Server
- * 
- * Validates environment variables, initializes the SlackMcpServer,
- * and establishes stdio transport for communication with Claude agents.
- * 
+ *
+ * Validates the environment, builds the client, loads the skills and serves the MCP server
+ * over stdio for both the 2025-era and the 2026-07-28 protocol revisions.
+ *
  * @async
  * @function main
- * @throws {Error} When required environment variables are missing or server initialization fails
+ * @returns {Promise<void>}
+ * @throws {Error} When server initialization fails
  */
 async function main(): Promise<void> {
-  process.on('uncaughtException', (error) => {
-    console.error('Uncaught exception:', error.message);
-    if (error.message.includes('EPIPE') || (error as any).code === 'EPIPE') {
-      console.error('EPIPE error caught - continuing operation');
-      return;
+  process.on('uncaughtException', (error: NodeJS.ErrnoException) => {
+    if (error.message.includes('EPIPE') || error.code === 'EPIPE') {
+      process.exit(0);
     }
     console.error('Fatal error:', error);
     process.exit(1);
   });
   process.on('unhandledRejection', (reason, promise) => {
-    console.error('Unhandled rejection at:', promise, 'reason:', reason);
-    if (reason && typeof reason === 'object' &&
-      ((reason as any).code === 'EPIPE' || (reason as Error).message?.includes('EPIPE'))) {
-      console.error('EPIPE rejection caught - continuing operation');
-      return;
+    if (reason instanceof Error && ((reason as NodeJS.ErrnoException).code === 'EPIPE' || reason.message.includes('EPIPE'))) {
+      process.exit(0);
     }
+    console.error('Unhandled rejection at:', promise, 'reason:', reason);
   });
-  const botToken = process.env.SLACK_BOT_TOKEN;
-  const teamId = process.env.SLACK_TEAM_ID;
-  if (!botToken || !teamId) {
-    console.error('Please set SLACK_BOT_TOKEN and SLACK_TEAM_ID environment variables');
-    process.exit(1);
+  const environment = Object.fromEntries(Settings.getNames().map((name) => [name, process.env[name] ?? '']).filter(([, value]) => value));
+  const client = new Client(environment.SLACK_BOT_TOKEN ?? '', environment.SLACK_TEAM_ID ?? '', Config.load(process.env.SLACK_CONFIG_PATH), process.env.SLACK_DB_OPTIONS, environment.SLACK_CHANNEL_IDS, process.env.SLACK_FILES_DIR);
+  const settings = await client.loadSettings(environment);
+  const teamId = settings.SLACK_TEAM_ID.value ?? '';
+  const unset = Settings.getUnset(settings);
+  if (unset) {
+    console.error(unset);
   }
-  const slackServer = new SlackMcpServer(botToken);
-  const transport = new StdioServerTransport();
   try {
-    await slackServer.connect(transport);
+    Status.load(await client.getStatuses());
   } catch (error) {
-    console.error('Failed to connect MCP transport:', error);
+    console.error('Statuses not loaded, a post shows no status until the database answers:', error instanceof Error ? error.message : error);
   }
+  const holder = randomUUID();
+  const sessionId = client.detectSessionId() || undefined;
+  const appToken = unset ? undefined : settings.SLACK_APP_TOKEN.value;
+  let inbox: Inbox | undefined;
+  let pushed = false;
+  if (appToken) {
+    const lease = `listener:${Mcp.getMachineId() ?? 'unknown'}`;
+    const listener = new Listener({
+      appToken: () => client.getAppToken(),
+      channelIds: settings.SLACK_CHANNEL_IDS.value,
+      getBotId: () => client.getBotUserId(),
+      getMissed: (channelId, threadTs, oldest) => client.getMissed(channelId, threadTs, oldest),
+      getName: (userId) => client.getUserName(userId),
+      getNamed: (username, botId) => client.getNamed(username, botId),
+      getUploadNames: (fileIds) => client.getUploadNames(fileIds),
+      notifyFrom: settings.SLACK_NOTIFY_FROM.value,
+      relay: {
+        lease: () => client.getLease(teamId, lease, holder, 30),
+        plan: () => client.getScans(teamId, holder),
+        release: () => client.setLease(teamId, lease, holder),
+        scanned: (channel, threadTs, ts) => client.setScan(teamId, channel, threadTs, ts),
+        set: (record) => client.setEvent(teamId, record)
+      }
+    });
+    const push = settings.SLACK_PUSH_NOTIFICATIONS.value === 'true' ? process.env.CLAUDE_CODE_MESSAGING_SOCKET : undefined;
+    const interval = Number(settings.SLACK_PUSH_NOTIFICATIONS_INTERVAL.value || 60000);
+    client.getStatus().catch((error) => {
+      console.error('Status not read:', error instanceof Error ? error.message : error);
+    });
+    try {
+      listener.start();
+      inbox = new Inbox(client, settings.SLACK_NOTIFY_FROM.value, sessionId, push, interval);
+      inbox.start();
+      pushed = push !== undefined && sessionId !== undefined;
+      const stop = () => {
+        inbox?.stop();
+        listener.stop().then(() => client.stop()).catch(() => undefined).finally(() => process.exit(0));
+      };
+      process.stdin.on('close', stop);
+      process.on('SIGINT', stop);
+      process.on('SIGTERM', stop);
+    } catch (error) {
+      listener.stop().catch(() => undefined);
+      inbox = undefined;
+      console.error('Notifications are off:', error instanceof Error ? error.message : error);
+    }
+  }
+  const mcp = new Mcp(client, process.env.CLAUDECODE ? 'code' : 'desktop', sessionId, inbox, pushed, undefined, settings.SLACK_POST_NUDGE.value);
+  await mcp.loadSkills();
+  serveStdio(() => mcp.createServer());
 }
 
 main().catch((error) => {

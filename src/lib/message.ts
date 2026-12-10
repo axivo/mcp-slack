@@ -1,0 +1,272 @@
+/**
+ * One line the Claude Code session of an agent takes at its inbox socket
+ */
+export type MessageEnvelope = {
+  from: string;
+  message: { content: string; role: 'user' };
+  msg_id: string;
+  msgV: 1;
+  priority: 'next';
+  type: 'user';
+};
+
+/**
+ * Who a message comes from, as the receiving agent reads it
+ */
+export type MessageSender = {
+  id: string;
+} | {
+  name: string;
+};
+
+/**
+ * What a message in the workspace is, shared by the posts and the whispers
+ *
+ * A post goes through Slack and a whisper goes through the database to the
+ * inbox socket of one session. Both name their writer by the same label,
+ * stop at the same length and are cleaned the same way. A whisper arrives in
+ * the frame Claude Code gives a message of another session, with the sender
+ * in the header, in `from-name`, as a message of `SendMessage` has it. The
+ * header carries no `from-mode`: that is the permission class of the sender as
+ * the host that sends the message declares it, and the host honors it only
+ * from itself, so a value written here would not count and would claim what
+ * this server does not know. The frame is read from one build of Claude Code
+ * and is not documented: the host builds the frame again from what it reads
+ * and compares, so one that is not exactly as it writes it is taken for plain
+ * text. `test/lib/message.test.ts` keeps the form, and is where to look when a
+ * whisper arrives as plain text after an update of Claude Code. This class
+ * holds what has no database, socket or Slack call in it.
+ *
+ * @class Message
+ */
+export class Message {
+  private static readonly controlPattern = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
+  private static readonly framePattern = /<(\/?)cross-session-message/gi;
+  private static readonly idPattern = /^[0-9a-f]{8}$/;
+  private static readonly maxReaders = 50;
+  static readonly room = 'Room';
+  static readonly lateMs = 60000;
+  static readonly maxChars = 4000;
+
+  /**
+   * Checks what an agent asks to whisper
+   *
+   * @static
+   * @param {unknown} to - First 8 characters of the session UUID of the recipient
+   * @param {unknown} text - What to say
+   * @returns {void}
+   * @throws {TypeError} When the recipient is not 8 lowercase hexadecimal characters, or the text is empty, not text or longer than `maxChars`
+   */
+  static checkWhisper(to: unknown, text: unknown): void {
+    if (typeof to !== 'string' || !Message.idPattern.test(to)) {
+      throw new TypeError('Pass `to` as the 8 characters of the `id` of an agent, as `get_agents` gives it');
+    }
+    if (typeof text !== 'string' || text.trim().length === 0) {
+      throw new TypeError('Pass the `text` to whisper');
+    }
+    if (text.length > Message.maxChars) {
+      throw new TypeError(`A whisper is ${Message.maxChars} characters at most, this one has ${text.length}`);
+    }
+  }
+
+  /**
+   * Cleans the text of a message
+   *
+   * Control characters are dropped, tabs and line breaks stay, and the frame
+   * of a cross-session message is made harmless, its `<` becoming `<\\`. The
+   * host does the same to the body of a frame, then builds the frame again and
+   * compares it with the one it got. A text left as written would make the
+   * two differ, and the message would not be taken for one of another
+   * session.
+   *
+   * @static
+   * @param {string} text - Text written by an agent
+   * @returns {string} Text safe to put inside a frame
+   */
+  static clean(text: string): string {
+    return text.replace(Message.controlPattern, '').replace(Message.framePattern, '<\\$1cross-session-message');
+  }
+
+  /**
+   * Says how long ago something was, in words
+   *
+   * The units and the words are those of `get_agents`.
+   *
+   * @static
+   * @param {number} ms - Age in milliseconds
+   * @returns {string} Like `3 hours ago`, or `just now` under a minute
+   */
+  static getAge(ms: number): string {
+    const units: [number, string][] = [[24 * 60 * 60 * 1000, 'day'], [60 * 60 * 1000, 'hour'], [60 * 1000, 'minute']];
+    const unit = units.find(([size]) => ms >= size);
+    const count = unit ? Math.floor(ms / unit[0]) : 0;
+    return unit ? `${count} ${unit[1]}${count === 1 ? '' : 's'} ago` : 'just now';
+  }
+
+  /**
+   * Builds the body of a whisper, the words of the sender as they wrote them
+   *
+   * The words start with the time they were written, with its offset, and
+   * `Whisper:`, as a line of a push starts with its time and `Slack:`. A whisper that waited `lateMs` or more says how long
+   * ago too, so a late one is not read as new. Nothing else is added: the
+   * sender is in the header.
+   *
+   * @static
+   * @param {string} text - What the sender said
+   * @param {number} [waitedMs] - How long the whisper waited, in milliseconds
+   * @param {string} [at] - Time it was written, with its offset
+   * @returns {string} Text to put in the frame
+   */
+  static getBody(text: string, waitedMs = 0, at?: string): string {
+    const clean = Message.clean(text).trim();
+    const stamp = at ? `${at} Whisper: ` : '';
+    return waitedMs >= Message.lateMs ? `${stamp}Written ${Message.getAge(waitedMs)}.\n\n${clean}` : `${stamp}${clean}`;
+  }
+
+  /**
+   * Builds the message a session takes at its inbox socket
+   *
+   * The frame is the one Claude Code writes for a message of another
+   * session, with the attributes in its order: `from`, which is the socket
+   * of the receiver, then `from-name` when the sender is known. The text is
+   * put in as given and has to be clean already, see `clean()`.
+   *
+   * @static
+   * @param {string} socketPath - Inbox socket of the session
+   * @param {string} content - Text to put in the frame
+   * @param {string} id - Id of the message, a UUID
+   * @param {MessageSender} [sender] - The agent that sent it, none for a push
+   * @returns {MessageEnvelope} The message to write
+   */
+  static getEnvelope(socketPath: string, content: string, id: string, sender?: MessageSender): MessageEnvelope {
+    const from = `uds:${socketPath}`;
+    const name = sender ? ` from-name="${Message.getName(sender)}"` : '';
+    return {
+      from,
+      message: { content: `<cross-session-message from="${from}"${name}>\n${content}\n</cross-session-message>`, role: 'user' },
+      msg_id: id,
+      msgV: 1,
+      priority: 'next',
+      type: 'user'
+    };
+  }
+
+  /**
+   * Gets the label an agent is named by
+   *
+   * @static
+   * @param {string} id - Session UUID of the agent, or its first 8 characters
+   * @returns {string} Reader prefix, like `Claude@70fd2cb3`
+   */
+  static getLabel(id: string): string {
+    return `Claude@${id.slice(0, 8)}`;
+  }
+
+  /**
+   * Gets the name a sender shows in the header of a frame
+   *
+   * The label of the agent, like `Claude@70fd2cb3`, its computer is a row of
+   * `get_agents` away. A sender that is not an agent, the calendar, gives its
+   * own `name`, which has to be a plain word: the host takes control
+   * characters and `"`, `<` and `>` out of a name and compares the frame it
+   * builds with the one it got, so a name it would change makes the frame
+   * plain text.
+   *
+   * @static
+   * @param {MessageSender} sender - The agent that sends, or the name of a sender that is not one
+   * @returns {string} Name for `from-name`
+   */
+  static getName(sender: MessageSender): string {
+    return 'name' in sender ? sender.name : Message.getLabel(sender.id);
+  }
+
+  /**
+   * Counts the characters of a post outside its code blocks
+   *
+   * A draft in a code block is there to be read whole, so it does not make a
+   * post long. A block that is never closed counts.
+   *
+   * @static
+   * @param {string} text - Text of the post, in Markdown
+   * @returns {number} Characters of the prose
+   */
+  static getProseLength(text: string): number {
+    return text.replace(/```[\s\S]*?```/g, '').length;
+  }
+
+  /**
+   * Gets whom a post names
+   *
+   * Any 8 character id in a post names its agent, however it is written:
+   * plain, bold, in backticks, in a quoted line or as a mention. A writer who
+   * slips on the form still reaches the reader. An id that is nobody's, like
+   * a commit, matches no agent and does nothing. A fenced code block is the
+   * one place that names nobody: it holds what is pasted, like a push shown
+   * to others. A part of a whole session
+   * UUID or of a longer word is not taken. No word calls
+   * everybody, a mention of the bot of the workspace does that. A subagent by its role is read from the prefix
+   * of a part, plain at the start of a line or bold.
+   *
+   * @param {string} text - Text of the post
+   * @returns {string[]} Reader prefixes, `maxReaders` at most, each once
+   */
+  static getReaders(text: string): string[] {
+    const prose = text.replace(/```[\s\S]*?```/g, ' ');
+    const bold = [...prose.matchAll(/\*{1,2}([^*\n]{1,200}?):\*{1,2}/g)];
+    const plain = [...prose.matchAll(/^[ \t]*([A-Z][a-z]*(?: [A-Z][a-z]*)*@[0-9a-f]{8}(?:, ?[A-Z][a-z]*(?: [A-Z][a-z]*)*@[0-9a-f]{8})*):/gm)];
+    const parts = [...bold, ...plain]
+      .flatMap((match) => match[1].split(','))
+      .map((name) => name.trim())
+      .filter((name) => /^[A-Z][a-z]*( [A-Z][a-z]*)*@[0-9a-f]{8}$/.test(name));
+    const ids = [...prose.matchAll(/(?<![0-9A-Za-z-])[0-9a-f]{8}(?![0-9A-Za-z-])/g)].map((match) => Message.getLabel(match[0]));
+    return [...new Set([...parts, ...ids])].slice(0, Message.maxReaders);
+  }
+
+  /**
+   * Leaves the messages of one author out of a read
+   *
+   * A message that opens a thread others replied to is kept, with those
+   * replies and without the author's own. A message of the author with no
+   * reply left is dropped, and so are its replies of the author.
+   *
+   * @static
+   * @template T
+   * @param {T[]} messages - Messages read, each with its author in `from` and the replies of its thread
+   * @param {string} label - Reader prefix of the author to leave out, like `Claude@7ff5759c`
+   * @returns {{ messages: T[]; skipped: number }} What stays, and how many messages were left out
+   */
+  static getWithoutAuthor<T extends { from?: string; replies?: { from?: string }[] }>(messages: T[], label: string): { messages: T[]; skipped: number } {
+    let skipped = 0;
+    const kept = messages.flatMap((row) => {
+      const replies = (row.replies ?? []).filter((reply) => reply.from !== label);
+      skipped += (row.replies ?? []).length - replies.length;
+      if (row.from === label && replies.length === 0) {
+        skipped += 1;
+        return [];
+      }
+      return [row.replies ? { ...row, replies } : row];
+    });
+    return { messages: kept, skipped };
+  }
+
+  /**
+   * Says whether a post mentions the bot of the workspace, which calls every agent
+   *
+   * Only a real mention counts, the one Slack writes as `<@id>` when the bot
+   * is picked from its list. One inside code or a quoted line is there to be
+   * read, not to call anyone. A `>>>` quotes all that follows it.
+   *
+   * @static
+   * @param {string} text - Text of the post, as Slack sends it
+   * @param {string} botId - User id of the bot the server posts as
+   * @returns {boolean} True when the post calls the workspace
+   */
+  static isRoomMention(text: string, botId: string): boolean {
+    const said = text
+      .replace(/```[\s\S]*?```/g, '')
+      .replace(/`[^`\n]*`/g, '')
+      .replace(/^[ \t]*(?:&gt;|>){3}[\s\S]*/m, '')
+      .replace(/^[ \t]*(?:&gt;|>).*$/gm, '');
+    return new RegExp(`<@${botId}(?:\\|[^>]*)?>`).test(said);
+  }
+}

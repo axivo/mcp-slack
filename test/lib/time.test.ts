@@ -1,0 +1,77 @@
+/**
+ * Tests of the time conversion helpers
+ *
+ * @module test/time
+ * @author AXIVO
+ * @license BSD-3-Clause
+ */
+
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import { Time } from '../../dist/lib/time.js';
+
+describe('Time.toLocal', () => {
+  test('renders a UTC time with the offset of the zone, in winter and in summer', () => {
+    assert.equal(Time.toLocal('2026-12-03T18:00:00Z', 'America/Toronto'), '2026-12-03T13:00:00-05:00');
+    assert.equal(Time.toLocal('2026-07-01T18:00:00Z', 'America/Toronto'), '2026-07-01T14:00:00-04:00');
+  });
+  test('takes a Date and a zone with a half hour', () => {
+    assert.equal(Time.toLocal(new Date('2026-01-01T00:00:00Z'), 'Asia/Kolkata'), '2026-01-01T05:30:00+05:30');
+  });
+  test('writes UTC as +00:00', () => {
+    assert.equal(Time.toLocal('2026-01-01T12:00:00Z', 'UTC'), '2026-01-01T12:00:00+00:00');
+  });
+  test('returns null for no time or a time that is not one', () => {
+    assert.equal(Time.toLocal(null, 'UTC'), null);
+    assert.equal(Time.toLocal(undefined, 'UTC'), null);
+    assert.equal(Time.toLocal('not a time', 'UTC'), null);
+  });
+});
+
+describe('Time.isMark', () => {
+  const now = Date.parse('2026-12-04T16:00:00Z');
+  const second = now / 1000;
+  test('a mark of a channel, or of a thread, with a timestamp in the past is kept', () => {
+    assert.equal(Time.isMark('C048PK5TYF4', `${second - 60}.000100`, now, 300), true);
+    assert.equal(Time.isMark('C048PK5TYF4:1796403307.001159', `${second - 60}.000100`, now, 300), true);
+  });
+  test('a timestamp ahead of now by more than the limit is refused, and one inside the limit is kept', () => {
+    assert.equal(Time.isMark('C048PK5TYF4', `${second + 301}.000100`, now, 300), false);
+    assert.equal(Time.isMark('C048PK5TYF4', `${second + 299}.000100`, now, 300), true);
+  });
+  test('a key or a timestamp of the wrong shape is refused', () => {
+    assert.equal(Time.isMark('c048pk5tyf4', `${second - 60}.000100`, now, 300), false);
+    assert.equal(Time.isMark('C048PK5TYF4:thread', `${second - 60}.000100`, now, 300), false);
+    assert.equal(Time.isMark('C048PK5TYF4', '1796403307', now, 300), false);
+    assert.equal(Time.isMark('C048PK5TYF4', 1796403307.0001, now, 300), false);
+    assert.equal(Time.isMark('C048PK5TYF4', undefined, now, 300), false);
+  });
+});
+
+describe('Time.isNewer', () => {
+  test('two Slack times a microsecond apart still compare right', () => {
+    assert.equal(Time.isNewer('1796403307.001160', '1796403307.001159'), true);
+    assert.equal(Time.isNewer('1796403307.001159', '1796403307.001160'), false);
+    assert.equal(Time.isNewer('1796403307.001159', '1796403307.001159'), false);
+  });
+  test('a later second is newer whatever the fraction', () => {
+    assert.equal(Time.isNewer('1796403308.000001', '1796403307.999999'), true);
+  });
+});
+
+describe('Time.getServerZone', () => {
+  test('it gives a zone name that the runtime accepts', () => {
+    const zone = Time.getServerZone();
+    assert.ok(zone.length > 0);
+    assert.doesNotThrow(() => new Intl.DateTimeFormat('en-US', { timeZone: zone }));
+  });
+});
+
+test('getClockChange gives the day a zone moves its clocks, none for a zone that never does', () => {
+  const december = new Date('2026-12-07T20:00:00Z');
+  assert.match(Time.getClockChange('America/Toronto', december) ?? '', /^2027-03-1[345]$/);
+  assert.equal(Time.getClockChange('UTC', december), undefined);
+  for (const hour of ['00:00', '09:00', '21:30', '23:59']) {
+    assert.equal(Time.getClockChange('Europe/Bucharest', new Date(`2026-12-07T${hour}:00Z`)), '2027-03-28', hour);
+  }
+});

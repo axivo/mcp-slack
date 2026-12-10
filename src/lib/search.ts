@@ -1,0 +1,97 @@
+/**
+ * Search helpers
+ *
+ * @module lib/search
+ * @author AXIVO
+ * @license BSD-3-Clause
+ */
+
+/**
+ * Search helpers
+ *
+ * What a search needs beside the requests to Slack: the test for a text,
+ * the cursor of a search over several channels, and the cut of a message
+ * found to the text around the match. Stateless static methods, no
+ * instance required.
+ *
+ * @class Search
+ */
+export class Search {
+  private static readonly maxSnippetChars = 120;
+
+  /**
+   * Builds the test for messages that contain a text
+   *
+   * The text is matched as whole words, so `back` does not find
+   * `background`, with case and accents folded, so `resume` finds `Résumé`. The two
+   * small forms of the Greek sigma are one letter.
+   * A text of several words is matched as that phrase.
+   *
+   * @static
+   * @param {string} text - Text to look for
+   * @returns {Function} Test that gives where a text contains it, counted in the text as it is written, or -1
+   */
+  static getMatch(text: string): (candidate: string) => number {
+    const fold = (value: string): string => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/ς/g, 'σ');
+    const needle = fold(text).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+    const pattern = new RegExp(`(?<![\\p{L}\\p{N}])${needle}(?![\\p{L}\\p{N}])`, 'u');
+    return (candidate) => {
+      let folded = '';
+      const places: number[] = [];
+      let place = 0;
+      for (const character of candidate) {
+        for (const unit of fold(character).split('')) {
+          folded += unit;
+          places.push(place);
+        }
+        place += character.length;
+      }
+      const found = folded.search(pattern);
+      return found < 0 ? -1 : places[found] ?? candidate.length;
+    };
+  }
+
+  /**
+   * Reads the cursor of a search over several channels
+   *
+   * The cursor names each channel left to search and the timestamp its
+   * search carries on before, as `C048PK5TYF4:1794950668.616269`, joined
+   * with commas. A channel searched to its end is not in it.
+   *
+   * @static
+   * @param {string} [cursor] - Cursor from `nextCursor`
+   * @returns {Map<string, string>} Timestamp to search before, by channel id
+   */
+  static getSearchPoints(cursor?: string): Map<string, string> {
+    const points = new Map<string, string>();
+    for (const part of cursor ? cursor.split(',') : []) {
+      const [channel, ts] = part.split(':');
+      if (!/^[A-Z0-9]+$/.test(channel) || !/^\d+\.\d+$/.test(ts ?? '')) {
+        throw new TypeError('A `cursor` without a `channel_id` is the `nextCursor` of a search without one');
+      }
+      points.set(channel, ts);
+    }
+    return points;
+  }
+
+  /**
+   * Cuts a message found by a search to the text around the match
+   *
+   * A hit is there to be located, and a thread that quotes the searched words
+   * returns long posts. The row keeps `maxSnippetChars` on each side of the
+   * match, with `...` where text was left out.
+   *
+   * @static
+   * @param {T} message - Message found
+   * @param {number} index - Where its text contains the searched words
+   * @returns {T} The message with its text cut around the match
+   */
+  static getSnippet<T extends { text: string }>(message: T, index: number): T {
+    const start = Math.max(0, index - Search.maxSnippetChars);
+    const end = Math.min(message.text.length, index + Search.maxSnippetChars);
+    if (index < 0 || (start === 0 && end === message.text.length)) {
+      return message;
+    }
+    return { ...message, text: `${start > 0 ? '...' : ''}${message.text.slice(start, end)}${end < message.text.length ? '...' : ''}` };
+  }
+}

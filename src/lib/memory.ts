@@ -1,0 +1,193 @@
+/**
+ * Memory helpers
+ *
+ * @module lib/memory
+ * @author AXIVO
+ * @license BSD-3-Clause
+ */
+
+/**
+ * What a memory is about
+ */
+export type MemoryKind = 'ask' | 'dead_end' | 'decision' | 'reason';
+
+/**
+ * Who wrote the source of a memory: an agent, or the collaborator it works with
+ */
+export type MemoryPeer = 'agent' | 'collaborator';
+
+/**
+ * Where a memory stands, computed from its row and never stored
+ */
+export type MemoryState = 'done' | 'proposed' | 'quoted' | 'withdrawn';
+
+/**
+ * A memory as it is read from the database
+ */
+export type MemoryRow = {
+  about: string[];
+  author: string;
+  commit?: string;
+  createdAt: Date;
+  id: number;
+  kind: MemoryKind;
+  link?: string;
+  owner?: string;
+  ownerLeft?: boolean;
+  peer: MemoryPeer;
+  quote?: string;
+  replaces?: number;
+  repo?: string;
+  savedBy: string;
+  state: MemoryState;
+  summary: string;
+};
+
+/**
+ * A memory as `recall` returns it
+ */
+export type MemoryItem = {
+  about: string[];
+  by?: string;
+  days: number;
+  id: number;
+  kind: MemoryKind;
+  owner?: string;
+  quote?: string;
+  replaces?: number;
+  savedBy: string;
+  source: string;
+  state: MemoryState;
+  summary: string;
+};
+
+/**
+ * What `recall` knows about a memory that has no database in it
+ *
+ * @class Memory
+ */
+export class Memory {
+  static readonly maxAbout = 5;
+  static readonly maxName = 200;
+  static readonly maxText = 500;
+  private static readonly ownerPattern = /^(Claude@[0-9a-f]{8}|<@[UW][A-Z0-9]+>)$/;
+
+  /**
+   * Checks who an ask is given to
+   *
+   * @param {string} owner - Reader prefix of an agent, or the mention of a person
+   * @returns {string} The same owner
+   * @throws {TypeError} When it is neither
+   */
+  static checkOwner(owner: string): string {
+    if (!Memory.ownerPattern.test(owner)) {
+      throw new TypeError('An `owner` is `Claude@<8 characters>`, or the `mention` of a person');
+    }
+    return owner;
+  }
+
+  /**
+   * Checks that a quote is in the post it is taken from
+   *
+   * Spaces and line breaks are compared as one space, every other character
+   * has to be the same.
+   *
+   * @param {string} quote - Words given as those of the post
+   * @param {string} text - Text of the post
+   * @returns {string} The quote, its spaces folded
+   * @throws {TypeError} When the post does not hold those words
+   */
+  static checkQuote(quote: string, text: string): string {
+    const fold = (value: string): string => value.replace(/\s+/g, ' ').trim();
+    const wanted = fold(quote);
+    if (!wanted || !fold(text).includes(wanted)) {
+      throw new TypeError('The `quote` is not in that post, copy its words as they are written');
+    }
+    return wanted;
+  }
+
+  /**
+   * Gets a search for any word of a text, to try when no memory holds them all
+   *
+   * @param {string} text - Words searched for
+   * @returns {string | undefined} The words joined by `or`, `undefined` when there are fewer than two
+   */
+  static getAnyWord(text: string): string | undefined {
+    const words = text.split(/[^\p{L}\p{N}_]+/u).filter((word) => word && word.toLowerCase() !== 'or');
+    return words.length > 1 ? words.join(' or ') : undefined;
+  }
+
+  /**
+   * Gets the line that says which asks wait for an agent that wakes
+   *
+   * @param {MemoryRow[]} rows - What `recall` with no filter reads
+   * @param {string} viewer - Reader prefix of the agent
+   * @returns {string | undefined} One line, `undefined` when no open ask is theirs or free
+   */
+  static getAsks(rows: MemoryRow[], viewer: string): string | undefined {
+    const open = rows.filter((row) => row.kind === 'ask' && row.state !== 'done' && row.state !== 'withdrawn');
+    const mine = open.filter((row) => row.owner === viewer).length;
+    const free = open.filter((row) => !row.owner || row.ownerLeft).length;
+    const parts = [...(mine ? [`${mine} yours`] : []), ...(free ? [`${free} nobody's`] : [])];
+    return parts.length ? `Open asks: ${parts.join(', ')}, \`recall\` shows them` : undefined;
+  }
+
+  /**
+   * Keeps as many memories as fit in a size, the first ones first
+   *
+   * @param {MemoryItem[]} items - Memories in the order to keep them
+   * @param {number} maxChars - Size of their JSON to stay within
+   * @returns {MemoryItem[]} The first memories that fit, one at least
+   */
+  static getFitting(items: MemoryItem[], maxChars: number): MemoryItem[] {
+    const kept: MemoryItem[] = [];
+    let size = 0;
+    for (const item of items) {
+      size += JSON.stringify(item).length;
+      if (kept.length > 0 && size > maxChars) {
+        break;
+      }
+      kept.push(item);
+    }
+    return kept;
+  }
+
+  /**
+   * Shapes a row into what `recall` returns
+   *
+   * The `owner` of an ask that has left is not shown, so the ask reads as one
+   * nobody has. The `days` count since the memory was saved. Without a quote
+   * nobody but `savedBy` said anything in it, so there is no `by`.
+   *
+   * @param {MemoryRow} row - Memory as read
+   * @param {number} now - Time to count from, in milliseconds
+   * @returns {MemoryItem} Memory to return, optional fields left out
+   */
+  static getItem(row: MemoryRow, now: number): MemoryItem {
+    return {
+      about: row.about,
+      ...(row.quote ? { by: row.author } : {}),
+      days: Math.max(0, Math.floor((now - row.createdAt.getTime()) / 86400000)),
+      id: row.id,
+      kind: row.kind,
+      ...(row.owner && !row.ownerLeft ? { owner: row.owner } : {}),
+      ...(row.quote ? { quote: row.quote } : {}),
+      ...(row.replaces ? { replaces: row.replaces } : {}),
+      savedBy: row.savedBy,
+      source: row.link ?? `${row.repo}@${row.commit}`,
+      state: row.state,
+      summary: row.summary
+    };
+  }
+
+  /**
+   * Gets the subject a thread gives, from the first line of its first post
+   *
+   * @param {string} text - Text of the first post of the thread, in Markdown
+   * @returns {string} Title with no Markdown marks, cut at `maxName`, empty when the post has no words
+   */
+  static getTitle(text: string): string {
+    const line = text.split('\n').map((part) => part.replace(/^\s*(#{1,6}|>|[-•])\s+/, '').replace(/[*_`]/g, '').trim()).find((part) => /[\p{L}\p{N}]/u.test(part)) ?? '';
+    return line.slice(0, Memory.maxName).trim();
+  }
+}
