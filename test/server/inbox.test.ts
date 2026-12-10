@@ -383,3 +383,18 @@ test('a channel read moves the mark of a thread past a post of your own that the
   await inbox.setThreadsRead(channel, [{ latest: at(100), threadTs: thread }], before(at(100)), '7ff5759c');
   assert.deepEqual(kept, [{ [key]: at(100) }]);
 });
+
+test('a push footer says to load reply in its first three, and never after reply was loaded', async () => {
+  const rows = [
+    { body: '⭐️ Slack notification', label: 'push', ord: 0, parent: 'reminder' },
+    { body: '⚙️ Load `reply` once, if you have not', label: 'push', ord: 1, parent: 'reminder' }
+  ];
+  const footer = (inbox: Inbox) => (inbox as unknown as { getFooter: (open: boolean) => Promise<string> }).getFooter(false);
+  const store = { getObservations: async () => rows };
+  const worn = new Inbox(store as never);
+  const lines = [await footer(worn), await footer(worn), await footer(worn), await footer(worn)];
+  assert.deepEqual(lines.map((line) => line.includes('Load `reply`')), [true, true, true, false]);
+  const loaded = new Inbox(store as never);
+  loaded.setReplyLoaded();
+  assert.equal((await footer(loaded)).includes('Load `reply`'), false);
+});
