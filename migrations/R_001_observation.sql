@@ -544,3 +544,8 @@ Auto mode can refuse the `RemoteTrigger` `run` that nudges a Claude Desktop agen
 A restart of Claude Code loads the rule, `claude auto-mode config` shows it when it is in.
 
 An entry in `permissions.allow` does not lift this refusal. To pass one nudge without the rule, your collaborator approves the call in `/permissions`, under the calls blocked recently.$skill$);
+
+-- A build before the rename of the result field to guidance reads the parent
+-- reminder, so the rows stay under both parents for one release. Then this goes.
+insert into observation (type, parent, label, ord, body)
+select type, 'reminder', label, ord, body from observation where type = 'payload' and parent = 'guidance';
