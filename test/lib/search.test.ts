@@ -75,3 +75,10 @@ test('a short message, or one with no match, is returned whole', () => {
   assert.equal(Search.getSnippet(long, -1), long);
   assert.equal(Search.getSnippet(long, 0).text, `${'x'.repeat(120)}...`);
 });
+
+test('a phrase matches across a line break and a run of spaces', () => {
+  const match = Search.getMatch('hello world');
+  assert.equal(match('say hello\nworld now'), 4);
+  assert.equal(match('say hello   world now'), 4);
+  assert.equal(match('say helloworld now'), -1);
+});

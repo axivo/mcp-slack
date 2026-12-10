@@ -33,7 +33,7 @@ export class Search {
    */
   static getMatch(text: string): (candidate: string) => number {
     const fold = (value: string): string => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/ς/g, 'σ');
-    const needle = fold(text).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const needle = fold(text).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
     const pattern = new RegExp(`(?<![\\p{L}\\p{N}])${needle}(?![\\p{L}\\p{N}])`, 'u');
     return (candidate) => {
       let folded = '';
