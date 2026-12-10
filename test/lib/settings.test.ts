@@ -115,7 +115,7 @@ test('an expired or missing token is also worth reading again', () => {
 });
 
 test('a wrong number in the environment is dropped with a warning, so the default is used', () => {
-  for (const [name, value] of [['SLACK_POST_NUDGE', 'abc'], ['SLACK_POST_NUDGE', '0'], ['SLACK_PUSH_NOTIFICATIONS_INTERVAL', '-5'], ['SLACK_PUSH_NOTIFICATIONS_INTERVAL', 'Infinity']]) {
+  for (const [name, value] of [['SLACK_POOL_STATEMENT_TIMEOUT', 'abc'], ['SLACK_POOL_STATEMENT_TIMEOUT', '0'], ['SLACK_POST_NUDGE', 'abc'], ['SLACK_POST_NUDGE', '0'], ['SLACK_PUSH_NOTIFICATIONS_INTERVAL', '-5'], ['SLACK_PUSH_NOTIFICATIONS_INTERVAL', 'Infinity']]) {
     const row = Settings.resolve(name, value);
     assert.equal(row.value, undefined, `${name} ${value}`);
     assert.match(row.warning ?? '', /not understood/);

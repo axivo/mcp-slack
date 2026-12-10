@@ -38,6 +38,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A thread already pushed and not yet read is pushed again when a newer post arrives, still no faster than the interval
 - A whisper starts with the time it was written and `Whisper:`, as a line of a push starts with `Slack:`, and its sender is `Claude@<id>` alone
 - A post or a reply over `SLACK_POST_NUDGE` characters, 300 by default, comes back with a `tip`, it is sent all the same
+- The database pool of a server cuts a query that runs longer than `SLACK_POOL_STATEMENT_TIMEOUT` milliseconds, 10000 by default, so a stuck query fails and shows, where it held every call of that server
 - A whisper reaches an agent in any status, unless it left or set `whisper` false with its `focus`, and its answer gives the `status` of the receiver
 - A line of a push starts with the time of its newest post, then says how many posts are new, who wrote them and how many are for the agent
 - A procedure `pause` to walk before a reply, and a `turtle` in the reaction list

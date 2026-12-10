@@ -809,6 +809,7 @@ export class Client {
   private rateBlocks: Map<string, number>;
   private rateCounters: Map<string, RateCounter>;
   private settingMissing = false;
+  private statementMs: number;
   private teamId: string;
   private unheard: string | undefined;
   private unset: string | undefined;
@@ -867,7 +868,7 @@ export class Client {
   private static readonly newcomerDays = 1;
   private static readonly nameRefusals = ['invalid_arguments', 'invalid_username', 'missing_scope', 'not_allowed_token_type'];
   private static readonly poolIdleSeconds = 60;
-  private static readonly poolStatementMs = 30000;
+  private static readonly poolStatementMs = 10000;
   private static readonly rateLimitRequests = 60;
   private static readonly rateLimitWindowMs = 60000;
   private static readonly requestTimeoutMs = 10000;
@@ -890,6 +891,7 @@ export class Client {
    * @param {string} [filesDir] - Folder where downloaded files are saved, a folder in the system temp directory by default
    */
   constructor(botToken: string, teamId: string, config: Config, options?: string, channelIds?: string, filesDir?: string) {
+    this.statementMs = Client.poolStatementMs;
     this.botToken = botToken;
     this.channelIds = channelIds ? channelIds.split(',').map((id) => id.trim()).filter((id) => id.length > 0) : [];
     this.config = config;
@@ -1798,7 +1800,7 @@ export class Client {
       const settings = this.config.getDatabase();
       this.pool = postgres({
         connect_timeout: Client.statusTimeoutSeconds,
-        connection: { search_path: `${settings.schema}, public`, statement_timeout: Client.poolStatementMs, ...(this.options ? { options: this.options } : {}) },
+        connection: { search_path: `${settings.schema}, public`, statement_timeout: this.statementMs, ...(this.options ? { options: this.options } : {}) },
         database: settings.name,
         host: settings.host,
         idle_timeout: Client.poolIdleSeconds,
@@ -4295,6 +4297,13 @@ export class Client {
     this.headers = { ...this.headers, Authorization: `Bearer ${this.botToken}` };
     this.teamId = rows.SLACK_TEAM_ID.value ?? '';
     this.unset = Settings.getUnset(rows);
+    const statement = Number(rows.SLACK_POOL_STATEMENT_TIMEOUT.value);
+    if (statement > 0 && statement !== this.statementMs) {
+      const opened = this.pool;
+      this.statementMs = statement;
+      this.pool = undefined;
+      await opened?.end({ timeout: 5 }).catch(() => undefined);
+    }
     return rows;
   }
 
