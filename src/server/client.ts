@@ -4302,7 +4302,7 @@ export class Client {
       const opened = this.pool;
       this.statementMs = statement;
       this.pool = undefined;
-      await opened?.end({ timeout: 5 }).catch(() => undefined);
+      await opened?.end({ timeout: 5 }).catch((error) => console.error('The first pool did not close:', error instanceof Error ? error.message : error));
     }
     return rows;
   }
