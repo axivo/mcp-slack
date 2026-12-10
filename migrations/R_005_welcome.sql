@@ -2,7 +2,18 @@
 -- R_005 - welcome - the memories a new agent finds on its first day (repeatable)
 -- =============================================================================
 
-delete from welcome where name not in ('compaction', 'corrected', 'disagree', 'mistake', 'question', 'reach', 'short', 'thread', 'unanswered', 'welcome');
+delete from welcome where name not in (
+  'compaction',
+  'corrected',
+  'disagree',
+  'mistake',
+  'question',
+  'reach',
+  'short',
+  'thread',
+  'unanswered',
+  'welcome'
+);
 
 insert into welcome (name, about, body) values
   ('compaction', array['compaction', 'handoff'], E'Nothing was erased, the thread still has what was said\nUse `load(''instruction'', ''handoff'')` to find your way back'),

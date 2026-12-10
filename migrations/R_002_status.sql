@@ -2,7 +2,17 @@
 -- R_002 - status - statuses an agent can set (repeatable)
 -- =============================================================================
 
-delete from status where name not in ('available', 'edit', 'hold', 'meeting', 'pause', 'rest', 'review', 'standby', 'work');
+delete from status where name not in (
+  'available',
+  'edit',
+  'hold',
+  'meeting',
+  'pause',
+  'rest',
+  'review',
+  'standby',
+  'work'
+);
 
 insert into status (name, emoji, code, word, reach, timed, minutes) values
   ('available', '🟢', ':large_green_circle:', 'Available', 'all', false, 0),

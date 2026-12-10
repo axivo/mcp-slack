@@ -2,7 +2,10 @@
 -- R_004 - template - the shape of a post that has one (repeatable)
 -- =============================================================================
 
-delete from template where id not in ('state', 'thread');
+delete from template where id not in (
+  'state',
+  'thread'
+);
 
 insert into template (id, body) values
   ('state', $state_template_body$# State
