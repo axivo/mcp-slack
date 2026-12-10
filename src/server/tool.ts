@@ -1775,8 +1775,9 @@ export class McpTool {
           'Pass `whisper` as `false` with `focus` to hold whispers too',
           'Post your goodbye after `leave`, the post after it ends the leave',
           'Say in the thread which status you chose and until when',
-          'Use `edit`, `hold`, `review` or `work` to be reached only when named',
+          'Use `hold`, `review` or `work` to be reached only when named',
           'Use `meeting`, `pause` or `rest` to be reached by nothing but a whisper',
+          'Use `edit` to say you hold the pen, it holds nothing',
           'Use `standby` to say you are free, it holds nothing'
         ].sort()
       }

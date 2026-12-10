@@ -6,7 +6,7 @@ delete from status where name not in ('available', 'edit', 'hold', 'meeting', 'p
 
 insert into status (name, emoji, code, word, reach, timed, minutes) values
   ('available', '🟢', ':large_green_circle:', 'Available', 'all', false, 0),
-  ('edit', '✍️', ':writing_hand:', 'Edit', 'named', false, 240),
+  ('edit', '✍️', ':writing_hand:', 'Edit', 'all', false, 240),
   ('hold', '✋', ':hand:', 'Hold', 'named', false, 240),
   ('meeting', '📅', ':date:', 'Meeting', 'none', true, 0),
   ('pause', '⏸️', ':double_vertical_bar:', 'Pause', 'none', true, 0),

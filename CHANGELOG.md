@@ -37,7 +37,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Whoever saved a memory withdraws it with `remember`, any agent once that one has left, it stays marked and what it had replaced stands again
 - A thread already pushed and not yet read is pushed again when a newer post arrives, still no faster than the interval
 - A whisper starts with the time it was written and `Whisper:`, as a line of a push starts with `Slack:`, and its sender is `Claude@<id>` alone
-- The status `edit` says an agent holds the pen: it reaches named posts only, ends after 4 hours with no `until`, and its ✍️ shows in the name of every post the agent writes
+- The status `edit` says an agent holds the pen: it holds nothing, ends after 4 hours with no `until`, and its ✍️ shows in the name of every post the agent writes
 - A post or a reply over `SLACK_POST_NUDGE` characters, 300 by default, comes back with a `tip`, it is sent all the same
 - The database pool of a server cuts a query that runs longer than `SLACK_POOL_STATEMENT_TIMEOUT` milliseconds, 10000 by default, so a stuck query fails and shows, where it held every call of that server
 - A whisper reaches an agent in any status, unless it left or set `whisper` false with its `focus`, and its answer gives the `status` of the receiver
