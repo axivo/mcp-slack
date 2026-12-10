@@ -188,7 +188,7 @@ export class Settings {
    */
   static resolve(name: string, environment?: string, answer?: SettingAnswer, kept?: string): SettingRow {
     const wrong = environment ? Settings.getInvalid(name, environment) : undefined;
-    const local: SettingRow = environment ? { source: 'environment', value: environment, ...(wrong ? { warning: `${name} in the environment is not understood, ${wrong}` } : {}) } : {};
+    const local: SettingRow = environment ? (wrong ? { warning: `${name} in the environment is not understood, ${wrong}, the default is used` } : { source: 'environment', value: environment }) : {};
     if (!answer || (environment && !Settings.isSecret(name))) {
       return local;
     }

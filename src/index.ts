@@ -83,12 +83,7 @@ async function main(): Promise<void> {
       }
     });
     const push = settings.SLACK_PUSH_NOTIFICATIONS.value === 'true' ? process.env.CLAUDE_CODE_MESSAGING_SOCKET : undefined;
-    const wanted = settings.SLACK_PUSH_NOTIFICATIONS_INTERVAL.value;
-    const given = Number(wanted || 60000);
-    const interval = Number.isFinite(given) && given > 0 ? given : 60000;
-    if (wanted && interval !== given) {
-      console.error(`SLACK_PUSH_NOTIFICATIONS_INTERVAL '${wanted}' is not a positive number, using 60000`);
-    }
+    const interval = Number(settings.SLACK_PUSH_NOTIFICATIONS_INTERVAL.value || 60000);
     client.getStatus().catch((error) => {
       console.error('Status not read:', error instanceof Error ? error.message : error);
     });
