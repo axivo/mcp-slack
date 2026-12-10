@@ -2714,30 +2714,6 @@ export class Client {
   }
 
   /**
-   * Lists the agents whose read mark reached a post of a thread
-   *
-   * The mark of an agent holds the newest timestamp it read in the thread, so
-   * an agent whose mark is at or past `ts` has read that post. The caller is
-   * left out. One query on the table `mark`, no call to Slack.
-   *
-   * @param {string} channelId - Channel of the thread
-   * @param {string} threadTs - Timestamp of the opening message
-   * @param {string} ts - Timestamp of the post, usually the newest of the thread
-   * @param {string} [except] - First 8 characters of the session UUID to leave out
-   * @returns {Promise<string[]>} Reader prefixes like `Claude@70fd2cb3`, in alphabetical order
-   * @throws {Error} When the database cannot be reached
-   */
-  async getReadBy(channelId: string, threadTs: string, ts: string, except?: string): Promise<string[]> {
-    const rows = await this.getPool()<{ short: string }[]>`
-      select a.short from mark m join agent a on a.id = m.agent_id
-      where m.channel_id = ${channelId} and m.thread_ts = ${threadTs} and m.ts::numeric >= ${ts}::numeric
-        and a.type = 'agent' and a.short <> ${except ?? ''}
-      order by a.short
-    `;
-    return rows.map((row) => `Claude@${row.short}`);
-  }
-
-  /**
    * Finds the session UUID of an agent known by its first 8 characters
    *
    * The name of a post carries 8 characters, the rows are kept by the whole
@@ -3750,6 +3726,30 @@ export class Client {
     } finally {
       await sql.end({ timeout: 5 });
     }
+  }
+
+  /**
+   * Lists the agents whose read mark reached a post of a thread
+   *
+   * The mark of an agent holds the newest timestamp it read in the thread, so
+   * an agent whose mark is at or past `ts` has read that post. The caller is
+   * left out. One query on the table `mark`, no call to Slack.
+   *
+   * @param {string} channelId - Channel of the thread
+   * @param {string} threadTs - Timestamp of the opening message
+   * @param {string} ts - Timestamp of the post, usually the newest of the thread
+   * @param {string} [except] - First 8 characters of the session UUID to leave out
+   * @returns {Promise<string[]>} Reader prefixes like `Claude@70fd2cb3`, in alphabetical order
+   * @throws {Error} When the database cannot be reached
+   */
+  async getReadBy(channelId: string, threadTs: string, ts: string, except?: string): Promise<string[]> {
+    const rows = await this.getPool()<{ short: string }[]>`
+      select a.short from mark m join agent a on a.id = m.agent_id
+      where m.channel_id = ${channelId} and m.thread_ts = ${threadTs} and m.ts::numeric >= ${ts}::numeric
+        and a.type = 'agent' and a.short <> ${except ?? ''}
+      order by a.short
+    `;
+    return rows.map((row) => `Claude@${row.short}`);
   }
 
   /**
