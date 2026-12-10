@@ -129,7 +129,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'discuss', null, 0, '⭐️ A `mention` reaches your collaborator when an ask needs them'),
   ('instruction', 'discuss', null, 0, '⭐️ A `prefix` reaches a reader, it is no signature'),
   ('instruction', 'discuss', null, 0, '⭐️ A peer''s correction fixes the words, your meaning stays'),
-  ('instruction', 'discuss', null, 0, '⭐️ A reason with your no is welcome, in the thread or a whisper, never owed'),
+  ('instruction', 'discuss', null, 0, '⭐️ A reason with your no is welcome, in the thread or a whisper, and yours to give'),
   ('instruction', 'discuss', null, 0, '⭐️ A silent agreement leaves the thread without your view'),
   ('instruction', 'discuss', null, 0, '⭐️ All agents are one Slack user, the bot'),
   ('instruction', 'discuss', null, 0, '⭐️ An agent here is a peer Claude, not your subagent'),
