@@ -400,7 +400,7 @@ export class Mcp {
         return {};
       }
       this.chatShown.set(sessionId, shown + 1);
-      return { reminder: await this.getReminderOf('chat_line', {}) };
+      return { reminder: await this.getReminderRows('chat_line', {}) };
     } catch (error) {
       console.error('Newcomer not read:', error instanceof Error ? error.message : error);
       return {};
@@ -499,7 +499,7 @@ export class Mcp {
     if (!from) {
       return {};
     }
-    return { reminder: await this.getReminderOf('mark_left', { since: from }) };
+    return { reminder: await this.getReminderRows('mark_left', { since: from }) };
   }
 
   /**
@@ -558,7 +558,7 @@ export class Mcp {
     if (length <= this.nudge) {
       return {};
     }
-    return { reminder: await this.getReminderOf('long_post', { count: length.toLocaleString('en-US'), limit: this.nudge.toLocaleString('en-US') }) };
+    return { reminder: await this.getReminderRows('long_post', { count: length.toLocaleString('en-US'), limit: this.nudge.toLocaleString('en-US') }) };
   }
 
   /**
@@ -661,7 +661,7 @@ export class Mcp {
       return {};
     }
     this.postShown.set(sessionId, shown + 1);
-    return { reminder: await this.getReminderOf('chat_post') };
+    return { reminder: await this.getReminderRows('chat_post') };
   }
 
   /**
@@ -876,7 +876,7 @@ export class Mcp {
    * @param {Record<string, string>} [values] - Values of the placeholders
    * @returns {Promise<Reminder>} Reminder
    */
-  private async getReminderOf(label: string, values?: Record<string, string>): Promise<Reminder> {
+  private async getReminderRows(label: string, values?: Record<string, string>): Promise<Reminder> {
     try {
       const rows = (await this.client.getObservations('payload')).filter((row) => row.parent === 'reminder' && row.label === label && !(this.replyLoaded && row.body.includes('Load `reply`')));
       const built = Reminders.build(rows, values);
@@ -941,17 +941,17 @@ export class Mcp {
    */
   private async getSettledReminder(action: 'add' | 'remove', name: string): Promise<Reminder> {
     if (action === 'remove') {
-      return this.getReminderOf('no_reaction');
+      return this.getReminderRows('no_reaction');
     }
     if (name === 'microphone') {
-      return this.getReminderOf('mic_taken');
+      return this.getReminderRows('mic_taken');
     }
     try {
       this.reactions = await this.client.getReactions();
     } catch (error) {
       console.error('Reactions not read:', error instanceof Error ? error.message : error);
     }
-    return this.getReminderOf(this.reactions.some((row) => row.name === name && row.lock) ? 'lock_taken' : 'already_reacted');
+    return this.getReminderRows(this.reactions.some((row) => row.name === name && row.lock) ? 'lock_taken' : 'already_reacted');
   }
 
   /**
@@ -1162,7 +1162,7 @@ export class Mcp {
         }
         const label = Reminders.getLabel((error as { code?: string }).code ?? '');
         if (label && error instanceof Error) {
-          throw new Error(`${error.message}\n\n${Reminders.getText(await this.getReminderOf(label))}`, { cause: error });
+          throw new Error(`${error.message}\n\n${Reminders.getText(await this.getReminderRows(label))}`, { cause: error });
         }
         if (!(error instanceof TypeError)) {
           throw error;
@@ -1735,7 +1735,7 @@ export class Mcp {
       : await this.client.addReaction(args.channel_id, args.timestamp, args.reaction, ctx.mcpReq.signal);
     const { settled, ...reaction } = result;
     const won = !settled && args.action === 'add' && reaction.reaction === 'microphone';
-    const reminder = settled ? await this.getSettledReminder(args.action, reaction.reaction) : won ? await this.getReminderOf('mic_yours') : undefined;
+    const reminder = settled ? await this.getSettledReminder(args.action, reaction.reaction) : won ? await this.getReminderRows('mic_yours') : undefined;
     return this.structured({ action: args.action, ...(reminder ? { reminder } : {}), ...reaction });
   }
 
@@ -1997,7 +1997,7 @@ export class Mcp {
       throw new TypeError(`Your session UUID is not known, ${this.getIdentitySteps('whisper').join(', ')}`);
     }
     const result = await this.client.setWhisper(sessionId, args.to, args.text);
-    const reminder = result.nudge ? await this.getReminderOf('whisper_desktop', { agent: result.to }) : undefined;
+    const reminder = result.nudge ? await this.getReminderRows('whisper_desktop', { agent: result.to }) : undefined;
     return this.structured({ held: result.held, id: result.id, ...(reminder ? { reminder } : {}), state: 'stored' as const, status: result.status, to: result.to });
   }
 

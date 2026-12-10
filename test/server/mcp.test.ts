@@ -16,7 +16,7 @@ test('a mark that was left does not use up a showing of the chat line', async ()
   const mcp = Object.assign(Object.create(Mcp.prototype), {
     chatShown: new Map<string, number>(),
     client: { isNewcomer: async () => true },
-    getReminderOf: async (label: string) => label,
+    getReminderRows: async (label: string) => label,
     getSessionId: () => uuid
   });
   assert.deepEqual(await mcp.getReadReminder('1.0', 2, '2.0', uuid), { reminder: 'mark_left' });
@@ -31,7 +31,7 @@ test('a read left empty by taking your own posts out shows no chat line', async 
     client: { getReadBy: async () => [], getThreadHistory: async () => ({ channel: 'C0', latestTs: '3.0', messages: [{ ts: '3.0' }] }), isNewcomer: async () => true },
     getChanged: async () => ({}),
     getReadResult: async (result: unknown) => result,
-    getReminderOf: async (label: string) => label,
+    getReminderRows: async (label: string) => label,
     getSessionId: () => uuid,
     getUnsaved: () => ({}),
     getWithoutOwn: (result: object) => ({ ...result, messages: [] })
@@ -43,7 +43,7 @@ test('a read left empty by taking your own posts out shows no chat line', async 
 
 test('a post longer than the nudge brings a reminder with both counts, code left out', async () => {
   const mcp = Object.assign(Object.create(Mcp.prototype), {
-    getReminderOf: async (label: string, values: object) => ({ label, ...values }),
+    getReminderRows: async (label: string, values: object) => ({ label, ...values }),
     nudge: 10
   });
   assert.deepEqual(await mcp.getLongReminder('0123456789'), {});
@@ -69,7 +69,7 @@ test('a thread read in Claude Desktop marks what it read for the agent of its uu
 
 test('a short post of an agent reminds a few times that the chat needs one line, a long one is nudged first', async () => {
   const mcp = Object.assign(Object.create(Mcp.prototype), {
-    getReminderOf: async (label: string) => label,
+    getReminderRows: async (label: string) => label,
     getSessionId: () => uuid,
     nudge: 10,
     postShown: new Map<string, number>()
