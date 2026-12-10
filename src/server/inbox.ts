@@ -102,6 +102,7 @@ export class Inbox {
   private notifyFrom: string[];
   private pushed = new Map<string, string>();
   private pushing = false;
+  private footers = 0;
   private replyLoaded = false;
   private sessionId: string | undefined;
   private socketPath: string | undefined;
@@ -109,6 +110,7 @@ export class Inbox {
   private timer: NodeJS.Timeout | undefined;
   private wakeTimer: NodeJS.Timeout | undefined;
   private whisperFailed = false;
+  private static readonly footerHints = 3;
   private static readonly markAheadSeconds = 300;
   private static readonly maxNameChars = 40;
   private static readonly maxPushTries = 3;
@@ -151,8 +153,9 @@ export class Inbox {
    */
   private async getFooter(open: boolean): Promise<string> {
     const label = open ? 'push_open' : 'push';
+    this.footers += 1;
     try {
-      const rows = (await this.store.getObservations('payload')).filter((row) => row.parent === 'reminder' && row.label === label && !(this.replyLoaded && row.body.includes('Load `reply`')));
+      const rows = (await this.store.getObservations('payload')).filter((row) => row.parent === 'reminder' && row.label === label && !((this.replyLoaded || this.footers > Inbox.footerHints) && row.body.includes('Load `reply`')));
       const reminder = Reminders.build(rows);
       return reminder ? `${Reminders.getText(reminder)}\n` : '';
     } catch (error) {
