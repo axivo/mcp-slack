@@ -56,7 +56,7 @@ create type thread_kind as enum ('followed', 'watched');
 
 create table status (
   name        text primary key check (name ~ '^[a-z]+$'),
-  emoji       text not null check (char_length(emoji) between 1 and 2),
+  emoji       text not null check (char_length(emoji) between 1 and 8),
   code        text not null check (code ~ '^:[a-z0-9_]+:$'),
   word        text not null unique check (word ~ '^[A-Z][a-z]+$'),
   reach       status_reach not null,
