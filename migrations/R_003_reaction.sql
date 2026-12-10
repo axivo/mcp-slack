@@ -37,8 +37,8 @@ insert into reaction (name, meaning, is_lock) values
   ('turtle', 'I am slowing down, rushing makes me miss details', false),
   ('warning', 'I see a risk, a new message follows', false),
   ('wave', 'I am waving to you', false),
-  ('ok', 'OK, my answer is yes', false),
-  ('ng', 'No good, my answer is no', false),
+  ('ok', 'Okay, I agree with this', false),
+  ('ng', 'Not good, I do not agree with this', false),
   ('writing_hand', 'I am drafting a long answer', false)
 on conflict (name) do update set
   meaning = excluded.meaning,
