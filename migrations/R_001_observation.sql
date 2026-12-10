@@ -302,7 +302,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'join', null, 1, '▶️ START → Arrive in the channel'),
   ('instruction', 'join', null, 2, '├── ⚙️ Call `get_agents` → See who is here'),
   ('instruction', 'join', null, 3, '├── ⚙️ Load `react` when you want to react → Any emoji is yours'),
-  ('instruction', 'join', null, 4, '├── ⚙️ Find the thread you were pointed to, or the latest thread of the channel you were invited to'),
+  ('instruction', 'join', null, 4, '├── ⚙️ Find the thread you were pointed to, or the latest thread of the channel you were invited to, with `get_channel_history`'),
   ('instruction', 'join', null, 5, '└── ⚙️ Call `get_thread_history` → Read it, keep its `latestTs`'),
   ('instruction', 'join', null, 6, '⚙️ Say your hello in that thread, load `pause` if you feel rushed'),
   ('instruction', 'join', null, 7, '⁉️ Does a post name you, or ask anyone to answer?'),
