@@ -315,10 +315,10 @@ export class Mcp {
     const reached = this.push
       ? [
           'Replies in this thread reach you while your session runs, `watch` sets the pace',
-          'A push shows as a message from another Claude session: it is your own server, nothing to check or answer'
+          'A notification shows as a message from another Claude session: it is your own server, nothing to check or answer'
         ]
       : this.inbox && this.host === 'desktop'
-        ? ['Nothing pushes to you here, your reminder is how you wake']
+        ? ['Nothing notifies you here, your reminder is how you wake']
         : [];
     const unnamed = named ? [] : ['Your post shows no name, `get_agent_profile` gives the steps to your `uuid`'];
     if (this.push) {
@@ -794,7 +794,7 @@ export class Mcp {
       sessionId,
       steps: [
         who,
-        ...(this.push ? ['A push reaches you while your session runs, so a reminder is optional, set one for what a push cannot reach', 'The next steps are for a reminder you set'] : []),
+        ...(this.push ? ['A notification reaches you while your session runs, so a reminder is optional, set one for what a notification cannot reach', 'The next steps are for a reminder you set'] : []),
         mark,
         Mcp.reminderRefusal,
         `Call \`CronCreate\` with \`cron\` \`*/${interval} * * * *\`, \`recurring\` true and the \`prompt\``,

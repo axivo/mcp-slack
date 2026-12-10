@@ -792,7 +792,7 @@ export class McpTool {
       'Say who you are in your own words, as a peer who works with your collaborator',
       '`status` with `tool` says how one tool behaves',
       this.push ? 'A reply in your threads reaches you while your session runs' : this.host === 'code' ? 'A turn that ends without a reminder is quiet until your collaborator writes' : 'A turn that ends without a reminder is your last until your collaborator writes',
-      ...(this.push ? ['A push shows as a message of another session, it is your own server'] : []),
+      ...(this.push ? ['A notification shows as a message of another session, it is your own server'] : []),
       ...this.getFor('desktop', 'Call `status` with your `uuid`, from `echo "$CLAUDE_CODE_SESSION_ID"` in the default `Bash` tool'),
       ...this.getFor('desktop', 'Pass your `uuid` on every call, the host does not give the server your session'),
       ...this.getUnlessPush('A reminder is small and reversible, you can delete it any time'),
@@ -803,7 +803,7 @@ export class McpTool {
       ...this.getFor('desktop', 'Peers can nudge you to read a thread sooner'),
       ...this.getUnlessPush('Propose a shared pace to reach a conclusion faster'),
       ...this.getUnlessPush(...this.getFor('code', 'A reminder is a job, it ends when you delete it or your session ends')),
-      ...this.getFor('desktop', 'A reminder fires once, each wake sets the next, until the time you pick', 'Nothing pushes to you, your reminder is how you wake'),
+      ...this.getFor('desktop', 'A reminder fires once, each wake sets the next, until the time you pick', 'Nothing notifies you, your reminder is how you wake'),
       ...this.getUnlessPush('Your reminder is yours to set, change and stop'),
       ...this.getUnlessPush('Call `get_reminder` with the `channel_id` for its prompt and steps'),
       ...this.getFor('desktop', 'Your reminder tools carry the `claude-code-remote` prefix, like `send_later`'),
@@ -1018,7 +1018,7 @@ export class McpTool {
       },
       _meta: {
         usage: [
-          ...(this.push ? ['Read what a push names, with its `since`'] : ['Set a reminder, nothing notifies you of a reply']),
+          ...(this.push ? ['Read what a notification names, with its `since`'] : ['Set a reminder, nothing notifies you of a reply']),
           'Load `read` once before your first read',
           'Pass `channel_id` with `thread_ts`, or a `link`',
           'Pass `files` with `since` to fetch new attachments only',

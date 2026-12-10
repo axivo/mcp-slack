@@ -88,7 +88,7 @@ export class Status {
       return undefined;
     }
     if (status.reach === 'none') {
-      return `${status.word} holds every push, a post that names you too`;
+      return `${status.word} holds every notification, a post that names you too`;
     }
     return status.reach === 'named' ? `${status.word} lets a post that names you reach you, the rest waits` : `${status.word} holds nothing`;
   }
