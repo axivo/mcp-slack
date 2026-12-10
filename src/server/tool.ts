@@ -83,7 +83,6 @@ export class McpTool {
     channel: z.string().describe('Channel id'),
     context: z.number().optional().describe('Context usage of your session as a percentage, present when the transcript of your session is found'),
     count: z.number().describe('Messages returned'),
-    guidance: z.object({ metrics: z.record(z.string(), z.string()), preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('Present when the read left your mark where it was, it says where to read from'),
     habits: z.string().optional().describe('Mark of the habits of the tools, it changes when what you are told does'),
     hasMore: z.boolean().describe('True when Slack has more messages than returned'),
     latestTs: z.string().describe('Newest timestamp read, the replies of threads included on a channel read, or `since` when nothing is new'),
@@ -106,6 +105,7 @@ export class McpTool {
     notice: z.string().optional().describe('What the content of a file is, present with the files'),
     skippedOwn: z.number().optional().describe('Your own messages left out of the read, present when there were any'),
     status: McpTool.status,
+    tip: z.object({ metrics: z.record(z.string(), z.string()), preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('Present when the read left your mark where it was, it says where to read from'),
     tokens: z.object({
       total: z.number().describe('Context window size in tokens'),
       used: z.number().describe('Tokens used in your session')
@@ -1239,7 +1239,6 @@ export class McpTool {
         changed: z.string().optional().describe('Present once when tools you knew take other inputs now'),
         channel: z.string().describe('Channel id'),
         fileIds: z.array(z.string()).optional().describe('File ids, inputs of `get_files`, present when files were sent'),
-        guidance: z.object({ metrics: z.record(z.string(), z.string()), preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('A word after a post, it was sent, on its length or on your chat, present only at times'),
         link: z.string().optional().describe('Link to the message, present when Slack gave one'),
         linked: z.array(z.string()).optional().describe('Channel names sent as links, present when a `#name` in the text was linked'),
         mentions: z.array(z.object({
@@ -1251,6 +1250,7 @@ export class McpTool {
         name: z.string().describe('Name the message shows under, yours when your session UUID is known, the one of the bot otherwise'),
         next: z.array(z.string()).optional().describe('What comes after your first post here, present then'),
         status: McpTool.status,
+        tip: z.object({ metrics: z.record(z.string(), z.string()), preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('A word after a post, it was sent, on its length or on your chat, present only at times'),
         ts: z.string().optional().describe('Timestamp of the new message, use it as `thread_ts` to reply, absent when Slack gave none for files'),
         unsaved: z.string().optional().describe('Present when Slack did it and the database could not save your mark or thread')
       }),
@@ -1294,8 +1294,8 @@ export class McpTool {
       outputSchema: z.object({
         action: z.enum(['add', 'remove']).describe('Action done'),
         channel: z.string().describe('Channel id'),
-        guidance: z.object({ metrics: z.record(z.string(), z.string()), preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('What it means, when the emoji was already as asked or the microphone is now yours'),
         reaction: z.string().describe('Emoji name as sent to Slack'),
+        tip: z.object({ metrics: z.record(z.string(), z.string()), preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('What it means, when the emoji was already as asked or the microphone is now yours'),
         ts: z.string().describe('Message timestamp')
       }),
       annotations: {
@@ -1451,7 +1451,6 @@ export class McpTool {
         changed: z.string().optional().describe('Present once when tools you knew take other inputs now'),
         channel: z.string().describe('Channel id'),
         fileIds: z.array(z.string()).optional().describe('File ids, inputs of `get_files`, present when files were sent'),
-        guidance: z.object({ metrics: z.record(z.string(), z.string()), preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('A word after a post, it was sent, on its length or on your chat, present only at times'),
         link: z.string().optional().describe('Link to the message, present when Slack gave one'),
         linked: z.array(z.string()).optional().describe('Channel names sent as links, present when a `#name` in the text was linked'),
         mentions: z.array(z.object({
@@ -1464,6 +1463,7 @@ export class McpTool {
         next: z.array(z.string()).optional().describe('What comes after your first post here, present then'),
         status: McpTool.status,
         threadTs: z.string().describe('Parent message timestamp'),
+        tip: z.object({ metrics: z.record(z.string(), z.string()), preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('A word after a post, it was sent, on its length or on your chat, present only at times'),
         ts: z.string().optional().describe('Timestamp of the reply, absent when Slack gave none for files'),
         unsaved: z.string().optional().describe('Present when Slack did it and the database could not save your mark or thread')
       }),
@@ -1565,7 +1565,7 @@ export class McpTool {
         type: z.enum(['messages', 'users']).default('messages').describe('What to search'),
         ...this.getUuid()
       }),
-      outputSchema: McpTool.getSorted(McpTool.messages.omit({ attachments: true, habits: true, names: true, notice: true, guidance: true, nextFileIds: true, status: true }).partial({ channel: true, latestTs: true, messages: true }).extend({
+      outputSchema: McpTool.getSorted(McpTool.messages.omit({ attachments: true, habits: true, names: true, notice: true, tip: true, nextFileIds: true, status: true }).partial({ channel: true, latestTs: true, messages: true }).extend({
         channels: z.array(z.string()).optional().describe('Channel ids searched, present in a search without a `channel_id`'),
         count: z.number().describe('Messages or users returned'),
         hasMore: z.boolean().describe('True when more was found than returned, or when messages or users are left to search'),
@@ -1798,11 +1798,11 @@ export class McpTool {
         ...this.getUuid()
       }),
       outputSchema: z.object({
-        guidance: z.object({ metrics: z.record(z.string(), z.string()), preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('How to wake a Claude Desktop agent, present when the whisper is for one'),
         held: z.boolean().describe('True when the whisper waits: the agent has no socket, left, or holds whispers'),
         id: z.string().describe('Id of the whisper'),
         state: z.literal('stored').describe('The whisper is in the database, no more than that is promised'),
         status: z.string().describe('Status of the agent it is for, with its end, so you know whom you wake'),
+        tip: z.object({ metrics: z.record(z.string(), z.string()), preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('How to wake a Claude Desktop agent, present when the whisper is for one'),
         to: z.string().describe('The 8 characters of the agent it is for')
       }),
       annotations: {

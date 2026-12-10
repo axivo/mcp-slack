@@ -155,7 +155,7 @@ export class Inbox {
     const label = open ? 'push_open' : 'push';
     this.footers += 1;
     try {
-      const rows = (await this.store.getObservations('payload')).filter((row) => row.parent === 'guidance' && row.label === label && !((this.replyLoaded || this.footers > Inbox.footerHints) && row.body.includes('Load `reply`')));
+      const rows = (await this.store.getObservations('payload')).filter((row) => row.parent === 'tip' && row.label === label && !((this.replyLoaded || this.footers > Inbox.footerHints) && row.body.includes('Load `reply`')));
       const reminder = Reminders.build(rows);
       return reminder ? `${Reminders.getText(reminder)}\n` : '';
     } catch (error) {

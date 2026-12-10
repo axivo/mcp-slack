@@ -383,9 +383,9 @@ export class Mcp {
    * @param {number} count - Messages the read gives, your own left out when they are
    * @param {string} [since] - Where the read started
    * @param {string} [uuid] - Session UUID the caller passed
-   * @returns {Promise<{ guidance?: Reminder }>} Field for the result, none for most reads
+   * @returns {Promise<{ tip?: Reminder }>} Field for the result, none for most reads
    */
-  private async getChatGuidance(count: number, since?: string, uuid?: string): Promise<{ guidance?: Reminder }> {
+  private async getChatTip(count: number, since?: string, uuid?: string): Promise<{ tip?: Reminder }> {
     const sessionId = this.getSessionId(uuid);
     const shown = this.chatShown.get(sessionId ?? '') ?? 0;
     if (!since || count === 0 || !sessionId || !Mcp.uuidPattern.test(sessionId) || shown >= Mcp.chatReminders) {
@@ -396,7 +396,7 @@ export class Mcp {
         return {};
       }
       this.chatShown.set(sessionId, shown + 1);
-      return { guidance: await this.getGuidanceRows('chat_line', {}) };
+      return { tip: await this.getTipRows('chat_line', {}) };
     } catch (error) {
       console.error('Newcomer not read:', error instanceof Error ? error.message : error);
       return {};
@@ -489,13 +489,13 @@ export class Mcp {
    *
    * @private
    * @param {string} [from] - Where to read from, `undefined` when the mark moved
-   * @returns {Promise<{ guidance?: Reminder }>} Field for the result, none when the mark moved
+   * @returns {Promise<{ tip?: Reminder }>} Field for the result, none when the mark moved
    */
-  private async getLeftGuidance(from?: string): Promise<{ guidance?: Reminder }> {
+  private async getLeftTip(from?: string): Promise<{ tip?: Reminder }> {
     if (!from) {
       return {};
     }
-    return { guidance: await this.getGuidanceRows('mark_left', { since: from }) };
+    return { tip: await this.getTipRows('mark_left', { since: from }) };
   }
 
   /**
@@ -547,14 +547,14 @@ export class Mcp {
    *
    * @private
    * @param {string} text - Text of the post
-   * @returns {Promise<{ guidance?: Reminder }>} Reminder, none for a post of an ordinary length
+   * @returns {Promise<{ tip?: Reminder }>} Reminder, none for a post of an ordinary length
    */
-  private async getLongGuidance(text: string): Promise<{ guidance?: Reminder }> {
+  private async getLongTip(text: string): Promise<{ tip?: Reminder }> {
     const length = Message.getProseLength(text);
     if (length <= this.nudge) {
       return {};
     }
-    return { guidance: await this.getGuidanceRows('long_post', { count: length.toLocaleString('en-US'), limit: this.nudge.toLocaleString('en-US') }) };
+    return { tip: await this.getTipRows('long_post', { count: length.toLocaleString('en-US'), limit: this.nudge.toLocaleString('en-US') }) };
   }
 
   /**
@@ -644,11 +644,11 @@ export class Mcp {
    * @param {string} text - Text of the post
    * @param {string} [author] - Reader prefix of who posted
    * @param {string} [uuid] - Session UUID the caller passed
-   * @returns {Promise<{ guidance?: Reminder }>} Field for the result, none for most posts
+   * @returns {Promise<{ tip?: Reminder }>} Field for the result, none for most posts
    */
-  private async getPostGuidance(text: string, author?: string, uuid?: string): Promise<{ guidance?: Reminder }> {
-    const long = await this.getLongGuidance(text);
-    if (long.guidance || !author?.startsWith('Claude@')) {
+  private async getPostTip(text: string, author?: string, uuid?: string): Promise<{ tip?: Reminder }> {
+    const long = await this.getLongTip(text);
+    if (long.tip || !author?.startsWith('Claude@')) {
       return long;
     }
     const sessionId = this.getSessionId(uuid) ?? author;
@@ -657,7 +657,7 @@ export class Mcp {
       return {};
     }
     this.postShown.set(sessionId, shown + 1);
-    return { guidance: await this.getGuidanceRows('chat_post') };
+    return { tip: await this.getTipRows('chat_post') };
   }
 
   /**
@@ -671,10 +671,10 @@ export class Mcp {
    * @param {number} count - Messages the read gives, your own left out when they are
    * @param {string} [since] - Where the read started
    * @param {string} [uuid] - Session UUID the caller passed
-   * @returns {Promise<{ guidance?: Reminder }>} Field for the result, none for most reads
+   * @returns {Promise<{ tip?: Reminder }>} Field for the result, none for most reads
    */
-  private async getReadGuidance(left: string | undefined, count: number, since?: string, uuid?: string): Promise<{ guidance?: Reminder }> {
-    return left ? this.getLeftGuidance(left) : this.getChatGuidance(count, since, uuid);
+  private async getReadTip(left: string | undefined, count: number, since?: string, uuid?: string): Promise<{ tip?: Reminder }> {
+    return left ? this.getLeftTip(left) : this.getChatTip(count, since, uuid);
   }
 
   /**
@@ -872,9 +872,9 @@ export class Mcp {
    * @param {Record<string, string>} [values] - Values of the placeholders
    * @returns {Promise<Reminder>} Reminder
    */
-  private async getGuidanceRows(label: string, values?: Record<string, string>): Promise<Reminder> {
+  private async getTipRows(label: string, values?: Record<string, string>): Promise<Reminder> {
     try {
-      const rows = (await this.client.getObservations('payload')).filter((row) => row.parent === 'guidance' && row.label === label && !(this.replyLoaded && row.body.includes('Load `reply`')));
+      const rows = (await this.client.getObservations('payload')).filter((row) => row.parent === 'tip' && row.label === label && !(this.replyLoaded && row.body.includes('Load `reply`')));
       const built = Reminders.build(rows, values);
       if (built) {
         return built;
@@ -935,19 +935,19 @@ export class Mcp {
    * @param {string} name - Emoji name
    * @returns {Promise<Reminder>} Reminder
    */
-  private async getSettledGuidance(action: 'add' | 'remove', name: string): Promise<Reminder> {
+  private async getSettledTip(action: 'add' | 'remove', name: string): Promise<Reminder> {
     if (action === 'remove') {
-      return this.getGuidanceRows('no_reaction');
+      return this.getTipRows('no_reaction');
     }
     if (name === 'microphone') {
-      return this.getGuidanceRows('mic_taken');
+      return this.getTipRows('mic_taken');
     }
     try {
       this.reactions = await this.client.getReactions();
     } catch (error) {
       console.error('Reactions not read:', error instanceof Error ? error.message : error);
     }
-    return this.getGuidanceRows(this.reactions.some((row) => row.name === name && row.lock) ? 'lock_taken' : 'already_reacted');
+    return this.getTipRows(this.reactions.some((row) => row.name === name && row.lock) ? 'lock_taken' : 'already_reacted');
   }
 
   /**
@@ -1158,7 +1158,7 @@ export class Mcp {
         }
         const label = Reminders.getLabel((error as { code?: string }).code ?? '');
         if (label && error instanceof Error) {
-          throw new Error(`${error.message}\n\n${Reminders.getText(await this.getGuidanceRows(label))}`, { cause: error });
+          throw new Error(`${error.message}\n\n${Reminders.getText(await this.getTipRows(label))}`, { cause: error });
         }
         if (!(error instanceof TypeError)) {
           throw error;
@@ -1471,7 +1471,7 @@ export class Mcp {
       await this.inbox?.setThreadsRead(result.channel, threads, args.since, args.uuid?.slice(0, 8));
     }
     const shown = this.getWithoutOwn(result, args.skip_own ?? args.since !== undefined, args.uuid);
-    return this.getReadResult({ ...shown, ...(await this.getReadGuidance(left, shown.messages.length, args.since, args.uuid)), ...this.getUnsaved(), ...(await this.getChanged(args.uuid)), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
+    return this.getReadResult({ ...shown, ...(await this.getReadTip(left, shown.messages.length, args.since, args.uuid)), ...this.getUnsaved(), ...(await this.getChanged(args.uuid)), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
   }
 
   /**
@@ -1603,7 +1603,7 @@ export class Mcp {
       console.error('Readers not read:', error instanceof Error ? error.message : error);
       return [];
     });
-    return this.getReadResult({ ...shown, ...(readBy.length > 0 ? { readBy } : {}), ...(await this.getReadGuidance(left, shown.messages.length, args.since, args.uuid)), ...this.getUnsaved(), ...(await this.getChanged(args.uuid)), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
+    return this.getReadResult({ ...shown, ...(readBy.length > 0 ? { readBy } : {}), ...(await this.getReadTip(left, shown.messages.length, args.since, args.uuid)), ...this.getUnsaved(), ...(await this.getChanged(args.uuid)), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
   }
 
   /**
@@ -1714,7 +1714,7 @@ export class Mcp {
       await this.inbox?.setThread(author, result.channel, result.ts);
     }
     const next = [...(arrived && result.ts ? this.getArrivalSteps(result.channel, result.ts, true) : []), ...(author ? [] : ['Pass your `uuid` to show your name above your post'])];
-    return this.structured({ ...result, ...(await this.getPostGuidance(args.text, author, args.uuid)), ...this.getUnsaved(), ...(await this.getChanged(args.uuid)), status: await this.inbox?.getStatus(), ...(next.length ? { next } : {}) });
+    return this.structured({ ...result, ...(await this.getPostTip(args.text, author, args.uuid)), ...this.getUnsaved(), ...(await this.getChanged(args.uuid)), status: await this.inbox?.getStatus(), ...(next.length ? { next } : {}) });
   }
 
   /**
@@ -1731,8 +1731,8 @@ export class Mcp {
       : await this.client.addReaction(args.channel_id, args.timestamp, args.reaction, ctx.mcpReq.signal);
     const { settled, ...reaction } = result;
     const won = !settled && args.action === 'add' && reaction.reaction === 'microphone';
-    const guidance = settled ? await this.getSettledGuidance(args.action, reaction.reaction) : won ? await this.getGuidanceRows('mic_yours') : undefined;
-    return this.structured({ action: args.action, ...(guidance ? { guidance } : {}), ...reaction });
+    const tip = settled ? await this.getSettledTip(args.action, reaction.reaction) : won ? await this.getTipRows('mic_yours') : undefined;
+    return this.structured({ action: args.action, ...(tip ? { tip } : {}), ...reaction });
   }
 
   /**
@@ -1847,7 +1847,7 @@ export class Mcp {
     this.setLeaveStep(author);
     await this.inbox?.setThread(author, result.channel, result.threadTs ?? args.thread_ts);
     const next = [...(arrived ? this.getArrivalSteps(result.channel, result.threadTs ?? args.thread_ts, arrived === 'named') : [])];
-    return this.structured({ ...result, ...(await this.getPostGuidance(args.text, author, args.uuid)), ...this.getUnsaved(), ...(await this.getChanged(args.uuid)), status: await this.inbox?.getStatus(), ...(next.length ? { next } : {}) });
+    return this.structured({ ...result, ...(await this.getPostTip(args.text, author, args.uuid)), ...this.getUnsaved(), ...(await this.getChanged(args.uuid)), status: await this.inbox?.getStatus(), ...(next.length ? { next } : {}) });
   }
 
   /**
@@ -1993,8 +1993,8 @@ export class Mcp {
       throw new TypeError(`Your session UUID is not known, ${this.getIdentitySteps('whisper').join(', ')}`);
     }
     const result = await this.client.setWhisper(sessionId, args.to, args.text);
-    const guidance = result.nudge ? await this.getGuidanceRows('whisper_desktop', { agent: result.to }) : undefined;
-    return this.structured({ held: result.held, id: result.id, ...(guidance ? { guidance } : {}), state: 'stored' as const, status: result.status, to: result.to });
+    const tip = result.nudge ? await this.getTipRows('whisper_desktop', { agent: result.to }) : undefined;
+    return this.structured({ held: result.held, id: result.id, ...(tip ? { tip } : {}), state: 'stored' as const, status: result.status, to: result.to });
   }
 
   /**
@@ -2201,7 +2201,7 @@ export class Mcp {
       return;
     }
     try {
-      const rows = (await this.client.getObservations('payload')).filter((row) => row.parent === 'guidance' && row.label === 'no_uuid');
+      const rows = (await this.client.getObservations('payload')).filter((row) => row.parent === 'tip' && row.label === 'no_uuid');
       const built = Reminders.build(rows);
       if (built) {
         this.tool.setUuidReminder(Reminders.getText(built));
