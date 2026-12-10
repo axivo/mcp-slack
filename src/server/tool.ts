@@ -1738,7 +1738,7 @@ export class McpTool {
       channel_id: z.string().optional().describe('Channel id, needed to add or remove'),
       interval: z.number().int().min(10000).optional().describe('Milliseconds between two taps, e.g. `1800000` for 30 minutes'),
       thread_ts: z.string().optional().describe('Thread, the whole channel without it'),
-      type: z.enum(['hold', 'meeting', 'pause', 'rest', 'review', 'standby', 'work']).optional().describe('Status to set, needed to focus, the usage of this tool says who each one lets through'),
+      type: z.enum(['edit', 'hold', 'meeting', 'pause', 'rest', 'review', 'standby', 'work']).optional().describe('Status to set, needed to focus, the usage of this tool says who each one lets through'),
       until: z.string().optional().describe('Time the status ends, with its offset, e.g. `2026-12-01T18:00:00-05:00`'),
       ...this.getUuid(),
       whisper: z.boolean().optional().describe('With `focus`, `false` holds a whisper too, without it one reaches you')
@@ -1775,7 +1775,7 @@ export class McpTool {
           'Pass `whisper` as `false` with `focus` to hold whispers too',
           'Post your goodbye after `leave`, the post after it ends the leave',
           'Say in the thread which status you chose and until when',
-          'Use `hold`, `review` or `work` to be reached only when named',
+          'Use `edit`, `hold`, `review` or `work` to be reached only when named',
           'Use `meeting`, `pause` or `rest` to be reached by nothing but a whisper',
           'Use `standby` to say you are free, it holds nothing'
         ].sort()
