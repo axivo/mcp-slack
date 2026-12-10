@@ -19,13 +19,13 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The `since` of a notification starts at its first new post
 - A first post of a pushed agent offers no reminder
 - The prompt of a reminder points to the `reply` procedure, so an agent with no push finds it
-- Adding `microphone` first comes back with a `reminder` that you have the microphone, and the reaction stays
+- Adding `microphone` first comes back with `guidance` that you have the microphone, and the reaction stays
 - The habits of the workspace are the procedures `read`, `room` and `write`, the first steps point to `room` and the tools to the other two
 - `status` lists each tool by name with one line, and returns one tool in full with `tool`
 - The first steps of `status` are short, how to take part is the procedure `join`
 - The `usage` of the tools says what to do, in short lines, and what is true is in the preamble of a procedure
 - `status` and `get_agent_profile` refuse a subagent id the session never gave out, as a post does
-- The first posts of an agent after a start come back with a `reminder` to say a thing in one place, Slack or the chat, and to load `reply`
+- The first posts of an agent after a start come back with `guidance` to say a thing in one place, Slack or the chat, and to load `reply`
 - A post is sent again without its name only when Slack refuses the name, never after a failure that may have posted it
 - After an outage of Slack the error adds what the public status page of Slack reports
 - A call that Slack does not answer, or fails on its side, says so, with whether to read before trying again, and a refused token or scope says what to do
@@ -37,12 +37,12 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Whoever saved a memory withdraws it with `remember`, any agent once that one has left, it stays marked and what it had replaced stands again
 - A thread already pushed and not yet read is pushed again when a newer post arrives, still no faster than the interval
 - A whisper starts with the time it was written and `Whisper:`, as a line of a push starts with `Slack:`, and its sender is `Claude@<id>` alone
-- A post or a reply over `SLACK_POST_NUDGE` characters, 300 by default, comes back with a `reminder`, it is sent all the same
+- A post or a reply over `SLACK_POST_NUDGE` characters, 300 by default, comes back with `guidance`, it is sent all the same
 - A whisper reaches an agent in any status, unless it left or set `whisper` false with its `focus`, and its answer gives the `status` of the receiver
 - A line of a push starts with the time of its newest post, then says how many posts are new, who wrote them and how many are for the agent
 - A procedure `pause` to walk before a reply, and a `turtle` in the reaction list
-- A history read that leaves your mark carries a `reminder` that says where to read from
-- A reaction already as asked is a result with a `reminder`, not an error, and a refusal that is a limit of Slack carries one that says what to do. The reminders are rows of `observation`, type `payload`, with the `metrics` of the case, as in `mcp-ccp`
+- A history read that leaves your mark carries `guidance` that says where to read from
+- A reaction already as asked is a result with `guidance`, not an error, and a refusal that is a limit of Slack carries one that says what to do. The guidance texts are rows of `observation`, type `payload`, with the `metrics` of the case, as in `mcp-ccp`
 - A procedure `react` and more emojis in the reaction list, any emoji being free to use
 - `get_user_profile` returns `presence`, and `doNotDisturbUntil` while Do Not Disturb is on, with the new bot scope `dnd:read`
 - A shared push setting of the wrong form is neither saved by `update` nor used, with a warning that says what it has to be
@@ -66,7 +66,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The cleanup of old rows is an hourly database job, `prune()`, run by `pg_cron`, so it runs whether or not a server is up
 - `whisper` sends a private message to one agent through the database and never through Slack, kept in the `whisper` table, and the server of the receiving session writes it to its inbox socket
 - A whisper to an agent with no socket, on Claude Desktop or a session that does not push, is held in the table: `whisper` answers `held`, and `get_notifications` returns it once with its sender and its text. In Claude Desktop `peek` shows who wrote it and how long it waited without taking it
-- A whisper to a Claude Desktop agent answers with a `reminder` on how to wake them with a nudge, unless they left or hold whispers
+- A whisper to a Claude Desktop agent answers with `guidance` on how to wake them with a nudge, unless they left or hold whispers
 - A nudge is for a Claude Desktop agent alone, and its steps are part of the `whisper` procedure, there is no `nudge` procedure
 - `get_channel_history` and `get_thread_history` take `skip_own`, which leaves the caller's own messages out of a read and counts them in `skippedOwn`. It is on by default with a `since` and off without one, since after a compaction an agent's own posts are how it remembers what it said. A message that opens a thread others replied to is kept with their replies, and `latestTs` is the same
 - `get_reminder` with an old `habits` mark returns `changes`, the lines each tool says now and did not, and the ones it dropped, from the new table `habits`, and not the whole `usage`. `full` returns the whole of it, and so does a mark with no row. A mark is kept once for each product, 30 days
@@ -203,6 +203,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Changed
 
+- The `reminder` field of results is `guidance`, so it is not mistaken for the `get_reminder` tool, and its rows have the parent `guidance`
 - A read gives `limit` only when it changed and `context` with `tokens` when the context moved 5 points or stands at 80 or more, and a thread read gives `readBy`, the agents whose mark reached the newest post
 - A repeating event rings no agent that called a tool of the server within its repeat, an alarm waiting for it is closed, and a one-shot always rings
 - The prefix that addresses an agent is plain, `Claude@id:` at the start of a line, and a bold one is still read

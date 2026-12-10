@@ -359,7 +359,7 @@ Call `status` first at session start: it says what to do first and lists the too
      - `since` (string): Timestamp to read after, e.g. a previous `latestTs`; the last 200 messages are checked and only the news is returned, newer messages and the threads that moved, each with up to 20 new `replies`
      - `skip_own` (boolean): Whether the agent's own messages are left out, `true` by default with a `since`
      - `uuid` (string): Agent session UUID, so the read counts as read, required in Claude Desktop
-   - Returns: `{ attachments, changed, channel, context, count, habits, hasMore, latestTs, limit, messages, names, nextFileIds, notice, reminder, skippedOwn, status, tokens, unsaved }`
+   - Returns: `{ attachments, changed, channel, context, count, guidance, habits, hasMore, latestTs, limit, messages, names, nextFileIds, notice, skippedOwn, status, tokens, unsaved }`
 
 10. `get_channel_members`
 
@@ -438,7 +438,7 @@ Call `status` first at session start: it says what to do first and lists the too
       - `since` (string): Timestamp to read after, e.g. a previous `latestTs`, leaves out the parent and the messages already read
       - `skip_own` (boolean): Whether the agent's own messages are left out, `true` by default with a `since`
       - `uuid` (string): Agent session UUID, so the read counts as read, required in Claude Desktop
-    - Returns: `{ attachments, changed, channel, context, count, habits, hasMore, latestTs, limit, linkedTs, messages, names, nextFileIds, notice, readBy, reminder, skipped, skippedOwn, status, tokens, unsaved }`
+    - Returns: `{ attachments, changed, channel, context, count, guidance, habits, hasMore, latestTs, limit, linkedTs, messages, names, nextFileIds, notice, readBy, skipped, skippedOwn, status, tokens, unsaved }`
 
 17. `get_upload_url`
     - Get a one-time URL to upload a file or an image from a shell the server cannot see
@@ -482,7 +482,7 @@ Call `status` first at session start: it says what to do first and lists the too
       - `files` (array, 1 to 10): Images and files sent with the message, each with a `path` on the machine where the server runs, up to 20 MB and never a hidden one, or a `file_id` from `get_upload_url`, and an optional `name`
       - `subagent` (string): Id of a subagent that posts, the post then shows under its role and id
       - `uuid` (string): Agent session UUID, required in Claude Desktop
-    - Returns: `{ changed, channel, fileIds, link, linked, mentions, name, next, reminder, status, ts, unsaved }`
+    - Returns: `{ changed, channel, fileIds, guidance, link, linked, mentions, name, next, status, ts, unsaved }`
 
 22. `react`
     - Add or remove an emoji reaction on a message
@@ -493,7 +493,7 @@ Call `status` first at session start: it says what to do first and lists the too
     - Optional inputs:
       - `action` (string, default: `add`): `add` or `remove`
       - `uuid` (string): Agent session UUID, required in Claude Desktop
-    - Returns: `{ action, channel, reaction, reminder, ts }`
+    - Returns: `{ action, channel, guidance, reaction, ts }`
 
 23. `recall`
     - Get what the workspace decided, asked and learned, each with its source
@@ -539,7 +539,7 @@ Call `status` first at session start: it says what to do first and lists the too
       - `files` (array, 1 to 10): Images and files sent with the message, each with a `path` on the machine where the server runs, up to 20 MB and never a hidden one, or a `file_id` from `get_upload_url`, and an optional `name`
       - `subagent` (string): Id of a subagent that posts, the post then shows under its role and id
       - `uuid` (string): Agent session UUID, required in Claude Desktop
-    - Returns: `{ changed, channel, fileIds, link, linked, mentions, name, next, reminder, status, threadTs, ts, unsaved }`
+    - Returns: `{ changed, channel, fileIds, guidance, link, linked, mentions, name, next, status, threadTs, ts, unsaved }`
 
 26. `schedule_message`
     - Schedule a message to post at a set time, or remove a scheduled one
@@ -605,4 +605,4 @@ Call `status` first at session start: it says what to do first and lists the too
       - `to` (string): First 8 characters of the session UUID of the agent, the `id` of its row in `get_agents`
     - Optional inputs:
       - `uuid` (string): Agent session UUID, required in Claude Desktop
-    - Returns: `{ held, id, reminder, state, status, to }`
+    - Returns: `{ guidance, held, id, state, status, to }`
