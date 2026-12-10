@@ -803,9 +803,9 @@ export class Client {
   private environment: Record<string, string> = {};
   private filesDir: string;
   private headers: Record<string, string>;
-  private kept: Sql | undefined;
   private listening: Sql | undefined;
   private options: string | undefined;
+  private pool: Sql | undefined;
   private rateBlocks: Map<string, number>;
   private rateCounters: Map<string, RateCounter>;
   private settingMissing = false;
@@ -834,8 +834,6 @@ export class Client {
     user_not_found: 'No user with this id, `get_users` lists them'
   };
   private static readonly inputCodes = ['channel_not_found', 'file_not_found', 'message_not_found', 'thread_not_found', 'user_not_found'];
-  private static readonly keptIdleSeconds = 60;
-  private static readonly keptStatementMs = 30000;
   private static readonly lockKey = 0x534c4b20;
   private static readonly maxAgentDays = 7;
   private static readonly maxAgents = 1000;
@@ -868,6 +866,8 @@ export class Client {
   private static readonly memoryRows = 100;
   private static readonly newcomerDays = 1;
   private static readonly nameRefusals = ['invalid_arguments', 'invalid_username', 'missing_scope', 'not_allowed_token_type'];
+  private static readonly poolIdleSeconds = 60;
+  private static readonly poolStatementMs = 30000;
   private static readonly rateLimitRequests = 60;
   private static readonly rateLimitWindowMs = 60000;
   private static readonly requestTimeoutMs = 10000;
@@ -1622,38 +1622,6 @@ export class Client {
   }
 
   /**
-   * Gets the connection this process keeps for the state of its agents
-   *
-   * The other methods open a connection for one query and close it, as
-   * `mcp-ccp` does, where a tool call makes one query. Here a tool call reads
-   * and writes the state of an agent several times, and the lamp of an agent
-   * is read before every post, so one connection is kept and reused. It
-   * closes by itself after `keptIdleSeconds` with no query, so a server
-   * nobody calls holds nothing, and opens again at the next query.
-   *
-   * @private
-   * @returns {Sql} Connection handle, made at the first call
-   */
-  private getKept(): Sql {
-    if (!this.kept) {
-      const settings = this.config.getDatabase();
-      this.kept = postgres({
-        connect_timeout: Client.statusTimeoutSeconds,
-        connection: { search_path: `${settings.schema}, public`, statement_timeout: Client.keptStatementMs, ...(this.options ? { options: this.options } : {}) },
-        database: settings.name,
-        host: settings.host,
-        idle_timeout: Client.keptIdleSeconds,
-        max: 1,
-        onnotice: () => { },
-        password: settings.password,
-        port: settings.port,
-        username: settings.user
-      });
-    }
-    return this.kept;
-  }
-
-  /**
    * Asks Slack for the link of a message just posted
    *
    * The message is already in Slack, so a failure here leaves the link out
@@ -1810,6 +1778,38 @@ export class Client {
    */
   private getPackageRoot(): string {
     return join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+  }
+
+  /**
+   * Gets the connection pool this process keeps for the state of its agents
+   *
+   * The other methods open a connection for one query and close it, as
+   * `mcp-ccp` does, where a tool call makes one query. Here a tool call reads
+   * and writes the state of an agent several times, and the lamp of an agent
+   * is read before every post, so one pool of one connection is kept and reused. It
+   * closes by itself after `poolIdleSeconds` with no query, so a server
+   * nobody calls holds nothing, and opens again at the next query.
+   *
+   * @private
+   * @returns {Sql} Pool, made at the first call
+   */
+  private getPool(): Sql {
+    if (!this.pool) {
+      const settings = this.config.getDatabase();
+      this.pool = postgres({
+        connect_timeout: Client.statusTimeoutSeconds,
+        connection: { search_path: `${settings.schema}, public`, statement_timeout: Client.poolStatementMs, ...(this.options ? { options: this.options } : {}) },
+        database: settings.name,
+        host: settings.host,
+        idle_timeout: Client.poolIdleSeconds,
+        max: 1,
+        onnotice: () => { },
+        password: settings.password,
+        port: settings.port,
+        username: settings.user
+      });
+    }
+    return this.pool;
   }
 
   /**
@@ -2207,7 +2207,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   private async isFollowed(short: string, channelId: string, threadTs: string): Promise<boolean> {
-    const rows = await this.getKept()<{ found: number }[]>`
+    const rows = await this.getPool()<{ found: number }[]>`
       select 1 as found from follow f join agent a on a.id = f.agent_id
       where a.short = ${short} and a.type = 'agent' and f.channel_id = ${channelId} and f.thread_ts = ${threadTs} and f.kind = 'followed'
       limit 1
@@ -2449,7 +2449,7 @@ export class Client {
    */
   private async setSetting(name: string, value: string): Promise<string | undefined> {
     try {
-      await this.getKept()`select set_setting(${name}, ${value}, ${Settings.isSecret(name)})`;
+      await this.getPool()`select set_setting(${name}, ${value}, ${Settings.isSecret(name)})`;
       return undefined;
     } catch (error) {
       const code = (error as { code?: string }).code;
@@ -2497,7 +2497,7 @@ export class Client {
    */
   private async setUploadNames(fileIds: string[], name: string): Promise<void> {
     try {
-      await this.getKept()`
+      await this.getPool()`
         insert into upload (file_id, name) select id, ${name} from unnest(${fileIds}::text[]) as id
         on conflict (file_id) do nothing
       `;
@@ -2541,7 +2541,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async claimAlarms(id: string, limit: number): Promise<AlarmRow[]> {
-    const rows = await this.getKept()<{ id: string; late_ms: number; note: string; rings: number }[]>`
+    const rows = await this.getPool()<{ id: string; late_ms: number; note: string; rings: number }[]>`
       with claimed as (
         update alarm set delivered_at = now()
         where id in (
@@ -2569,7 +2569,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async claimWhispers(id: string, limit: number): Promise<WhisperRow[]> {
-    const rows = await this.getKept()<{ body: string; from_short: string; id: string; waited_ms: number }[]>`
+    const rows = await this.getPool()<{ body: string; from_short: string; id: string; waited_ms: number }[]>`
       with claimed as (
         update whisper set delivered_at = now()
         where id in (
@@ -2622,7 +2622,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async deleteCalendar(agent: string, id: string): Promise<boolean> {
-    const removed = await this.getKept()<{ id: string }[]>`delete from calendar where id = ${id} and agent = ${agent} returning id`;
+    const removed = await this.getPool()<{ id: string }[]>`delete from calendar where id = ${id} and agent = ${agent} returning id`;
     return removed.length > 0;
   }
 
@@ -2728,7 +2728,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached
    */
   async getReadBy(channelId: string, threadTs: string, ts: string, except?: string): Promise<string[]> {
-    const rows = await this.getKept()<{ short: string }[]>`
+    const rows = await this.getPool()<{ short: string }[]>`
       select a.short from mark m join agent a on a.id = m.agent_id
       where m.channel_id = ${channelId} and m.thread_ts = ${threadTs} and m.ts::numeric >= ${ts}::numeric
         and a.type = 'agent' and a.short <> ${except ?? ''}
@@ -2748,7 +2748,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached
    */
   async getAgentId(short: string): Promise<string | undefined> {
-    const rows = await this.getKept()<{ id: string }[]>`select id from agent where short = ${short} and type = 'agent' order by seen_at desc limit 1`;
+    const rows = await this.getPool()<{ id: string }[]>`select id from agent where short = ${short} and type = 'agent' order by seen_at desc limit 1`;
     return rows[0]?.id;
   }
 
@@ -2803,7 +2803,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached
    */
   async getAgentState(id: string): Promise<AgentState | undefined> {
-    const rows = await this.getKept()<{ created_at: Date; end_at: Date | null; follows: { channel_id: string; kind: 'followed' | 'watched'; thread_ts: string }[]; product: 'code' | 'desktop' | null; left_step: 'pending' | 'said' | null; marks: Record<string, string>; push_interval_ms: number | null; quiet_at: Date | null; status: string | null; whisper: boolean }[]>`
+    const rows = await this.getPool()<{ created_at: Date; end_at: Date | null; follows: { channel_id: string; kind: 'followed' | 'watched'; thread_ts: string }[]; product: 'code' | 'desktop' | null; left_step: 'pending' | 'said' | null; marks: Record<string, string>; push_interval_ms: number | null; quiet_at: Date | null; status: string | null; whisper: boolean }[]>`
       select
         a.created_at,
         a.end_at,
@@ -2934,7 +2934,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getCalendar(options: { agent?: string; id?: string; limit: number }): Promise<CalendarRow[]> {
-    const rows = await this.getKept()<{ agent: string; due_at: Date; every: number | null; hostname: string | null; id: string; note: string; unit: CalendarRow['unit'] | null; wake: boolean; zone: string }[]>`
+    const rows = await this.getPool()<{ agent: string; due_at: Date; every: number | null; hostname: string | null; id: string; note: string; unit: CalendarRow['unit'] | null; wake: boolean; zone: string }[]>`
       select a.short as agent, c.due_at, c.every, a.hostname, c.id, c.note, c.unit, c.wake, c.zone
       from calendar c
       join agent a on a.id = c.agent
@@ -3252,7 +3252,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getHabits(product: 'code' | 'desktop', mark: string): Promise<HabitsSnapshot | undefined> {
-    const rows = await this.getKept()<{ parts: Partial<HabitsSnapshot> | string }[]>`select parts from habits where product = ${product} and mark = ${mark}`;
+    const rows = await this.getPool()<{ parts: Partial<HabitsSnapshot> | string }[]>`select parts from habits where product = ${product} and mark = ${mark}`;
     const parts = rows[0]?.parts;
     return typeof parts === 'object' && parts?.hashes && parts.usage ? { hashes: parts.hashes, ...(parts.inputs ? { inputs: parts.inputs } : {}), usage: parts.usage } : undefined;
   }
@@ -3271,7 +3271,7 @@ export class Client {
    *
    * One statement decides: the row is taken when its time has passed, or
    * renewed when the caller already holds it, by the clock of the database,
-   * so two processes that ask at once cannot both win. On the kept
+   * so two processes that ask at once cannot both win. On the pool
    * connection, since the holder asks at each beat.
    *
    * @param {string} teamId - Workspace of the app
@@ -3282,7 +3282,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getLease(teamId: string, name: string, holder: string, seconds: number): Promise<boolean> {
-    const won = await this.getKept()<{ holder: string }[]>`
+    const won = await this.getPool()<{ holder: string }[]>`
       insert into lease (team_id, name, holder, next_at)
       values (${teamId}, ${name}, ${holder}, now() + make_interval(secs => ${seconds}))
       on conflict (team_id, name) do update set holder = excluded.holder, next_at = excluded.next_at, updated_at = now()
@@ -3375,7 +3375,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getMemories(filter: MemoryFilter): Promise<MemoryRow[]> {
-    const sql = this.getKept();
+    const sql = this.getPool();
     const bare = !filter.about && !filter.by && !filter.kind && !filter.state && !filter.text;
     const rows = await sql<{ about: string[]; author: string; commit_hash: string | null; created_at: Date; id: string; kind: MemoryKind; link: string | null; owner: string | null; owner_left: boolean; peer: MemoryPeer; quote: string | null; replaces: string | null; repo: string | null; saved_by: string; state: MemoryState; body: string }[]>`
       with recursive later (root, id) as (
@@ -3628,7 +3628,7 @@ export class Client {
     if (patterns.length === 0) {
       return [];
     }
-    const rows = await this.getKept()<{ name: string }[]>`select name from node where team_id = ${this.teamId} and name ilike any(${patterns}::text[]) order by name limit 5`;
+    const rows = await this.getPool()<{ name: string }[]>`select name from node where team_id = ${this.teamId} and name ilike any(${patterns}::text[]) order by name limit 5`;
     return rows.map((row) => row.name);
   }
 
@@ -3638,7 +3638,7 @@ export class Client {
    * An event is news for an agent when it names the agent or is in a thread
    * or a channel the agent follows, was written by someone else after the
    * row of the agent was made, and is newer than the read mark of its thread
-   * or channel. One query on the kept connection, since the push asks at
+   * or channel. One query on the pool, since the push asks at
    * each notification. The channels of `SLACK_CHANNEL_IDS` apply when set.
    * With more unread than `maxEvents` the newest are kept: a backlog never
    * hides what just arrived. Each event also says the `first` unread one of its
@@ -3651,7 +3651,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getNews(id: string, own: string): Promise<EventRow[]> {
-    const rows = await this.getKept()<{ channel_id: string; created_at: Date; sender: string | null; sender_name: string | null; author: string | null; thread_ts: string | null; to_names: string[]; ts: string; first_ts: string }[]>`
+    const rows = await this.getPool()<{ channel_id: string; created_at: Date; sender: string | null; sender_name: string | null; author: string | null; thread_ts: string | null; to_names: string[]; ts: string; first_ts: string }[]>`
       select * from (select min(e.ts::numeric) over (partition by e.channel_id, coalesce(e.thread_ts, ''))::text as first_ts, e.channel_id, e.created_at, e.sender, e.sender_name, e.author, e.thread_ts, e.to_names, e.ts
       from event e
       join agent a on a.id = ${id}
@@ -3702,7 +3702,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getNextDue(agent: string): Promise<string | undefined> {
-    const rows = await this.getKept()<{ due_at: Date | null }[]>`select date_trunc('minute', min(due_at) + interval '59 seconds 999 milliseconds') as due_at from calendar where agent = ${agent} and wake`;
+    const rows = await this.getPool()<{ due_at: Date | null }[]>`select date_trunc('minute', min(due_at) + interval '59 seconds 999 milliseconds') as due_at from calendar where agent = ${agent} and wake`;
     return rows[0]?.due_at ? Time.toLocal(rows[0].due_at, Time.getServerZone()) ?? undefined : undefined;
   }
 
@@ -3714,7 +3714,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getObservations(type: 'instruction' | 'payload' | 'skill' = 'instruction'): Promise<{ body: string; label?: string; ord: number; parent: string }[]> {
-    const rows = await this.getKept()<{ body: string; label: string | null; ord: number; parent: string }[]>`
+    const rows = await this.getPool()<{ body: string; label: string | null; ord: number; parent: string }[]>`
       select body, label, ord, parent
       from observation
       where type = ${type} and is_active
@@ -3760,7 +3760,7 @@ export class Client {
    * @returns {Promise<string | undefined>} Role, `undefined` when no such subagent is known
    */
   async getRole(sessionId: string, subagent: string): Promise<string | undefined> {
-    const rows = await this.getKept()<{ role: string | null }[]>`select role from agent where short = ${subagent} and parent = ${sessionId}::uuid and type = 'subagent' limit 1`;
+    const rows = await this.getPool()<{ role: string | null }[]>`select role from agent where short = ${subagent} and parent = ${sessionId}::uuid and type = 'subagent' limit 1`;
     return rows[0]?.role ?? undefined;
   }
 
@@ -3843,7 +3843,7 @@ export class Client {
    */
   async getSetting(name: string): Promise<SettingAnswer> {
     try {
-      const rows = await this.getKept().begin(async (sql) => {
+      const rows = await this.getPool().begin(async (sql) => {
         await sql`select set_config('statement_timeout', ${String(Client.settingTimeoutMs)}, true)`;
         return sql<{ value: string | null }[]>`select get_setting(${name}) as value`;
       });
@@ -4041,7 +4041,7 @@ export class Client {
    */
   async getUploadNames(fileIds: string[]): Promise<Map<string, string>> {
     try {
-      const rows = await this.getKept()<{ file_id: string; name: string }[]>`select file_id, name from upload where file_id = any(${fileIds}::text[])`;
+      const rows = await this.getPool()<{ file_id: string; name: string }[]>`select file_id, name from upload where file_id = any(${fileIds}::text[])`;
       return new Map(rows.map((row) => [row.file_id, row.name]));
     } catch (error) {
       console.error('Names of file posts not read:', error instanceof Error ? error.message : error);
@@ -4184,7 +4184,7 @@ export class Client {
     if (filter.by || filter.kind || filter.state) {
       return [];
     }
-    const sql = this.getKept();
+    const sql = this.getPool();
     const words = filter.text ? Memory.getAnyWord(filter.text) ?? filter.text : null;
     const about = filter.about ?? null;
     const greeting = !words && !about;
@@ -4229,7 +4229,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async isNewcomer(session: string): Promise<boolean> {
-    const rows = await this.getKept()`select 1 from agent a where a.id = ${session} and a.created_at < now() - make_interval(days => ${Client.newcomerDays})`;
+    const rows = await this.getPool()`select 1 from agent a where a.id = ${session} and a.created_at < now() - make_interval(days => ${Client.newcomerDays})`;
     return rows.length === 0;
   }
 
@@ -4311,7 +4311,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async peekAlarms(id: string, limit: number): Promise<{ late: number }[]> {
-    const rows = await this.getKept()<{ late_ms: number }[]>`
+    const rows = await this.getPool()<{ late_ms: number }[]>`
       select round(extract(epoch from (now() - due_at)) * 1000)::int as late_ms
       from alarm
       where agent = ${id} and delivered_at is null
@@ -4333,7 +4333,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async peekWhispers(id: string, limit: number): Promise<Omit<WhisperRow, 'body' | 'id'>[]> {
-    const rows = await this.getKept()<{ from_short: string; waited_ms: number }[]>`
+    const rows = await this.getPool()<{ from_short: string; waited_ms: number }[]>`
       select a.short as from_short, round(extract(epoch from (now() - w.created_at)) * 1000)::int as waited_ms
       from whisper w
       join agent a on a.id = w.from_agent
@@ -4414,7 +4414,7 @@ export class Client {
     if (ids.length === 0) {
       return;
     }
-    const sql = this.getKept();
+    const sql = this.getPool();
     await sql`update alarm set delivered_at = null where id in ${sql(ids)}`;
   }
 
@@ -4432,7 +4432,7 @@ export class Client {
     if (ids.length === 0) {
       return;
     }
-    const sql = this.getKept();
+    const sql = this.getPool();
     await sql`update whisper set delivered_at = null where id in ${sql(ids)}`;
   }
 
@@ -4627,7 +4627,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached
    */
   async setAgentLeave(id: string): Promise<void> {
-    await this.getKept()`
+    await this.getPool()`
       update agent
       set left_step = case when left_step = 'pending' then 'said'::leave_step else null end, updated_at = now()
       where id = ${id} and left_step is not null
@@ -4659,7 +4659,7 @@ export class Client {
       ...(change.whisper !== undefined ? { whisper: change.whisper } : {}),
       updated_at: new Date()
     };
-    await this.getKept().begin(async (tx) => {
+    await this.getPool().begin(async (tx) => {
       await tx`insert into agent (id) values (${id}) on conflict (id) do nothing`;
       await tx`update agent set ${tx(columns)} where id = ${id}`;
       if (change.left === 'pending') {
@@ -4746,7 +4746,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async setEvent(teamId: string, row: EventRow): Promise<void> {
-    await this.getKept().begin(async (tx) => {
+    await this.getPool().begin(async (tx) => {
       const written = await tx<{ seq: string }[]>`
         insert into event (team_id, channel_id, ts, thread_ts, sender, sender_name, author, to_names)
         values (${teamId}, ${row.channel}, ${row.ts}, ${row.threadTs ?? null}, ${row.from ?? null}, ${row.name ?? null}, ${row.author ?? null}, ${row.to}::text[])
@@ -4782,7 +4782,7 @@ export class Client {
     const add = columns(change.add);
     const remove = columns(change.remove);
     const marks = Object.entries(change.marks);
-    return this.getKept().begin(async (tx) => {
+    return this.getPool().begin(async (tx) => {
       await tx`insert into agent (id) values (${id}) on conflict (id) do nothing`;
       const made = await tx<{ created_at: Date }[]>`select created_at from agent where id = ${id}`;
       if (change.remove.length > 0) {
@@ -4833,7 +4833,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async setHabits(product: 'code' | 'desktop', mark: string, snapshot: HabitsSnapshot): Promise<void> {
-    await this.getKept()`insert into habits (product, mark, parts) values (${product}, ${mark}, ${JSON.stringify(snapshot)}::text::jsonb) on conflict (product, mark) do nothing`;
+    await this.getPool()`insert into habits (product, mark, parts) values (${product}, ${mark}, ${JSON.stringify(snapshot)}::text::jsonb) on conflict (product, mark) do nothing`;
   }
 
   /**
@@ -4846,7 +4846,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async setLease(teamId: string, name: string, holder: string): Promise<void> {
-    await this.getKept()`update lease set next_at = now(), updated_at = now() where team_id = ${teamId} and name = ${name} and holder = ${holder}`;
+    await this.getPool()`update lease set next_at = now(), updated_at = now() where team_id = ${teamId} and name = ${name} and holder = ${holder}`;
   }
 
   /**
@@ -4915,7 +4915,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async setScan(teamId: string, channel: string, threadTs?: string, ts?: string): Promise<void> {
-    await this.getKept()`
+    await this.getPool()`
       insert into scan (team_id, channel_id, thread_ts, scanned_ts)
       values (${teamId}, ${channel}, ${threadTs ?? ''}, ${ts ?? null})
       on conflict (team_id, channel_id, thread_ts) do update set scanned_at = now(), scanned_ts = coalesce(excluded.scanned_ts, scan.scanned_ts)
@@ -4931,7 +4931,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async setServed(id: string, mark: string): Promise<string | undefined> {
-    const rows = await this.getKept()<{ served: string | null }[]>`
+    const rows = await this.getPool()<{ served: string | null }[]>`
       update agent a set served = ${mark}
       from (select id, served from agent where id = ${id} for update) as before
       where a.id = before.id
@@ -5026,14 +5026,14 @@ export class Client {
   }
 
   /**
-   * Closes the connections this process holds, the one of `listen()` and the kept one
+   * Closes the connections this process holds, the one of `listen()` and the pool
    *
    * @returns {Promise<void>}
    */
   async stop(): Promise<void> {
-    const open = [this.listening, this.kept];
+    const open = [this.listening, this.pool];
     this.listening = undefined;
-    this.kept = undefined;
+    this.pool = undefined;
     await Promise.all(open.map((sql) => sql?.end({ timeout: 5 })));
   }
 

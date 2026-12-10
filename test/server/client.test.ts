@@ -37,7 +37,7 @@ test('the text of a post with files is sent as a Markdown block, with no comment
 
 test('news past the limit keeps the newest events, given oldest first', async () => {
   let query = '';
-  mock.method(Client.prototype as unknown as Record<'getKept', () => unknown>, 'getKept', () => async (strings: TemplateStringsArray) => {
+  mock.method(Client.prototype as unknown as Record<'getPool', () => unknown>, 'getPool', () => async (strings: TemplateStringsArray) => {
     query += strings.join('?');
     return [];
   });
@@ -66,7 +66,7 @@ test('a reply in a thread the agent follows asks the table, not Slack, whether i
     return new Response(JSON.stringify({ messages: [], ok: true }));
   });
   let rows: unknown[] = [{ found: 1 }];
-  mock.method(Client.prototype as unknown as Record<'getKept', () => unknown>, 'getKept', () => async () => rows);
+  mock.method(Client.prototype as unknown as Record<'getPool', () => unknown>, 'getPool', () => async () => rows);
   const client = new Client('xoxb-test', 'T1', {} as never);
   assert.equal(await client.getArrival('C1', 'Claude@0a1b2c3d', '2.0', '1.0'), undefined);
   assert.equal(asked.length, 0);
