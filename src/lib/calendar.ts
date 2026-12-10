@@ -94,6 +94,28 @@ export class Calendar {
   }
 
   /**
+   * Says whether the day and the time of a text exist
+   *
+   * The pattern fixes the shape and `Date.parse` is lenient, so `2026-02-31`
+   * reads as March 3 and `T24:00:00` as the next day. A text is real when
+   * its year, month, day, hour, minute and second come back the same from a date made of them.
+   *
+   * @private
+   * @static
+   * @param {string} text - Time with its offset, in the shape of `atPattern`
+   * @returns {boolean} True when every part is a real one
+   */
+  private static isRealTime(text: string): boolean {
+    const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/.exec(text);
+    if (!match) {
+      return false;
+    }
+    const [year, month, day, hour, minute, second] = [...match.slice(1, 6), match[6] ?? '0'].map(Number);
+    const made = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
+    return made.getUTCFullYear() === year && made.getUTCMonth() === month - 1 && made.getUTCDate() === day && made.getUTCHours() === hour && made.getUTCMinutes() === minute && made.getUTCSeconds() === second;
+  }
+
+  /**
    * Checks what an agent asks to set
    *
    * @static
@@ -111,7 +133,7 @@ export class Calendar {
     if (note.length > Message.maxChars) {
       throw new TypeError(`A note is ${Message.maxChars} characters at most, this one has ${note.length}`);
     }
-    if (typeof input.at !== 'string' || !Calendar.atPattern.test(input.at) || Number.isNaN(Date.parse(input.at))) {
+    if (typeof input.at !== 'string' || !Calendar.atPattern.test(input.at) || Number.isNaN(Date.parse(input.at)) || !Calendar.isRealTime(input.at)) {
       throw new TypeError('Pass `at` as a time with its offset, like `2026-12-05T05:00:00-05:00`, from `TZ=<zone> date`');
     }
     const at = Date.parse(input.at);
