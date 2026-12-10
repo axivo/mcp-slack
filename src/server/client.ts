@@ -849,7 +849,7 @@ export class Client {
   private static readonly maxMembers = 20;
   private static readonly maxMissed = 100;
   private static readonly maxNames = 20;
-  private static readonly maxObservations = 500;
+  private static readonly maxObservations = 5000;
   private static readonly maxParentDays = 1;
   private static readonly maxPostChars = 4000;
   private static readonly maxRedirects = 2;
@@ -3720,6 +3720,9 @@ export class Client {
       order by parent, label, ord, id
       limit ${Client.maxObservations}
     `;
+    if (rows.length >= Client.maxObservations) {
+      console.error(`The ${type} rows reach ${Client.maxObservations}, the ones after it are not read`);
+    }
     return rows.map((row) => ({ body: row.body, ...(row.label === null ? {} : { label: row.label }), ord: row.ord, parent: row.parent }));
   }
 
@@ -3739,6 +3742,9 @@ export class Client {
       const rows = await sql<{ is_lock: boolean; meaning: string; name: string }[]>`
         select name, meaning, is_lock from reaction where is_active order by name limit ${Client.maxObservations}
       `;
+      if (rows.length >= Client.maxObservations) {
+        console.error(`The reactions reach ${Client.maxObservations}, the ones after it are not read`);
+      }
       return rows.map((row) => ({ lock: row.is_lock, meaning: row.meaning, name: row.name }));
     } finally {
       await sql.end({ timeout: 5 });
