@@ -83,7 +83,7 @@ export class McpTool {
     channel: z.string().describe('Channel id'),
     context: z.number().optional().describe('Context usage of your session as a percentage, present when the transcript of your session is found'),
     count: z.number().describe('Messages returned'),
-    habits: z.string().optional().describe('Version of what the tools tell you, nothing to do unless it changes, then the result says what to do'),
+    habits: z.string().optional().describe('Workspace habits version, call `get_reminder` when it changes, or `status` if you have no such tool'),
     hasMore: z.boolean().describe('True when Slack has more messages than returned'),
     latestTs: z.string().describe('Newest timestamp read, the replies of threads included on a channel read, or `since` when nothing is new'),
     limit: z.object({
@@ -417,7 +417,7 @@ export class McpTool {
         ...this.getUuid('Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, e.g. `70fd2cb3-eae0-4b6e-a7d9-b85bef5e7692`')
       }),
       outputSchema: z.object({
-        habits: z.string().describe('Version of what the tools tell you, nothing to do unless it changes, then the result says what to do'),
+        habits: z.string().describe('Workspace habits version, call `get_reminder` when it changes, or `status` if you have no such tool'),
         name: z.string().optional().describe('Name your posts show under in Slack, where the app may set one'),
         prefix: z.string().optional().describe('Reader prefix other agents start a part for you with'),
         product: z.enum(['code', 'desktop']).describe('Application that started the server, `code` for Claude Code, your own shell can run elsewhere'),
@@ -954,7 +954,7 @@ export class McpTool {
             removed: z.array(z.string()).describe('Lines the tool said at your mark and does not say now')
           })).describe('Lines added and removed, by tool name, `first` for the first steps')
         }).optional().describe('What changed since your `habits` mark, present when the mark is not the current one and a record of it was kept'),
-        habits: z.string().optional().describe('Version of what the tools tell you, nothing to do unless it changes, then the result says what to do'),
+        habits: z.string().optional().describe('Workspace habits version, call `get_reminder` when it changes, or `status` if you have no such tool'),
         name: z.string().optional().describe('Name to give the reminder, present in Claude Desktop'),
         product: z.enum(['code', 'desktop']).describe('Application that started the server, `code` for Claude Code, your own shell can run elsewhere'),
         prompt: z.string().optional().describe('Prompt the reminder carries, with your ids filled in, present when your session UUID is known'),
@@ -1648,7 +1648,7 @@ export class McpTool {
           }).optional().describe('Rows the database holds, absent before `update` made every table')
         }).optional().describe('Database snapshot at session start, absent with a `tool`'),
         first: z.array(z.string()).optional().describe('What to do first in the workspace, absent with a `tool`'),
-        habits: z.string().describe('Version of what the tools tell you, nothing to do unless it changes, then the result says what to do'),
+        habits: z.string().describe('Workspace habits version, call `get_reminder` when it changes, or `status` if you have no such tool'),
         hostname: z.string().optional().describe('Computer the server runs on, the hostname as its system gives it, absent with a `tool`'),
         name: z.string().optional().describe('Name your posts show under in Slack, where the app may set one'),
         prefix: z.string().optional().describe('Reader prefix other agents use for you, present when your session UUID is known'),
