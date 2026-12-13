@@ -5110,7 +5110,7 @@ export class Client {
         }
         return { applied, currentVersion: await this.getCurrentVersion(sql), latestVersion };
       } finally {
-        await sql`select pg_advisory_unlock(${Client.lockKey})`.catch(() => undefined);
+        await sql`select pg_advisory_unlock(${Client.lockKey})`.catch((error) => console.error('Migration lock not released, it goes with the connection:', error instanceof Error ? error.message : error));
       }
     } catch (error) {
       const code = (error as { code?: string }).code;
