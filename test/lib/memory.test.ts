@@ -90,6 +90,21 @@ describe('Memory', () => {
     assert.equal(Memory.getChecked([2, 3], check, { text: 'x' }, []), undefined);
   });
 
+  test('says what backs a memory, real backing first and nearby asks as not proof', () => {
+    const backing = { backed: 2, nearby: [{ about: 'prune job', id: 7, kind: 'ask' as const, state: 'done' as const, summary: 'Check it' }], samePost: new Map([[4, [{ id: 5, kind: 'reason' as const, state: 'proposed' as const, summary: 'Spiked' }, { id: 2, kind: 'decision' as const, replacedBy: 4, state: 'proposed' as const, summary: 'Hourly' }]]]), standing: 6 };
+    assert.equal(Memory.getBacking({ ...row, id: 4, kind: 'decision', quote: 'prune every 15 minutes', state: 'quoted' }, backing), '#4 is quoted: "prune every 15 minutes". From the same post: reason #5, proposed; decision #2, replaced by #4. Nearby, not proof: ask #7 on prune job, done. In this room 2 of 6 standing memories are quoted or done.');
+    const none = { backed: 0, nearby: [], samePost: new Map(), standing: 3 };
+    assert.equal(Memory.getBacking({ ...row, id: 6 }, none), '#6 is proposed: a collaborator said it, nobody saved their words with `quote`. In this room 0 of 3 standing memories are quoted or done.');
+    assert.equal(Memory.getBacking({ ...row, id: 6, peer: 'agent' }, none), '#6 is proposed, only an agent backs it. In this room 0 of 3 standing memories are quoted or done.');
+    assert.equal(Memory.getBacking({ ...row, id: 7, state: 'done' }, none), '#7 is done, closed with proof. In this room 0 of 3 standing memories are quoted or done.');
+    assert.equal(Memory.getBacking({ ...row, id: 8, state: 'withdrawn' }, none), '#8 is withdrawn. In this room 0 of 3 standing memories are quoted or done.');
+  });
+
+  test('names the memory that replaced one', () => {
+    assert.equal(Memory.getItem({ ...row, replacedBy: 9 }, Date.now()).replacedBy, 9);
+    assert.equal('replacedBy' in Memory.getItem(row, Date.now()), false);
+  });
+
   test('tells a weak best match from a strong one', () => {
     const check = { held: new Map([[2, ['delet']], [3, ['hour', 'post', 'prune', 'zebra']]]), standing: 10, words: ['delet', 'hour', 'post', 'prune', 'zebra'] };
     assert.equal(Memory.isWeak([2], check), true);

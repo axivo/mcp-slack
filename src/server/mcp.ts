@@ -728,6 +728,40 @@ export class Mcp {
   }
 
   /**
+   * Answers `recall` with an `id`: the chain of replacements of that memory and what backs it
+   *
+   * @private
+   * @param {object} args - Tool arguments
+   * @param {string} viewer - Reader prefix of who asks
+   * @returns {Promise<object>} Tool response with text and structured content
+   * @throws {TypeError} When `id` comes with another filter, or no memory has that id
+   * @throws {Error} When the database cannot be reached
+   */
+  private async getRecallHistory(args: Input<'recall'>, viewer: string) {
+    if (args.about || args.by || args.kind || args.state || args.text) {
+      throw new TypeError('Pass `id` alone, it gives one memory with its history');
+    }
+    const id = args.id as number;
+    const rows = await this.client.getMemories({ chain: id, viewer });
+    const asked = rows.find((row) => row.id === id);
+    if (!asked) {
+      throw new TypeError(`No memory has the id ${id}, \`recall\` with \`text\` finds one by its words`);
+    }
+    const backing = await this.client.getMemoryBacking(rows.map((row) => row.id), id);
+    const items = rows.map((row) => {
+      const samePost = backing.samePost.get(row.id);
+      return { ...Memory.getItem(row, Date.now()), ...(samePost ? { samePost } : {}) };
+    });
+    const memories = Memory.getFitting(items, Mcp.recallChars);
+    return this.structured({
+      backing: Memory.getBacking(asked, backing),
+      ...(await this.getChanged(args.uuid)),
+      ...(memories.length < items.length ? { cut: `Showing the oldest ${memories.length} of ${items.length} in this history` } : {}),
+      memories
+    });
+  }
+
+  /**
    * Builds the prompt and the steps of a reminder for a host
    *
    * Nothing is created here. A reminder belongs to the host, a `CronCreate`
@@ -1799,6 +1833,9 @@ export class Mcp {
   private async handleRecall(args: Input<'recall'>) {
     const session = this.getWholeSession(args.uuid, 'recall');
     const viewer = `Claude@${session.slice(0, 8)}`;
+    if (args.id !== undefined) {
+      return this.getRecallHistory(args, viewer);
+    }
     const filter = { about: args.about, by: args.by, kind: args.kind, state: args.state, text: args.text, viewer };
     const rows = await this.client.getMemories({ ...filter, rank: args.text, text: (args.text && Memory.getAnyWord(args.text)) ?? args.text });
     const best = args.text ? rows.slice(0, Mcp.recallBest) : rows;
@@ -1814,13 +1851,16 @@ export class Mcp {
     const missed = args.about ?? args.text;
     const near = memories.length === 0 && hello.length === 0 && missed ? await this.client.getNearNodes(missed) : [];
     const checked = check && args.state !== 'withdrawn' ? Memory.getChecked(memories.map((memory) => memory.id), check, args, hello.length ? hidden : undefined) : undefined;
+    const page = args.about && !args.by && !args.kind && !args.state && !args.text && memories.length ? await this.client.getNodePage(args.about) : undefined;
     return this.structured({
       ...(await this.getChanged(args.uuid)),
       ...(checked ? { checked } : {}),
       ...(memories.length && more > 0 ? { cut: args.text ? `Showing the best ${memories.length} of ${rows.length}, pass \`about\` or \`kind\` to narrow` : `Showing ${memories.length} of ${items.length}, pass \`about\`, \`kind\` or \`text\` to get fewer` } : {}),
+      ...(page?.earlier ? { earlier: `${page.earlier} earlier ${page.earlier === 1 ? 'memory' : 'memories'} on this subject ${page.earlier === 1 ? 'was' : 'were'} replaced, pass the \`id\` of a memory to see how it got here` } : {}),
       ...(hello.length ? { hello } : {}),
       memories,
       ...(near.length ? { near } : {}),
+      ...(page?.neighbors.length ? { neighbors: page.neighbors } : {}),
       ...(!whole && memories.length && !checked ? { partial: 'No memory holds every word of `text`, these hold some, best first' } : {})
     });
   }

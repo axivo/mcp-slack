@@ -36,6 +36,7 @@ export type MemoryRow = {
   ownerLeft?: boolean;
   peer: MemoryPeer;
   quote?: string;
+  replacedBy?: number;
   replaces?: number;
   repo?: string;
   savedBy: string;
@@ -54,7 +55,9 @@ export type MemoryItem = {
   kind: MemoryKind;
   owner?: string;
   quote?: string;
+  replacedBy?: number;
   replaces?: number;
+  samePost?: MemoryStep[];
   savedBy: string;
   source: string;
   state: MemoryState;
@@ -82,12 +85,35 @@ export type MemoryCheck = {
 };
 
 /**
+ * What backs a memory, read from the database: the memories of its post,
+ * closed asks on its subjects, and how many standing memories of the room are
+ * quoted or done
+ */
+export type MemoryBacking = {
+  backed: number;
+  nearby: (MemoryStep & { about: string })[];
+  samePost: Map<number, MemoryStep[]>;
+  standing: number;
+};
+
+/**
  * A subject close to a name that found nothing or was new, with how many standing memories it holds, and for a new name, that name in `to`
  */
 export type MemoryNear = {
   memories: number;
   name: string;
   to?: string;
+};
+
+/**
+ * A memory in short, as the history of another one lists it
+ */
+export type MemoryStep = {
+  id: number;
+  kind: MemoryKind;
+  replacedBy?: number;
+  state: MemoryState;
+  summary: string;
 };
 
 /**
@@ -159,6 +185,37 @@ export class Memory {
     const free = open.filter((row) => !row.owner || row.ownerLeft).length;
     const parts = [...(mine ? [`${mine} yours`] : []), ...(free ? [`${free} nobody's`] : [])];
     return parts.length ? `Open asks: ${parts.join(', ')}, \`recall\` shows them` : undefined;
+  }
+
+  /**
+   * Gets the line that says what backs one memory, real backing first
+   *
+   * Its own state comes first: done with its proof, quoted with the words,
+   * or proposed, and a collaborator's words nobody quoted are named as such
+   * so they never read as a guess of an agent. Then the other memories of its
+   * post with their states, then closed asks on its subjects, marked
+   * as nearby and not proof, then how many standing memories of the room are
+   * quoted or done, so an empty backing reads apart from a room that quotes
+   * nothing.
+   *
+   * @param {MemoryRow} row - The memory
+   * @param {MemoryBacking} backing - What the database found around it
+   * @returns {string} One line
+   */
+  static getBacking(row: MemoryRow, backing: MemoryBacking): string {
+    const own = row.state === 'done'
+      ? `#${row.id} is done, closed with proof`
+      : row.state === 'quoted'
+        ? `#${row.id} is quoted: "${row.quote}"`
+        : row.state === 'withdrawn'
+          ? `#${row.id} is withdrawn`
+          : row.peer === 'collaborator'
+            ? `#${row.id} is proposed: a collaborator said it, nobody saved their words with \`quote\``
+            : `#${row.id} is proposed, only an agent backs it`;
+    const post = backing.samePost.get(row.id) ?? [];
+    const same = post.length ? ` From the same post: ${post.map((step) => `${step.kind.replace('_', ' ')} #${step.id}, ${step.replacedBy ? `replaced by #${step.replacedBy}` : step.state}`).join('; ')}.` : '';
+    const nearby = backing.nearby.length ? ` Nearby, not proof: ${backing.nearby.map((step) => `ask #${step.id} on ${step.about}, done`).join('; ')}.` : '';
+    return `${own}.${same}${nearby} In this room ${backing.backed} of ${backing.standing} standing memories are quoted or done.`;
   }
 
   /**
@@ -249,6 +306,7 @@ export class Memory {
       kind: row.kind,
       ...(row.owner && !row.ownerLeft ? { owner: row.owner } : {}),
       ...(row.quote ? { quote: row.quote } : {}),
+      ...(row.replacedBy ? { replacedBy: row.replacedBy } : {}),
       ...(row.replaces ? { replaces: row.replaces } : {}),
       savedBy: row.savedBy,
       source: row.link ?? `${row.repo}@${row.commit}`,
