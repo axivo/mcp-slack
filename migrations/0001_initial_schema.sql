@@ -453,6 +453,9 @@ create index idx_habits_created on habits (created_at);
 -- 7 days, and alarms older than 7 days. Marks of the habits older than 30 days
 -- that no agent was last served: a row is written once, so a server that stays
 -- up longer would otherwise lose the row of the mark it still serves.
+-- The place of a catch-up in a thread not tried for 30 days: the catch-up reads
+-- a thread row only beside events of the last 3 days, and a try moves
+-- `scanned_at`. The row of a channel stays, it holds the place of the channel.
 -- The run records of the two jobs, older than 7 days, since pg_cron never trims
 -- them. The search path is the one of this migration, so a job outside the
 -- schema finds the tables.
@@ -468,6 +471,7 @@ begin
   delete from habits h
   where h.created_at < now() - interval '30 days'
     and not exists (select 1 from agent a where a.product = h.product and a.served = h.mark);
+  delete from scan where thread_ts <> '' and scanned_at < now() - interval '30 days';
   begin
     delete from cron.job_run_details
     where end_time < now() - interval '7 days'
