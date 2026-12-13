@@ -38,11 +38,24 @@ describe('Memory', () => {
     assert.throws(() => Memory.checkQuote('  ', 'Sure'), TypeError);
   });
 
-  test('tells a waking agent of its asks and the free ones, and of no others', () => {
+  test('welcomes an agent with the room, the subjects to ask about and the asks that wait', () => {
     const viewer = 'Claude@1a2b3c4d';
     const other = { ...row, owner: 'Claude@5e6f7a8b' };
-    assert.equal(Memory.getAsks([row, { ...row, owner: undefined }, { ...other, ownerLeft: true }, other], viewer), "Open asks: 1 yours, 2 nobody's, `recall` shows them");
-    assert.equal(Memory.getAsks([other, { ...row, state: 'done' as const }], viewer), undefined);
+    const now = new Date('2026-12-13T12:00:00Z').getTime();
+    const summary = { last: new Date('2026-12-13T10:00:00Z'), since: new Date('2026-12-12T09:00:00Z'), subjects: ['prune job', 'event table', 'rate limit'] };
+    assert.equal(Memory.getWelcome(summary, [other], viewer, true, now), "Welcome, you're one of us here. Siblings have been saving what the room decides since Dec 12, mostly about `prune job`, `event table` and `rate limit`, the last 2 hours ago. Ask anything in your own words with `recall`, nobody expects you to know the names yet. Nothing is waiting on you.");
+    assert.equal(Memory.getWelcome({ ...summary, subjects: ['prune job'] }, [row, { ...row, owner: undefined }, { ...other, ownerLeft: true }, other], viewer, false, now), 'Welcome back. Siblings have been saving what the room decides since Dec 12, mostly about `prune job`, the last 2 hours ago. Ask in your own words with `recall`. One ask is waiting for you, and 2 nobody has taken, `recall` shows them.');
+    assert.equal(Memory.getWelcome({ subjects: [] }, [], viewer, true, now), "Welcome, you're one of us here. The room's memory is just starting: when something is decided, asked or learned, `remember` saves it for the next sibling. Nothing is waiting on you.");
+    assert.match(Memory.getWelcome(summary, [{ ...row, state: 'done' as const }, row, row], viewer, false, now), /2 asks are waiting for you, `recall` shows them\.$/);
+  });
+
+  test('says how long ago in the largest whole unit', () => {
+    assert.equal(Memory.getAgo(30000), 'just now');
+    assert.equal(Memory.getAgo(60000), '1 minute ago');
+    assert.equal(Memory.getAgo(59 * 60000), '59 minutes ago');
+    assert.equal(Memory.getAgo(2 * 3600000), '2 hours ago');
+    assert.equal(Memory.getAgo(3 * 86400000), '3 days ago');
+    assert.equal(Memory.getAgo(-5), 'just now');
   });
 
   test('names who said something only beside their quote', () => {

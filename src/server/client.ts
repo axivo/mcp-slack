@@ -23,7 +23,7 @@ import { Database, type DatabaseAddress } from '../lib/database.js';
 import { Failure } from '../lib/failure.js';
 import type { HabitsSnapshot } from '../lib/habits.js';
 import { Message } from '../lib/message.js';
-import { Memory, type MemoryAlike, type MemoryBacking, type MemoryCheck, type MemoryKind, type MemoryNear, type MemoryPeer, type MemoryRow, type MemoryState, type MemoryStep } from '../lib/memory.js';
+import { Memory, type MemoryAlike, type MemoryBacking, type MemoryCheck, type MemoryKind, type MemoryNear, type MemoryPeer, type MemoryRow, type MemoryState, type MemoryStep, type MemorySummary } from '../lib/memory.js';
 import { RichText, type SlackBlock } from '../lib/richText.js';
 import { Search } from '../lib/search.js';
 import { type SettingAnswer, type SettingRow, Settings } from '../lib/settings.js';
@@ -3488,6 +3488,36 @@ export class Client {
       state: row.state,
       summary: row.body
     }));
+  }
+
+  /**
+   * Reads what the room has saved, for the welcome of `status`
+   *
+   * Standing memories only, neither withdrawn nor replaced, as
+   * `getMemoryCheck` counts them. The subjects are the three that hold most
+   * of them, then by name.
+   *
+   * @returns {Promise<MemorySummary>} When the first and the last were saved, absent with none, and the busiest subjects
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async getMemorySummary(): Promise<MemorySummary> {
+    const sql = this.getPool();
+    const [span] = await sql<{ last: Date | null; since: Date | null }[]>`
+      select min(m.created_at) as since, max(m.created_at) as last from memory m
+      where m.team_id = ${this.teamId} and m.withdrawn_at is null
+        and not exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)
+    `;
+    const subjects = await sql<{ name: string }[]>`
+      select n.name from node n
+      join memory_node mn on mn.node = n.id
+      join memory m on m.id = mn.memory and m.withdrawn_at is null
+        and not exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)
+      where n.team_id = ${this.teamId}
+      group by n.name
+      order by count(*) desc, n.name
+      limit 3
+    `;
+    return { ...(span.last ? { last: span.last } : {}), ...(span.since ? { since: span.since } : {}), subjects: subjects.map((row) => row.name) };
   }
 
   /**
