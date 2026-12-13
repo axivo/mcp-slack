@@ -160,7 +160,10 @@ export class Listener {
    * holder keeps its connection and the others wait. A beat that comes much
    * later than the one before means the process was stopped, as by a
    * sleeping computer, where a connection can die without a `close` event.
-   * The connection is then opened again.
+   * The connection is then opened again. A connection that dies quietly
+   * while the computer is awake is not noticed: the WebSocket of Node shows
+   * no pings, and silence is also what a quiet workspace sends, so the
+   * catch-up writes what it missed, late but not lost.
    *
    * @private
    * @returns {Promise<void>}
