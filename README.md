@@ -509,6 +509,7 @@ Call `status` first at session start: it says what to do first and lists the too
       - `text` (string): Words of a statement
       - `uuid` (string): Agent session UUID, required in Claude Desktop
     - `hello` holds the memories shipped with the server for a newcomer: a greeting with no input in the agent's first day, those of a subject with `about`, the three closest with `text`
+    - With `text`: the memories that hold any of its words, those holding every word first, then by how many and how close together, the best three, and a code name like `checkRateLimit` reads as its words too
     - `checked` comes with an empty answer, and with a weak one when the best memory holds fewer than two thirds of the words of `text`: what was compared, by words not meaning, and the words missed
     - Returns: `{ changed, checked, cut, hello, memories, near, partial }`
 

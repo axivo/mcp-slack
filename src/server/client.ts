@@ -145,6 +145,7 @@ type MemoryFilter = {
   by?: string;
   kind?: MemoryKind;
   state?: MemoryState;
+  rank?: string;
   text?: string;
   viewer: string;
 };
@@ -3380,10 +3381,12 @@ export class Client {
    * out too, by the same rule for a quoted one. With no filter
    * the open asks come first, those of the viewer, then those nobody has,
    * then the others, and after them what is quoted and the dead ends, the
-   * newest first. An
+   * newest first. With `rank`, the memories that hold every word of it come
+   * first, then by how many words of `text` they hold and how close together,
+   * then the newest. An
    * owner agent not seen for `memoryOwnerDays` has left.
    *
-   * @param {MemoryFilter} filter - Subject, kind, state or words, and the reader prefix of who asks
+   * @param {MemoryFilter} filter - Subject, kind, state or words, the words to rank by, and the reader prefix of who asks
    * @returns {Promise<MemoryRow[]>} Memories, `memoryRows` at most
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
@@ -3433,7 +3436,7 @@ export class Client {
         and (${filter.by ?? null}::text is null or s.author = ${filter.by ?? null})
         and (${filter.kind ?? null}::text is null or s.kind::text = ${filter.kind ?? null})
         and (${filter.state ?? null}::text is null or s.state = ${filter.state ?? null})
-        and (${filter.text ?? null}::text is null or to_tsvector('english', s.body) @@ websearch_to_tsquery('english', ${filter.text ?? ''}))
+        and (${filter.text ?? null}::text is null or memory_words(s.body) @@ websearch_to_tsquery('english', ${filter.text ?? ''}))
       order by
         case
           when not ${bare} or s.kind <> 'ask' or s.state = 'done' then 3
@@ -3441,6 +3444,8 @@ export class Client {
           when s.owner is null or s.owner_left then 1
           else 2
         end,
+        ${filter.rank ?? null}::text is not null and memory_words(s.body) @@ websearch_to_tsquery('english', ${filter.rank ?? ''}) desc,
+        ts_rank_cd(memory_words(s.body), websearch_to_tsquery('english', ${filter.text ?? ''})) desc,
         s.created_at desc, s.id desc
       limit ${Client.memoryRows}
     `;
@@ -3676,7 +3681,7 @@ export class Client {
     const held = new Map<number, string[]>();
     if (words.length && ids.length) {
       const rows = await sql<{ held: string[]; id: string }[]>`
-        select m.id, array(select w from unnest(${words}::text[]) as w where to_tsvector('english', m.body) @@ plainto_tsquery('english', w) order by w) as held
+        select m.id, array(select w from unnest(${words}::text[]) as w where memory_words(m.body) @@ plainto_tsquery('english', w) order by w) as held
         from memory m where m.team_id = ${this.teamId} and m.id = any(${ids}::bigint[])
       `;
       rows.forEach((row) => held.set(Number(row.id), row.held));

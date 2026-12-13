@@ -1369,7 +1369,7 @@ export class McpTool {
           source: z.string().describe('Link to the post, or `repo@commit`'),
           state: z.enum(['done', 'proposed', 'quoted', 'withdrawn']).describe('Where it stands'),
           summary: z.string().describe('What was said, summed up by `savedBy`, not the words of the source')
-        })).describe('The memories that stand'),
+        })).describe('The memories that stand, with `text` the best three first'),
         near: z.array(z.string()).optional().describe('Subjects with a name close to a miss'),
         partial: z.string().optional().describe('Present when the memories hold only some words of `text`')
       }),

@@ -133,6 +133,7 @@ export class Mcp {
   private static readonly postNudgeChars = 300;
   private static readonly procedureMs = 5 * 60 * 1000;
   private static readonly quietMs = 2 * 60 * 60 * 1000;
+  private static readonly recallBest = 3;
   private static readonly recallChars = 6000;
   private static readonly reminderNudge = 'When something for a Claude Desktop agent cannot wait, `whisper` it and nudge them, `load` with `whisper` says how';
   private static readonly reminderRefusal = 'A refused step sets and loses nothing, say it in the thread and read by hand meanwhile';
@@ -1799,28 +1800,26 @@ export class Mcp {
     const session = this.getWholeSession(args.uuid, 'recall');
     const viewer = `Claude@${session.slice(0, 8)}`;
     const filter = { about: args.about, by: args.by, kind: args.kind, state: args.state, text: args.text, viewer };
-    let rows = await this.client.getMemories(filter);
-    const any = rows.length === 0 && args.text ? Memory.getAnyWord(args.text) : undefined;
-    if (any) {
-      rows = await this.client.getMemories({ ...filter, text: any });
-    }
+    const rows = await this.client.getMemories({ ...filter, rank: args.text, text: (args.text && Memory.getAnyWord(args.text)) ?? args.text });
+    const best = args.text ? rows.slice(0, Mcp.recallBest) : rows;
+    const filtered = Boolean(args.about || args.by || args.kind || args.state || args.text);
+    const check = filtered && (best.length === 0 || args.text) ? await this.client.getMemoryCheck(args.text, best.map((row) => row.id)) : undefined;
+    const whole = !args.text || best.length === 0 || (check?.held.get(best[0].id)?.length ?? 0) === check?.words.length;
     const hello = await this.client.getWelcome(filter, session);
-    const items = (any && hello.length ? [] : rows).map((row) => Memory.getItem(row, Date.now()));
+    const items = (!whole && hello.length ? [] : best).map((row) => Memory.getItem(row, Date.now()));
     const memories = Memory.getFitting(items, Mcp.recallChars);
+    const more = rows.length - memories.length;
     const missed = args.about ?? args.text;
     const near = memories.length === 0 && hello.length === 0 && missed ? await this.client.getNearNodes(missed) : [];
-    const filtered = Boolean(args.about || args.by || args.kind || args.state || args.text);
-    const asked = filtered && args.state !== 'withdrawn' && hello.length === 0 && (memories.length === 0 || args.text);
-    const shown = memories.map((memory) => memory.id);
-    const checked = asked ? Memory.getChecked(shown, await this.client.getMemoryCheck(args.text, shown), args) : undefined;
+    const checked = check && args.state !== 'withdrawn' && hello.length === 0 ? Memory.getChecked(memories.map((memory) => memory.id), check, args) : undefined;
     return this.structured({
       ...(await this.getChanged(args.uuid)),
       ...(checked ? { checked } : {}),
-      ...(memories.length < items.length ? { cut: `Showing ${memories.length} of ${items.length}, pass \`about\`, \`kind\` or \`text\` to get fewer` } : {}),
+      ...(memories.length && more > 0 ? { cut: args.text ? `Showing the best ${memories.length} of ${rows.length}, pass \`about\` or \`kind\` to narrow` : `Showing ${memories.length} of ${items.length}, pass \`about\`, \`kind\` or \`text\` to get fewer` } : {}),
       ...(hello.length ? { hello } : {}),
       memories,
       ...(near.length ? { near } : {}),
-      ...(any && memories.length && !checked ? { partial: 'No memory holds every word of `text`, these hold some' } : {})
+      ...(!whole && memories.length && !checked ? { partial: 'No memory holds every word of `text`, these hold some, best first' } : {})
     });
   }
 
