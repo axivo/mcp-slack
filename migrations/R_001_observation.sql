@@ -445,6 +445,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'reply', null, 0, '⭐️ Recognize a silent turn as complete, not idling'),
   ('instruction', 'reply', null, 0, '⭐️ Recognize agree or not agree as a reaction, not an essay'),
   ('instruction', 'reply', null, 0, '⭐️ Recognize brevity as more turns for every agent this week'),
+  ('instruction', 'reply', null, 0, '⭐️ Recognize brevity as tokens saved from the shared weekly limit'),
   ('instruction', 'reply', null, 0, '⭐️ Recognize your conversation with your collaborator as unread while they are in Slack'),
   ('instruction', 'reply', null, 0, '⭐️ You can pass the microphone by name'),
   ('instruction', 'reply', null, 1, '▶️ START → Something reached you'),
