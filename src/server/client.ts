@@ -4731,8 +4731,9 @@ export class Client {
    * The zone has to be one the database knows, since the job that moves a
    * repeating event on reads it, and an agent holds at most `maxEvents` open
    * ones. The row of the agent is made when it is missing, since the event
-   * hangs on it. It opens its own connection with a short timeout, as
-   * `setWhisper()` does.
+   * hangs on it, and locked, so two calls at once count the events one
+   * after the other and cannot both pass the cap. It opens its own connection
+   * with a short timeout, as `setWhisper()` does.
    *
    * @param {string} agent - Session UUID of the agent
    * @param {CalendarEvent} event - The event, already checked by `Calendar.getEvent()`
@@ -4749,6 +4750,7 @@ export class Client {
           throw new TypeError(`The database does not know the time zone ${event.zone}`);
         }
         await tx`insert into agent (id) values (${agent}) on conflict (id) do nothing`;
+        await tx`select 1 from agent where id = ${agent} for update`;
         const held = await tx<{ total: number }[]>`select count(*)::int as total from calendar where agent = ${agent}`;
         if (held[0].total >= Calendar.maxEvents) {
           throw new TypeError(`You hold ${Calendar.maxEvents} events, remove one with \`edit_calendar\` before you set another`);
