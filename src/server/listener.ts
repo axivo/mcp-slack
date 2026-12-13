@@ -259,7 +259,7 @@ export class Listener {
           }
           failed++;
           console.error(`Listener catch-up skipped ${key}:`, message);
-          this.relay?.scanned(channel, threadTs).catch(() => undefined);
+          this.relay?.scanned(channel, threadTs).catch((error) => console.error(`Listener scan place of ${key} not saved:`, error instanceof Error ? error.message : error));
           continue;
         }
         if (this.stopped || !this.owner) {
@@ -289,7 +289,7 @@ export class Listener {
           }
         }
         const place = more && threadTs ? newest : start;
-        this.relay?.scanned(channel, threadTs, place).catch(() => undefined);
+        this.relay?.scanned(channel, threadTs, place).catch((error) => console.error(`Listener scan place of ${key} not saved:`, error instanceof Error ? error.message : error));
       }
       if (targets.length > 0 && failed >= targets.length) {
         throw new Error('every thread failed');
@@ -488,7 +488,10 @@ export class Listener {
    * @returns {Promise<void>}
    */
   private async loadBotId(): Promise<void> {
-    this.botId ??= await this.getBotId?.().catch(() => undefined);
+    this.botId ??= await this.getBotId?.().catch((error) => {
+      console.error('Listener bot id not read, a mention of the bot reads as an ordinary post:', error instanceof Error ? error.message : error);
+      return undefined;
+    });
   }
 
   /**
