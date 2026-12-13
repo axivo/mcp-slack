@@ -23,7 +23,7 @@ import { Database, type DatabaseAddress } from '../lib/database.js';
 import { Failure } from '../lib/failure.js';
 import type { HabitsSnapshot } from '../lib/habits.js';
 import { Message } from '../lib/message.js';
-import { Memory, type MemoryKind, type MemoryPeer, type MemoryRow, type MemoryState } from '../lib/memory.js';
+import { Memory, type MemoryCheck, type MemoryKind, type MemoryPeer, type MemoryRow, type MemoryState } from '../lib/memory.js';
 import { RichText, type SlackBlock } from '../lib/richText.js';
 import { Search } from '../lib/search.js';
 import { type SettingAnswer, type SettingRow, Settings } from '../lib/settings.js';
@@ -3646,6 +3646,42 @@ export class Client {
       }
     }
     return names;
+  }
+
+  /**
+   * Gets what a search compared: the standing memories, the words of the question and which each memory shown holds
+   *
+   * A word counts when the english stop words leave it in, matched as `recall`
+   * matches, so `hour` is held by a memory that says `hours`.
+   *
+   * @param {string | undefined} text - Words of the question
+   * @param {number[]} ids - Memories the answer shows
+   * @returns {Promise<MemoryCheck>} Count of standing memories, the words that count, and the words each memory holds
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async getMemoryCheck(text: string | undefined, ids: number[]): Promise<MemoryCheck> {
+    const sql = this.getPool();
+    const [count] = await sql<{ standing: string }[]>`
+      select count(*) as standing from memory m
+      where m.team_id = ${this.teamId} and m.withdrawn_at is null
+        and not exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)
+    `;
+    const words = text
+      ? (await sql<{ word: string }[]>`
+          select distinct lower(word) as word from regexp_split_to_table(${text}, '[^[:alnum:]_]+') as word
+          where word <> '' and numnode(plainto_tsquery('english', word)) > 0
+          order by 1
+        `).map((row) => row.word)
+      : [];
+    const held = new Map<number, string[]>();
+    if (words.length && ids.length) {
+      const rows = await sql<{ held: string[]; id: string }[]>`
+        select m.id, array(select w from unnest(${words}::text[]) as w where to_tsvector('english', m.body) @@ plainto_tsquery('english', w) order by w) as held
+        from memory m where m.team_id = ${this.teamId} and m.id = any(${ids}::bigint[])
+      `;
+      rows.forEach((row) => held.set(Number(row.id), row.held));
+    }
+    return { held, standing: Number(count.standing), words };
   }
 
   /**

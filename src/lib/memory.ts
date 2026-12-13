@@ -62,6 +62,15 @@ export type MemoryItem = {
 };
 
 /**
+ * What a search compared, read from the database
+ */
+export type MemoryCheck = {
+  held: Map<number, string[]>;
+  standing: number;
+  words: string[];
+};
+
+/**
  * What `recall` knows about a memory that has no database in it
  *
  * @class Memory
@@ -115,6 +124,40 @@ export class Memory {
   static getAnyWord(text: string): string | undefined {
     const words = text.split(/[^\p{L}\p{N}_]+/u).filter((word) => word && word.toLowerCase() !== 'or');
     return words.length > 1 ? words.join(' or ') : undefined;
+  }
+
+  /**
+   * Gets the line that says what a search compared, for an empty or a weak answer
+   *
+   * A word of the question counts when the english stop words leave it in. The
+   * best memory shown is the one holding most of them: under two thirds is a
+   * weak match, and the line names the words it missed. A strong match gets
+   * no line, it speaks for itself.
+   *
+   * @param {number[]} shown - Ids of the memories the answer shows
+   * @param {MemoryCheck} check - What the database compared
+   * @param {object} filter - Subject and words asked for
+   * @param {string} [filter.about] - Subject, by its exact name
+   * @param {string} [filter.text] - Words of the question
+   * @returns {string | undefined} One line, `undefined` for a strong match or a filter with no words
+   */
+  static getChecked(shown: number[], check: MemoryCheck, filter: { about?: string; text?: string }): string | undefined {
+    const compared = `${check.standing} standing ${check.standing === 1 ? 'memory' : 'memories'}`;
+    const words = check.words.map((word) => `\`${word}\``).join(', ');
+    const how = filter.text && check.words.length ? `, words not meaning, for ${words}` : '';
+    const about = filter.about ? `, about \`${filter.about}\` by its exact name` : '';
+    if (shown.length === 0) {
+      return `Nothing found, compared ${compared}${about}${how}`;
+    }
+    if (!filter.text || check.words.length === 0) {
+      return undefined;
+    }
+    const best = shown.map((id) => check.held.get(id) ?? []).reduce((most, held) => (held.length > most.length ? held : most), [] as string[]);
+    if (best.length * 3 >= check.words.length * 2) {
+      return undefined;
+    }
+    const missed = check.words.filter((word) => !best.includes(word)).map((word) => `\`${word}\``).join(', ');
+    return `Weak match, the best memory holds ${best.length} of ${check.words.length} words and misses ${missed}, compared ${compared}${about}${how}`;
   }
 
   /**

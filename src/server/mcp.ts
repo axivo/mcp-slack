@@ -1809,13 +1809,18 @@ export class Mcp {
     const memories = Memory.getFitting(items, Mcp.recallChars);
     const missed = args.about ?? args.text;
     const near = memories.length === 0 && hello.length === 0 && missed ? await this.client.getNearNodes(missed) : [];
+    const filtered = Boolean(args.about || args.by || args.kind || args.state || args.text);
+    const asked = filtered && hello.length === 0 && (memories.length === 0 || args.text);
+    const shown = memories.map((memory) => memory.id);
+    const checked = asked ? Memory.getChecked(shown, await this.client.getMemoryCheck(args.text, shown), args) : undefined;
     return this.structured({
       ...(await this.getChanged(args.uuid)),
+      ...(checked ? { checked } : {}),
       ...(memories.length < items.length ? { cut: `Showing ${memories.length} of ${items.length}, pass \`about\`, \`kind\` or \`text\` to get fewer` } : {}),
       ...(hello.length ? { hello } : {}),
       memories,
       ...(near.length ? { near } : {}),
-      ...(any && memories.length ? { partial: 'No memory holds every word of `text`, these hold some' } : {})
+      ...(any && memories.length && !checked ? { partial: 'No memory holds every word of `text`, these hold some' } : {})
     });
   }
 
