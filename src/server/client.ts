@@ -5007,7 +5007,8 @@ export class Client {
    * Withdraws a memory, by the agent that saved it, or by any once it has left
    *
    * An agent not seen for `memoryOwnerDays` has left, as for the owner of an
-   * ask. The row stays, marked with who withdrew it, and what it had replaced
+   * ask. Only a `Claude@` saver can have left, as the read of an owner has it, so
+   * a memory saved under any other name is withdrawn by that name alone. The row stays, marked with who withdrew it, and what it had replaced
    * stands again. A memory in the middle of a chain stays: withdrawing it would
    * free the one before for a second correction, beside the one after it.
    *
@@ -5023,7 +5024,7 @@ export class Client {
       const done = await sql`
         update memory m set withdrawn_at = now(), withdrawn_by = ${by}, updated_at = now()
         where m.id = ${id} and m.team_id = ${this.teamId} and m.withdrawn_at is null
-          and (m.saved_by = ${by} or not exists (select 1 from agent a where a.short = substr(m.saved_by, 8) and a.seen_at > now() - make_interval(days => ${Client.memoryOwnerDays})))
+          and (m.saved_by = ${by} or (m.saved_by like 'Claude@%' and not exists (select 1 from agent a where a.short = substr(m.saved_by, 8) and a.seen_at > now() - make_interval(days => ${Client.memoryOwnerDays}))))
           and (m.replaces is null or not exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null))
         returning m.id
       `;
