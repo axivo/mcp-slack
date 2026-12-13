@@ -994,8 +994,9 @@ export class Inbox {
     const look = () => {
       if (!this.listening) {
         this.listening = true;
-        this.store.listen(() => this.wake()).catch(() => {
+        this.store.listen(() => this.wake()).catch((error) => {
           this.listening = false;
+          console.error('Push not listening, news waits for the scan of each minute:', error instanceof Error ? error.message : error);
         });
       }
       this.wake();
