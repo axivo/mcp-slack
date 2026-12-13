@@ -119,3 +119,15 @@ test('a search carried on with its cursor never skips a match, in one channel or
   assert.equal(across.size, 85, 'every match of both channels comes back');
   mock.restoreAll();
 });
+
+test('a configured channel that cannot be read names its id', async () => {
+  mock.method(globalThis, 'fetch', async (url: string | URL) => {
+    const channel = new URL(String(url)).searchParams.get('channel');
+    const body = channel === 'C2' ? { error: 'channel_not_found', ok: false } : { channel: { id: channel, is_archived: false, name: 'general' }, ok: true };
+    return new Response(JSON.stringify(body));
+  });
+  mock.method(Client.prototype as unknown as Record<'checkSettings', () => unknown>, 'checkSettings', async () => undefined);
+  const client = new Client('xoxb-test', 'T1', {} as never, undefined, 'C1, C2');
+  await assert.rejects(client.getChannels({ limit: 10 }), (error: Error & { code?: string }) => error.message.startsWith("Channel 'C2' of SLACK_CHANNEL_IDS not read") && error.code === 'channel_not_found');
+  mock.restoreAll();
+});
