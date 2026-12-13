@@ -82,6 +82,25 @@ describe('Memory', () => {
     assert.equal(Memory.getChecked([2], check, { about: 'prune job' }), undefined);
   });
 
+  test('says what hello stands in for, never nothing found', () => {
+    const check = { held: new Map([[2, ['delet']], [3, ['hour', 'post', 'prune']], [4, ['hour']]]), standing: 10, words: ['delet', 'hour', 'post', 'prune'] };
+    assert.equal(Memory.getChecked([], check, { text: 'x' }, [2, 4]), 'Weak match, `hello` stands in for 2 of them: the best memory holds 1 of 4 words and misses `hour`, `post`, `prune`, compared 10 standing memories, words not meaning, for `delet`, `hour`, `post`, `prune`');
+    assert.equal(Memory.getChecked([], check, { text: 'x' }, [2]), 'Weak match, `hello` stands in for it: the best memory holds 1 of 4 words and misses `hour`, `post`, `prune`, compared 10 standing memories, words not meaning, for `delet`, `hour`, `post`, `prune`');
+    assert.equal(Memory.getChecked([], { ...check, held: new Map() }, { text: 'x' }, []), 'Nothing found among memories, `hello` holds the shipped ones that fit, compared 10 standing memories, words not meaning, for `delet`, `hour`, `post`, `prune`');
+    assert.equal(Memory.getChecked([2, 3], check, { text: 'x' }, []), undefined);
+  });
+
+  test('tells a weak best match from a strong one', () => {
+    const check = { held: new Map([[2, ['delet']], [3, ['hour', 'post', 'prune', 'zebra']]]), standing: 10, words: ['delet', 'hour', 'post', 'prune', 'zebra'] };
+    assert.equal(Memory.isWeak([2], check), true);
+    assert.equal(Memory.isWeak([2, 3], check), false);
+    assert.equal(Memory.isWeak([], check), false);
+    assert.equal(Memory.isWeak([2], { ...check, words: [] }), false);
+    assert.deepEqual(Memory.getBestHeld([2, 3], check), ['hour', 'post', 'prune', 'zebra']);
+    assert.equal(Memory.isWeak([2], { ...check, words: ['delet', 'hour', 'post'] }), true);
+    assert.equal(Memory.isWeak([3], { ...check, words: ['hour', 'post', 'prune', 'w', 'x', 'y', 'z'] }), true);
+  });
+
   test('keeps the first memories that fit, one at least', () => {
     const items = [1, 2, 3].map((id) => Memory.getItem({ ...row, id }, Date.now()));
     const size = JSON.stringify(items[0]).length;

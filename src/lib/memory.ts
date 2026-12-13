@@ -143,32 +143,46 @@ export class Memory {
    * A word of the question counts when the english stop words leave it in. The
    * best memory shown is the one holding most of them: under two thirds is a
    * weak match, and the line names the words it missed. A strong match gets
-   * no line, it speaks for itself.
+   * no line, it speaks for itself. When shipped memories answer in `hello`,
+   * the line says so: an empty answer reads as nothing found among the
+   * memories of the room, and weak matches left out for `hello` are named as
+   * stood in for, never as nothing found.
    *
    * @param {number[]} shown - Ids of the memories the answer shows
    * @param {MemoryCheck} check - What the database compared
    * @param {object} filter - Subject and words asked for
    * @param {string} [filter.about] - Subject, by its exact name
    * @param {string} [filter.text] - Words of the question
+   * @param {number[]} [welcome] - Ids of the weak matches `hello` stands in for, empty when it hides none, absent with no `hello`
    * @returns {string | undefined} One line, `undefined` for a strong match or a filter with no words
    */
-  static getChecked(shown: number[], check: MemoryCheck, filter: { about?: string; text?: string }): string | undefined {
+  static getChecked(shown: number[], check: MemoryCheck, filter: { about?: string; text?: string }, welcome?: number[]): string | undefined {
     const compared = `${check.standing} standing ${check.standing === 1 ? 'memory' : 'memories'}`;
     const words = check.words.map((word) => `\`${word}\``).join(', ');
     const how = filter.text && check.words.length ? `, words not meaning, for ${words}` : '';
     const about = filter.about ? `, about \`${filter.about}\` by its exact name` : '';
-    if (shown.length === 0) {
-      return `Nothing found, compared ${compared}${about}${how}`;
+    const ids = welcome?.length ? welcome : shown;
+    if (ids.length === 0) {
+      return welcome ? `Nothing found among memories, \`hello\` holds the shipped ones that fit, compared ${compared}${about}${how}` : `Nothing found, compared ${compared}${about}${how}`;
     }
-    if (!filter.text || check.words.length === 0) {
+    if (!filter.text || check.words.length === 0 || !Memory.isWeak(ids, check)) {
       return undefined;
     }
-    const best = shown.map((id) => check.held.get(id) ?? []).reduce((most, held) => (held.length > most.length ? held : most), [] as string[]);
-    if (best.length * 3 >= check.words.length * 2) {
-      return undefined;
-    }
+    const best = Memory.getBestHeld(ids, check);
     const missed = check.words.filter((word) => !best.includes(word)).map((word) => `\`${word}\``).join(', ');
-    return `Weak match, the best memory holds ${best.length} of ${check.words.length} words and misses ${missed}, compared ${compared}${about}${how}`;
+    const lead = welcome?.length ? `Weak match, \`hello\` stands in for ${welcome.length === 1 ? 'it' : `${welcome.length} of them`}:` : 'Weak match,';
+    return `${lead} the best memory holds ${best.length} of ${check.words.length} words and misses ${missed}, compared ${compared}${about}${how}`;
+  }
+
+  /**
+   * Gets the words of the question that the best of some memories holds
+   *
+   * @param {number[]} ids - Ids of the memories
+   * @param {MemoryCheck} check - What the database compared
+   * @returns {string[]} Words held by the memory holding most, the first of a tie
+   */
+  static getBestHeld(ids: number[], check: MemoryCheck): string[] {
+    return ids.map((id) => check.held.get(id) ?? []).reduce((most, held) => (held.length > most.length ? held : most), [] as string[]);
   }
 
   /**
@@ -184,6 +198,20 @@ export class Memory {
     const free = open.filter((row) => !row.owner || row.ownerLeft).length;
     const parts = [...(mine ? [`${mine} yours`] : []), ...(free ? [`${free} nobody's`] : [])];
     return parts.length ? `Open asks: ${parts.join(', ')}, \`recall\` shows them` : undefined;
+  }
+
+  /**
+   * Tells whether the best of some memories is a weak match for a question
+   *
+   * Weak is holding fewer than two thirds of the words of the question that
+   * the english stop words leave in. No memory, or no such word, is not weak.
+   *
+   * @param {number[]} ids - Ids of the memories
+   * @param {MemoryCheck} check - What the database compared
+   * @returns {boolean} `true` when the best of them holds under two thirds
+   */
+  static isWeak(ids: number[], check: MemoryCheck): boolean {
+    return ids.length > 0 && check.words.length > 0 && Memory.getBestHeld(ids, check).length * 3 < check.words.length * 2;
   }
 
   /**

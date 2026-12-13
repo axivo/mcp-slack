@@ -1806,12 +1806,14 @@ export class Mcp {
     const check = filtered && args.state !== 'withdrawn' && (best.length === 0 || args.text) ? await this.client.getMemoryCheck(args.text, best.map((row) => row.id)) : undefined;
     const whole = !args.text || best.length === 0 || (check?.held.get(best[0].id)?.length ?? 0) === check?.words.length;
     const hello = await this.client.getWelcome(filter, session);
-    const items = (!whole && hello.length ? [] : best).map((row) => Memory.getItem(row, Date.now()));
+    const ids = best.map((row) => row.id);
+    const hidden = hello.length && check && Memory.isWeak(ids, check) ? ids : [];
+    const items = (hidden.length ? [] : best).map((row) => Memory.getItem(row, Date.now()));
     const memories = Memory.getFitting(items, Mcp.recallChars);
     const more = rows.length - memories.length;
     const missed = args.about ?? args.text;
     const near = memories.length === 0 && hello.length === 0 && missed ? await this.client.getNearNodes(missed) : [];
-    const checked = check && args.state !== 'withdrawn' && hello.length === 0 ? Memory.getChecked(memories.map((memory) => memory.id), check, args) : undefined;
+    const checked = check && args.state !== 'withdrawn' ? Memory.getChecked(memories.map((memory) => memory.id), check, args, hello.length ? hidden : undefined) : undefined;
     return this.structured({
       ...(await this.getChanged(args.uuid)),
       ...(checked ? { checked } : {}),

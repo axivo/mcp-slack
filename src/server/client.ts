@@ -3381,7 +3381,7 @@ export class Client {
    * out too, by the same rule for a quoted one. With no filter
    * the open asks come first, those of the viewer, then those nobody has,
    * then the others, and after them what is quoted and the dead ends, the
-   * newest first. With `rank`, the memories that hold every word of it come
+   * newest first. A withdrawn memory comes after every standing one. With `rank`, the memories that hold every word of it come
    * first, then by how many words of `text` they hold and how close together,
    * then the newest. An
    * owner agent not seen for `memoryOwnerDays` has left.
@@ -3444,6 +3444,7 @@ export class Client {
           when s.owner is null or s.owner_left then 1
           else 2
         end,
+        s.state = 'withdrawn',
         ${filter.rank ?? null}::text is not null and memory_words(s.body) @@ websearch_to_tsquery('english', ${filter.rank ?? ''}) desc,
         ts_rank_cd(memory_words(s.body), websearch_to_tsquery('english', ${filter.text ?? ''})) desc,
         s.created_at desc, s.id desc
