@@ -360,7 +360,19 @@ create index idx_memory_recent on memory (team_id, created_at desc);
 
 create unique index idx_memory_replaces on memory (replaces) where replaces is not null and withdrawn_at is null;
 
-create index idx_memory_text on memory using gin (to_tsvector('english', body));
+-- The words of a memory, once as written and once with code names split at
+-- capitals, dots and underscores, so `checkRateLimit` also reads as check rate
+-- limit and `rate_limit.ts` as rate limit ts. `recall` asks through it, so the
+-- index serves both ways of asking.
+create function memory_words(body text) returns tsvector
+language sql
+immutable
+parallel safe
+as $$
+  select to_tsvector('english', body || ' ' || regexp_replace(regexp_replace(body, '([[:lower:][:digit:]])([[:upper:]])', '\1 \2', 'g'), '[_.]+', ' ', 'g'))
+$$;
+
+create index idx_memory_text on memory using gin (memory_words(body));
 
 create table memory_node (
   memory  bigint not null references memory (id),
