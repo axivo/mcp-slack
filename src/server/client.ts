@@ -4504,7 +4504,7 @@ export class Client {
    *
    * With no filter only the greeting comes, to an agent known for less than
    * `newcomerDays`, with `about` those of that
-   * subject, with `text` the three closest ones that hold any of its words,
+   * subject, with `text` the three closest ones that hold two thirds of its words,
    * those whose subjects hold one before those that only say it.
    * They have no kind, state or author, so a filter on one of those finds none.
    *
@@ -4526,6 +4526,10 @@ export class Client {
       where (not ${greeting} or (name = 'welcome' and not exists (select 1 from agent a where a.id = ${session} and a.created_at < now() - make_interval(days => ${Client.newcomerDays}))))
         and (${about}::text is null or lower(${about}) = any(about))
         and (${words}::text is null or to_tsvector('english', body || ' ' || array_to_string(about, ' ')) @@ websearch_to_tsquery('english', ${words ?? ''}))
+        and (${words}::text is null or (
+          select count(*) filter (where to_tsvector('english', body || ' ' || array_to_string(about, ' ')) @@ plainto_tsquery('english', word)) * 3 >= count(*) * 2
+          from (select distinct lower(word) as word from regexp_split_to_table(${filter.text ?? ''}, '[^[:alnum:]_]+') as word where word <> '' and numnode(plainto_tsquery('english', word)) > 0) asked
+        ))
       order by named desc, ts_rank(to_tsvector('english', array_to_string(about, ' ')), websearch_to_tsquery('english', ${words ?? ''})) desc, name
       limit 3
     `;
