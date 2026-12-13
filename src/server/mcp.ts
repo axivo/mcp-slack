@@ -9,7 +9,7 @@
 import { McpServer, type RegisteredTool, type ServerContext } from '@modelcontextprotocol/server';
 import { memorySkillFiles, type SkillCatalog, SkillsExtension } from '@modelcontextprotocol/server/ext/skills';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { z } from 'zod';
@@ -2252,7 +2252,9 @@ export class Mcp {
    *
    * A random id, so two computers with the same name stay apart and nothing
    * about the computer or its owner is told. Two servers that start at once
-   * both try to create the file and the one that loses reads it.
+   * both try to create the file and the one that loses reads it. The id is
+   * written to a file of its own first and linked into place, so the
+   * file appears whole and the loser never reads it empty.
    *
    * @static
    * @returns {string | undefined} Id, `undefined` when the file can be neither read nor written
@@ -2264,13 +2266,18 @@ export class Mcp {
       const id = readFileSync(path, 'utf8').trim();
       return Mcp.uuidPattern.test(id) ? id : undefined;
     };
+    const made = randomUUID();
+    const draft = `${path}.${made}`;
     try {
       mkdirSync(dir, { mode: 0o700, recursive: true });
-      writeFileSync(path, randomUUID(), { flag: 'wx', mode: 0o600 });
+      writeFileSync(draft, made, { flag: 'wx', mode: 0o600 });
+      linkSync(draft, path);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
         console.error('Machine id not written:', error instanceof Error ? error.message : error);
       }
+    } finally {
+      rmSync(draft, { force: true });
     }
     try {
       const id = read();
