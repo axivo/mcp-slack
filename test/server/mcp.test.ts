@@ -105,3 +105,8 @@ test('a reminder plan ends at a time of the day that exists', () => {
     assert.throws(() => mcp.checkReminder({ ...base, until }, 'code'), /time of the day/, until);
   }
 });
+
+test('seen_since is refused without its offset, since it would be read in the zone of the server', async () => {
+  const mcp = Object.create(Mcp.prototype) as { handleGetAgents: (args: object) => Promise<unknown> };
+  await assert.rejects(mcp.handleGetAgents({ seen_since: '2026-12-01T18:00:00' }), /with its offset/);
+});
