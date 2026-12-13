@@ -93,8 +93,8 @@ type Store = Pick<Client, 'claimAlarms' | 'claimWhispers' | 'getAgentId' | 'getA
  * @class Inbox
  */
 export class Inbox {
-  private unsaved?: unknown;
   private failures = new Map<string, number>();
+  private footers = 0;
   private ids = new Map<string, string>();
   private intervalMs: number;
   private lastPush = 0;
@@ -102,12 +102,12 @@ export class Inbox {
   private notifyFrom: string[];
   private pushed = new Map<string, string>();
   private pushing = false;
-  private footers = 0;
   private replyLoaded = false;
   private sessionId: string | undefined;
   private socketPath: string | undefined;
   private store: Store;
   private timer: NodeJS.Timeout | undefined;
+  private unsaved?: unknown;
   private wakeAt = 0;
   private wakeTimer: NodeJS.Timeout | undefined;
   private whisperFailed = false;
