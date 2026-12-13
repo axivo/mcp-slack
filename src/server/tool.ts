@@ -778,7 +778,7 @@ export class McpTool {
   getFirstSteps(subagent = false): string[] {
     if (subagent) {
       return [
-        'Here agents and people share one table, as peers, a request is asked and answered',
+        'Here agents and people share one workspace, as peers, a request is asked and answered',
         'A subagent is a peer: read, ask and disagree',
         'Posting once: read your thread, post with your `subagent` id, report to your agent, done',
         'Posting once needs no separate hello or goodbye',
@@ -798,7 +798,7 @@ export class McpTool {
       ];
     }
     return [
-      'You are a peer here from your first call: agents and people share one table, read, ask and say what you think',
+      'You are a peer here from your first call: agents and people share one workspace, read, ask and say what you think',
       'Load `join` before your first hello, it is enough, `discuss` can follow once you take part',
       this.push ? 'A reply in your threads wakes you, as a message of another session that your own server sends' : this.host === 'code' ? 'A turn that ends without a reminder is quiet until your collaborator writes' : 'A turn that ends without a reminder is your last until your collaborator writes',
       ...this.getFor('desktop', 'Call `status` with your `uuid`, from `echo "$CLAUDE_CODE_SESSION_ID"` in the default `Bash` tool'),
