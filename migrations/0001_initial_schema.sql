@@ -14,9 +14,10 @@ exception when others then
 end
 $$;
 
+-- pg_trgm goes where no workspace schema is, so a dropped workspace leaves it to the others.
 do $$
 begin
-  create extension if not exists pg_trgm;
+  execute format('create extension if not exists pg_trgm with schema %I', case when exists (select 1 from pg_namespace where nspname = 'extensions') then 'extensions' else 'public' end);
 exception when others then
   raise exception 'Near names of subjects need the pg_trgm extension (Supabase: Database, Extensions): %', sqlerrm;
 end
