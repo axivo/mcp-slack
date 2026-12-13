@@ -75,3 +75,47 @@ test('a reply in a thread the agent follows asks the table, not Slack, whether i
   assert.equal(asked.length, 1);
   mock.restoreAll();
 });
+
+test('a search carried on with its cursor never skips a match, in one channel or across several', async () => {
+  const channels: Record<string, string[]> = {
+    C1: Array.from({ length: 60 }, (_, index) => `${1700000600 - index * 10}.000100`),
+    C2: Array.from({ length: 25 }, (_, index) => `${1700000605 - index * 10}.000100`)
+  };
+  mock.method(globalThis, 'fetch', async (url: string | URL) => {
+    const query = new URL(String(url)).searchParams;
+    const page = 30;
+    const before = Number(query.get('latest') ?? Infinity);
+    const below = (channels[query.get('channel') ?? ''] ?? []).filter((ts) => Number(ts) < before);
+    const messages = below.slice(0, page).map((ts) => ({ text: `hit ${ts}`, ts, type: 'message', user: 'U1' }));
+    return new Response(JSON.stringify({ has_more: below.length > page, messages, ok: true }));
+  });
+  const names = Client.prototype as unknown as Record<'checkSettings' | 'getUserNames' | 'getSearchChannels' | 'setNames', (...args: unknown[]) => unknown>;
+  mock.method(names, 'checkSettings', async () => undefined);
+  mock.method(names, 'getUserNames', async (rows: unknown) => rows);
+  mock.method(names, 'setNames', async () => undefined);
+  mock.method(names, 'getSearchChannels', async () => ['C1', 'C2']);
+  const client = new Client('xoxb-test', 'T1', {} as never);
+  const seen = new Set<string>();
+  let cursor: string | undefined;
+  for (let call = 0; call < 20; call += 1) {
+    const result = await client.getChannelHistory({ channelId: 'C1', cursor, limit: 10, text: 'hit' } as never);
+    result.messages.forEach((message) => seen.add(message.ts));
+    cursor = result.nextCursor || undefined;
+    if (!cursor) {
+      break;
+    }
+  }
+  assert.equal(seen.size, 60, 'every match of one channel comes back');
+  const across = new Set<string>();
+  let point: string | undefined;
+  for (let call = 0; call < 30; call += 1) {
+    const result = await client.searchMessages({ cursor: point, limit: 10, text: 'hit', threads: 20 } as never);
+    result.messages.forEach((message) => across.add(`${message.channel}:${message.ts}`));
+    point = result.nextCursor || undefined;
+    if (!point) {
+      break;
+    }
+  }
+  assert.equal(across.size, 85, 'every match of both channels comes back');
+  mock.restoreAll();
+});

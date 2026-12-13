@@ -1339,8 +1339,10 @@ export class Client {
     });
     found.push(...replies);
     const unique = [...new Map(found.map((message) => [message.ts, message])).values()].sort((a, b) => Number(b.ts) - Number(a.ts));
-    const matched = await this.getUserNames(unique.slice(0, options.limit), signal);
-    const nextCursor = cut || (more && rows.length > 0 ? rows[rows.length - 1].ts : '');
+    const kept = unique.slice(0, options.limit);
+    const matched = await this.getUserNames(kept, signal);
+    const oldest = unique.length > kept.length ? kept[kept.length - 1]?.ts ?? '' : '';
+    const nextCursor = oldest && (!cut || Number(oldest) > Number(cut)) ? oldest : cut || (more && rows.length > 0 ? rows[rows.length - 1].ts : '');
     return {
       channel: options.channelId,
       count: matched.length,
@@ -3026,7 +3028,9 @@ export class Client {
    * can return a reply twice and never skips one. A search that reaches
    * the rate limit while it opens threads returns what it found, and its
    * cursor is the last opener the walk read, so nothing found is thrown
-   * away and the next call carries on from there. A search takes a text, a
+   * away and the next call carries on from there. When more matched than
+   * `limit`, the cursor is the oldest match returned, so the rest come in the
+   * next call. A search takes a text, a
    * sender, or both: with a sender alone every post of theirs is found.
    *
    * @param {HistoryOptions} options - Channel, number of messages, and the timestamps to read after and before
@@ -4525,7 +4529,9 @@ export class Client {
    * of the workspace costs about what a search of one channel does. The matches
    * come back together, newest first, each with its `channel`. A channel
    * with more to search is named in `nextCursor` with the timestamp to
-   * carry on before, and a call with that cursor searches only those.
+   * carry on before, and a call with that cursor searches only those. A
+   * channel whose matches were cut to `limit` carries on from its oldest
+   * match returned, so none is skipped.
    *
    * @param {SearchOptions} options - Words to find, and the limits of the search
    * @param {AbortSignal} [signal] - Cancellation signal
@@ -4568,7 +4574,18 @@ export class Client {
         latestTs = result.latestTs;
       }
     }
-    const messages = found.sort((a, b) => Number(b.ts) - Number(a.ts)).slice(0, options.limit);
+    const sorted = found.sort((a, b) => Number(b.ts) - Number(a.ts));
+    const messages = sorted.slice(0, options.limit);
+    for (const channelId of new Set(sorted.slice(options.limit).flatMap((message) => (message.channel ? [message.channel] : [])))) {
+      const shown = messages.filter((message) => message.channel === channelId);
+      const point = shown.length > 0 ? shown[shown.length - 1].ts : points.get(channelId) ?? `${Math.floor(Date.now() / 1000) + 1}.000000`;
+      const at = cursors.findIndex((entry) => entry.startsWith(`${channelId}:`));
+      if (at < 0) {
+        cursors.push(`${channelId}:${point}`);
+      } else if (Number(point) > Number(cursors[at].slice(channelId.length + 1))) {
+        cursors[at] = `${channelId}:${point}`;
+      }
+    }
     const nextCursor = cursors.join(',');
     return { channels, count: messages.length, hasMore: matches > messages.length || nextCursor !== '', latestTs, matches, messages, nextCursor };
   }
