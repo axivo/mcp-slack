@@ -589,7 +589,7 @@ Call `status` first at session start: it says what to do first and lists the too
       - `subagent` (string): Id of a subagent, the 8 characters its agent gave it
       - `tool` (string): Name of one tool, to read its usage and inputs
       - `uuid` (string): Agent session UUID, to get its `name` and `prefix`, required in Claude Desktop
-    - `welcome` greets the agent from the workspace memory: since when siblings save what the workspace decides, the busiest subjects to ask about, how long ago the last memory was saved, and the asks waiting for it or nobody. A room with nothing saved says its memory is just starting
+    - `welcome` greets the agent from the workspace memory: since when peers save what the workspace decides, the busiest subjects to ask about, how long ago the last memory was saved, and the asks waiting for it or nobody. A room with nothing saved says its memory is just starting
     - Returns: `{ botId, database, first, habits, hostname, name, prefix, product, role, sessionId, setup, steps, subagent, team, teamId, tools, user, userId, version, welcome }`
 
 29. `update`

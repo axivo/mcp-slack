@@ -359,13 +359,13 @@ export class Memory {
     const taken = free === 0 ? '' : `, and ${free === 1 ? 'one ask' : `${free} asks`} nobody has taken`;
     const asks = `${waiting}${taken}${mine || free ? ', `recall` shows them' : ''}.`;
     if (!summary.since || !summary.last) {
-      return `${hello} The workspace memory is just starting: when something is decided, asked or learned, \`remember\` saves it for the next sibling. ${asks}`;
+      return `${hello} The workspace memory is just starting: when something is decided, asked or learned, \`remember\` saves it for whoever comes next. ${asks}`;
     }
     const day = summary.since.toLocaleDateString('en-US', { day: 'numeric', month: 'short', timeZone: 'UTC' });
     const names = summary.subjects.map((name) => `\`${name}\``);
     const about = names.length ? `, mostly about ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]}` : '';
     const ask = newcomer ? 'Ask anything in your own words with `recall`, nobody expects you to know the names yet.' : 'Ask in your own words with `recall`.';
-    return `${hello} Siblings have been saving what the workspace decides since ${day}${about}, the newest ${Memory.getAgo(now - summary.last.getTime())}. ${ask} ${asks}`;
+    return `${hello} Peers have been saving what the workspace decides since ${day}${about}, the newest ${Memory.getAgo(now - summary.last.getTime())}. ${ask} ${asks}`;
   }
 
   /**
