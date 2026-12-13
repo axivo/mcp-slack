@@ -1683,7 +1683,6 @@ export class McpTool {
         ...this.getUuid('Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, e.g. `70fd2cb3-eae0-4b6e-a7d9-b85bef5e7692`')
       }),
       outputSchema: z.object({
-        asks: z.string().optional().describe('Open asks that are yours or nobody\'s, present only when there are any'),
         botId: z.string().optional().describe('Bot id of the token, absent while `setup` is present'),
         database: z.object({
           latestVersion: z.number().describe('Highest schema version bundled with this package'),
@@ -1723,7 +1722,8 @@ export class McpTool {
         })).describe('Every tool by name with one line, `status` first with its usage, one tool in full with `tool`'),
         user: z.string().optional().describe('Bot user name'),
         userId: z.string().optional().describe('Bot user id'),
-        version: z.string().describe('Server version')
+        version: z.string().describe('Server version'),
+        welcome: z.string().optional().describe('The room greeting you: since when it saves what it decides, the subjects to ask about with `recall`, how fresh its memory is, and the asks waiting for you or nobody')
       }),
       annotations: {
         readOnlyHint: true,

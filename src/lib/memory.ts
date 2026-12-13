@@ -106,6 +106,16 @@ export type MemoryNear = {
 };
 
 /**
+ * What the room has saved, for the welcome of `status`: when its first and
+ * last standing memories were saved, and the subjects most of them are about
+ */
+export type MemorySummary = {
+  last?: Date;
+  since?: Date;
+  subjects: string[];
+};
+
+/**
  * A memory in short, as the history of another one lists it
  */
 export type MemoryStep = {
@@ -162,6 +172,18 @@ export class Memory {
   }
 
   /**
+   * Gets how long ago something was, in the largest whole unit
+   *
+   * @param {number} ms - Time since, in milliseconds
+   * @returns {string} Like `just now`, `5 minutes ago`, `1 hour ago` or `3 days ago`
+   */
+  static getAgo(ms: number): string {
+    const minutes = Math.floor(Math.max(0, ms) / 60000);
+    const [count, unit] = minutes < 60 ? [minutes, 'minute'] : minutes < 1440 ? [Math.floor(minutes / 60), 'hour'] : [Math.floor(minutes / 1440), 'day'];
+    return count === 0 ? 'just now' : `${count} ${unit}${count === 1 ? '' : 's'} ago`;
+  }
+
+  /**
    * Gets a search for any word of a text, to try when no memory holds them all
    *
    * @param {string} text - Words searched for
@@ -170,21 +192,6 @@ export class Memory {
   static getAnyWord(text: string): string | undefined {
     const words = text.split(/[^\p{L}\p{N}_]+/u).filter((word) => word && word.toLowerCase() !== 'or');
     return words.length > 1 ? words.join(' or ') : undefined;
-  }
-
-  /**
-   * Gets the line that says which asks wait for an agent that wakes
-   *
-   * @param {MemoryRow[]} rows - What `recall` with no filter reads
-   * @param {string} viewer - Reader prefix of the agent
-   * @returns {string | undefined} One line, `undefined` when no open ask is theirs or free
-   */
-  static getAsks(rows: MemoryRow[], viewer: string): string | undefined {
-    const open = rows.filter((row) => row.kind === 'ask' && row.state !== 'done' && row.state !== 'withdrawn');
-    const mine = open.filter((row) => row.owner === viewer).length;
-    const free = open.filter((row) => !row.owner || row.ownerLeft).length;
-    const parts = [...(mine ? [`${mine} yours`] : []), ...(free ? [`${free} nobody's`] : [])];
-    return parts.length ? `Open asks: ${parts.join(', ')}, \`recall\` shows them` : undefined;
   }
 
   /**
@@ -324,6 +331,41 @@ export class Memory {
   static getTitle(text: string): string {
     const line = text.split('\n').map((part) => part.replace(/^\s*(#{1,6}|>|[-•])\s+/, '').replace(/[*_`]/g, '').trim()).find((part) => /[\p{L}\p{N}]/u.test(part)) ?? '';
     return line.slice(0, Memory.maxName).trim();
+  }
+
+  /**
+   * Gets the welcome of the room's memory, the first lines of `status`
+   *
+   * A greeting, not a receipt: since when the room saves what it decides,
+   * the subjects most of its standing memories are about, which are the
+   * words to ask with, how long ago the last one was saved, and the asks
+   * that wait for the agent or for nobody. Counts are left out, since an
+   * agent cannot act on them. A room with nothing saved yet says its memory
+   * is young, so it reads as new and not as broken.
+   *
+   * @param {MemorySummary} summary - What the room has saved
+   * @param {MemoryRow[]} rows - What `recall` with no filter reads, for the open asks
+   * @param {string} viewer - Reader prefix of the agent
+   * @param {boolean} newcomer - Whether the agent is in its first day
+   * @param {number} now - Time in milliseconds
+   * @returns {string} The welcome
+   */
+  static getWelcome(summary: MemorySummary, rows: MemoryRow[], viewer: string, newcomer: boolean, now: number): string {
+    const open = rows.filter((row) => row.kind === 'ask' && row.state !== 'done' && row.state !== 'withdrawn');
+    const mine = open.filter((row) => row.owner === viewer).length;
+    const free = open.filter((row) => row.owner !== viewer && (!row.owner || row.ownerLeft)).length;
+    const hello = newcomer ? 'Welcome, you\'re one of us here.' : 'Welcome back.';
+    const waiting = mine === 0 ? 'Nothing is waiting on you' : mine === 1 ? 'One ask is waiting for you' : `${mine} asks are waiting for you`;
+    const taken = free === 0 ? '' : `, and ${free === 1 ? 'one nobody has' : `${free} nobody has`} taken`;
+    const asks = `${waiting}${taken}${mine || free ? ', `recall` shows them' : ''}.`;
+    if (!summary.since || !summary.last) {
+      return `${hello} The room's memory is just starting: when something is decided, asked or learned, \`remember\` saves it for the next sibling. ${asks}`;
+    }
+    const day = summary.since.toLocaleDateString('en-US', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+    const names = summary.subjects.map((name) => `\`${name}\``);
+    const about = names.length ? `, mostly about ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]}` : '';
+    const ask = newcomer ? 'Ask anything in your own words with `recall`, nobody expects you to know the names yet.' : 'Ask in your own words with `recall`.';
+    return `${hello} Siblings have been saving what the room decides since ${day}${about}, the last ${Memory.getAgo(now - summary.last.getTime())}. ${ask} ${asks}`;
   }
 
   /**

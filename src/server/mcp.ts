@@ -592,28 +592,6 @@ export class Mcp {
   }
 
   /**
-   * Gets the line of the asks that wait for an agent, for `status`
-   *
-   * Memory that cannot be read gives no line, `status` answers all the same.
-   *
-   * @private
-   * @param {string} [sessionId] - Session UUID of the caller
-   * @returns {Promise<string | undefined>} The line, `undefined` when nothing waits
-   */
-  private async getOpenAsks(sessionId?: string): Promise<string | undefined> {
-    if (!sessionId) {
-      return undefined;
-    }
-    const viewer = `Claude@${sessionId.slice(0, 8)}`;
-    try {
-      return Memory.getAsks(await this.client.getMemories({ viewer }), viewer);
-    } catch (error) {
-      console.error('Open asks not read:', error instanceof Error ? error.message : error);
-      return undefined;
-    }
-  }
-
-  /**
    * Names who a post is from, and what it shows under
    *
    * An agent shows as `Claude@<id>`, a subagent as its role and id, each
@@ -1161,6 +1139,29 @@ export class Mcp {
     const showContext = usage !== undefined && (!last || Math.abs(usage.context - last.context) >= Mcp.usageStep || usage.context >= Mcp.usageAlert);
     this.sentUsage.set(sessionId, { context: showContext && usage ? usage.context : last?.context ?? 0, limit: showLimit ? windows : last?.limit ?? '' });
     return { ...(showContext && usage ? { context: usage.context } : {}), ...(showLimit ? { limit } : {}), ...(showContext && usage ? { tokens: usage.tokens } : {}) };
+  }
+
+  /**
+   * Gets the welcome of the room's memory, for `status`
+   *
+   * Memory that cannot be read gives no welcome, `status` answers all the same.
+   *
+   * @private
+   * @param {string} [sessionId] - Session UUID of the caller
+   * @returns {Promise<string | undefined>} The welcome, `undefined` with no session or no memory to read
+   */
+  private async getWelcome(sessionId?: string): Promise<string | undefined> {
+    if (!sessionId) {
+      return undefined;
+    }
+    const viewer = `Claude@${sessionId.slice(0, 8)}`;
+    try {
+      const [summary, rows, newcomer] = await Promise.all([this.client.getMemorySummary(), this.client.getMemories({ viewer }), this.client.isNewcomer(sessionId)]);
+      return Memory.getWelcome(summary, rows, viewer, newcomer, Date.now());
+    } catch (error) {
+      console.error('Memory welcome not read:', error instanceof Error ? error.message : error);
+      return undefined;
+    }
   }
 
   /**
@@ -2043,8 +2044,8 @@ export class Mcp {
       : { steps: this.getIdentitySteps('status') };
     const database = { database: await this.client.getDatabase() };
     const unheard = this.client.getUnheard();
-    const asks = args.subagent === undefined ? await this.getOpenAsks(sessionId) : undefined;
-    return this.structured({ ...(asks ? { asks } : {}), ...(unheard ? { setup: unheard } : {}), ...database, first: this.tool.getFirstSteps(args.subagent !== undefined), habits: this.habits, hostname: this.client.getComputer().name, ...identity, product: this.host, ...status, tools: this.getListed(tools, args.tool) }, true);
+    const welcome = args.subagent === undefined ? await this.getWelcome(sessionId) : undefined;
+    return this.structured({ ...(unheard ? { setup: unheard } : {}), ...database, first: this.tool.getFirstSteps(args.subagent !== undefined), habits: this.habits, hostname: this.client.getComputer().name, ...identity, product: this.host, ...status, tools: this.getListed(tools, args.tool), ...(welcome ? { welcome } : {}) }, true);
   }
 
   /**
