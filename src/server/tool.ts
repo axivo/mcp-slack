@@ -480,7 +480,7 @@ export class McpTool {
           entrypoint: z.string().optional().describe('Where a Claude Code session runs, `cli` for a terminal, `claude-desktop` for the Code section of the Desktop app'),
           hostname: z.string().optional().describe('Computer the agent is on, the hostname as its system gives it, left out for a row written before the hostname was kept'),
           id: z.string().describe('First 8 characters of the session UUID, the id of the agent in Slack'),
-          machineId: z.string().optional().describe('First 8 characters of the id of the computer, made from its hostname, only on a row that has no `hostname`'),
+          machineId: z.string().optional().describe('First 8 characters of the id of the computer, made from its hostname and the user that runs it, only on a row that has no `hostname`'),
           name: z.string().optional().describe('Name Claude Code gives the session, the one `SendMessage` takes, present for a Claude Code session'),
           owner: z.string().optional().describe('Who runs that computer, present when its settings name one'),
           pid: z.number().optional().describe('Process of a Claude Code session, its socket is `uds:/tmp/cc-socks/<pid>.sock`'),

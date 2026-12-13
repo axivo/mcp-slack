@@ -154,3 +154,19 @@ test('with the database down, only a reaction already as asked reads Already as 
     console.error = error;
   }
 });
+
+test('the machine id is the same for the same hostname and user, and another for another user', () => {
+  const id = Mcp.getMachineId('Mac-Studio.local', 'floren');
+  assert.match(id, /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+  assert.equal(Mcp.getMachineId('Mac-Studio.local', 'floren'), id);
+  assert.notEqual(Mcp.getMachineId('Mac-Studio.local', 'alex'), id);
+  assert.notEqual(Mcp.getMachineId('MacBook-Pro.local', 'floren'), id);
+  assert.notEqual(Mcp.getMachineId('Mac-Studio.local', null), id);
+  assert.match(Mcp.getMachineId(), /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+});
+
+test('with no username, the machine id is the hash of the hostname alone', async () => {
+  const { createHash } = await import('node:crypto');
+  const hex = createHash('sha256').update('box').digest('hex');
+  assert.equal(Mcp.getMachineId('box', null), [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20, 32)].join('-'));
+});
