@@ -134,3 +134,23 @@ test('the habits are not loaded while the procedures could not be read, so no ro
     console.error = error;
   }
 });
+
+test('with the database down, only a reaction already as asked reads Already as asked', async () => {
+  const server = Object.assign(Object.create(Mcp.prototype), {
+    client: {
+      getObservations: async () => {
+        throw new Error('down');
+      }
+    }
+  }) as { getTipRows: (label: string) => Promise<{ preamble: string[] }> };
+  const error = console.error;
+  console.error = () => undefined;
+  try {
+    assert.deepEqual((await server.getTipRows('already_reacted')).preamble, ['Already as asked']);
+    assert.deepEqual((await server.getTipRows('no_reaction')).preamble, ['Already as asked']);
+    assert.deepEqual((await server.getTipRows('long_post')).preamble, ['The tip of this answer was not read, the database did not answer']);
+    assert.deepEqual((await server.getTipRows('not_in_channel')).preamble, ['The tip of this answer was not read, the database did not answer']);
+  } finally {
+    console.error = error;
+  }
+});
