@@ -1810,7 +1810,7 @@ export class Mcp {
     const missed = args.about ?? args.text;
     const near = memories.length === 0 && hello.length === 0 && missed ? await this.client.getNearNodes(missed) : [];
     const filtered = Boolean(args.about || args.by || args.kind || args.state || args.text);
-    const asked = filtered && hello.length === 0 && (memories.length === 0 || args.text);
+    const asked = filtered && args.state !== 'withdrawn' && hello.length === 0 && (memories.length === 0 || args.text);
     const shown = memories.map((memory) => memory.id);
     const checked = asked ? Memory.getChecked(shown, await this.client.getMemoryCheck(args.text, shown), args) : undefined;
     return this.structured({
