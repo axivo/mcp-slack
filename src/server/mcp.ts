@@ -969,7 +969,8 @@ export class Mcp {
    * Reads the reminder of a label
    *
    * A database that does not answer still gives a line, so a refusal is never
-   * left without a word.
+   * left without a word: a reaction already as asked says so, and any other
+   * label says its tip could not be read, never a line meant for another.
    *
    * @private
    * @param {string} label - Label of the rows
@@ -986,7 +987,8 @@ export class Mcp {
     } catch (error) {
       console.error('Reminder not read:', error instanceof Error ? error.message : error);
     }
-    return { metrics: values ?? {}, preamble: ['Already as asked'], steps: {} };
+    const settled = ['already_reacted', 'lock_taken', 'mic_taken', 'no_reaction'].includes(label);
+    return { metrics: values ?? {}, preamble: [settled ? 'Already as asked' : 'The tip of this answer was not read, the database did not answer'], steps: {} };
   }
 
   /**
