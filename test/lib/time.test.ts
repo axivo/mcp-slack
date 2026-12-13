@@ -75,3 +75,12 @@ test('getClockChange gives the day a zone moves its clocks, none for a zone that
     assert.equal(Time.getClockChange('Europe/Bucharest', new Date(`2026-12-07T${hour}:00Z`)), '2027-03-28', hour);
   }
 });
+
+test('a zone name the runtime formats is taken, an offset or an unknown name is not', () => {
+  for (const name of ['America/Toronto', 'Asia/Kolkata', 'Europe/Kyiv', 'US/Eastern', 'Etc/UTC', 'UTC', 'Etc/GMT+5']) {
+    assert.equal(Time.isZone(name), true, name);
+  }
+  for (const name of ['+05:00', '-0500', 'Mars/Olympus', '', ' UTC']) {
+    assert.equal(Time.isZone(name), false, name);
+  }
+});

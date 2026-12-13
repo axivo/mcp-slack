@@ -7,6 +7,7 @@
  */
 
 import { Message } from './message.js';
+import { Time } from './time.js';
 
 /**
  * One unit a repeat counts in
@@ -150,7 +151,7 @@ export class Calendar {
       throw new TypeError(`Pass \`unit\` as one of ${Calendar.units.map((unit) => `\`${unit}\``).join(', ')}`);
     }
     const named = input.zone ?? zone;
-    if (named !== 'UTC' && !Intl.supportedValuesOf('timeZone').includes(named)) {
+    if (!Time.isZone(named)) {
       throw new TypeError('Pass `zone` as a time zone name, like `America/Toronto`');
     }
     return {
