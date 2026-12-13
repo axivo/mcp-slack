@@ -2693,9 +2693,10 @@ export class Client {
    * @param {string} text - New text in Markdown, Slack formats it
    * @param {AbortSignal} [signal] - Cancellation signal
    * @returns {Promise<EditResult>} Edited message
+   * @throws {TypeError} When the new text is longer than a post may be
    */
   async editMessage(channelId: string, ts: string, text: string, signal?: AbortSignal): Promise<EditResult> {
-    const sent = await this.getChannelLinks(text, signal);
+    const sent = await this.getChannelLinks(this.getPost(text), signal);
     const data = await this.request<SlackResponse & { channel: string; text?: string; ts: string }>(
       'chat.update',
       'POST',
