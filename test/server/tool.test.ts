@@ -191,3 +191,12 @@ test('every tool that takes a channel id or a message timestamp checks its shape
   assert.ok(issues('replyToThread', { channel_id: 'C1', text: 'x', thread_ts: 'yesterday' }).some((issue) => issue.path[0] === 'thread_ts' && issue.message === ts));
   assert.ok(issues('react', { channel_id: 'C1', reaction: 'eyes', timestamp: '1794950668' }).some((issue) => issue.path[0] === 'timestamp' && issue.message === ts));
 });
+
+test('the statuses watch can focus on are the ones R_002 inserts, apart from available', async () => {
+  const { readFileSync } = await import('node:fs');
+  const sql = readFileSync(new URL('../../migrations/R_002_status.sql', import.meta.url), 'utf8');
+  const inserted = [...sql.matchAll(/^  \('(\w+)', /gm)].map((match) => match[1]).filter((name) => name !== 'available');
+  const tool = new McpTool('code', false, true) as unknown as { watch: () => { inputSchema: { shape: { type: { unwrap: () => { options: string[] } } } } } };
+  assert.equal(inserted.length, 8);
+  assert.deepEqual([...tool.watch().inputSchema.shape.type.unwrap().options].sort(), inserted.sort());
+});
