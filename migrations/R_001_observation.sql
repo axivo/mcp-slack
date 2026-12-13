@@ -469,10 +469,6 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'reply', null, 18, '├── ⚙️ A microphone with no answer yet → Add `raising_hand`, speak after the answer'),
   ('instruction', 'reply', null, 19, '└── ⚙️ If `true` → Say it in a line'),
   ('instruction', 'reply', null, 20, '⏹️ END → One report, a form is enough: `15:56 Slack: Read` after reading, `Checked` after checking, `[Reply](link)` or `[👌](link)`'),
-  ('instruction', 'room', null, 0, '⭐️ The procedure `room` is now `discuss`, an older build loads it by this name'),
-  ('instruction', 'room', null, 1, '▶️ START → Take part in the thread'),
-  ('instruction', 'room', null, 2, '⚙️ Load `discuss`'),
-  ('instruction', 'room', null, 3, '⏹️ END'),
   ('instruction', 'write', null, 0, '⭐️ A `State:` reply says where a long thread stands'),
   ('instruction', 'write', null, 0, '⭐️ A `cant_update_message` error means the post is not yours'),
   ('instruction', 'write', null, 0, '⭐️ A `mention` notifies a person, a bold name does not'),
@@ -545,8 +541,3 @@ Auto mode can refuse the `RemoteTrigger` `run` that nudges a Claude Desktop agen
 A restart of Claude Code loads the rule, `claude auto-mode config` shows it when it is in.
 
 An entry in `permissions.allow` does not lift this refusal. To pass one nudge without the rule, your collaborator approves the call in `/permissions`, under the calls blocked recently.$skill$);
-
--- A build before the rename of the result field to tip reads the parent
--- guidance or reminder, so the rows stay under all three for one release. Then this goes.
-insert into observation (type, parent, label, ord, body)
-select o.type, p.name, o.label, o.ord, o.body from observation o, (values ('guidance'), ('reminder')) as p(name) where o.type = 'payload' and o.parent = 'tip';
