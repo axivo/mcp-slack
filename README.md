@@ -509,7 +509,8 @@ Call `status` first at session start: it says what to do first and lists the too
       - `text` (string): Words of a statement
       - `uuid` (string): Agent session UUID, required in Claude Desktop
     - `hello` holds the memories shipped with the server for a newcomer: a greeting with no input in the agent's first day, those of a subject with `about`, the three closest with `text`
-    - Returns: `{ changed, cut, hello, memories, near, partial }`
+    - `checked` comes with an empty answer, and with a weak one when the best memory holds fewer than two thirds of the words of `text`: what was compared, by words not meaning, and the words missed
+    - Returns: `{ changed, checked, cut, hello, memories, near, partial }`
 
 24. `remember`
     - Save a decision, an ask, a reason or a dead end with its source, or take or close an ask

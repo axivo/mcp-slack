@@ -71,6 +71,17 @@ describe('Memory', () => {
     assert.equal(Memory.getItem({ ...row, commit: 'f68fda2', link: undefined, repo: 'mcp-slack' }, now).source, 'mcp-slack@f68fda2');
   });
 
+  test('says what was compared on an empty or a weak answer, and nothing on a strong one', () => {
+    const check = { held: new Map([[2, ['delet']], [3, ['hour', 'post', 'prune']]]), standing: 10, words: ['delet', 'hour', 'post', 'prune'] };
+    assert.equal(Memory.getChecked([], { ...check, held: new Map() }, { text: 'why prune posts every hour' }), 'Nothing found, compared 10 standing memories, words not meaning, for `delet`, `hour`, `post`, `prune`');
+    assert.equal(Memory.getChecked([], { ...check, standing: 1, words: [] }, { about: 'prune job' }), 'Nothing found, compared 1 standing memory, about `prune job` by its exact name');
+    assert.equal(Memory.getChecked([2, 3], check, { text: 'x' }), undefined);
+    assert.equal(Memory.getChecked([2], check, { text: 'x' }), 'Weak match, the best memory holds 1 of 4 words and misses `hour`, `post`, `prune`, compared 10 standing memories, words not meaning, for `delet`, `hour`, `post`, `prune`');
+    assert.equal(Memory.getChecked([2], { ...check, words: ['delet', 'hour', 'x'] }, { text: 'x' }), 'Weak match, the best memory holds 1 of 3 words and misses `hour`, `x`, compared 10 standing memories, words not meaning, for `delet`, `hour`, `x`');
+    assert.equal(Memory.getChecked([3], { ...check, words: ['hour', 'post', 'x'] }, { text: 'x' }), undefined);
+    assert.equal(Memory.getChecked([2], check, { about: 'prune job' }), undefined);
+  });
+
   test('keeps the first memories that fit, one at least', () => {
     const items = [1, 2, 3].map((id) => Memory.getItem({ ...row, id }, Date.now()));
     const size = JSON.stringify(items[0]).length;

@@ -1346,6 +1346,7 @@ export class McpTool {
       }),
       outputSchema: z.object({
         changed: z.string().optional().describe('Present once when tools you knew take other inputs now'),
+        checked: z.string().optional().describe('Present on an empty or a weak answer, says what was compared and which words were missed'),
         cut: z.string().optional().describe('Present when not every memory fits, says how to get fewer'),
         hello: z.array(z.object({
           about: z.array(z.string()).describe('Subjects it is about'),
