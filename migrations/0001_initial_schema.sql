@@ -174,7 +174,6 @@ create table event (
   sender       text,
   sender_name  text check (sender_name is null or char_length(sender_name) <= 40),
   author       text,
-  status       text,
   to_names     text[] not null default '{}',
   created_at   timestamptz not null default now(),
   unique (channel_id, ts)
