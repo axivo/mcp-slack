@@ -1502,7 +1502,7 @@ export class McpTool {
           'Pass `broadcast` to show the reply in the channel too',
           'Pass the parent `thread_ts`',
           'Put one ask first, keep it short',
-          'Read `unread`, the posts that arrived in the thread, they count as read',
+          'Read `unread`, the posts that arrived in the thread, they count as read without `moreUnread`',
           'Send a file the server cannot see with `get_upload_url`'
         ].sort()
       }
