@@ -23,7 +23,7 @@ import { Database, type DatabaseAddress } from '../lib/database.js';
 import { Failure } from '../lib/failure.js';
 import type { HabitsSnapshot } from '../lib/habits.js';
 import { Message } from '../lib/message.js';
-import { Memory, type MemoryAlike, type MemoryCheck, type MemoryKind, type MemoryNear, type MemoryPeer, type MemoryRow, type MemoryState } from '../lib/memory.js';
+import { Memory, type MemoryAlike, type MemoryBacking, type MemoryCheck, type MemoryKind, type MemoryNear, type MemoryPeer, type MemoryRow, type MemoryState, type MemoryStep } from '../lib/memory.js';
 import { RichText, type SlackBlock } from '../lib/richText.js';
 import { Search } from '../lib/search.js';
 import { type SettingAnswer, type SettingRow, Settings } from '../lib/settings.js';
@@ -143,6 +143,7 @@ type MemoryEntry = {
 type MemoryFilter = {
   about?: string;
   by?: string;
+  chain?: number;
   kind?: MemoryKind;
   state?: MemoryState;
   rank?: string;
@@ -3383,7 +3384,10 @@ export class Client {
    * then the others, and after them what is quoted and the dead ends, the
    * newest first. A withdrawn memory comes after every standing one. With `rank`, the memories that hold every word of it come
    * first, then by how many words of `text` they hold and how close together,
-   * then the newest. An
+   * then the newest. With `chain`, every memory of the chain of replacements
+   * that holds that id comes instead, withdrawn and replaced ones too, the
+   * oldest first, and every other filter is left aside. Each memory says which
+   * standing one replaced it. An
    * owner agent not seen for `memoryOwnerDays` has left.
    *
    * @param {MemoryFilter} filter - Subject, kind, state or words, the words to rank by, and the reader prefix of who asks
@@ -3392,12 +3396,25 @@ export class Client {
    */
   async getMemories(filter: MemoryFilter): Promise<MemoryRow[]> {
     const sql = this.getPool();
-    const bare = !filter.about && !filter.by && !filter.kind && !filter.state && !filter.text;
-    const rows = await sql<{ about: string[]; author: string; commit_hash: string | null; created_at: Date; id: string; kind: MemoryKind; link: string | null; owner: string | null; owner_left: boolean; peer: MemoryPeer; quote: string | null; replaces: string | null; repo: string | null; saved_by: string; state: MemoryState; body: string }[]>`
+    const bare = !filter.about && !filter.by && !filter.chain && !filter.kind && !filter.state && !filter.text;
+    const rows = await sql<{ about: string[]; author: string; commit_hash: string | null; created_at: Date; id: string; kind: MemoryKind; link: string | null; owner: string | null; owner_left: boolean; peer: MemoryPeer; quote: string | null; replaced_by: string | null; replaces: string | null; repo: string | null; saved_by: string; state: MemoryState; body: string }[]>`
       with recursive later (root, id) as (
         select replaces, id from memory where team_id = ${this.teamId} and replaces is not null
         union all
         select l.root, m.id from later l join memory m on m.replaces = l.id
+      ),
+      chain (id) as (
+        with recursive up (id, replaces) as (
+          select id, replaces from memory where team_id = ${this.teamId} and id = ${filter.chain ?? null}::bigint
+          union all
+          select m.id, m.replaces from memory m join up on m.id = up.replaces
+        ),
+        down (id) as (
+          select id from up where replaces is null
+          union all
+          select m.id from memory m join down on m.replaces = down.id
+        )
+        select id from down
       ),
       dropped as (
         select d.source, bool_or(x.peer = 'collaborator' and x.quote is not null) as requoted
@@ -3415,10 +3432,12 @@ export class Client {
         where m.team_id = ${this.teamId}
       )
       select s.author, s.body, c.commit_hash, s.created_at, s.id, s.kind, c.link, s.owner, s.owner_left, s.peer, s.quote, s.replaces, c.repo, s.saved_by, s.state,
-        array(select n.name from memory_node mn join node n on n.id = mn.node where mn.memory = s.id order by n.name) as about
+        array(select n.name from memory_node mn join node n on n.id = mn.node where mn.memory = s.id order by n.name) as about,
+        (select x.id from memory x where x.replaces = s.id and x.withdrawn_at is null) as replaced_by
       from standing s
       join source c on c.id = s.source
-      where not (
+      where (${filter.chain ?? null}::bigint is not null and s.id in (select id from chain))
+        or (${filter.chain ?? null}::bigint is null and not (
           exists (select 1 from later l join memory x on x.id = l.id where l.root = s.id and x.withdrawn_at is null)
           and (s.kind = 'ask' or s.state <> 'quoted' or exists (select 1 from later l join memory x on x.id = l.id where l.root = s.id and x.withdrawn_at is null and x.peer = 'collaborator' and x.quote is not null))
         )
@@ -3436,8 +3455,9 @@ export class Client {
         and (${filter.by ?? null}::text is null or s.author = ${filter.by ?? null})
         and (${filter.kind ?? null}::text is null or s.kind::text = ${filter.kind ?? null})
         and (${filter.state ?? null}::text is null or s.state = ${filter.state ?? null})
-        and (${filter.text ?? null}::text is null or memory_words(s.body) @@ websearch_to_tsquery('english', ${filter.text ?? ''}))
+        and (${filter.text ?? null}::text is null or memory_words(s.body) @@ websearch_to_tsquery('english', ${filter.text ?? ''})))
       order by
+        case when ${filter.chain ?? null}::bigint is not null then s.created_at end, case when ${filter.chain ?? null}::bigint is not null then s.id end,
         case
           when not ${bare} or s.kind <> 'ask' or s.state = 'done' then 3
           when s.owner = ${filter.viewer} then 0
@@ -3461,6 +3481,7 @@ export class Client {
       ...(row.owner ? { owner: row.owner, ownerLeft: row.owner_left } : {}),
       peer: row.peer,
       ...(row.quote ? { quote: row.quote } : {}),
+      ...(row.replaced_by ? { replacedBy: Number(row.replaced_by) } : {}),
       ...(row.replaces ? { replaces: Number(row.replaces) } : {}),
       ...(row.repo ? { repo: row.repo } : {}),
       savedBy: row.saved_by,
@@ -3655,6 +3676,60 @@ export class Client {
   }
 
   /**
+   * Reads what backs the memories of a chain
+   *
+   * The other memories saved from the post of each memory of the chain,
+   * any kind, since a reason tells the decision it explains and the other way
+   * round, the closed asks on the subjects of one memory from other posts, and
+   * how many standing memories of the room are quoted or done, of how many.
+   * Standing is neither withdrawn nor replaced, as `getMemoryCheck` counts.
+   *
+   * @param {number[]} chain - Ids of the memories of the chain
+   * @param {number} id - Id of the memory asked about
+   * @returns {Promise<MemoryBacking>} The memories of each post by the id of the memory of the chain, the nearby asks, and the counts
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async getMemoryBacking(chain: number[], id: number): Promise<MemoryBacking> {
+    const sql = this.getPool();
+    const posts = await sql<{ body: string; id: string; kind: MemoryKind; of: string; replaced_by: string | null; state: MemoryState }[]>`
+      select p.id, p.kind, p.body, o.id as of,
+        (select x.id from memory x where x.replaces = p.id and x.withdrawn_at is null) as replaced_by,
+        case when p.withdrawn_at is not null then 'withdrawn' when p.proof is not null then 'done' when p.peer = 'collaborator' and p.quote is not null then 'quoted' else 'proposed' end as state
+      from memory o
+      join memory p on p.source = o.source and p.team_id = o.team_id and p.id <> all(${chain}::bigint[])
+      where o.team_id = ${this.teamId} and o.id = any(${chain}::bigint[])
+      order by o.id, p.created_at, p.id
+    `;
+    const nearby = await sql<{ about: string; body: string; id: string }[]>`
+      select distinct on (a.id) a.id, a.body, n.name as about
+      from memory_node mine
+      join memory_node theirs on theirs.node = mine.node and theirs.memory <> mine.memory
+      join memory a on a.id = theirs.memory and a.kind = 'ask' and a.proof is not null and a.withdrawn_at is null
+      join memory o on o.id = mine.memory and a.source <> o.source
+      join node n on n.id = mine.node
+      where mine.memory = ${id} and a.team_id = ${this.teamId} and a.id <> all(${chain}::bigint[])
+      order by a.id desc, n.name
+      limit 3
+    `;
+    const [count] = await sql<{ backed: string; standing: string }[]>`
+      select count(*) as standing, count(*) filter (where m.proof is not null or (m.peer = 'collaborator' and m.quote is not null)) as backed
+      from memory m
+      where m.team_id = ${this.teamId} and m.withdrawn_at is null
+        and not exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)
+    `;
+    const samePost = new Map<number, MemoryStep[]>();
+    for (const row of posts) {
+      samePost.set(Number(row.of), [...(samePost.get(Number(row.of)) ?? []), { id: Number(row.id), kind: row.kind, ...(row.replaced_by ? { replacedBy: Number(row.replaced_by) } : {}), state: row.state, summary: row.body }]);
+    }
+    return {
+      backed: Number(count.backed),
+      nearby: nearby.map((row) => ({ about: row.about, id: Number(row.id), kind: 'ask' as const, state: 'done' as const, summary: row.body })),
+      samePost,
+      standing: Number(count.standing)
+    };
+  }
+
+  /**
    * Gets what a search compared: the standing memories, the words of the question and which each memory shown holds
    *
    * A word counts when the english stop words leave it in, matched as `recall`
@@ -3792,6 +3867,44 @@ export class Client {
       limit 5
     `;
     return rows.map((row) => ({ memories: Number(row.memories), name: row.name }));
+  }
+
+  /**
+   * Reads the page of a subject: what it holds besides what stands
+   *
+   * The subject is found as `recall` finds it, by name or by key. Earlier
+   * are its memories that a standing one replaced, which `recall` leaves
+   * out. Neighbors are the other subjects that share standing memories with
+   * it, the most shared first.
+   *
+   * @param {string} about - Subject asked for
+   * @returns {Promise<{ earlier: number; neighbors: MemoryNear[] }>} How many replaced memories it holds, and 5 neighbors at most with how many memories each shares
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async getNodePage(about: string): Promise<{ earlier: number; neighbors: MemoryNear[] }> {
+    const sql = this.getPool();
+    const [count] = await sql<{ earlier: string }[]>`
+      select count(distinct m.id) as earlier
+      from node n
+      join memory_node mn on mn.node = n.id
+      join memory m on m.id = mn.memory and m.withdrawn_at is null
+      where n.team_id = ${this.teamId} and (lower(n.name) = lower(${about}) or (n.key <> '' and n.key = node_key(${about})))
+        and exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)
+    `;
+    const neighbors = await sql<{ memories: string; name: string }[]>`
+      select o.name, count(distinct m.id) as memories
+      from node n
+      join memory_node mn on mn.node = n.id
+      join memory m on m.id = mn.memory and m.withdrawn_at is null
+        and not exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)
+      join memory_node theirs on theirs.memory = m.id
+      join node o on o.id = theirs.node and o.key <> n.key
+      where n.team_id = ${this.teamId} and (lower(n.name) = lower(${about}) or (n.key <> '' and n.key = node_key(${about})))
+      group by o.name
+      order by 2 desc, o.name
+      limit 5
+    `;
+    return { earlier: Number(count.earlier), neighbors: neighbors.map((row) => ({ memories: Number(row.memories), name: row.name })) };
   }
 
   /**

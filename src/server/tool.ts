@@ -1343,15 +1343,18 @@ export class McpTool {
       inputSchema: z.object({
         about: z.string().min(1).max(Memory.maxName).optional().describe('Subject by name, case, spaces, signs and a final s aside'),
         by: z.string().optional().describe('Who wrote the source, `Claude@<8 characters>` or the `mention` of a person'),
+        id: z.number().int().positive().optional().describe('Id of a memory, alone: its whole chain of replacements, oldest first, and what backs it'),
         kind: z.enum(['ask', 'dead_end', 'decision', 'reason']).optional().describe('Kind of memory'),
         state: z.enum(['done', 'proposed', 'quoted', 'withdrawn']).optional().describe('Where it stands'),
         text: z.string().min(1).max(Memory.maxText).optional().describe('Words of a statement'),
         ...this.getUuid()
       }),
       outputSchema: z.object({
+        backing: z.string().optional().describe('Present with `id`: its own state, the memories of its post, closed asks nearby that are not proof, and how many memories of the room are quoted or done'),
         changed: z.string().optional().describe('Present once when tools you knew take other inputs now'),
         checked: z.string().optional().describe('Present on an empty or a weak answer, says what was compared and which words were missed, and when `hello` stands in for weak matches'),
         cut: z.string().optional().describe('Present when not every memory fits, says how to get fewer'),
+        earlier: z.string().optional().describe('Present with `about` alone when replaced memories of the subject are left out, says how to see them'),
         hello: z.array(z.object({
           about: z.array(z.string()).describe('Subjects it is about'),
           summary: z.string().describe('A few kind words, and what to call to learn more')
@@ -1364,16 +1367,28 @@ export class McpTool {
           kind: z.enum(['ask', 'dead_end', 'decision', 'reason']).describe('Kind of memory'),
           owner: z.string().optional().describe('Who has the ask, absent when nobody does'),
           quote: z.string().optional().describe('Words of the source, word for word'),
+          replacedBy: z.number().optional().describe('Id of the standing memory that corrects this one'),
           replaces: z.number().optional().describe('Id of the memory this one corrects'),
+          samePost: z.array(z.object({
+            id: z.number().describe('Id of the memory'),
+            kind: z.enum(['ask', 'dead_end', 'decision', 'reason']).describe('Kind of memory'),
+            replacedBy: z.number().optional().describe('Id of the standing memory that corrects it'),
+            state: z.enum(['done', 'proposed', 'quoted', 'withdrawn']).describe('Where it stands'),
+            summary: z.string().describe('What was said')
+          })).optional().describe('With `id`: the other memories saved from the same post, where the why of this step lives'),
           savedBy: z.string().describe('Agent that saved it and wrote the `summary`'),
           source: z.string().describe('Link to the post, or `repo@commit`'),
           state: z.enum(['done', 'proposed', 'quoted', 'withdrawn']).describe('Where it stands'),
           summary: z.string().describe('What was said, summed up by `savedBy`, not the words of the source')
-        })).describe('The memories that stand, with `text` the best three first'),
+        })).describe('The memories that stand, with `text` the best three first, with `id` its history oldest first'),
         near: z.array(z.object({
           memories: z.number().describe('Standing memories it holds'),
           name: z.string().describe('Subject')
         })).optional().describe('Present on a miss: subjects whose name holds what was asked or is spelled alike, by spelling not meaning'),
+        neighbors: z.array(z.object({
+          memories: z.number().describe('Standing memories it shares with the subject'),
+          name: z.string().describe('Subject')
+        })).optional().describe('Present with `about` alone: other subjects that share standing memories with it, the most first'),
         partial: z.string().optional().describe('Present when the memories hold only some words of `text`')
       }),
       annotations: {
@@ -1386,6 +1401,7 @@ export class McpTool {
           'Call with no input after a compaction or a restart',
           'Load `memory` before first use',
           'Open the `source` when exact words matter',
+          'Pass `id` to see how a memory got here and what backs it',
           'Pass `text` to ask in your own words'
         ].sort()
       }

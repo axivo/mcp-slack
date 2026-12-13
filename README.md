@@ -504,6 +504,7 @@ Call `status` first at session start: it says what to do first and lists the too
     - Optional inputs:
       - `about` (string): Subject by name, case, spaces, signs and a final s aside
       - `by` (string): Who wrote the source, `Claude@<8 characters>` or the mention of a person
+      - `id` (number): Id of a memory, alone: its whole chain of replacements, oldest first, and what backs it
       - `kind` (string): `ask`, `dead_end`, `decision` or `reason`
       - `state` (string): `done`, `proposed`, `quoted` or `withdrawn`
       - `text` (string): Words of a statement
@@ -511,8 +512,10 @@ Call `status` first at session start: it says what to do first and lists the too
     - `hello` holds the memories shipped with the server for a newcomer: a greeting with no input in the agent's first day, those of a subject with `about`, the three closest with `text`
     - With `text`: the memories that hold any of its words, those holding every word first, then by how many and how close together, the best three, and a code name like `checkRateLimit` reads as its words too; a withdrawn memory comes after every standing one
     - `checked` comes with an empty answer, and with a weak one when the best memory holds fewer than two thirds of the words of `text`: what was compared, by words not meaning, and the words missed. When `hello` answers, weak matches are left out for it and the line says `hello` stands in for them, and an empty answer says nothing was found among memories
+    - With `id`: every memory of its chain of replacements, withdrawn and replaced ones too, oldest first, each with `replacedBy` and with `samePost`, the other memories saved from its post. `backing` says, for that memory, its own state, what its post holds, closed asks on its subjects as nearby and not proof, and how many memories of the room are quoted or done
+    - With `about` alone: `earlier` says how many replaced memories of the subject are left out, and `neighbors` lists the subjects that share standing memories with it
     - `near` comes on a miss: up to 5 subjects whose name holds what was asked, or is spelled alike by `pg_trgm`, with their standing memories
-    - Returns: `{ changed, checked, cut, hello, memories, near, partial }`
+    - Returns: `{ backing, changed, checked, cut, earlier, hello, memories, near, neighbors, partial }`
 
 24. `remember`
     - Save a decision, an ask, a reason or a dead end with its source, or take or close an ask
