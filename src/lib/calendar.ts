@@ -127,10 +127,10 @@ export class Calendar {
    * @throws {TypeError} When a field is missing or is not what its name says
    */
   static getEvent(input: CalendarInput, zone: string, now = Date.now()): CalendarEvent {
-    if (typeof input.note !== 'string' || input.note.trim().length === 0) {
+    const note = typeof input.note === 'string' ? Message.clean(input.note).trim() : '';
+    if (note.length === 0) {
       throw new TypeError('Pass the `note` of the event, what it is for');
     }
-    const note = Message.clean(input.note).trim();
     if (note.length > Message.maxChars) {
       throw new TypeError(`A note is ${Message.maxChars} characters at most, this one has ${note.length}`);
     }

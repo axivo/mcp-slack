@@ -30,7 +30,8 @@ const refused: [string, object, RegExp][] = [
   ['every with a fraction', { ...base, every: 1.5, unit: 'hour' }, /whole number/],
   ['every over the limit', { ...base, every: 10001, unit: 'minute' }, /whole number/],
   ['a unit that is not one', { ...base, every: 1, unit: 'month' }, /one of/],
-  ['a zone that is not one', { ...base, zone: 'No/Such_Zone' }, /time zone name/]
+  ['a zone that is not one', { ...base, zone: 'No/Such_Zone' }, /time zone name/],
+  ['a note left empty once cleaned', { ...base, note: '\u0001\u0002' }, /Pass the `note`/]
 ];
 
 for (const [label, input, message] of refused) {
