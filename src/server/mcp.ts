@@ -181,7 +181,9 @@ export class Mcp {
             if (reactions.status === 'fulfilled') {
               target.reactions = reactions.value;
             }
-            target.loaded = true;
+            if (procedures.status === 'fulfilled' && reactions.status === 'fulfilled') {
+              target.loaded = true;
+            }
             target.setHabits();
           }
         });
