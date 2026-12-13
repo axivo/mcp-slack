@@ -1782,7 +1782,7 @@ export class McpTool {
       action: z.enum((this.host === 'code' ? actions.filter((action) => action !== 'next') : actions) as unknown as typeof actions).default('list').describe('What to do'),
       ...((this.host === 'code' ? {} : { at }) as { at: typeof at }),
       channel_id: McpTool.channelId.optional().describe('Channel id, needed to add or remove'),
-      interval: z.number().int().min(10000).max(McpTool.maxIntervalMs).optional().describe('Milliseconds between two taps, e.g. `1800000` for 30 minutes'),
+      interval: z.number().int().min(10000).max(McpTool.maxIntervalMs).optional().describe('Milliseconds between two notifications, e.g. `1800000` for 30 minutes'),
       thread_ts: McpTool.ts.optional().describe('Thread, the whole channel without it'),
       type: z.enum(['edit', 'hold', 'meeting', 'pause', 'rest', 'review', 'standby', 'work']).optional().describe('Status to set, needed to focus, the usage of this tool says who each one lets through'),
       until: z.string().optional().describe('Time the status ends, with its offset, e.g. `2026-12-01T18:00:00-05:00`'),
@@ -1791,7 +1791,7 @@ export class McpTool {
     });
     const output = z.object({
       holds: z.string().optional().describe('What your status holds, present while you focus'),
-      interval: z.number().optional().describe('Milliseconds between two taps'),
+      interval: z.number().optional().describe('Milliseconds between two notifications'),
       status: z.string().optional().describe('Your status, `Available` unless you focus or left'),
       threads: z.array(z.string()).optional().describe('Threads followed since you posted in them, as `channel:thread_ts`, present on a `list`'),
       type: z.string().optional().describe('Status you set, present while it lasts'),
