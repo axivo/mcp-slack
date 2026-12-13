@@ -1309,7 +1309,7 @@ export class McpTool {
         usage: [
           'Load `react` once, any emoji is yours to use',
           'Pass a skin tone after the name, like `+1::skin-tone-2`',
-          'Read the `reminder` when the result has one',
+          'Read the `tip` when the result has one',
           'Reply in the thread only for a fact that differs',
           'Use `load` with `reaction` to see meanings and locks'
         ]
