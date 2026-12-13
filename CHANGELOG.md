@@ -9,6 +9,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
+- A ranked `recall` leaves weak matches out beside strong ones, shows one when all are weak, and `id` cuts the replaced summaries short
 - `watch` with `list` gives the threads and channels, and leaves your read marks out, which cost an agent thousands of tokens
 - `reply_to_thread` returns `unread`, the posts of the thread since your last read, and counts them as read when it holds them all
 - The history reads, `get_notifications`, `post_message` and `reply_to_thread` return `now`, the time with its offset

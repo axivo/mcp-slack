@@ -138,6 +138,7 @@ export class Mcp {
   private static readonly reminderNudge = 'When something for a Claude Desktop agent cannot wait, `whisper` it and nudge them, `load` with `whisper` says how';
   private static readonly reminderRefusal = 'A refused step sets and loses nothing, say it in the thread and read by hand meanwhile';
   private static readonly reminderSubagent = 'Subagent: you set no reminder, this prompt is for the agent, wait with a background `sleep`';
+  private static readonly replacedChars = 120;
   private static readonly rowMs = 30000;
   private static readonly sampleUuid = '00000000-0000-4000-8000-000000000000';
   private static readonly threadReplies = 20;
@@ -728,7 +729,9 @@ export class Mcp {
     const backing = await this.client.getMemoryBacking(rows.map((row) => row.id), id);
     const items = rows.map((row) => {
       const samePost = backing.samePost.get(row.id);
-      return { ...Memory.getItem(row, Date.now()), ...(samePost ? { samePost } : {}) };
+      const item = Memory.getItem(row, Date.now());
+      const long = row.id !== id && item.replacedBy !== undefined && item.summary.length > Mcp.replacedChars;
+      return { ...item, ...(long ? { summary: `${Message.cut(item.summary, Mcp.replacedChars)}...` } : {}), ...(samePost ? { samePost } : {}) };
     });
     const memories = Memory.getFitting(items, Mcp.recallChars);
     return this.structured({
@@ -1846,7 +1849,8 @@ export class Mcp {
     const hello = await this.client.getWelcome(filter, session);
     const ids = best.map((row) => row.id);
     const hidden = hello.length && check && Memory.isWeak(ids, check) ? ids : [];
-    const items = (hidden.length ? [] : best).map((row) => Memory.getItem(row, Date.now()));
+    const strong = args.text && check ? best.filter((row) => !Memory.isWeak([row.id], check)) : best;
+    const items = (hidden.length ? [] : strong.length ? strong : best.slice(0, 1)).map((row) => Memory.getItem(row, Date.now()));
     const memories = Memory.getFitting(items, Mcp.recallChars);
     const more = rows.length - memories.length;
     const missed = args.about ?? args.text;
