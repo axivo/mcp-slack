@@ -3885,7 +3885,7 @@ export class Client {
       with asked as (select unnest(${parts}::text[]) as part),
       close as (
         select n.id, n.name,
-          bool_or(node_key(a.part) <> '' and position(node_key(a.part) in n.key) > 0) as holds,
+          bool_or(node_key(a.part) <> '' and numnode(plainto_tsquery('english', a.part)) > 0 and position(node_key(a.part) in n.key) > 0) as holds,
           max(node_near(n.name, a.part)) as alike
         from node n cross join asked a
         where n.team_id = ${this.teamId}
