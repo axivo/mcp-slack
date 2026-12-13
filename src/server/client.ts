@@ -1880,6 +1880,7 @@ export class Client {
           if (signal?.aborted) {
             throw error;
           }
+          console.error('Profile field labels not read, ids stand for them:', error instanceof Error ? error.message : error);
         }
         for (const [id, field] of Object.entries(custom)) {
           if (field.value) {
@@ -1892,6 +1893,7 @@ export class Client {
       if (signal?.aborted) {
         throw error;
       }
+      console.error('Profile fields not read:', error instanceof Error ? error.message : error);
       return { fields: [], pronouns: '', startDate: '' };
     }
   }
@@ -2157,6 +2159,7 @@ export class Client {
         if (signal?.aborted) {
           throw error;
         }
+        console.error('User name not read, left out:', error instanceof Error ? error.message : error);
       }
     }
     const footer = (message: MessageRow): string | undefined => (message.via ? /<@([UW][A-Z0-9]+)>/.exec(message.text.trimEnd().split('\n').pop() ?? '')?.[1] : undefined);
@@ -2169,6 +2172,7 @@ export class Client {
         if (signal?.aborted) {
           throw error;
         }
+        console.error('App name not read, left out:', error instanceof Error ? error.message : error);
       }
     }
     return messages.map((message) => {
@@ -3066,6 +3070,7 @@ export class Client {
         if (signal?.aborted) {
           throw error;
         }
+        console.error('Channel member not read, listed by id only:', error instanceof Error ? error.message : error);
         members.push(this.getUser({ id }));
       }
     }
@@ -3576,6 +3581,7 @@ export class Client {
         if (signal?.aborted) {
           throw error;
         }
+        console.error('User name not read, left out:', error instanceof Error ? error.message : error);
       }
     }
     const channels = new Set(rows.flatMap((row) => [...row.text.matchAll(/<#([CG][A-Z0-9]+)(?:\|[^>]*)?>/g)].map((reference) => reference[1])));
@@ -3592,6 +3598,7 @@ export class Client {
         if (signal?.aborted) {
           throw error;
         }
+        console.error('Channel names not read, left out:', error instanceof Error ? error.message : error);
       }
     }
     return names;
