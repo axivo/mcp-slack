@@ -136,14 +136,14 @@ export class Memory {
    * Keeps as many memories as fit in a size, the first ones first
    *
    * @param {MemoryItem[]} items - Memories in the order to keep them
-   * @param {number} maxChars - Size of their JSON to stay within
+   * @param {number} maxChars - Size of their JSON array to stay within, its brackets and commas counted
    * @returns {MemoryItem[]} The first memories that fit, one at least
    */
   static getFitting(items: MemoryItem[], maxChars: number): MemoryItem[] {
     const kept: MemoryItem[] = [];
-    let size = 0;
+    let size = 1;
     for (const item of items) {
-      size += JSON.stringify(item).length;
+      size += JSON.stringify(item).length + 1;
       if (kept.length > 0 && size > maxChars) {
         break;
       }

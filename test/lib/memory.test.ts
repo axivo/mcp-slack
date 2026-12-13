@@ -74,7 +74,9 @@ describe('Memory', () => {
   test('keeps the first memories that fit, one at least', () => {
     const items = [1, 2, 3].map((id) => Memory.getItem({ ...row, id }, Date.now()));
     const size = JSON.stringify(items[0]).length;
-    assert.deepEqual(Memory.getFitting(items, size * 2).map((item) => item.id), [1, 2]);
+    assert.deepEqual(Memory.getFitting(items, size * 2 + 3).map((item) => item.id), [1, 2]);
+    assert.deepEqual(Memory.getFitting(items, size * 2 + 2).map((item) => item.id), [1]);
+    assert.equal(JSON.stringify(Memory.getFitting(items, size * 2 + 3)).length, size * 2 + 3);
     assert.deepEqual(Memory.getFitting(items, 1).map((item) => item.id), [1]);
     assert.equal(Memory.getFitting(items, size * 10).length, 3);
   });
