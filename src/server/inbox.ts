@@ -93,7 +93,7 @@ type Store = Pick<Client, 'claimAlarms' | 'claimWhispers' | 'getAgentId' | 'getA
  * @class Inbox
  */
 export class Inbox {
-  private unsaved?: unknown;
+  private unsaved = new Map<string, unknown>();
   private failures = new Map<string, number>();
   private ids = new Map<string, string>();
   private intervalMs: number;
@@ -782,7 +782,7 @@ export class Inbox {
       this.failures.delete(channelId);
       this.wake();
     } catch (error) {
-      this.unsaved = error;
+      this.unsaved.set(agent, error);
       console.error('Read mark not saved:', error instanceof Error ? error.message : error);
     }
   }
@@ -836,7 +836,7 @@ export class Inbox {
         this.wake();
       }
     } catch (error) {
-      this.unsaved = error;
+      this.unsaved.set(agent, error);
       console.error('Read mark not saved:', error instanceof Error ? error.message : error);
     }
     return undefined;
@@ -872,7 +872,7 @@ export class Inbox {
         await this.store.setFollows(id, { add: [{ key: `${channelId}:${threadTs}`, kind: 'followed' }], marks: {}, remove: [] });
       }
     } catch (error) {
-      this.unsaved = error;
+      this.unsaved.set(agent, error);
       console.error('Thread not followed:', error instanceof Error ? error.message : error);
     }
   }
@@ -916,7 +916,7 @@ export class Inbox {
       Object.keys(marks).forEach((key) => this.failures.delete(key));
       this.wake();
     } catch (error) {
-      this.unsaved = error;
+      this.unsaved.set(agent, error);
       console.error('Read marks not saved:', error instanceof Error ? error.message : error);
     }
   }
@@ -1016,13 +1016,20 @@ export class Inbox {
   }
 
   /**
-   * Gives the last save of a read mark or a followed thread that failed, once
+   * Gives the last save of a read mark or a followed thread of an agent that failed, once
    *
+   * A server of Claude Desktop serves every chat, so a failure is kept by the
+   * agent it happened to, and only that agent is told.
+   *
+   * @param {string} [agent] - First 8 characters of the session UUID, the agent of this session when left out
    * @returns {unknown} What was thrown, `undefined` when nothing failed since it was last asked
    */
-  takeUnsaved(): unknown {
-    const failed = this.unsaved;
-    this.unsaved = undefined;
+  takeUnsaved(agent = this.sessionId?.slice(0, 8)): unknown {
+    if (!agent) {
+      return undefined;
+    }
+    const failed = this.unsaved.get(agent);
+    this.unsaved.delete(agent);
     return failed;
   }
 

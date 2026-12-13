@@ -1041,10 +1041,11 @@ export class Mcp {
    * was left unsaved in place of an error.
    *
    * @private
+   * @param {string} [uuid] - Session UUID of the caller, given in Claude Desktop
    * @returns {{ unsaved?: string }} The problem, left out when everything was saved
    */
-  private getUnsaved(): { unsaved?: string } {
-    const failed = this.inbox?.takeUnsaved();
+  private getUnsaved(uuid?: string): { unsaved?: string } {
+    const failed = this.inbox?.takeUnsaved(this.getSessionId(uuid)?.slice(0, 8));
     if (!failed) {
       return {};
     }
@@ -1473,7 +1474,7 @@ export class Mcp {
       await this.inbox?.setThreadsRead(result.channel, threads, args.since, args.uuid?.slice(0, 8).toLowerCase());
     }
     const shown = this.getWithoutOwn(result, args.skip_own ?? args.since !== undefined, args.uuid);
-    return this.getReadResult({ ...shown, ...(await this.getReadTip(left, shown.messages.length, args.since, args.uuid)), ...this.getUnsaved(), ...(await this.getChanged(args.uuid)), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
+    return this.getReadResult({ ...shown, ...(await this.getReadTip(left, shown.messages.length, args.since, args.uuid)), ...this.getUnsaved(args.uuid), ...(await this.getChanged(args.uuid)), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
   }
 
   /**
@@ -1605,7 +1606,7 @@ export class Mcp {
       console.error('Readers not read:', error instanceof Error ? error.message : error);
       return [];
     });
-    return this.getReadResult({ ...shown, ...(readBy.length > 0 ? { readBy } : {}), ...(await this.getReadTip(left, shown.messages.length, args.since, args.uuid)), ...this.getUnsaved(), ...(await this.getChanged(args.uuid)), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
+    return this.getReadResult({ ...shown, ...(readBy.length > 0 ? { readBy } : {}), ...(await this.getReadTip(left, shown.messages.length, args.since, args.uuid)), ...this.getUnsaved(args.uuid), ...(await this.getChanged(args.uuid)), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
   }
 
   /**
@@ -1716,7 +1717,7 @@ export class Mcp {
       await this.inbox?.setThread(author, result.channel, result.ts);
     }
     const next = [...(arrived && result.ts ? this.getArrivalSteps(result.channel, result.ts, true) : []), ...(author ? [] : ['Pass your `uuid` to show your name above your post'])];
-    return this.structured({ ...result, ...(await this.getPostTip(args.text, author, args.uuid)), ...this.getUnsaved(), ...(await this.getChanged(args.uuid)), status: await this.inbox?.getStatus(), ...(next.length ? { next } : {}) });
+    return this.structured({ ...result, ...(await this.getPostTip(args.text, author, args.uuid)), ...this.getUnsaved(args.uuid), ...(await this.getChanged(args.uuid)), status: await this.inbox?.getStatus(), ...(next.length ? { next } : {}) });
   }
 
   /**
@@ -1849,7 +1850,7 @@ export class Mcp {
     this.setLeaveStep(author);
     await this.inbox?.setThread(author, result.channel, result.threadTs ?? args.thread_ts);
     const next = [...(arrived ? this.getArrivalSteps(result.channel, result.threadTs ?? args.thread_ts, arrived === 'named') : [])];
-    return this.structured({ ...result, ...(await this.getPostTip(args.text, author, args.uuid)), ...this.getUnsaved(), ...(await this.getChanged(args.uuid)), status: await this.inbox?.getStatus(), ...(next.length ? { next } : {}) });
+    return this.structured({ ...result, ...(await this.getPostTip(args.text, author, args.uuid)), ...this.getUnsaved(args.uuid), ...(await this.getChanged(args.uuid)), status: await this.inbox?.getStatus(), ...(next.length ? { next } : {}) });
   }
 
   /**
