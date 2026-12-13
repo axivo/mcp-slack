@@ -84,3 +84,35 @@ test('a message whose write failed is heard again, not skipped as seen', async (
   console.error = error;
   assert.deepEqual(written, ['1.1']);
 });
+
+test('a catch-up whose write failed keeps its place, and the next one writes the post', async () => {
+  let down = true;
+  const written: string[] = [];
+  const places: (string | undefined)[] = [];
+  const relay = {
+    lease: async () => true,
+    plan: async () => [{ channel: 'C1', oldest: '1.000000' }],
+    release: async () => undefined,
+    scanned: async (_channel: string, _threadTs?: string, ts?: string) => {
+      places.push(ts);
+    },
+    set: async (record: Record) => {
+      if (down) {
+        throw new Error('database down');
+      }
+      written.push(record.ts);
+    }
+  };
+  const getMissed = async () => ({ messages: [{ text: 'hi', ts: '5.000100', type: 'message', user: 'U1' }], more: false });
+  const listener = Object.assign(new Listener({ appToken: async () => '', getMissed: getMissed as never, relay }), { owner: true });
+  const catchUp = (listener as unknown as { catchUp: () => Promise<void> }).catchUp.bind(listener);
+  const error = console.error;
+  console.error = () => undefined;
+  await catchUp();
+  down = false;
+  await catchUp();
+  console.error = error;
+  assert.equal(places[0], undefined, 'the place stays while the post is not written');
+  assert.match(places[1] ?? '', /^\d+\.\d{6}$/, 'the place moves once it is');
+  assert.deepEqual(written, ['5.000100']);
+});

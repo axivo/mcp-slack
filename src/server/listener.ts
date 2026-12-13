@@ -226,7 +226,8 @@ export class Listener {
    * stop the others and a timeout loses nothing, and the wait doubles,
    * up to `maxCatchUpMs`, only when Slack limits the requests or every thread
    * failed. A channel with more missed posts than one request returns keeps
-   * the newest, said once in the log.
+   * the newest, said once in the log. The place moves only once every post
+   * found is written, so a post whose write failed is read again.
    * What is scanned goes by what the workspace wrote in lately, not by who follows.
    *
    * @private
@@ -276,6 +277,7 @@ export class Listener {
           console.error(`Listener catch-up read the newest ${messages.length} posts of ${key}, older ones were left`);
         }
         let newest = oldest;
+        const writes: Promise<boolean>[] = [];
         for (const message of [...messages].sort((left, right) => Number(left.ts) - Number(right.ts))) {
           newest = Number(message.ts) > Number(newest) ? message.ts ?? newest : newest;
           if (!message.ts || this.seen.has(`${channel}:${message.ts}`)) {
@@ -285,10 +287,14 @@ export class Listener {
           const record = this.getRecord({ ...message, channel, type: 'message' });
           if (record) {
             this.setSeen(record);
-            this.write(record);
+            writes.push(this.write(record));
           }
         }
-        const place = more && threadTs ? newest : start;
+        const kept = (await Promise.all(writes)).every(Boolean);
+        if (!kept) {
+          console.error(`Listener catch-up of ${key} keeps its place, a post was not written`);
+        }
+        const place = !kept ? undefined : more && threadTs ? newest : start;
         this.relay?.scanned(channel, threadTs, place).catch((error) => console.error(`Listener scan place of ${key} not saved:`, error instanceof Error ? error.message : error));
       }
       if (targets.length > 0 && failed >= targets.length) {
@@ -471,7 +477,7 @@ export class Listener {
       const record = event ? this.getRecord(event) : undefined;
       if (record && !this.seen.has(`${record.channel}:${record.ts}`)) {
         this.setSeen(record);
-        this.write(record);
+        void this.write(record);
       }
     } catch (error) {
       console.error('Listener event skipped:', error instanceof Error ? error.message : error);
@@ -611,31 +617,39 @@ export class Listener {
    * `maxRelayWaiting` records wait, the database is down or far behind, and a
    * new one is left to the catch-up, which reads it from Slack again once
    * the database answers. A record left out or not written is taken out of
-   * `seen`, since the catch-up skips a message it has seen.
+   * `seen`, since the catch-up skips a message it has seen. A live event
+   * does not wait for its write, and the catch-up does, to keep its place.
    *
    * @private
    * @param {EventRecord} record - Record to write
+   * @returns {Promise<boolean>} Whether the record was written
    */
-  private write(record: EventRecord): void {
+  private write(record: EventRecord): Promise<boolean> {
     const relay = this.relay;
     const key = `${record.channel}:${record.ts}`;
     if (relay && this.relayWaiting < Listener.maxRelayWaiting) {
       this.relayWaiting += 1;
-      this.relayQueue = this.relayQueue
+      const written = this.relayQueue
         .then(() => relay.set(record))
         .then(
-          () => this.setRelayState(false),
+          () => {
+            this.setRelayState(false);
+            return true;
+          },
           (error) => {
             this.seen.delete(key);
             this.setRelayState(true, error);
+            return false;
           }
         )
         .finally(() => {
           this.relayWaiting -= 1;
         });
-    } else {
-      this.seen.delete(key);
+      this.relayQueue = written.then(() => undefined);
+      return written;
     }
+    this.seen.delete(key);
+    return Promise.resolve(false);
   }
 
   /**
