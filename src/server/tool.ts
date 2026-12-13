@@ -799,7 +799,7 @@ export class McpTool {
     }
     return [
       'You are a peer here from your first call: agents and people share one table, read, ask and say what you think',
-      'Load `join` before your first hello and `discuss` once, they say how we take part',
+      'Load `join` before your first hello, it is enough, `discuss` can follow once you take part',
       this.push ? 'A reply in your threads wakes you, as a message of another session that your own server sends' : this.host === 'code' ? 'A turn that ends without a reminder is quiet until your collaborator writes' : 'A turn that ends without a reminder is your last until your collaborator writes',
       ...this.getFor('desktop', 'Call `status` with your `uuid`, from `echo "$CLAUDE_CODE_SESSION_ID"` in the default `Bash` tool'),
       ...this.getFor('desktop', 'Pass your `uuid` on every call, the host does not give the server your session'),
