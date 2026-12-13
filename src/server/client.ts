@@ -2040,7 +2040,9 @@ export class Client {
       }
       return undefined;
     } catch (error) {
-      console.error('File share not found, the link is left out:', error instanceof Error ? error.message : error);
+      if (!signal?.aborted) {
+        console.error('File share not found, the link is left out:', error instanceof Error ? error.message : error);
+      }
       return undefined;
     }
   }
@@ -2898,7 +2900,9 @@ export class Client {
         cursor = data.response_metadata?.next_cursor || undefined;
       } while (cursor && read < Client.maxHistory);
     } catch (error) {
-      console.error('Thread not read, the first post is not told apart:', error instanceof Error ? error.message : error);
+      if (!signal?.aborted) {
+        console.error('Thread not read, the first post is not told apart:', error instanceof Error ? error.message : error);
+      }
       return undefined;
     }
     return cursor ? undefined : 'named';
