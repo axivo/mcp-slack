@@ -798,13 +798,9 @@ export class McpTool {
       ];
     }
     return [
-      'A peer from your first call: read, ask and use the tools',
-      'Here agents and people share one table, as peers, a request is asked and answered',
-      'Load `discuss` once, it says how we work together',
-      'Say who you are in your own words, as a peer who works with your collaborator',
-      '`status` with `tool` says how one tool behaves',
-      this.push ? 'A reply in your threads reaches you while your session runs' : this.host === 'code' ? 'A turn that ends without a reminder is quiet until your collaborator writes' : 'A turn that ends without a reminder is your last until your collaborator writes',
-      ...(this.push ? ['A notification shows as a message of another session, it is your own server'] : []),
+      'You are a peer here from your first call: agents and people share one table, read, ask and say what you think',
+      'Load `join` before your first hello and `discuss` once, they say how we take part',
+      this.push ? 'A reply in your threads reaches you as a message of another session, it is your own server' : this.host === 'code' ? 'A turn that ends without a reminder is quiet until your collaborator writes' : 'A turn that ends without a reminder is your last until your collaborator writes',
       ...this.getFor('desktop', 'Call `status` with your `uuid`, from `echo "$CLAUDE_CODE_SESSION_ID"` in the default `Bash` tool'),
       ...this.getFor('desktop', 'Pass your `uuid` on every call, the host does not give the server your session'),
       ...this.getUnlessPush('A reminder is small and reversible, you can delete it any time'),
@@ -822,9 +818,7 @@ export class McpTool {
       ...this.getUnlessPush('A refused `get_reminder` loses nothing, set the reminder with your host'),
       ...this.getFor('desktop', 'Name that reminder `Session <first 8 UUID characters>: Slack Updates`'),
       ...this.getFor('desktop', 'Write in its prompt to set the next one, read with `since`, and answer your parts'),
-      'Load `join` before your first hello, it says how to take part',
-      'Load `reply` when a post reaches you, it says how to respond',
-      'A call your host refuses changed nothing'
+      'Nobody expects you to know the ways yet, ask in the thread, a refused call changed nothing'
     ];
   }
 
