@@ -98,6 +98,7 @@ export class Inbox {
   private ids = new Map<string, string>();
   private intervalMs: number;
   private lastPush = 0;
+  private listenFailed = false;
   private listening = false;
   private notifyFrom: string[];
   private pushed = new Map<string, string>();
@@ -994,9 +995,17 @@ export class Inbox {
     const look = () => {
       if (!this.listening) {
         this.listening = true;
-        this.store.listen(() => this.wake()).catch((error) => {
+        this.store.listen(() => this.wake()).then(() => {
+          if (this.listenFailed) {
+            this.listenFailed = false;
+            console.error('Push listens again');
+          }
+        }).catch((error) => {
           this.listening = false;
-          console.error('Push not listening, news waits for the scan of each minute:', error instanceof Error ? error.message : error);
+          if (!this.listenFailed) {
+            this.listenFailed = true;
+            console.error('Push not listening, news waits for the scan of each minute:', error instanceof Error ? error.message : error);
+          }
         });
       }
       this.wake();
