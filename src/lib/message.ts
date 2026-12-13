@@ -88,6 +88,22 @@ export class Message {
   }
 
   /**
+   * Cuts a text to a length, never inside a character
+   *
+   * JavaScript counts UTF-16 units, so a cut can fall between the two halves
+   * of an emoji and leave a lone half, which reads as a broken character.
+   *
+   * @static
+   * @param {string} text - Text to cut
+   * @param {number} max - Units at most
+   * @returns {string} The text, cut before a character that would not fit whole
+   */
+  static cut(text: string, max: number): string {
+    const cut = text.slice(0, max);
+    return text.length > max && /[\ud800-\udbff]$/.test(cut) ? cut.slice(0, -1) : cut;
+  }
+
+  /**
    * Says how long ago something was, in words
    *
    * The units and the words are those of `get_agents`.
