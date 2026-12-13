@@ -90,6 +90,7 @@ export class Listener {
   private asking = new Map<string, Promise<void>>();
   private beating = false;
   private botId: string | undefined;
+  private botIdWarned: boolean = false;
   private catchUpDelay: number;
   private catching = false;
   private channelIds: string[];
@@ -490,15 +491,18 @@ export class Listener {
   /**
    * Asks once for the user id of the bot, to know a mention of the workspace
    *
-   * A failure is not kept, so the next message asks again. Until the id is
-   * known a mention reads as an ordinary post.
+   * A failure is not kept, so the next message asks again, and is logged the
+   * first time only. Until the id is known a mention reads as an ordinary post.
    *
    * @private
    * @returns {Promise<void>}
    */
   private async loadBotId(): Promise<void> {
     this.botId ??= await this.getBotId?.().catch((error) => {
-      console.error('Listener bot id not read, a mention of the bot reads as an ordinary post:', error instanceof Error ? error.message : error);
+      if (!this.botIdWarned) {
+        this.botIdWarned = true;
+        console.error('Listener bot id not read, a mention of the bot reads as an ordinary post:', error instanceof Error ? error.message : error);
+      }
       return undefined;
     });
   }

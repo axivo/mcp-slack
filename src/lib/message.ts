@@ -88,10 +88,11 @@ export class Message {
   }
 
   /**
-   * Cuts a text to a length, never between the two halves of a character
+   * Cuts a text to a length, never inside an emoji of two units or a joined one
    *
    * JavaScript counts UTF-16 units, so a cut can fall between the two halves
-   * of an emoji and leave a lone half, which reads as a broken character.
+   * of an emoji and leave a lone half, which reads as a broken character, or
+   * after the joiner of an emoji made of several, which then dangles.
    * A combining accent counts as its own character and may be left out.
    *
    * @static
@@ -101,7 +102,7 @@ export class Message {
    */
   static cut(text: string, max: number): string {
     const cut = text.slice(0, max);
-    return text.length > max && /[\ud800-\udbff]$/.test(cut) ? cut.slice(0, -1) : cut;
+    return text.length > max ? cut.replace(/(?:\u200d|[\ud800-\udbff])+$/, '') : cut;
   }
 
   /**

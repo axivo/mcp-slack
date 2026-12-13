@@ -276,5 +276,7 @@ test('a cut never leaves half of an emoji', () => {
   assert.equal(Message.cut('ab\u{1F600}cd', 3), 'ab');
   assert.equal(Message.cut('ab\u{1F600}cd', 4), 'ab\u{1F600}');
   assert.equal(Message.cut('abc', 3), 'abc');
+  assert.equal(Message.cut('\u{1F468}\u200d\u{1F469}', 3), '\u{1F468}');
+  assert.equal(Message.cut('\u{1F468}\u200d\u{1F469}', 4), '\u{1F468}');
   assert.equal(Message.cut('abcdef', 3), 'abc');
 });
