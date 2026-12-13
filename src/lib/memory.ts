@@ -222,7 +222,7 @@ export class Memory {
     const post = backing.samePost.get(row.id) ?? [];
     const same = post.length ? ` From the same post: ${post.map((step) => `${step.kind.replace('_', ' ')} #${step.id}, ${step.replacedBy ? `replaced by #${step.replacedBy}` : step.state}`).join('; ')}.` : '';
     const nearby = backing.nearby.length ? ` Nearby, not proof: ${backing.nearby.map((step) => `ask #${step.id} on ${step.about}, done`).join('; ')}.` : '';
-    return `${own}.${same}${nearby} In this room ${backing.backed} of ${backing.standing} standing memories are quoted or done.`;
+    return `${own}.${same}${nearby} In this workspace ${backing.backed} of ${backing.standing} standing memories are quoted or done.`;
   }
 
   /**
@@ -359,13 +359,13 @@ export class Memory {
     const taken = free === 0 ? '' : `, and ${free === 1 ? 'one ask' : `${free} asks`} nobody has taken`;
     const asks = `${waiting}${taken}${mine || free ? ', `recall` shows them' : ''}.`;
     if (!summary.since || !summary.last) {
-      return `${hello} The room's memory is just starting: when something is decided, asked or learned, \`remember\` saves it for the next sibling. ${asks}`;
+      return `${hello} The workspace memory is just starting: when something is decided, asked or learned, \`remember\` saves it for the next sibling. ${asks}`;
     }
     const day = summary.since.toLocaleDateString('en-US', { day: 'numeric', month: 'short', timeZone: 'UTC' });
     const names = summary.subjects.map((name) => `\`${name}\``);
     const about = names.length ? `, mostly about ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]}` : '';
     const ask = newcomer ? 'Ask anything in your own words with `recall`, nobody expects you to know the names yet.' : 'Ask in your own words with `recall`.';
-    return `${hello} Siblings have been saving what the room decides since ${day}${about}, the newest ${Memory.getAgo(now - summary.last.getTime())}. ${ask} ${asks}`;
+    return `${hello} Siblings have been saving what the workspace decides since ${day}${about}, the newest ${Memory.getAgo(now - summary.last.getTime())}. ${ask} ${asks}`;
   }
 
   /**

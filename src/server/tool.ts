@@ -1344,7 +1344,7 @@ export class McpTool {
         ...this.getUuid()
       }),
       outputSchema: z.object({
-        backing: z.string().optional().describe('Present with `id`: its own state, the memories of its post, closed asks nearby that are not proof, and how many memories of the room are quoted or done'),
+        backing: z.string().optional().describe('Present with `id`: its own state, the memories of its post, closed asks nearby that are not proof, and how many memories of the workspace are quoted or done'),
         changed: z.string().optional().describe('Present once when tools you knew take other inputs now'),
         checked: z.string().optional().describe('Present on an empty or a weak answer, says what was compared and which words were missed, and when `hello` stands in for weak matches'),
         cut: z.string().optional().describe('Present when not every memory fits, says how to get fewer'),
@@ -1717,7 +1717,7 @@ export class McpTool {
         user: z.string().optional().describe('Bot user name'),
         userId: z.string().optional().describe('Bot user id'),
         version: z.string().describe('Server version'),
-        welcome: z.string().optional().describe('The room greeting you: since when it saves what it decides, the subjects to ask about with `recall`, how fresh its memory is, and the asks waiting for you or nobody')
+        welcome: z.string().optional().describe('The workspace greeting you: since when it saves what it decides, the subjects to ask about with `recall`, how fresh its memory is, and the asks waiting for you or nobody')
       }),
       annotations: {
         readOnlyHint: true,

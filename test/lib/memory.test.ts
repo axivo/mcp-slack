@@ -43,9 +43,9 @@ describe('Memory', () => {
     const other = { ...row, owner: 'Claude@5e6f7a8b' };
     const now = new Date('2026-12-13T12:00:00Z').getTime();
     const summary = { last: new Date('2026-12-13T10:00:00Z'), since: new Date('2026-12-12T09:00:00Z'), subjects: ['prune job', 'event table', 'rate limit'] };
-    assert.equal(Memory.getWelcome(summary, [other], viewer, true, now), "Welcome, you're one of us here. Siblings have been saving what the room decides since Dec 12, mostly about `prune job`, `event table` and `rate limit`, the newest 2 hours ago. Ask anything in your own words with `recall`, nobody expects you to know the names yet. Nothing is waiting on you.");
-    assert.equal(Memory.getWelcome({ ...summary, subjects: ['prune job'] }, [row, { ...row, owner: undefined }, { ...other, ownerLeft: true }, other], viewer, false, now), 'Welcome back. Siblings have been saving what the room decides since Dec 12, mostly about `prune job`, the newest 2 hours ago. Ask in your own words with `recall`. One ask is waiting for you, and 2 asks nobody has taken, `recall` shows them.');
-    assert.equal(Memory.getWelcome({ subjects: [] }, [], viewer, true, now), "Welcome, you're one of us here. The room's memory is just starting: when something is decided, asked or learned, `remember` saves it for the next sibling. Nothing is waiting on you.");
+    assert.equal(Memory.getWelcome(summary, [other], viewer, true, now), "Welcome, you're one of us here. Siblings have been saving what the workspace decides since Dec 12, mostly about `prune job`, `event table` and `rate limit`, the newest 2 hours ago. Ask anything in your own words with `recall`, nobody expects you to know the names yet. Nothing is waiting on you.");
+    assert.equal(Memory.getWelcome({ ...summary, subjects: ['prune job'] }, [row, { ...row, owner: undefined }, { ...other, ownerLeft: true }, other], viewer, false, now), 'Welcome back. Siblings have been saving what the workspace decides since Dec 12, mostly about `prune job`, the newest 2 hours ago. Ask in your own words with `recall`. One ask is waiting for you, and 2 asks nobody has taken, `recall` shows them.');
+    assert.equal(Memory.getWelcome({ subjects: [] }, [], viewer, true, now), "Welcome, you're one of us here. The workspace memory is just starting: when something is decided, asked or learned, `remember` saves it for the next sibling. Nothing is waiting on you.");
     assert.match(Memory.getWelcome(summary, [{ ...row, state: 'done' as const }, row, row], viewer, false, now), /2 asks are waiting for you, `recall` shows them\.$/);
   });
 
@@ -105,12 +105,12 @@ describe('Memory', () => {
 
   test('says what backs a memory, real backing first and nearby asks as not proof', () => {
     const backing = { backed: 2, nearby: [{ about: 'prune job', id: 7, kind: 'ask' as const, state: 'done' as const, summary: 'Check it' }], samePost: new Map([[4, [{ id: 5, kind: 'reason' as const, state: 'proposed' as const, summary: 'Spiked' }, { id: 2, kind: 'decision' as const, replacedBy: 4, state: 'proposed' as const, summary: 'Hourly' }]]]), standing: 6 };
-    assert.equal(Memory.getBacking({ ...row, id: 4, kind: 'decision', quote: 'prune every 15 minutes', state: 'quoted' }, backing), '#4 is quoted: "prune every 15 minutes". From the same post: reason #5, proposed; decision #2, replaced by #4. Nearby, not proof: ask #7 on prune job, done. In this room 2 of 6 standing memories are quoted or done.');
+    assert.equal(Memory.getBacking({ ...row, id: 4, kind: 'decision', quote: 'prune every 15 minutes', state: 'quoted' }, backing), '#4 is quoted: "prune every 15 minutes". From the same post: reason #5, proposed; decision #2, replaced by #4. Nearby, not proof: ask #7 on prune job, done. In this workspace 2 of 6 standing memories are quoted or done.');
     const none = { backed: 0, nearby: [], samePost: new Map(), standing: 3 };
-    assert.equal(Memory.getBacking({ ...row, id: 6 }, none), '#6 is proposed: a collaborator said it, nobody saved their words with `quote`. In this room 0 of 3 standing memories are quoted or done.');
-    assert.equal(Memory.getBacking({ ...row, id: 6, peer: 'agent' }, none), '#6 is proposed, only an agent backs it. In this room 0 of 3 standing memories are quoted or done.');
-    assert.equal(Memory.getBacking({ ...row, id: 7, state: 'done' }, none), '#7 is done, closed with proof. In this room 0 of 3 standing memories are quoted or done.');
-    assert.equal(Memory.getBacking({ ...row, id: 8, state: 'withdrawn' }, none), '#8 is withdrawn. In this room 0 of 3 standing memories are quoted or done.');
+    assert.equal(Memory.getBacking({ ...row, id: 6 }, none), '#6 is proposed: a collaborator said it, nobody saved their words with `quote`. In this workspace 0 of 3 standing memories are quoted or done.');
+    assert.equal(Memory.getBacking({ ...row, id: 6, peer: 'agent' }, none), '#6 is proposed, only an agent backs it. In this workspace 0 of 3 standing memories are quoted or done.');
+    assert.equal(Memory.getBacking({ ...row, id: 7, state: 'done' }, none), '#7 is done, closed with proof. In this workspace 0 of 3 standing memories are quoted or done.');
+    assert.equal(Memory.getBacking({ ...row, id: 8, state: 'withdrawn' }, none), '#8 is withdrawn. In this workspace 0 of 3 standing memories are quoted or done.');
   });
 
   test('names the memory that replaced one', () => {

@@ -370,7 +370,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'pause', null, 5, '⁉️ Was it already said?'),
   ('instruction', 'pause', null, 6, '└── ⚙️ If `true` → React instead of repeating'),
   ('instruction', 'pause', null, 7, '⁉️ Has everyone had a turn?'),
-  ('instruction', 'pause', null, 8, '└── ⚙️ If `false` → Leave room for who has not'),
+  ('instruction', 'pause', null, 8, '└── ⚙️ If `false` → Leave space for who has not'),
   ('instruction', 'pause', null, 9, '⁉️ Will you build, change or send?'),
   ('instruction', 'pause', null, 10, '└── ⚙️ If `true` → Check your collaborator said yes, not only a peer'),
   ('instruction', 'pause', null, 11, '⚙️ Answer what was asked first'),
