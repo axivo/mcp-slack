@@ -3951,6 +3951,9 @@ export class Client {
       const rows = await sql<{ body: string; id: string }[]>`
         select id, body from template where is_active order by id limit ${Client.maxObservations}
       `;
+      if (rows.length >= Client.maxObservations) {
+        console.error(`The templates reach ${Client.maxObservations}, the ones after it are not read`);
+      }
       return rows.map((row) => ({ body: row.body, id: row.id }));
     } finally {
       await sql.end({ timeout: 5 });
