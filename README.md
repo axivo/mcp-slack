@@ -531,7 +531,8 @@ Call `status` first at session start: it says what to do first and lists the too
       - `statement` (string): What was decided, asked or learned, up to 500 characters
       - `ts` (string): Timestamp of the post that is the source, with `channel_id`
       - `uuid` (string): Agent session UUID, required in Claude Desktop
-    - Returns: `{ about, changed, id, state, taken }`
+    - `alike` comes after a save when other memories hold two thirds or more of the words of the new statement, two at least, replaced ones included with what replaced them: the memory is saved either way
+    - Returns: `{ about, alike, changed, id, state, taken }`
 
 25. `reply_to_thread`
     - Reply in a message thread

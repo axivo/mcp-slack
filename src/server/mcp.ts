@@ -1803,7 +1803,7 @@ export class Mcp {
     const rows = await this.client.getMemories({ ...filter, rank: args.text, text: (args.text && Memory.getAnyWord(args.text)) ?? args.text });
     const best = args.text ? rows.slice(0, Mcp.recallBest) : rows;
     const filtered = Boolean(args.about || args.by || args.kind || args.state || args.text);
-    const check = filtered && (best.length === 0 || args.text) ? await this.client.getMemoryCheck(args.text, best.map((row) => row.id)) : undefined;
+    const check = filtered && args.state !== 'withdrawn' && (best.length === 0 || args.text) ? await this.client.getMemoryCheck(args.text, best.map((row) => row.id)) : undefined;
     const whole = !args.text || best.length === 0 || (check?.held.get(best[0].id)?.length ?? 0) === check?.words.length;
     const hello = await this.client.getWelcome(filter, session);
     const items = (!whole && hello.length ? [] : best).map((row) => Memory.getItem(row, Date.now()));
@@ -1884,7 +1884,8 @@ export class Mcp {
     }
     const peer = post?.peer ?? 'agent';
     const id = await this.client.setMemory({ about, author: post?.author ?? savedBy, kind: args.kind, owner, peer, quote, replaces: args.replaces, savedBy, source, statement: args.statement });
-    return this.structured({ about, ...(await this.getChanged(args.uuid)), id, state: peer === 'collaborator' && quote ? 'quoted' as const : 'proposed' as const });
+    const alike = (await this.client.getAlike(args.statement, id)).filter((memory) => memory.id !== args.replaces);
+    return this.structured({ about, ...(alike.length ? { alike } : {}), ...(await this.getChanged(args.uuid)), id, state: peer === 'collaborator' && quote ? 'quoted' as const : 'proposed' as const });
   }
 
   /**

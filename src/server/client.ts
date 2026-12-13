@@ -23,7 +23,7 @@ import { Database, type DatabaseAddress } from '../lib/database.js';
 import { Failure } from '../lib/failure.js';
 import type { HabitsSnapshot } from '../lib/habits.js';
 import { Message } from '../lib/message.js';
-import { Memory, type MemoryCheck, type MemoryKind, type MemoryPeer, type MemoryRow, type MemoryState } from '../lib/memory.js';
+import { Memory, type MemoryAlike, type MemoryCheck, type MemoryKind, type MemoryPeer, type MemoryRow, type MemoryState } from '../lib/memory.js';
 import { RichText, type SlackBlock } from '../lib/richText.js';
 import { Search } from '../lib/search.js';
 import { type SettingAnswer, type SettingRow, Settings } from '../lib/settings.js';
@@ -3687,6 +3687,46 @@ export class Client {
       rows.forEach((row) => held.set(Number(row.id), row.held));
     }
     return { held, standing: Number(count.standing), words };
+  }
+
+  /**
+   * Gets the memories whose words a new statement shares, history included
+   *
+   * A memory is alike when it holds two thirds or more of the words of the
+   * statement that the english stop words leave in, and two at least, read
+   * through `memory_words` as `recall` reads. A replaced memory counts, with
+   * what replaced it, so a sibling learns the room moved away from it. A
+   * withdrawn one does not.
+   *
+   * @param {string} statement - Words of the new memory
+   * @param {number} except - Id of the new memory, left out
+   * @returns {Promise<MemoryAlike[]>} The closest three at most, the most words shared first, then the newest
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async getAlike(statement: string, except: number): Promise<MemoryAlike[]> {
+    const any = Memory.getAnyWord(statement);
+    if (!any) {
+      return [];
+    }
+    const rows = await this.getPool()<{ id: string; kind: MemoryKind; body: string; replaced_by: string | null; shared: string[] }[]>`
+      with w as (
+        select distinct lower(word) as word from regexp_split_to_table(${statement}, '[^[:alnum:]_]+') as word
+        where word <> '' and numnode(plainto_tsquery('english', word)) > 0
+      ),
+      found as (
+        select m.id, m.kind, m.body, m.created_at,
+          (select x.id from memory x where x.replaces = m.id and x.withdrawn_at is null) as replaced_by,
+          array(select w.word from w where memory_words(m.body) @@ plainto_tsquery('english', w.word) order by w.word) as shared
+        from memory m
+        where m.team_id = ${this.teamId} and m.withdrawn_at is null and m.id <> ${except}
+          and memory_words(m.body) @@ websearch_to_tsquery('english', ${any})
+      )
+      select id, kind, body, replaced_by, shared from found
+      where cardinality(shared) >= 2 and cardinality(shared) * 3 >= (select count(*) from w) * 2
+      order by cardinality(shared) desc, created_at desc, id desc
+      limit 3
+    `;
+    return rows.map((row) => ({ id: Number(row.id), kind: row.kind, ...(row.replaced_by ? { replacedBy: Number(row.replaced_by) } : {}), shared: row.shared, summary: row.body }));
   }
 
   /**
