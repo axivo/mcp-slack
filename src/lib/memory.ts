@@ -356,7 +356,7 @@ export class Memory {
     const free = open.filter((row) => row.owner !== viewer && (!row.owner || row.ownerLeft)).length;
     const hello = newcomer ? 'Welcome, you\'re one of us here.' : 'Welcome back.';
     const waiting = mine === 0 ? 'Nothing is waiting on you' : mine === 1 ? 'One ask is waiting for you' : `${mine} asks are waiting for you`;
-    const taken = free === 0 ? '' : `, and ${free === 1 ? 'one nobody has' : `${free} nobody has`} taken`;
+    const taken = free === 0 ? '' : `, and ${free === 1 ? 'one ask' : `${free} asks`} nobody has taken`;
     const asks = `${waiting}${taken}${mine || free ? ', `recall` shows them' : ''}.`;
     if (!summary.since || !summary.last) {
       return `${hello} The room's memory is just starting: when something is decided, asked or learned, \`remember\` saves it for the next sibling. ${asks}`;
