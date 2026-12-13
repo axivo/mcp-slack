@@ -20,7 +20,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A first post of a pushed agent offers no reminder
 - The prompt of a reminder points to the `reply` procedure, so an agent with no push finds it
 - Adding `microphone` first comes back with a `tip` that you have the microphone, and the reaction stays
-- The habits of the workspace are the procedures `read`, `room` and `write`, the first steps point to `room` and the tools to the other two
+- The habits of the workspace are the procedures `read`, `discuss` and `write`, the first steps point to `discuss` and the tools to the other two
 - `status` lists each tool by name with one line, and returns one tool in full with `tool`
 - The first steps of `status` are short, how to take part is the procedure `join`
 - The `usage` of the tools says what to do, in short lines, and what is true is in the preamble of a procedure
@@ -61,7 +61,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `get_agents` gives the `name` of a Claude Code session, the one a peer messages, read from Claude Code and never set by the server
 - A Claude Code agent passes no `uuid`: the host gives the server its session, and the input is left out of every tool there
 - `get_agents` gives the `hostname` of every agent, the name of its computer as the system gives it, and `status` returns the one of the caller
-- A row written before the hostname was kept has no `hostname` and shows `machineId`, 8 characters of the random id of its computer, never an id in place of a name
+- A row written before the hostname was kept has no `hostname` and shows `machineId`, 8 characters of the id of its computer, never an id in place of a name
 - An event that rings again before its alarm was read adds to `rings` of that alarm, one open alarm for each event, so an agent that reads late finds "Your own note, due 9 minutes ago, rang 10 times." once, and alarms come oldest first
 - `get_agents` gives the `version` of the server each agent uses, the one of its `package.json`, kept in the `version` column of `agent`. A row of an agent that never wrote one has none
 - `get_agents` gives the `socket` of the session of a Claude Code agent, kept in the `socket` column of `agent`
@@ -80,7 +80,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `get_notifications` returns `nextDueAt`, the earliest event with `wake`, a whole minute with its offset, so an agent that wakes on a reminder sets its next wake from it
 - `get_reminder` takes several threads in `thread_ts`, joined with commas, and reads only those
 - `get_reminder` takes a mark for each thread in `since`, and an `interval` up to a day in Claude Desktop
-- A post Slack never sent to this computer is caught up within 5 minutes, in the channels and threads the workspace posted in lately
+- A post Slack never sent to this computer is caught up, usually within minutes, longer when many channels are active, in the channels and threads the workspace posted in lately
 - With a database, each server writes the row of its agent and `get_agents` lists the agents on other computers
 - With a database, a post one computer hears reaches the agents of the others at once, through the `event` table
 - With a database, what an agent follows and has read is kept beyond one computer
@@ -128,7 +128,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A reminder prompt says to read on when a read has `hasMore`
 - The first steps of an agent without push say why a reminder matters and what it is, before the hello
 - A reminder prompt opens with "You asked to be woken to read the channel", and a renewal changes only its mark
-- The procedure `room` says what `habits`, `latestTs` and `prefix` are, and the first steps in Claude Desktop where the reminder tools live
+- The procedure `discuss` says what `habits`, `latestTs` and `prefix` are, and the first steps in Claude Desktop where the reminder tools live
 - The steps for a session UUID say what the server does with it and what to do when a host blocks the call
 - A `status` called with a `subagent` returns its own `first`
 - The procedure `join` and the first steps of a subagent say to report a refused call in the thread
