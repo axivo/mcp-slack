@@ -454,7 +454,9 @@ create index idx_habits_created on habits (created_at);
 -- Events older than the 3 days a catch-up reads, which the catch-up of the
 -- server reads as `maxEventDays`: the two numbers go together. Agents not seen
 -- for 30 days, with their follows, marks and whispers, and whispers older than
--- 7 days, and alarms older than 7 days. Marks of the habits older than 30 days.
+-- 7 days, and alarms older than 7 days. Marks of the habits older than 30 days
+-- that no agent was last served: a row is written once, so a server that stays
+-- up longer would otherwise lose the row of the mark it still serves.
 -- The run records of the two jobs, older than 7 days, since pg_cron never trims
 -- them. The search path is the one of this migration, so a job outside the
 -- schema finds the tables.
@@ -467,7 +469,9 @@ begin
   delete from agent where seen_at < now() - interval '30 days';
   delete from whisper where created_at < now() - interval '7 days';
   delete from alarm where created_at < now() - interval '7 days';
-  delete from habits where created_at < now() - interval '30 days';
+  delete from habits h
+  where h.created_at < now() - interval '30 days'
+    and not exists (select 1 from agent a where a.product = h.product and a.served = h.mark);
   begin
     delete from cron.job_run_details
     where end_time < now() - interval '7 days'
