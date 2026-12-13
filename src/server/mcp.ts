@@ -1570,7 +1570,10 @@ export class Mcp {
     if (!('prompt' in reminder) || (!args.full && (!args.habits || args.habits === this.habits))) {
       return this.structured(reminder);
     }
-    const before = args.full || !args.habits ? undefined : await this.client.getHabits(this.host, args.habits).catch(() => undefined);
+    const before = args.full || !args.habits ? undefined : await this.client.getHabits(this.host, args.habits).catch((error) => {
+      console.error('Habits of the old mark not read, the whole usage is sent:', error instanceof Error ? error.message : error);
+      return undefined;
+    });
     return this.structured({ ...reminder, ...(before ? { changes: Habits.getChanges(before, this.snapshot) } : { usage: this.usage }) });
   }
 
