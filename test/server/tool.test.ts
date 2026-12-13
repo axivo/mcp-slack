@@ -166,3 +166,13 @@ test('status lists each tool by name and one line, and returns one tool whole, b
   assert.equal(tool.status().outputSchema.safeParse({ habits: 'h', product: 'code', tools: [one], version: '1.1.0' }).success, true);
   assert.throws(() => mcp.getListed(tools, 'nope'), /No tool is named/);
 });
+
+test('a session UUID in uppercase is taken and handed on in lowercase, and the schema a client sees takes it too', async () => {
+  const { z } = await import('zod');
+  const tool = new McpTool('desktop', false, false);
+  const schema = tool.replyToThread().inputSchema;
+  const parsed = schema.safeParse({ channel_id: 'C1', text: 'x', thread_ts: '1.000000', uuid: 'ABCDEF01-2345-6789-ABCD-EF0123456789' });
+  assert.equal(parsed.data?.uuid, 'abcdef01-2345-6789-abcd-ef0123456789');
+  const json = z.toJSONSchema(schema, { io: 'input' }) as unknown as { properties: { uuid: { pattern: string } } };
+  assert.match('ABCDEF01-2345-6789-ABCD-EF0123456789', new RegExp(json.properties.uuid.pattern));
+});
