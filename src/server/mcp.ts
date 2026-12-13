@@ -217,7 +217,7 @@ export class Mcp {
     const threads = [...new Set((args.thread_ts ?? '').split(',').map((thread) => thread.trim()).filter((thread) => thread !== ''))];
     const marks = (args.since ?? '').split(',').map((mark) => mark.trim()).filter((mark) => mark !== '');
     for (const [key, value] of [...marks.map((mark) => ['since', mark]), ...threads.map((thread) => ['thread_ts', thread])]) {
-      if (value !== undefined && !/^\d+\.\d+$/.test(value)) {
+      if (!/^\d+\.\d+$/.test(value)) {
         throw new TypeError(`Pass a message timestamp as \`${key}\`, like \`1794950668.616269\``);
       }
     }
@@ -812,7 +812,6 @@ export class Mcp {
         Mcp.reminderSubagent
       ]
     };
-  
   }
 
   /**

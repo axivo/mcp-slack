@@ -1284,7 +1284,6 @@ export class Client {
       latestTs: cut ? reached : latestTs,
       messages: fresh
     };
-  
   }
 
   /**
@@ -1351,7 +1350,6 @@ export class Client {
       messages: options.full ? matched : matched.map((message) => Search.getSnippet(message, match(message.text))),
       nextCursor
     };
-  
   }
 
   /**
