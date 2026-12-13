@@ -14,9 +14,10 @@ exception when others then
 end
 $$;
 
+-- pg_trgm goes where no workspace schema is, so a dropped workspace leaves it to the others.
 do $$
 begin
-  create extension if not exists pg_trgm;
+  execute format('create extension if not exists pg_trgm with schema %I', case when exists (select 1 from pg_namespace where nspname = 'extensions') then 'extensions' else 'public' end);
 exception when others then
   raise exception 'Near names of subjects need the pg_trgm extension (Supabase: Database, Extensions): %', sqlerrm;
 end
@@ -312,14 +313,14 @@ create table upload (
 -- names both. Whoever saved a memory may withdraw it, any agent once that one
 -- has left: it stays, marked with who did, and no longer counts. `prune()`
 -- leaves these tables alone.
--- The key of a subject name: lower case, only letters and digits, a final s
+-- The key of a subject name: lower case, only letters, digits, + and # and a leading dot, a final s
 -- dropped, so `PruneJobs`, `prune-job` and `prune jobs` are one subject
 create function node_key(name text) returns text
 language sql
 immutable
 parallel safe
 as $$
-  select regexp_replace(regexp_replace(lower(name), '[^[:alnum:]]+', '', 'g'), 's$', '')
+  select case when ltrim(name) like '.%' then '.' else '' end || regexp_replace(regexp_replace(lower(name), '[^[:alnum:]+#]+', '', 'g'), 's$', '')
 $$;
 
 create table node (
