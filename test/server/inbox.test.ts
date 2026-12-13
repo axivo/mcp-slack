@@ -7,7 +7,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import { Message } from '../../dist/lib/message.js';
 import { Inbox } from '../../dist/server/inbox.js';
 
@@ -397,4 +397,35 @@ test('a push footer says to load reply in its first three, and never after reply
   const loaded = new Inbox(store as never);
   loaded.setReplyLoaded();
   assert.equal((await footer(loaded)).includes('Load `reply`'), false);
+});
+
+test('events that keep arriving do not put off a look past wakeMs, and a sooner wake replaces a later one', async () => {
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  try {
+    let looks = 0;
+    const inbox = new Inbox({} as never, undefined, session, '/tmp/inbox.sock');
+    Object.assign(inbox as unknown as Record<string, unknown>, {
+      push: async () => {
+        looks += 1;
+      }
+    });
+    for (let step = 0; step < 6; step += 1) {
+      inbox.wake();
+      mock.timers.tick(200);
+      await settle();
+    }
+    await settle();
+    assert.equal(looks, 2);
+    inbox.wake(60000);
+    inbox.wake();
+    mock.timers.tick(500);
+    await settle();
+    assert.equal(looks, 3);
+    mock.timers.tick(60000);
+    await settle();
+    assert.equal(looks, 3);
+  } finally {
+    mock.timers.reset();
+  }
 });

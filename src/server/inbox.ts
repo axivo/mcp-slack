@@ -109,6 +109,7 @@ export class Inbox {
   private store: Store;
   private timer: NodeJS.Timeout | undefined;
   private unsaved = new Map<string, unknown>();
+  private wakeAt = 0;
   private wakeTimer: NodeJS.Timeout | undefined;
   private whisperFailed = false;
   private static readonly footerHints = 3;
@@ -1048,6 +1049,8 @@ export class Inbox {
    *
    * Several events written together give one look, and one look runs at a
    * time. A push held back by the interval asks to be woken when it ends.
+   * A look already set to come sooner is kept, so events that keep arriving
+   * cannot put it off past `wakeMs`.
    *
    * @param {number} [delay] - Milliseconds to wait, `wakeMs` by default
    * @returns {void}
@@ -1056,8 +1059,14 @@ export class Inbox {
     if (!this.socketPath || !this.sessionId) {
       return;
     }
+    const at = Date.now() + delay;
+    if (this.wakeTimer && this.wakeAt <= at) {
+      return;
+    }
     clearTimeout(this.wakeTimer);
+    this.wakeAt = at;
     this.wakeTimer = setTimeout(() => {
+      this.wakeTimer = undefined;
       if (this.pushing) {
         this.wake();
         return;
