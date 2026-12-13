@@ -16,6 +16,7 @@ export type SettingImport = { line: string; write: boolean };
 export type SettingRow = { source?: 'database' | 'environment' | 'kept'; value?: string; warning?: string };
 
 export class Settings {
+  private static readonly maxMs = 2147483647;
   private static readonly names = [
     'SLACK_APP_TOKEN',
     'SLACK_BOT_TOKEN',
@@ -29,6 +30,18 @@ export class Settings {
   ];
   private static readonly prefixes: Record<string, string> = { SLACK_APP_TOKEN: 'xapp-', SLACK_BOT_TOKEN: 'xoxb-' };
   private static readonly refusals = ['account_inactive', 'invalid_auth', 'not_authed', 'token_expired', 'token_revoked'];
+
+  /**
+   * Tells whether a value is a whole number of milliseconds a timer and Postgres take
+   *
+   * @private
+   * @static
+   * @param {string} value - Value to check
+   * @returns {boolean} True for 1 to `maxMs`
+   */
+  private static isMs(value: string): boolean {
+    return /^[1-9]\d*$/.test(value) && Number(value) <= Settings.maxMs;
+  }
 
   /**
    * Gives the folder a setting names, `~/` standing for the home of whoever runs the server
@@ -86,7 +99,9 @@ export class Settings {
    * Says what is wrong with a value, for the settings with a set form
    *
    * A wrong value in the database would change the whole workspace without a word.
-   * The message does not repeat the value.
+   * The message does not repeat the value. A time in milliseconds stops at the
+   * largest delay a Node timer takes, which is also the largest `statement_timeout`
+   * Postgres takes: past it a timer fires at once, and every connection is refused.
    *
    * @static
    * @param {string} name - Setting name
@@ -97,14 +112,14 @@ export class Settings {
     if (name === 'SLACK_POST_NUDGE' && !/^[1-9]\d*$/.test(value)) {
       return 'it has to be a number of characters above 0';
     }
-    if (name === 'SLACK_POOL_STATEMENT_TIMEOUT' && !/^[1-9]\d*$/.test(value)) {
-      return 'it has to be a number of milliseconds above 0';
+    if (name === 'SLACK_POOL_STATEMENT_TIMEOUT' && !Settings.isMs(value)) {
+      return `it has to be a number of milliseconds from 1 to ${Settings.maxMs}`;
     }
     if (name === 'SLACK_PUSH_NOTIFICATIONS' && value !== 'false' && value !== 'true') {
       return 'it has to be `true` or `false`';
     }
-    if (name === 'SLACK_PUSH_NOTIFICATIONS_INTERVAL' && !/^[1-9]\d*$/.test(value)) {
-      return 'it has to be a number of milliseconds above 0';
+    if (name === 'SLACK_PUSH_NOTIFICATIONS_INTERVAL' && !Settings.isMs(value)) {
+      return `it has to be a number of milliseconds from 1 to ${Settings.maxMs}`;
     }
     return undefined;
   }

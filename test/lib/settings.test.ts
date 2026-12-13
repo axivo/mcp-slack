@@ -122,3 +122,11 @@ test('a wrong number in the environment is dropped with a warning, so the defaul
   }
   assert.deepEqual(Settings.resolve('SLACK_POST_NUDGE', '300'), { source: 'environment', value: '300' });
 });
+
+test('a time past the largest delay a timer and Postgres take is refused, the largest itself is taken', () => {
+  for (const name of ['SLACK_POOL_STATEMENT_TIMEOUT', 'SLACK_PUSH_NOTIFICATIONS_INTERVAL']) {
+    assert.match(Settings.getInvalid(name, '3000000000') ?? '', /from 1 to 2147483647/);
+    assert.equal(Settings.getInvalid(name, '2147483647'), undefined);
+    assert.equal(Settings.resolve(name, undefined, { value: '99999999999' }).value, undefined);
+  }
+});
