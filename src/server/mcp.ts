@@ -233,7 +233,7 @@ export class Mcp {
     if (args.until !== undefined && !/^\d{1,2}:\d{2}$/.test(args.until)) {
       throw new TypeError('Pass `until` as a time of the day, like `18:00`');
     }
-    if (args.timezone !== undefined && !Intl.supportedValuesOf('timeZone').includes(args.timezone) && args.timezone !== 'UTC') {
+    if (args.timezone !== undefined && !Time.isZone(args.timezone)) {
       throw new TypeError('Pass `timezone` as a time zone name, like `America/Toronto`');
     }
     const rules = Message.clean(args.rules ?? '').trim();

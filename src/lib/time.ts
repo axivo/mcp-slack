@@ -16,6 +16,8 @@
  * @class Time
  */
 export class Time {
+  private static readonly zonePattern = /^[A-Za-z][A-Za-z0-9_+\-/]*$/;
+
   /**
    * Gets the first day on which a zone has another offset than now
    *
@@ -86,6 +88,31 @@ export class Time {
    */
   static isNewer(left: string, right: string): boolean {
     return Number(left) > Number(right);
+  }
+
+  /**
+   * Tells whether a value is a time zone name the runtime can format
+   *
+   * The list of `Intl.supportedValuesOf('timeZone')` holds only the canonical
+   * names of ICU, which lag behind IANA, so it refuses `Asia/Kolkata`,
+   * `Europe/Kyiv` and `UTC` while the runtime and Postgres take them. A
+   * name is asked of the runtime itself. An offset like `+05:00` is no name,
+   * and Postgres reads one with its sign reversed, so it is refused.
+   *
+   * @static
+   * @param {string} name - Time zone name, like `America/Toronto`
+   * @returns {boolean} True when the runtime formats a time in it
+   */
+  static isZone(name: string): boolean {
+    if (!Time.zonePattern.test(name)) {
+      return false;
+    }
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone: name });
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /**
