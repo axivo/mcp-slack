@@ -94,3 +94,14 @@ test('a subagent id the session never gave out is refused by the profile, a know
   await assert.rejects(mcp.handleGetAgentProfile({ subagent: 'bbbbbbbb' }), /No subagent `bbbbbbbb`/);
   assert.equal((await mcp.handleGetAgentProfile({ subagent: 'aaaaaaaa' })).name, 'Reviewer@aaaaaaaa');
 });
+
+test('a reminder plan ends at a time of the day that exists', () => {
+  const mcp = Object.create(Mcp.prototype) as { checkReminder: (args: object, host: string) => unknown };
+  const base = { channel_id: 'C048PK5TYF4', interval: 10 };
+  for (const until of ['9:30', '18:00', '23:59', '00:00']) {
+    assert.doesNotThrow(() => mcp.checkReminder({ ...base, until }, 'code'), until);
+  }
+  for (const until of ['25:99', '24:00', '18:60', '1800']) {
+    assert.throws(() => mcp.checkReminder({ ...base, until }, 'code'), /time of the day/, until);
+  }
+});
