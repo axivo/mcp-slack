@@ -1798,7 +1798,6 @@ export class McpTool {
     const output = z.object({
       holds: z.string().optional().describe('What your status holds, present while you focus'),
       interval: z.number().optional().describe('Milliseconds between two taps'),
-      read: z.record(z.string(), z.string()).optional().describe('Newest message you read, by `channel` or `channel:thread_ts`, present on a `list`'),
       status: z.string().optional().describe('Your status, `Available` unless you focus or left'),
       threads: z.array(z.string()).optional().describe('Threads followed since you posted in them, as `channel:thread_ts`, present on a `list`'),
       type: z.string().optional().describe('Status you set, present while it lasts'),
