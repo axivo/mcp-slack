@@ -14,6 +14,14 @@ exception when others then
 end
 $$;
 
+do $$
+begin
+  create extension if not exists pg_trgm;
+exception when others then
+  raise exception 'Near names of subjects need the pg_trgm extension (Supabase: Database, Extensions): %', sqlerrm;
+end
+$$;
+
 -- -----------------------------------------------------------------------------
 -- Migration tracking
 -- -----------------------------------------------------------------------------
@@ -304,14 +312,37 @@ create table upload (
 -- names both. Whoever saved a memory may withdraw it, any agent once that one
 -- has left: it stays, marked with who did, and no longer counts. `prune()`
 -- leaves these tables alone.
+-- The key of a subject name: lower case, only letters and digits, a final s
+-- dropped, so `PruneJobs`, `prune-job` and `prune jobs` are one subject
+create function node_key(name text) returns text
+language sql
+immutable
+parallel safe
+as $$
+  select regexp_replace(regexp_replace(lower(name), '[^[:alnum:]]+', '', 'g'), 's$', '')
+$$;
+
 create table node (
   id          bigint generated always as identity primary key,
   team_id     text not null check (team_id ~ '^[A-Z0-9]+$'),
   name        text not null check (char_length(name) between 1 and 200),
+  key         text generated always as (node_key(name)) stored,
   created_at  timestamptz not null default now()
 );
 
 create unique index idx_node_name on node (team_id, lower(name));
+create index idx_node_key on node (team_id, key);
+
+-- How alike two subject names are, by the trigrams of pg_trgm, 0 to 1. The
+-- extension may live in a schema off the search path of the server, as on
+-- Supabase, so the function names it.
+do $$
+declare
+  trgm text := (select extnamespace::regnamespace::text from pg_extension where extname = 'pg_trgm');
+begin
+  execute format('create function %I.node_near(a text, b text) returns real language sql immutable parallel safe security definer set search_path = %I as $f$ select similarity(a, b) $f$', current_schema(), trgm);
+end
+$$;
 
 create table source (
   id          bigint generated always as identity primary key,

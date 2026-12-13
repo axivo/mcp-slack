@@ -23,7 +23,7 @@ import { Database, type DatabaseAddress } from '../lib/database.js';
 import { Failure } from '../lib/failure.js';
 import type { HabitsSnapshot } from '../lib/habits.js';
 import { Message } from '../lib/message.js';
-import { Memory, type MemoryAlike, type MemoryCheck, type MemoryKind, type MemoryPeer, type MemoryRow, type MemoryState } from '../lib/memory.js';
+import { Memory, type MemoryAlike, type MemoryCheck, type MemoryKind, type MemoryNear, type MemoryPeer, type MemoryRow, type MemoryState } from '../lib/memory.js';
 import { RichText, type SlackBlock } from '../lib/richText.js';
 import { Search } from '../lib/search.js';
 import { type SettingAnswer, type SettingRow, Settings } from '../lib/settings.js';
@@ -3432,7 +3432,7 @@ export class Client {
           )
         )
         and (not ${bare} or (s.state <> 'withdrawn' and ((s.kind = 'ask' and s.state <> 'done') or s.state = 'quoted' or s.kind = 'dead_end')))
-        and (${filter.about ?? null}::text is null or exists (select 1 from memory_node mn join node n on n.id = mn.node where mn.memory = s.id and lower(n.name) = lower(${filter.about ?? null})))
+        and (${filter.about ?? null}::text is null or exists (select 1 from memory_node mn join node n on n.id = mn.node where mn.memory = s.id and (lower(n.name) = lower(${filter.about ?? null}) or (n.key <> '' and n.key = node_key(${filter.about ?? null})))))
         and (${filter.by ?? null}::text is null or s.author = ${filter.by ?? null})
         and (${filter.kind ?? null}::text is null or s.kind::text = ${filter.kind ?? null})
         and (${filter.state ?? null}::text is null or s.state = ${filter.state ?? null})
@@ -3731,19 +3731,67 @@ export class Client {
   }
 
   /**
-   * Gets the subjects whose name holds a word of a miss
+   * Gets the subjects alike in name to the new subjects of a memory
    *
-   * @param {string} words - Subject or text that found nothing
-   * @returns {Promise<string[]>} Names, 5 at most
+   * pg_trgm finds the names alike, half or more, as proposal 8.19 asks, so
+   * `pg cron` next to `pg_cron` is named while `release notes` stands alone.
+   * The subjects the memory is about are left out.
+   *
+   * @param {string[]} fresh - Subjects the memory made
+   * @param {string[]} about - Every subject the memory is about
+   * @returns {Promise<MemoryNear[]>} Subjects with how many standing memories each holds and the new name they are near, 3 for each at most
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
-  async getNearNodes(words: string): Promise<string[]> {
-    const patterns = words.split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 2).map((word) => `%${word}%`);
-    if (patterns.length === 0) {
+  async getNearNames(fresh: string[], about: string[]): Promise<MemoryNear[]> {
+    if (fresh.length === 0) {
       return [];
     }
-    const rows = await this.getPool()<{ name: string }[]>`select name from node where team_id = ${this.teamId} and name ilike any(${patterns}::text[]) order by name limit 5`;
-    return rows.map((row) => row.name);
+    const rows = await this.getPool()<{ fresh: string; memories: string; name: string }[]>`
+      select f.fresh, n.name, (select count(*) from memory_node mn join memory m on m.id = mn.memory where mn.node = n.id and m.withdrawn_at is null) as memories
+      from unnest(${fresh}::text[]) as f(fresh)
+      cross join lateral (
+        select n.id, n.name from node n
+        where n.team_id = ${this.teamId} and lower(n.name) <> all(select lower(x) from unnest(${about}::text[]) as x) and node_near(n.name, f.fresh) >= 0.5
+        order by node_near(n.name, f.fresh) desc, n.name
+        limit 3
+      ) n
+      order by f.fresh, node_near(n.name, f.fresh) desc, n.name
+    `;
+    return rows.map((row) => ({ memories: Number(row.memories), name: row.name, to: row.fresh }));
+  }
+
+  /**
+   * Gets the subjects whose name is close to a miss
+   *
+   * A subject is close when its key holds the key of the subject asked for,
+   * or of a word of the text, `prune` in `prune job`, or when pg_trgm finds
+   * the names alike, three tenths or more, so a typo like `prun jobs` still
+   * finds `prune job`. Those holding the key come first, then the most alike,
+   * then the ones with most memories.
+   *
+   * @param {string} words - Subject or text that found nothing
+   * @returns {Promise<MemoryNear[]>} Subjects with how many standing memories each holds, 5 at most
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async getNearNodes(words: string): Promise<MemoryNear[]> {
+    const parts = [...new Set([words, ...words.split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 2)])];
+    const rows = await this.getPool()<{ memories: string; name: string }[]>`
+      with asked as (select unnest(${parts}::text[]) as part),
+      close as (
+        select n.id, n.name,
+          bool_or(node_key(a.part) <> '' and position(node_key(a.part) in n.key) > 0) as holds,
+          max(node_near(n.name, a.part)) as alike
+        from node n cross join asked a
+        where n.team_id = ${this.teamId}
+        group by n.id, n.name
+      )
+      select c.name, (select count(*) from memory_node mn join memory m on m.id = mn.memory where mn.node = c.id and m.withdrawn_at is null) as memories
+      from close c
+      where c.holds or c.alike >= 0.3
+      order by c.holds desc, c.alike desc, 2 desc, c.name
+      limit 5
+    `;
+    return rows.map((row) => ({ memories: Number(row.memories), name: row.name }));
   }
 
   /**
@@ -5015,12 +5063,15 @@ export class Client {
   /**
    * Stores a memory with its source and the subjects it is about
    *
+   * A subject whose key is the key of a known one goes under the known name,
+   * so `prune jobs` joins `prune job` and never splits it.
+   *
    * @param {MemoryEntry} entry - Memory, already checked
-   * @returns {Promise<number>} Id of the memory
+   * @returns {Promise<{ about: string[]; fresh: string[]; id: number }>} Id of the memory, the names of its subjects as stored, and those it made
    * @throws {TypeError} When the memory it replaces is not known, or is replaced already
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
-  async setMemory(entry: MemoryEntry): Promise<number> {
+  async setMemory(entry: MemoryEntry): Promise<{ about: string[]; fresh: string[]; id: number }> {
     const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
     try {
       return await sql.begin(async (tx) => {
@@ -5043,15 +5094,26 @@ export class Client {
           values (${this.teamId}, ${entry.kind}, ${entry.statement}, ${entry.quote ?? null}, ${entry.author}, ${entry.peer}, ${entry.savedBy}, ${entry.owner ?? null}, ${source}, ${entry.replaces ?? null})
           returning id
         `;
+        const about: string[] = [];
+        const fresh: string[] = [];
         for (const name of entry.about) {
-          await tx`insert into node (team_id, name) values (${this.teamId}, ${name}) on conflict do nothing`;
-          await tx`
-            insert into memory_node (memory, node)
-            select ${made[0].id}, id from node where team_id = ${this.teamId} and lower(name) = lower(${name})
-            on conflict do nothing
+          const known = await tx<{ id: string; name: string }[]>`
+            select id, name from node
+            where team_id = ${this.teamId} and (lower(name) = lower(${name}) or (key <> '' and key = node_key(${name})))
+            order by lower(name) = lower(${name}) desc, id
+            limit 1
           `;
+          const added = known.length ? [] : await tx<{ id: string; name: string }[]>`insert into node (team_id, name) values (${this.teamId}, ${name}) on conflict do nothing returning id, name`;
+          const node = known[0] ?? added[0] ?? (await tx<{ id: string; name: string }[]>`select id, name from node where team_id = ${this.teamId} and lower(name) = lower(${name})`)[0];
+          await tx`insert into memory_node (memory, node) values (${made[0].id}, ${node.id}) on conflict do nothing`;
+          if (!about.includes(node.name)) {
+            about.push(node.name);
+          }
+          if (added.length) {
+            fresh.push(node.name);
+          }
         }
-        return Number(made[0].id);
+        return { about, fresh, id: Number(made[0].id) };
       });
     } catch (error) {
       if ((error as { constraint_name?: string }).constraint_name === 'idx_memory_replaces') {

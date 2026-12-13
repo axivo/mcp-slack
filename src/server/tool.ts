@@ -1341,7 +1341,7 @@ export class McpTool {
       title: 'Recall',
       description: 'Get what the workspace decided, asked and learned, each with its source',
       inputSchema: z.object({
-        about: z.string().min(1).max(Memory.maxName).optional().describe('Subject, by its exact name'),
+        about: z.string().min(1).max(Memory.maxName).optional().describe('Subject by name, case, spaces, signs and a final s aside'),
         by: z.string().optional().describe('Who wrote the source, `Claude@<8 characters>` or the `mention` of a person'),
         kind: z.enum(['ask', 'dead_end', 'decision', 'reason']).optional().describe('Kind of memory'),
         state: z.enum(['done', 'proposed', 'quoted', 'withdrawn']).optional().describe('Where it stands'),
@@ -1370,7 +1370,10 @@ export class McpTool {
           state: z.enum(['done', 'proposed', 'quoted', 'withdrawn']).describe('Where it stands'),
           summary: z.string().describe('What was said, summed up by `savedBy`, not the words of the source')
         })).describe('The memories that stand, with `text` the best three first'),
-        near: z.array(z.string()).optional().describe('Subjects with a name close to a miss'),
+        near: z.array(z.object({
+          memories: z.number().describe('Standing memories it holds'),
+          name: z.string().describe('Subject')
+        })).optional().describe('Present on a miss: subjects whose name holds what was asked or is spelled alike, by spelling not meaning'),
         partial: z.string().optional().describe('Present when the memories hold only some words of `text`')
       }),
       annotations: {
@@ -1399,7 +1402,7 @@ export class McpTool {
       title: 'Remember',
       description: 'Save a decision, an ask, a reason or a dead end with its source, take or close an ask, or withdraw',
       inputSchema: z.object({
-        about: z.array(z.string().trim().min(1).max(Memory.maxName)).min(1).max(Memory.maxAbout).optional().describe('Subjects, by exact name, the title of the thread by default'),
+        about: z.array(z.string().trim().min(1).max(Memory.maxName)).min(1).max(Memory.maxAbout).optional().describe('Subjects by name, one spelled as a known one apart from case, spaces, signs and a final s joins it, the title of the thread by default'),
         action: z.enum(['close', 'save', 'take', 'withdraw']).default('save').describe('Save a memory, take or close an ask, or withdraw'),
         channel_id: McpTool.channelId.optional().describe('Channel of the post that is the source, with `ts`, in place of `link`'),
         commit: z.string().regex(/^[0-9a-f]{7,40}$/).optional().describe('Commit that is the source, with `repo`, in place of `link`'),
@@ -1415,7 +1418,7 @@ export class McpTool {
         ...this.getUuid()
       }),
       outputSchema: z.object({
-        about: z.array(z.string()).optional().describe('Subjects a new memory is about'),
+        about: z.array(z.string()).optional().describe('Subjects a new memory is about, by the names they are stored under'),
         alike: z.array(z.object({
           id: z.number().describe('Id of the memory'),
           kind: z.enum(['ask', 'dead_end', 'decision', 'reason']).describe('Kind of memory'),
@@ -1425,6 +1428,11 @@ export class McpTool {
         })).optional().describe('Present when other memories hold two thirds of the words of the new one, history included: withdraw yours if one says the same, or save the right one with `replaces`'),
         changed: z.string().optional().describe('Present once when tools you knew take other inputs now'),
         id: z.number().describe('Id of the memory'),
+        near: z.array(z.object({
+          memories: z.number().describe('Standing memories it holds'),
+          name: z.string().describe('Known subject'),
+          to: z.string().describe('New subject it is near')
+        })).optional().describe('Present when a new subject has a name alike to a known one, by spelling not meaning: if they mean the same, save under the known name next time'),
         state: z.enum(['done', 'proposed', 'quoted', 'withdrawn']).optional().describe('Where it stands now, absent on a `take`'),
         taken: z.string().optional().describe('Who has the ask after a `take`')
       }),
