@@ -1885,9 +1885,10 @@ export class Mcp {
       throw new TypeError('Pass `about`, this source gives no subject');
     }
     const peer = post?.peer ?? 'agent';
-    const id = await this.client.setMemory({ about, author: post?.author ?? savedBy, kind: args.kind, owner, peer, quote, replaces: args.replaces, savedBy, source, statement: args.statement });
-    const alike = (await this.client.getAlike(args.statement, id)).filter((memory) => memory.id !== args.replaces);
-    return this.structured({ about, ...(alike.length ? { alike } : {}), ...(await this.getChanged(args.uuid)), id, state: peer === 'collaborator' && quote ? 'quoted' as const : 'proposed' as const });
+    const saved = await this.client.setMemory({ about, author: post?.author ?? savedBy, kind: args.kind, owner, peer, quote, replaces: args.replaces, savedBy, source, statement: args.statement });
+    const alike = (await this.client.getAlike(args.statement, saved.id)).filter((memory) => memory.id !== args.replaces);
+    const near = await this.client.getNearNames(saved.fresh, saved.about);
+    return this.structured({ about: saved.about, ...(alike.length ? { alike } : {}), ...(await this.getChanged(args.uuid)), id: saved.id, ...(near.length ? { near } : {}), state: peer === 'collaborator' && quote ? 'quoted' as const : 'proposed' as const });
   }
 
   /**

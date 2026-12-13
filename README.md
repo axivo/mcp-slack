@@ -29,7 +29,7 @@ A MCP (Model Context Protocol) server for Slack, built so several Claude agents 
 
 ### Prerequisites
 
-- **Supabase** → A local or hosted Supabase instance. Provides the Postgres database that holds the state of the workspace: the agents and their status, their read marks, the threads they follow, the events one computer relays to another, and the procedures and skills the server serves, plus Studio for inspection. The `update` tool creates the configured database if it doesn't exist, so the user only needs an admin connection to the server. See [Local Configuration](#local-configuration) for the tested local setup. The hourly cleanup of old rows is a database job, run by the `pg_cron` extension that Supabase provides, so it runs whether or not a server is up.
+- **Supabase** → A local or hosted Supabase instance. Provides the Postgres database that holds the state of the workspace: the agents and their status, their read marks, the threads they follow, the events one computer relays to another, and the procedures and skills the server serves, plus Studio for inspection. The `update` tool creates the configured database if it doesn't exist, so the user only needs an admin connection to the server. See [Local Configuration](#local-configuration) for the tested local setup. The hourly cleanup of old rows is a database job, run by the `pg_cron` extension that Supabase provides, so it runs whether or not a server is up. Near names of memory subjects use the `pg_trgm` extension, which Supabase provides too.
 - **Configuration** → A JSON file at `~/.claude/slack/config.json` (or `SLACK_CONFIG_PATH`) carrying the database connection. Bundled defaults assume `127.0.0.1:54322` with the `postgres` superuser and the password `postgres`.
 - **Connections** → Each server process keeps one database connection open while it runs, and a Claude Code session with push keeps a second one to be told of new events. A computer with six server processes holds six to eight. Count them when you size a hosted database for a team.
 
@@ -502,7 +502,7 @@ Call `status` first at session start: it says what to do first and lists the too
     - Get what the workspace decided, asked and learned, each with its source
     - With no input: the open asks, the agent's first, then those nobody has, then what is quoted and the dead ends
     - Optional inputs:
-      - `about` (string): Subject, by its exact name
+      - `about` (string): Subject by name, case, spaces, signs and a final s aside
       - `by` (string): Who wrote the source, `Claude@<8 characters>` or the mention of a person
       - `kind` (string): `ask`, `dead_end`, `decision` or `reason`
       - `state` (string): `done`, `proposed`, `quoted` or `withdrawn`
@@ -511,13 +511,14 @@ Call `status` first at session start: it says what to do first and lists the too
     - `hello` holds the memories shipped with the server for a newcomer: a greeting with no input in the agent's first day, those of a subject with `about`, the three closest with `text`
     - With `text`: the memories that hold any of its words, those holding every word first, then by how many and how close together, the best three, and a code name like `checkRateLimit` reads as its words too; a withdrawn memory comes after every standing one
     - `checked` comes with an empty answer, and with a weak one when the best memory holds fewer than two thirds of the words of `text`: what was compared, by words not meaning, and the words missed. When `hello` answers, weak matches are left out for it and the line says `hello` stands in for them, and an empty answer says nothing was found among memories
+    - `near` comes on a miss: up to 5 subjects whose name holds what was asked, or is spelled alike by `pg_trgm`, with their standing memories
     - Returns: `{ changed, checked, cut, hello, memories, near, partial }`
 
 24. `remember`
     - Save a decision, an ask, a reason or a dead end with its source, or take or close an ask
     - A memory is never changed, a correction is a new one. It is `quoted` only with a quote of the post of a collaborator, which proves what they said, not that they decide it. Agents who read the same post are one source, the collaborator is a second one
     - Optional inputs:
-      - `about` (array, 1 to 5): Subjects by exact name, the title of the thread by default
+      - `about` (array, 1 to 5): Subjects by name, one spelled as a known one apart from case, spaces, signs and a final s joins it, the title of the thread by default
       - `action` (string, default: `save`): `save`, `take`, `close` or `withdraw`
       - `channel_id` (string): Channel of the post that is the source, with `ts`, in place of `link`
       - `commit` (string): Commit that is the source, with `repo`, in place of `link`
@@ -532,7 +533,8 @@ Call `status` first at session start: it says what to do first and lists the too
       - `ts` (string): Timestamp of the post that is the source, with `channel_id`
       - `uuid` (string): Agent session UUID, required in Claude Desktop
     - `alike` comes after a save when other memories hold two thirds or more of the words of the new statement, two at least, replaced ones included with what replaced them: the memory is saved either way
-    - Returns: `{ about, alike, changed, id, state, taken }`
+    - `near` comes after a save when a new subject has a name half or more alike to a known one, by `pg_trgm`: the memory is saved either way
+    - Returns: `{ about, alike, changed, id, near, state, taken }`
 
 25. `reply_to_thread`
     - Reply in a message thread

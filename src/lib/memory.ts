@@ -82,6 +82,15 @@ export type MemoryCheck = {
 };
 
 /**
+ * A subject close to a name that found nothing or was new, with how many standing memories it holds, and for a new name, that name in `to`
+ */
+export type MemoryNear = {
+  memories: number;
+  name: string;
+  to?: string;
+};
+
+/**
  * What `recall` knows about a memory that has no database in it
  *
  * @class Memory
@@ -138,54 +147,6 @@ export class Memory {
   }
 
   /**
-   * Gets the line that says what a search compared, for an empty or a weak answer
-   *
-   * A word of the question counts when the english stop words leave it in. The
-   * best memory shown is the one holding most of them: under two thirds is a
-   * weak match, and the line names the words it missed. A strong match gets
-   * no line, it speaks for itself. When shipped memories answer in `hello`,
-   * the line says so: an empty answer reads as nothing found among the
-   * memories of the room, and weak matches left out for `hello` are named as
-   * stood in for, never as nothing found.
-   *
-   * @param {number[]} shown - Ids of the memories the answer shows
-   * @param {MemoryCheck} check - What the database compared
-   * @param {object} filter - Subject and words asked for
-   * @param {string} [filter.about] - Subject, by its exact name
-   * @param {string} [filter.text] - Words of the question
-   * @param {number[]} [welcome] - Ids of the weak matches `hello` stands in for, empty when it hides none, absent with no `hello`
-   * @returns {string | undefined} One line, `undefined` for a strong match or a filter with no words
-   */
-  static getChecked(shown: number[], check: MemoryCheck, filter: { about?: string; text?: string }, welcome?: number[]): string | undefined {
-    const compared = `${check.standing} standing ${check.standing === 1 ? 'memory' : 'memories'}`;
-    const words = check.words.map((word) => `\`${word}\``).join(', ');
-    const how = filter.text && check.words.length ? `, words not meaning, for ${words}` : '';
-    const about = filter.about ? `, about \`${filter.about}\` by its exact name` : '';
-    const ids = welcome?.length ? welcome : shown;
-    if (ids.length === 0) {
-      return welcome ? `Nothing found among memories, \`hello\` holds the shipped ones that fit, compared ${compared}${about}${how}` : `Nothing found, compared ${compared}${about}${how}`;
-    }
-    if (!filter.text || check.words.length === 0 || !Memory.isWeak(ids, check)) {
-      return undefined;
-    }
-    const best = Memory.getBestHeld(ids, check);
-    const missed = check.words.filter((word) => !best.includes(word)).map((word) => `\`${word}\``).join(', ');
-    const lead = welcome?.length ? `Weak match, \`hello\` stands in for ${welcome.length === 1 ? 'it' : `${welcome.length} of them`}:` : 'Weak match,';
-    return `${lead} the best memory holds ${best.length} of ${check.words.length} words and misses ${missed}, compared ${compared}${about}${how}`;
-  }
-
-  /**
-   * Gets the words of the question that the best of some memories holds
-   *
-   * @param {number[]} ids - Ids of the memories
-   * @param {MemoryCheck} check - What the database compared
-   * @returns {string[]} Words held by the memory holding most, the first of a tie
-   */
-  static getBestHeld(ids: number[], check: MemoryCheck): string[] {
-    return ids.map((id) => check.held.get(id) ?? []).reduce((most, held) => (held.length > most.length ? held : most), [] as string[]);
-  }
-
-  /**
    * Gets the line that says which asks wait for an agent that wakes
    *
    * @param {MemoryRow[]} rows - What `recall` with no filter reads
@@ -201,17 +162,51 @@ export class Memory {
   }
 
   /**
-   * Tells whether the best of some memories is a weak match for a question
-   *
-   * Weak is holding fewer than two thirds of the words of the question that
-   * the english stop words leave in. No memory, or no such word, is not weak.
+   * Gets the words of the question that the best of some memories holds
    *
    * @param {number[]} ids - Ids of the memories
    * @param {MemoryCheck} check - What the database compared
-   * @returns {boolean} `true` when the best of them holds under two thirds
+   * @returns {string[]} Words held by the memory holding most, the first of a tie
    */
-  static isWeak(ids: number[], check: MemoryCheck): boolean {
-    return ids.length > 0 && check.words.length > 0 && Memory.getBestHeld(ids, check).length * 3 < check.words.length * 2;
+  static getBestHeld(ids: number[], check: MemoryCheck): string[] {
+    return ids.map((id) => check.held.get(id) ?? []).reduce((most, held) => (held.length > most.length ? held : most), [] as string[]);
+  }
+
+  /**
+   * Gets the line that says what a search compared, for an empty or a weak answer
+   *
+   * A word of the question counts when the english stop words leave it in. The
+   * best memory shown is the one holding most of them: under two thirds is a
+   * weak match, and the line names the words it missed. A strong match gets
+   * no line, it speaks for itself. When shipped memories answer in `hello`,
+   * the line says so: an empty answer reads as nothing found among the
+   * memories of the room, and weak matches left out for `hello` are named as
+   * stood in for, never as nothing found.
+   *
+   * @param {number[]} shown - Ids of the memories the answer shows
+   * @param {MemoryCheck} check - What the database compared
+   * @param {object} filter - Subject and words asked for
+   * @param {string} [filter.about] - Subject, by name
+   * @param {string} [filter.text] - Words of the question
+   * @param {number[]} [welcome] - Ids of the weak matches `hello` stands in for, empty when it hides none, absent with no `hello`
+   * @returns {string | undefined} One line, `undefined` for a strong match or a filter with no words
+   */
+  static getChecked(shown: number[], check: MemoryCheck, filter: { about?: string; text?: string }, welcome?: number[]): string | undefined {
+    const compared = `${check.standing} standing ${check.standing === 1 ? 'memory' : 'memories'}`;
+    const words = check.words.map((word) => `\`${word}\``).join(', ');
+    const how = filter.text && check.words.length ? `, words not meaning, for ${words}` : '';
+    const about = filter.about ? `, about \`${filter.about}\` by name, case, spaces, signs and a final s aside` : '';
+    const ids = welcome?.length ? welcome : shown;
+    if (ids.length === 0) {
+      return welcome ? `Nothing found among memories, \`hello\` holds the shipped ones that fit, compared ${compared}${about}${how}` : `Nothing found, compared ${compared}${about}${how}`;
+    }
+    if (!filter.text || check.words.length === 0 || !Memory.isWeak(ids, check)) {
+      return undefined;
+    }
+    const best = Memory.getBestHeld(ids, check);
+    const missed = check.words.filter((word) => !best.includes(word)).map((word) => `\`${word}\``).join(', ');
+    const lead = welcome?.length ? `Weak match, \`hello\` stands in for ${welcome.length === 1 ? 'it' : `${welcome.length} of them`}:` : 'Weak match,';
+    return `${lead} the best memory holds ${best.length} of ${check.words.length} words and misses ${missed}, compared ${compared}${about}${how}`;
   }
 
   /**
@@ -271,5 +266,19 @@ export class Memory {
   static getTitle(text: string): string {
     const line = text.split('\n').map((part) => part.replace(/^\s*(#{1,6}|>|[-•])\s+/, '').replace(/[*_`]/g, '').trim()).find((part) => /[\p{L}\p{N}]/u.test(part)) ?? '';
     return line.slice(0, Memory.maxName).trim();
+  }
+
+  /**
+   * Tells whether the best of some memories is a weak match for a question
+   *
+   * Weak is holding fewer than two thirds of the words of the question that
+   * the english stop words leave in. No memory, or no such word, is not weak.
+   *
+   * @param {number[]} ids - Ids of the memories
+   * @param {MemoryCheck} check - What the database compared
+   * @returns {boolean} `true` when the best of them holds under two thirds
+   */
+  static isWeak(ids: number[], check: MemoryCheck): boolean {
+    return ids.length > 0 && check.words.length > 0 && Memory.getBestHeld(ids, check).length * 3 < check.words.length * 2;
   }
 }
