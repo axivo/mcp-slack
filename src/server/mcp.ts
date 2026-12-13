@@ -9,8 +9,8 @@
 import { McpServer, type RegisteredTool, type ServerContext } from '@modelcontextprotocol/server';
 import { memorySkillFiles, type SkillCatalog, SkillsExtension } from '@modelcontextprotocol/server/ext/skills';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { readdirSync, readFileSync } from 'node:fs';
+import { homedir, hostname } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { z } from 'zod';
 import { Calendar } from '../lib/calendar.js';
@@ -1339,10 +1339,10 @@ export class Mcp {
    * A Claude Code agent carries the `socket` of its session, a path on its
    * own computer that only a process of that computer can open.
    * A row written before the hostname was kept has no `hostname` and shows
-   * `machineId`, 8 characters of the random id of its computer. An agent of
+   * `machineId`, 8 characters of the id of its computer. An agent of
    * another computer carries the
    * `owner` when its settings file names one. Computers are told apart by
-   * that id, never by a name two of them can share. A headless run, entrypoint
+   * that id, made from the hostname. A headless run, entrypoint
    * `sdk-cli`, is listed only once it has a row. Your own row carries `self`.
    * A database that cannot be read leaves only the sessions running here
    * and says `others: unknown`, since a missing place is a missing fact.
@@ -2245,41 +2245,21 @@ export class Mcp {
   }
 
   /**
-   * Gets the id of this computer, made once and kept in `~/.claude/slack/machine.id`
+   * Gets the id of this computer, made from its hostname
    *
-   * A random id, so two computers with the same name stay apart and nothing
-   * about the computer or its owner is told. Two servers that start at once
-   * both try to create the file and the one that loses reads it.
+   * The hostname is hashed into the shape of a UUID, since the column holds
+   * one. The same computer gives the same id on every start, with no file to
+   * write and no race between two servers that start at once. Every row
+   * already carries the hostname, so the id tells nothing more.
    *
    * @static
-   * @returns {string | undefined} Id, `undefined` when the file can be neither read nor written
+   * @returns {string} Id
    */
-  static getMachineId(): string | undefined {
-    const dir = join(homedir(), '.claude', 'slack');
-    const path = join(dir, 'machine.id');
-    const read = () => {
-      const id = readFileSync(path, 'utf8').trim();
-      return Mcp.uuidPattern.test(id) ? id : undefined;
-    };
-    try {
-      mkdirSync(dir, { mode: 0o700, recursive: true });
-      writeFileSync(path, randomUUID(), { flag: 'wx', mode: 0o600 });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
-        console.error('Machine id not written:', error instanceof Error ? error.message : error);
-      }
-    }
-    try {
-      const id = read();
-      if (!id) {
-        console.error(`Machine id in '${path}' is not a UUID, delete the file and a new one is made, no agent row is written until then`);
-      }
-      return id;
-    } catch (error) {
-      console.error('Machine id not read:', error instanceof Error ? error.message : error);
-      return undefined;
-    }
+  static getMachineId(): string {
+    const hex = createHash('sha256').update(hostname()).digest('hex');
+    return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20, 32)].join('-');
   }
+
 
   /**
    * Loads the skills the server carries, once, before the first connection
