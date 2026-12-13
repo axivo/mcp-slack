@@ -317,5 +317,4 @@ export class Usage {
     }
     return false;
   }
-
 }

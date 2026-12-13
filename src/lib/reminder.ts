@@ -1,12 +1,22 @@
 /**
- * @fileoverview The words of a reminder to an agent, after a refused call, a
- * long post or a read, built from rows of `observation`, with no database and
- * no Slack.
+ * Reminder helpers
+ *
+ * @module lib/reminder
+ * @author AXIVO
+ * @license BSD-3-Clause
  */
 
 /** A reminder, in the shape of a procedure: what is true, then what to do */
 export type Reminder = { metrics: Record<string, string>; preamble: string[]; steps: Record<string, string> };
 
+/**
+ * The words of a reminder to an agent
+ *
+ * Built after a refused call, a long post or a read, from rows of
+ * `observation`, with no database and no Slack.
+ *
+ * @class Reminders
+ */
 export class Reminders {
   private static readonly labels: Record<string, string> = {
     cant_update_message: 'not_yours',
