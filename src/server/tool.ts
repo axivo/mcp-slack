@@ -25,6 +25,10 @@ export class McpTool {
   private push: boolean;
   private session: boolean;
   private uuidReminder = 'Desktop environment requires session UUID\n1. Run `echo "$CLAUDE_CODE_SESSION_ID"` in the default `Bash` tool\n2. Call the tool again with that value as `uuid`';
+  /**
+   * Channel id an input takes, checked here so a name or a link is answered clearly before Slack is asked
+   */
+  private static readonly channelId = z.string().regex(/^[A-Z0-9]+$/, 'Pass the id of a channel, like `C048PK5TYF4`, not its name or link');
   private static readonly maxIntervalMs = 2147483647;
   /**
    * Fields of a message, shared by the messages of a read and the replies they carry
@@ -126,6 +130,10 @@ export class McpTool {
     realName: z.string().describe('Real name'),
     timezone: z.string().describe('Time zone, e.g. `America/Toronto`')
   });
+  /**
+   * Message timestamp an input takes, the message id in its channel
+   */
+  private static readonly ts = z.string().regex(/^\d+\.\d+$/, 'Pass a message timestamp, like `1794950668.616269`');
 
   /**
    * Creates the tool definitions of one host
@@ -336,7 +344,7 @@ export class McpTool {
       inputSchema: z.object({
         action: z.enum(['add', 'create', 'remove', 'rename', 'replace']).default('add').describe('Change to make'),
         canvas_id: z.string().optional().describe('Canvas id, e.g. `F0CL8R3M2QY`'),
-        channel_id: z.string().optional().describe('Channel id, the new canvas becomes the tab of that channel'),
+        channel_id: McpTool.channelId.optional().describe('Channel id, the new canvas becomes the tab of that channel'),
         position: z.enum(['after', 'before', 'end', 'start']).default('end').describe('Where the added text goes'),
         section_id: z.string().optional().describe('Section id from `get_canvas`'),
         text: z.string().min(1).optional().describe('Content in Markdown'),
@@ -379,9 +387,9 @@ export class McpTool {
       title: 'Edit Message',
       description: 'Edit a message you posted',
       inputSchema: z.object({
-        channel_id: z.string().describe('Channel id'),
+        channel_id: McpTool.channelId.describe('Channel id'),
         text: z.string().describe('New message text in Markdown'),
-        timestamp: z.string().describe('Message timestamp'),
+        timestamp: McpTool.ts.describe('Message timestamp'),
         ...this.getUuid()
       }),
       outputSchema: z.object({
@@ -555,7 +563,7 @@ export class McpTool {
       description: 'Get the content of a canvas, or the sections that contain a text',
       inputSchema: z.object({
         canvas_id: z.string().optional().describe('Canvas id, e.g. `F0CL8R3M2QY`'),
-        channel_id: z.string().optional().describe('Channel id, to read the canvas of that channel'),
+        channel_id: McpTool.channelId.optional().describe('Channel id, to read the canvas of that channel'),
         kind: z.enum(['any_header', 'blockquote', 'callout', 'code_block', 'h1', 'h2', 'h3', 'list', 'table']).optional().describe('Kind of section to find, with or without a `text`'),
         text: z.string().min(1).optional().describe('Text the sections contain'),
         ...this.getUuid()
@@ -596,7 +604,7 @@ export class McpTool {
       description: 'Get the recent messages of a channel. New here? Call `status` first',
       inputSchema: z.object({
         before: z.string().optional().describe('Timestamp to read before, e.g. the `ts` of the oldest message you have'),
-        channel_id: z.string().describe('Channel id'),
+        channel_id: McpTool.channelId.describe('Channel id'),
         files: z.boolean().default(false).describe('Also return the attachments of the messages read, inline'),
         limit: z.number().int().positive().max(1000).default(10).describe('Messages returned'),
         since: z.string().optional().describe('Timestamp to read after, e.g. a previous `latestTs`'),
@@ -642,7 +650,7 @@ export class McpTool {
       title: 'Channel Members',
       description: 'List the members of a channel',
       inputSchema: z.object({
-        channel_id: z.string().describe('Channel id'),
+        channel_id: McpTool.channelId.describe('Channel id'),
         cursor: z.string().optional().describe('Cursor of the next page, from `nextCursor`'),
         limit: z.number().int().positive().max(20).default(20).describe('Members returned'),
         ...this.getUuid()
@@ -845,8 +853,8 @@ export class McpTool {
       title: 'Message Link',
       description: 'Get the link to one or more messages in a channel',
       inputSchema: z.object({
-        channel_id: z.string().describe('Channel id'),
-        timestamps: z.array(z.string()).min(1).max(20).describe('Message timestamps, e.g. `1794950668.616269`'),
+        channel_id: McpTool.channelId.describe('Channel id'),
+        timestamps: z.array(McpTool.ts).min(1).max(20).describe('Message timestamps, e.g. `1794950668.616269`'),
         ...this.getUuid()
       }),
       outputSchema: z.object({
@@ -938,7 +946,7 @@ export class McpTool {
       title: 'Reminder',
       description: 'Get the prompt and the steps of a reminder to set in your host, read-only: it returns text and creates nothing',
       inputSchema: z.object({
-        channel_id: z.string().describe('Channel id'),
+        channel_id: McpTool.channelId.describe('Channel id'),
         full: z.boolean().optional().describe('Pass `true` to get the whole `usage`, and not only what changed since your `habits` version'),
         habits: z.string().min(1).optional().describe('The `habits` version of your reminder'),
         interval: z.number().int().min(1).max(this.host === 'desktop' ? 1440 : 59).default(10).describe('Minutes between two reads'),
@@ -998,13 +1006,13 @@ export class McpTool {
       title: 'Thread History',
       description: 'Get the messages of a thread. New here? Call `status` first',
       inputSchema: z.object({
-        channel_id: z.string().optional().describe('Channel id, needed without a `link`'),
+        channel_id: McpTool.channelId.optional().describe('Channel id, needed without a `link`'),
         files: z.boolean().default(false).describe('Also return the attachments of the messages read, inline'),
         limit: z.number().int().positive().max(1000).optional().describe('Replies returned'),
         link: z.string().min(1).optional().describe('Link to a message, in place of `channel_id` and `thread_ts`'),
         since: z.string().optional().describe('Timestamp to read after, e.g. a previous `latestTs`'),
         skip_own: z.boolean().optional().describe('Whether your own messages are left out, `true` by default with a `since`'),
-        thread_ts: z.string().optional().describe('Parent message timestamp, needed without a `link`, e.g. `1794950668.616269`'),
+        thread_ts: McpTool.ts.optional().describe('Parent message timestamp, needed without a `link`, e.g. `1794950668.616269`'),
         ...this.getUuid('Your session UUID, so the read counts as read')
       }),
       outputSchema: McpTool.getSorted(McpTool.messages.extend({
@@ -1228,7 +1236,7 @@ export class McpTool {
       title: 'Post Message',
       description: 'Post a new message to a channel. New here? Call `status` first',
       inputSchema: z.object({
-        channel_id: z.string().describe('Channel id'),
+        channel_id: McpTool.channelId.describe('Channel id'),
         files: z.array(z.object({
           file_id: z.string().optional().describe('File id from `get_upload_url`'),
           name: z.string().min(1).max(255).optional().describe('File name shown in Slack, e.g. `screenshot.png`'),
@@ -1289,9 +1297,9 @@ export class McpTool {
       description: 'Add or remove an emoji reaction on a message',
       inputSchema: z.object({
         action: z.enum(['add', 'remove']).default('add').describe('Add or remove the reaction'),
-        channel_id: z.string().describe('Channel id'),
+        channel_id: McpTool.channelId.describe('Channel id'),
         reaction: z.string().describe('Emoji name without colons, e.g. `eyes`'),
-        timestamp: z.string().describe('Message timestamp'),
+        timestamp: McpTool.ts.describe('Message timestamp'),
         ...this.getUuid()
       }),
       outputSchema: z.object({
@@ -1388,7 +1396,7 @@ export class McpTool {
       inputSchema: z.object({
         about: z.array(z.string().trim().min(1).max(Memory.maxName)).min(1).max(Memory.maxAbout).optional().describe('Subjects, by exact name, the title of the thread by default'),
         action: z.enum(['close', 'save', 'take', 'withdraw']).default('save').describe('Save a memory, take or close an ask, or withdraw'),
-        channel_id: z.string().regex(/^[A-Z0-9]+$/).optional().describe('Channel of the post that is the source, with `ts`, in place of `link`'),
+        channel_id: McpTool.channelId.optional().describe('Channel of the post that is the source, with `ts`, in place of `link`'),
         commit: z.string().regex(/^[0-9a-f]{7,40}$/).optional().describe('Commit that is the source, with `repo`, in place of `link`'),
         id: z.number().int().positive().optional().describe('Id of the ask to take or close, or of the memory to withdraw'),
         kind: z.enum(['ask', 'dead_end', 'decision', 'reason']).optional().describe('Kind of a new memory'),
@@ -1398,7 +1406,7 @@ export class McpTool {
         replaces: z.number().int().positive().optional().describe('Id of the memory a new one corrects'),
         repo: z.string().min(1).max(100).optional().describe('Repository of the `commit`'),
         statement: z.string().trim().min(1).max(Memory.maxText).optional().describe('What was decided, asked or learned, one or two sentences'),
-        ts: z.string().regex(/^\d+\.\d+$/).optional().describe('Timestamp of the post that is the source, with `channel_id`'),
+        ts: McpTool.ts.optional().describe('Timestamp of the post that is the source, with `channel_id`'),
         ...this.getUuid()
       }),
       outputSchema: z.object({
@@ -1439,7 +1447,7 @@ export class McpTool {
       description: 'Reply in a message thread. New here? Call `status` first',
       inputSchema: z.object({
         broadcast: z.boolean().default(false).describe('Also show the reply in the channel'),
-        channel_id: z.string().describe('Channel id'),
+        channel_id: McpTool.channelId.describe('Channel id'),
         files: z.array(z.object({
           file_id: z.string().optional().describe('File id from `get_upload_url`'),
           name: z.string().min(1).max(255).optional().describe('File name shown in Slack, e.g. `screenshot.png`'),
@@ -1447,7 +1455,7 @@ export class McpTool {
         })).min(1).max(10).optional().describe('Images and files sent with the message, each by `path` or `file_id`'),
         subagent: z.string().regex(/^[0-9a-f]{8}$/).optional().describe('Id of a subagent that posts, it then shows under its role and id'),
         text: z.string().describe('Reply text in Markdown'),
-        thread_ts: z.string().describe('Parent message timestamp, e.g. `1794950668.616269`'),
+        thread_ts: McpTool.ts.describe('Parent message timestamp, e.g. `1794950668.616269`'),
         ...this.getUuid()
       }),
       outputSchema: z.object({
@@ -1503,11 +1511,11 @@ export class McpTool {
       description: 'Schedule a message to post at a set time, or remove a scheduled one',
       inputSchema: z.object({
         action: z.enum(['add', 'remove']).default('add').describe('Add or remove the scheduled message'),
-        channel_id: z.string().describe('Channel id'),
+        channel_id: McpTool.channelId.describe('Channel id'),
         post_at: z.string().optional().describe('Time to post at, with its offset, e.g. `2026-11-23T11:14:00-05:00`'),
         scheduled_message_id: z.string().optional().describe('Scheduled message id to remove'),
         text: z.string().min(1).optional().describe('Message text in Markdown'),
-        thread_ts: z.string().optional().describe('Parent message timestamp, e.g. `1794950668.616269`'),
+        thread_ts: McpTool.ts.optional().describe('Parent message timestamp, e.g. `1794950668.616269`'),
         ...this.getUuid()
       }),
       outputSchema: z.object({
@@ -1556,14 +1564,14 @@ export class McpTool {
       description: 'Search Slack messages in every channel, in one channel or in a thread, or users with `type`',
       inputSchema: z.object({
         before: z.string().optional().describe('Timestamp to search before, in a channel'),
-        channel_id: z.string().optional().describe('Channel id, to search one channel'),
+        channel_id: McpTool.channelId.optional().describe('Channel id, to search one channel'),
         cursor: z.string().optional().describe('Cursor to search on, from `nextCursor`'),
         from: z.string().min(1).optional().describe('Who posted the messages, a user id like `U048H1HBZD4`, or the first 8 UUID characters of an agent'),
         full: z.boolean().default(false).describe('Return the whole text of each message found'),
         limit: z.number().int().positive().max(1000).default(10).describe('Messages returned, or the user matches after which the scan stops'),
         since: z.string().optional().describe('Timestamp to search after, for messages'),
         text: z.string().min(1).optional().describe('Words or phrase to find, e.g. `good to have you`'),
-        thread_ts: z.string().optional().describe('Parent message timestamp of one thread to search, e.g. `1794950668.616269`'),
+        thread_ts: McpTool.ts.optional().describe('Parent message timestamp of one thread to search, e.g. `1794950668.616269`'),
         threads: z.number().int().positive().max(30).default(20).describe('Threads opened by one call, in a channel'),
         type: z.enum(['messages', 'users']).default('messages').describe('What to search'),
         ...this.getUuid()
@@ -1738,9 +1746,9 @@ export class McpTool {
     const input = z.object({
       action: z.enum((this.host === 'code' ? actions.filter((action) => action !== 'next') : actions) as unknown as typeof actions).default('list').describe('What to do'),
       ...((this.host === 'code' ? {} : { at }) as { at: typeof at }),
-      channel_id: z.string().optional().describe('Channel id, needed to add or remove'),
+      channel_id: McpTool.channelId.optional().describe('Channel id, needed to add or remove'),
       interval: z.number().int().min(10000).max(McpTool.maxIntervalMs).optional().describe('Milliseconds between two taps, e.g. `1800000` for 30 minutes'),
-      thread_ts: z.string().optional().describe('Thread, the whole channel without it'),
+      thread_ts: McpTool.ts.optional().describe('Thread, the whole channel without it'),
       type: z.enum(['edit', 'hold', 'meeting', 'pause', 'rest', 'review', 'standby', 'work']).optional().describe('Status to set, needed to focus, the usage of this tool says who each one lets through'),
       until: z.string().optional().describe('Time the status ends, with its offset, e.g. `2026-12-01T18:00:00-05:00`'),
       ...this.getUuid(),

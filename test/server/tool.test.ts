@@ -176,3 +176,18 @@ test('a session UUID in uppercase is taken and handed on in lowercase, and the s
   const json = z.toJSONSchema(schema, { io: 'input' }) as unknown as { properties: { uuid: { pattern: string } } };
   assert.match('ABCDEF01-2345-6789-ABCD-EF0123456789', new RegExp(json.properties.uuid.pattern));
 });
+
+test('every tool that takes a channel id or a message timestamp checks its shape and says what to pass', () => {
+  type Schema = { inputSchema: { safeParse: (input: unknown) => { error?: { issues: { message: string; path: (string | number)[] }[] } } } };
+  const tool = new McpTool('code', false, true) as unknown as Record<string, () => Schema>;
+  const issues = (name: string, input: unknown) => tool[name]().inputSchema.safeParse(input).error?.issues ?? [];
+  const channel = 'Pass the id of a channel, like `C048PK5TYF4`, not its name or link';
+  const ts = 'Pass a message timestamp, like `1794950668.616269`';
+  assert.deepEqual(issues('getMessageLink', { channel_id: 'C1', timestamps: ['1.000001', '2.000002'] }), []);
+  assert.deepEqual(issues('getMessageLink', { channel_id: '#general', timestamps: ['1.000001', 'p1000001000001'] }).map((issue) => [issue.path.join('.'), issue.message]), [['channel_id', channel], ['timestamps.1', ts]]);
+  for (const name of ['getChannelHistory', 'getChannelMembers', 'postMessage', 'replyToThread', 'scheduleMessage']) {
+    assert.ok(issues(name, { channel_id: 'general' }).some((issue) => issue.path[0] === 'channel_id' && issue.message === channel), name);
+  }
+  assert.ok(issues('replyToThread', { channel_id: 'C1', text: 'x', thread_ts: 'yesterday' }).some((issue) => issue.path[0] === 'thread_ts' && issue.message === ts));
+  assert.ok(issues('react', { channel_id: 'C1', reaction: 'eyes', timestamp: '1794950668' }).some((issue) => issue.path[0] === 'timestamp' && issue.message === ts));
+});
