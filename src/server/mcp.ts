@@ -268,7 +268,7 @@ export class Mcp {
           const pid = Number(file.slice(0, -5));
           process.kill(pid, 0);
           if (typeof record.sessionId === 'string' && typeof record.startedAt === 'number') {
-            sessions.push({ activity: typeof record.status === 'string' ? record.status : 'unknown', ...(typeof record.entrypoint === 'string' ? { entrypoint: record.entrypoint } : {}), id: record.sessionId.slice(0, 8), ...(typeof record.name === 'string' && record.name ? { name: record.name.slice(0, Mcp.maxNameChars) } : {}), pid, ...(typeof record.messagingSocketPath === 'string' && isAbsolute(record.messagingSocketPath) && record.messagingSocketPath.length <= Mcp.maxSocketChars ? { socket: record.messagingSocketPath } : {}), started: record.startedAt });
+            sessions.push({ activity: typeof record.status === 'string' ? record.status : 'unknown', ...(typeof record.entrypoint === 'string' ? { entrypoint: record.entrypoint } : {}), id: record.sessionId.slice(0, 8), ...(typeof record.name === 'string' && record.name ? { name: Message.cut(record.name, Mcp.maxNameChars) } : {}), pid, ...(typeof record.messagingSocketPath === 'string' && isAbsolute(record.messagingSocketPath) && record.messagingSocketPath.length <= Mcp.maxSocketChars ? { socket: record.messagingSocketPath } : {}), started: record.startedAt });
           }
         } catch {
           continue;
