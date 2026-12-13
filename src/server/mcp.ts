@@ -700,7 +700,7 @@ export class Mcp {
   /**
    * Gets the one reminder a read carries
    *
-   * A result holds one `reminder`. A mark that was left comes first, and the
+   * A result holds one `tip`. A mark that was left comes first, and the
    * chat line waits for another read, without counting as shown.
    *
    * @private
