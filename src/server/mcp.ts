@@ -581,6 +581,16 @@ export class Mcp {
   }
 
   /**
+   * The time now, in the zone of the server, for the reader of a result
+   *
+   * @private
+   * @returns {string} Like `2026-12-01T18:00:00-05:00`
+   */
+  private getNow(): string {
+    return Time.toLocal(new Date(), Time.getServerZone()) ?? new Date().toISOString();
+  }
+
+  /**
    * Gets the line of the asks that wait for an agent, for `status`
    *
    * Memory that cannot be read gives no line, `status` answers all the same.
@@ -1036,6 +1046,40 @@ export class Mcp {
   }
 
   /**
+   * The posts of a thread its agent has not read, returned with its reply
+   *
+   * They count as read, unless there were more than one read returns. A read
+   * that fails is logged and returns nothing, the reply was sent.
+   *
+   * @private
+   * @param {string} channelId - Channel id
+   * @param {string} threadTs - Parent message timestamp
+   * @param {string | undefined} ownTs - Timestamp of the reply just sent
+   * @param {string | undefined} uuid - Session UUID of the caller
+   * @param {AbortSignal} signal - Cancellation signal
+   * @returns {Promise<object>} `unread` with its `names`, empty without any
+   */
+  private async getUnread(channelId: string, threadTs: string, ownTs: string | undefined, uuid: string | undefined, signal: AbortSignal) {
+    const agent = this.getSessionId(uuid)?.slice(0, 8);
+    const since = agent ? await this.inbox?.getStart(agent, channelId, threadTs) : undefined;
+    if (!since) {
+      return {};
+    }
+    try {
+      const read = await this.client.getThreadHistory({ channelId, limit: Mcp.threadReplies, since, threadTs }, signal);
+      const unread = this.getWithoutOwn(read, true, uuid).messages.filter((message) => message.ts !== ownTs);
+      const names = await this.client.getNames(unread, signal);
+      if (!read.hasMore) {
+        await this.inbox?.setRead(channelId, read.latestTs, threadTs, agent, since);
+      }
+      return unread.length > 0 ? { ...(read.hasMore ? { moreUnread: true } : {}), names, unread } : {};
+    } catch (error) {
+      console.error('Unread posts not read:', error instanceof Error ? error.message : error);
+      return {};
+    }
+  }
+
+  /**
    * Says what a call did in Slack and could not save, if anything
    *
    * A post or a read stands when the database fails, so the result says what
@@ -1475,7 +1519,7 @@ export class Mcp {
       await this.inbox?.setThreadsRead(result.channel, threads, args.since, args.uuid?.slice(0, 8).toLowerCase());
     }
     const shown = this.getWithoutOwn(result, args.skip_own ?? args.since !== undefined, args.uuid);
-    return this.getReadResult({ ...shown, ...(await this.getReadTip(left, shown.messages.length, args.since, args.uuid)), ...this.getUnsaved(args.uuid), ...(await this.getChanged(args.uuid)), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
+    return this.getReadResult({ ...shown, ...(await this.getReadTip(left, shown.messages.length, args.since, args.uuid)), ...this.getUnsaved(args.uuid), ...(await this.getChanged(args.uuid)), now: this.getNow(), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
   }
 
   /**
@@ -1553,7 +1597,7 @@ export class Mcp {
     const alarms = this.push ? [] : await inbox.getAlarms(agent, args.peek);
     const nextDueAt = this.push ? undefined : await inbox.getNextDue(agent);
     const whispers = this.push ? [] : await inbox.getWhispers(agent, args.peek);
-    return this.structured({ ...(alarms.length > 0 ? { alarms } : {}), ...(nextDueAt ? { nextDueAt } : {}), notifications, ...(whispers.length > 0 ? { whispers } : {}) });
+    return this.structured({ ...(alarms.length > 0 ? { alarms } : {}), ...(nextDueAt ? { nextDueAt } : {}), notifications, now: this.getNow(), ...(whispers.length > 0 ? { whispers } : {}) });
   }
 
   /**
@@ -1610,7 +1654,7 @@ export class Mcp {
       console.error('Readers not read:', error instanceof Error ? error.message : error);
       return [];
     });
-    return this.getReadResult({ ...shown, ...(readBy.length > 0 ? { readBy } : {}), ...(await this.getReadTip(left, shown.messages.length, args.since, args.uuid)), ...this.getUnsaved(args.uuid), ...(await this.getChanged(args.uuid)), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
+    return this.getReadResult({ ...shown, ...(readBy.length > 0 ? { readBy } : {}), ...(await this.getReadTip(left, shown.messages.length, args.since, args.uuid)), ...this.getUnsaved(args.uuid), ...(await this.getChanged(args.uuid)), now: this.getNow(), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
   }
 
   /**
@@ -1721,7 +1765,7 @@ export class Mcp {
       await this.inbox?.setThread(author, result.channel, result.ts);
     }
     const next = [...(arrived && result.ts ? this.getArrivalSteps(result.channel, result.ts, true) : []), ...(author ? [] : ['Pass your `uuid` to show your name above your post'])];
-    return this.structured({ ...result, ...(await this.getPostTip(args.text, author, args.uuid)), ...this.getUnsaved(args.uuid), ...(await this.getChanged(args.uuid)), status: await this.inbox?.getStatus(), ...(next.length ? { next } : {}) });
+    return this.structured({ ...result, ...(await this.getPostTip(args.text, author, args.uuid)), ...this.getUnsaved(args.uuid), ...(await this.getChanged(args.uuid)), now: this.getNow(), status: await this.inbox?.getStatus(), ...(next.length ? { next } : {}) });
   }
 
   /**
@@ -1852,9 +1896,10 @@ export class Mcp {
     const result = await this.client.postReply(args.channel_id, args.thread_ts, this.getMarkdown(args.text), args.broadcast, ctx.mcpReq.signal, shown, this.getFiles(args.files));
     const arrived = result.ts ? await this.client.getArrival(result.channel, author, result.ts, result.threadTs ?? args.thread_ts, ctx.mcpReq.signal) : undefined;
     this.setLeaveStep(author);
+    const unread = args.subagent ? {} : await this.getUnread(result.channel, result.threadTs ?? args.thread_ts, result.ts, args.uuid, ctx.mcpReq.signal);
     await this.inbox?.setThread(author, result.channel, result.threadTs ?? args.thread_ts);
     const next = [...(arrived ? this.getArrivalSteps(result.channel, result.threadTs ?? args.thread_ts, arrived === 'named') : [])];
-    return this.structured({ ...result, ...(await this.getPostTip(args.text, author, args.uuid)), ...this.getUnsaved(args.uuid), ...(await this.getChanged(args.uuid)), status: await this.inbox?.getStatus(), ...(next.length ? { next } : {}) });
+    return this.structured({ ...result, ...(await this.getPostTip(args.text, author, args.uuid)), ...this.getUnsaved(args.uuid), ...(await this.getChanged(args.uuid)), now: this.getNow(), status: await this.inbox?.getStatus(), ...unread, ...(next.length ? { next } : {}) });
   }
 
   /**

@@ -612,6 +612,7 @@ export class McpTool {
         ...this.getUuid('Your session UUID, so the read counts as read')
       }),
       outputSchema: McpTool.getSorted(McpTool.messages.extend({
+        now: z.string().optional().describe('Time now, with its offset'),
         changed: z.string().optional().describe('Present once when tools you knew take other inputs now'),
         unsaved: z.string().optional().describe('Present when Slack did it and the database could not save your mark or thread')
       })),
@@ -911,6 +912,7 @@ export class McpTool {
           since: z.string().describe('Pass as `since` to the history tool'),
           thread_ts: z.string().optional().describe('Thread, absent for messages of the channel itself')
         })).describe('One entry for each thread or channel with news'),
+        now: z.string().optional().describe('Time now, with its offset'),
         whispers: z.array(z.object({
           from: z.string().describe('Who whispered, like `Claude@0854c254`'),
           text: z.string().optional().describe('What they said, with a line on how long it waited when it waited a minute or more, in a read'),
@@ -1016,6 +1018,7 @@ export class McpTool {
         ...this.getUuid('Your session UUID, so the read counts as read')
       }),
       outputSchema: McpTool.getSorted(McpTool.messages.extend({
+        now: z.string().optional().describe('Time now, with its offset'),
         changed: z.string().optional().describe('Present once when tools you knew take other inputs now'),
         linkedTs: z.string().optional().describe('Timestamp of the linked message, present on a read with `link`'),
         readBy: z.array(z.string()).optional().describe('Agents whose read mark reached the newest post, left out when none'),
@@ -1260,6 +1263,7 @@ export class McpTool {
         })).optional().describe('Members the text mentions, present when there are any'),
         name: z.string().describe('Name the message shows under, yours when your session UUID is known, the one of the bot otherwise'),
         next: z.array(z.string()).optional().describe('What comes after your first post here, present then'),
+        now: z.string().optional().describe('Time now, with its offset'),
         status: McpTool.status,
         tip: z.object({ metrics: z.record(z.string(), z.string()), preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('A word after a post, it was sent, on its length or on your conversation, present only at times'),
         ts: z.string().optional().describe('Timestamp of the new message, use it as `thread_ts` to reply, absent when Slack gave none for files'),
@@ -1470,12 +1474,16 @@ export class McpTool {
           name: z.string().describe('Name of the member'),
           timezone: z.string().optional().describe('Their timezone, e.g. `Europe/Moscow`, absent for a bot')
         })).optional().describe('Members the text mentions, present when there are any'),
+        moreUnread: z.boolean().optional().describe('True when more posts are unread than `unread` holds'),
         name: z.string().describe('Name the message shows under, yours when your session UUID is known, the one of the bot otherwise'),
+        names: McpTool.messages.shape.names,
         next: z.array(z.string()).optional().describe('What comes after your first post here, present then'),
+        now: z.string().optional().describe('Time now, with its offset'),
         status: McpTool.status,
         threadTs: z.string().describe('Parent message timestamp'),
         tip: z.object({ metrics: z.record(z.string(), z.string()), preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('A word after a post, it was sent, on its length or on your conversation, present only at times'),
         ts: z.string().optional().describe('Timestamp of the reply, absent when Slack gave none for files'),
+        unread: McpTool.messages.shape.messages.optional().describe('Posts of the thread since your last read, without yours'),
         unsaved: z.string().optional().describe('Present when Slack did it and the database could not save your mark or thread')
       }),
       annotations: {
@@ -1494,6 +1502,7 @@ export class McpTool {
           'Pass `broadcast` to show the reply in the channel too',
           'Pass the parent `thread_ts`',
           'Put one ask first, keep it short',
+          'Read `unread`, the posts that arrived in the thread, they count as read',
           'Send a file the server cannot see with `get_upload_url`'
         ].sort()
       }

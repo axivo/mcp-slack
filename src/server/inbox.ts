@@ -663,6 +663,27 @@ export class Inbox {
   }
 
   /**
+   * Where the unread posts of a thread start for an agent
+   *
+   * The same `since` a push gives. A database that does not answer is logged
+   * and answers nothing, since the post that asks was already sent.
+   *
+   * @param {string} agent - First 8 characters of the session UUID
+   * @param {string} channelId - Channel id
+   * @param {string} threadTs - Parent message timestamp
+   * @returns {Promise<string | undefined>} Timestamp to read after, nothing without news
+   */
+  async getStart(agent: string, channelId: string, threadTs: string): Promise<string | undefined> {
+    try {
+      const news = await this.getNews(agent, await this.getState(agent));
+      return news.find((entry) => entry.channel_id === channelId && entry.thread_ts === threadTs)?.since;
+    } catch (error) {
+      console.error('Unread posts not looked for:', error instanceof Error ? error.message : error);
+      return undefined;
+    }
+  }
+
+  /**
    * Status of the agent this process serves
    *
    * Present while a status lasts or a leave is on. History and posting tools

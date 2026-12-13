@@ -170,3 +170,24 @@ test('with no username, the machine id is the hash of the hostname alone', async
   const hex = createHash('sha256').update('box').digest('hex');
   assert.equal(Mcp.getMachineId('box', null), [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20, 32)].join('-'));
 });
+
+test('a reply returns the unread posts of its thread without its own, and counts them as read', async () => {
+  const marks: unknown[][] = [];
+  const reply = (ts: string) => ({ text: 'hi', ts });
+  const self = {
+    client: {
+      getNames: async () => ({}),
+      getThreadHistory: async () => ({ count: 2, hasMore: false, latestTs: '3.000000', messages: [reply('2.000000'), reply('3.000000')] })
+    },
+    getSessionId: () => '0123456789abcdef',
+    getWithoutOwn: <T>(result: T) => result,
+    inbox: {
+      getStart: async () => '1.000000',
+      setRead: async (...args: unknown[]) => { marks.push(args); }
+    }
+  };
+  const getUnread = (Mcp.prototype as unknown as { getUnread: (this: unknown, ...args: unknown[]) => Promise<{ unread?: { ts: string }[] }> }).getUnread;
+  const found = await getUnread.call(self, 'C1', '0.500000', '3.000000', undefined, new AbortController().signal);
+  assert.deepEqual(found.unread?.map((message) => message.ts), ['2.000000']);
+  assert.deepEqual(marks, [['C1', '3.000000', '0.500000', '01234567', '1.000000']]);
+});
