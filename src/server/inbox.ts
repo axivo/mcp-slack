@@ -997,7 +997,7 @@ export class Inbox {
     const state = await this.getState(agent);
     const focused = (state.focusUntil ?? 0) > Date.now();
     const listed = action === 'list';
-    return { interval: state.interval ?? this.intervalMs, ...(listed ? { read: state.read, threads: state.threads } : {}), ...(focused ? { holds: `${Status.getHolds(state.focusType ?? 'rest')}, a whisper ${state.muted ? 'waits too' : 'still reaches you'}`, type: state.focusType ?? 'rest', until: this.store.getTime(state.focusUntil ?? 0) } : {}), status: this.getLine(state), ...(listed || action === 'add' || action === 'remove' ? { watched: state.watched } : {}) };
+    return { interval: state.interval ?? this.intervalMs, ...(listed ? { threads: state.threads } : {}), ...(focused ? { holds: `${Status.getHolds(state.focusType ?? 'rest')}, a whisper ${state.muted ? 'waits too' : 'still reaches you'}`, type: state.focusType ?? 'rest', until: this.store.getTime(state.focusUntil ?? 0) } : {}), status: this.getLine(state), ...(listed || action === 'add' || action === 'remove' ? { watched: state.watched } : {}) };
   }
 
   /**

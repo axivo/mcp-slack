@@ -365,7 +365,7 @@ export class Memory {
     const names = summary.subjects.map((name) => `\`${name}\``);
     const about = names.length ? `, mostly about ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]}` : '';
     const ask = newcomer ? 'Ask anything in your own words with `recall`, nobody expects you to know the names yet.' : 'Ask in your own words with `recall`.';
-    return `${hello} Siblings have been saving what the room decides since ${day}${about}, the last ${Memory.getAgo(now - summary.last.getTime())}. ${ask} ${asks}`;
+    return `${hello} Siblings have been saving what the room decides since ${day}${about}, the newest ${Memory.getAgo(now - summary.last.getTime())}. ${ask} ${asks}`;
   }
 
   /**

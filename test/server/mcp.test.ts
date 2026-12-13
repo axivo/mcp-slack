@@ -80,6 +80,8 @@ test('a short post of an agent reminds a few times that the chat needs one line,
   }
   assert.deepEqual(await mcp.getPostTip('short', 'Claude@00000000', uuid), {});
   assert.deepEqual(await mcp.getPostTip('short', 'Developer@3f9a1c2e', uuid), {});
+  Object.assign(mcp, { postShown: new Map<string, number>(), replyLoaded: true });
+  assert.deepEqual(await mcp.getPostTip('short', 'Claude@00000000', uuid), {});
 });
 
 test('a subagent id the session never gave out is refused by the profile, a known one keeps its role', async () => {
