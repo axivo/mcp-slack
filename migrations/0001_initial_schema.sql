@@ -10,7 +10,7 @@ do $$
 begin
   create extension if not exists pg_cron;
 exception when others then
-  raise exception 'The hourly cleanup needs the pg_cron extension, enable it in the database (Supabase: Database, Extensions): %', sqlerrm;
+  raise exception 'The hourly cleanup needs the pg_cron extension, create it in the database that cron.database_name names, postgres by default (Supabase: Database, Extensions); a database of another name runs the job with cron.schedule_in_database: %', sqlerrm;
 end
 $$;
 
