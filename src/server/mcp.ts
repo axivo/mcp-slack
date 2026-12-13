@@ -930,18 +930,21 @@ export class Mcp {
    *
    * A session in the Code section of the Desktop app is shown only the server
    * the app starts, which speaks for Claude Desktop. This is a server of the Code host
-   * built beside it, over the same inbox, and the calls of such a session are
-   * answered by it, so it reads `product: code`, the Code lines and the Code
-   * status, not those of Desktop. Push is off: this process has no inbox socket
-   * of that session to write to, so its row carries no `socket`, a whisper to it
-   * is held, and `get_notifications` returns its whispers and alarms.
+   * built beside it, with push on as that session has it, over the same
+   * inbox, and the calls of such a session are answered by it, so it reads
+   * `product: code`, the Code lines and the Code status, not those of Desktop.
+   *
+   * Push stays on: such a session also runs its own server from its settings,
+   * which holds the socket of the session and pushes, and `setAgent` writes
+   * `socket = excluded.socket`, so a shadow without push would clear that
+   * socket on every call and a whisper to it would read as held.
    *
    * @private
    * @returns {Mcp} Server of the Code host
    */
   private getShadow(): Mcp {
     if (!this.shadow) {
-      this.shadow = new Mcp(this.client, 'code', undefined, this.inbox, false, this);
+      this.shadow = new Mcp(this.client, 'code', undefined, this.inbox, true, this);
       this.shadow.createServer();
     }
     return this.shadow;
