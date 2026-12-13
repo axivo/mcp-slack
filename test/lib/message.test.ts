@@ -272,3 +272,10 @@ test('getProseLength leaves out a closed code block and keeps an open one', () =
   assert.equal(Message.getProseLength('ab```open'), 9);
 });
 
+
+test('a cut never leaves half of an emoji', () => {
+  assert.equal(Message.cut('ab\u{1F600}cd', 3), 'ab');
+  assert.equal(Message.cut('ab\u{1F600}cd', 4), 'ab\u{1F600}');
+  assert.equal(Message.cut('abc', 3), 'abc');
+  assert.equal(Message.cut('abcdef', 3), 'abc');
+});

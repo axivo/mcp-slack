@@ -1583,7 +1583,7 @@ export class Client {
     if (row.delivered === 'text') {
       try {
         const text = new TextDecoder('utf-8', { fatal: true }).decode(body);
-        row.text = text.slice(0, Client.maxTextChars);
+        row.text = Message.cut(text, Client.maxTextChars);
         row.truncated = text.length > Client.maxTextChars;
         return row;
       } catch {
@@ -2975,7 +2975,7 @@ export class Client {
     }
     const data = await this.request<SlackResponse & { content?: string }>('canvases.getContent', 'POST', { canvas_id: canvasId, content_type: 'markdown' }, signal);
     const content = data.content ?? '';
-    const result: CanvasContentResult = { canvasId, content: content.slice(0, Client.maxTextChars) };
+    const result: CanvasContentResult = { canvasId, content: Message.cut(content, Client.maxTextChars) };
     if (content.length > Client.maxTextChars) {
       result.truncated = true;
     }
