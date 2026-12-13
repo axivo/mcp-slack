@@ -110,3 +110,27 @@ test('seen_since is refused without its offset, since it would be read in the zo
   const mcp = Object.create(Mcp.prototype) as { handleGetAgents: (args: object) => Promise<unknown> };
   await assert.rejects(mcp.handleGetAgents({ seen_since: '2026-12-01T18:00:00' }), /with its offset/);
 });
+
+test('the habits are not loaded while the procedures could not be read, so no row is kept for that mark', async () => {
+  const kept: string[] = [];
+  const client = {
+    getObservations: async () => {
+      throw new Error('down');
+    },
+    getReactions: async () => [],
+    getStatuses: async () => [],
+    setHabits: async (_product: string, mark: string) => {
+      kept.push(mark);
+    }
+  };
+  const error = console.error;
+  console.error = () => undefined;
+  try {
+    const server = new Mcp(client as never, 'desktop') as unknown as { loaded: boolean; usage: Record<string, unknown> };
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(server.loaded, false);
+    assert.deepEqual(kept, []);
+  } finally {
+    console.error = error;
+  }
+});
