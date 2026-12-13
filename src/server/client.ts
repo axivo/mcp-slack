@@ -3096,6 +3096,9 @@ export class Client {
   /**
    * Lists the public channels, or the configured channel ids when set
    *
+   * A configured id that Slack cannot read fails the list, and the error
+   * names the id, so the one who set `SLACK_CHANNEL_IDS` knows which to fix.
+   *
    * @param {PageOptions} options - Page size and cursor
    * @param {AbortSignal} [signal] - Cancellation signal
    * @returns {Promise<ChannelsResult>} Channels
@@ -3104,7 +3107,12 @@ export class Client {
     if (this.channelIds.length > 0) {
       const channels: ChannelRow[] = [];
       for (const id of this.channelIds) {
-        const data = await this.request<SlackResponse & { channel: SlackChannel }>('conversations.info', 'GET', { channel: id }, signal);
+        const data = await this.request<SlackResponse & { channel: SlackChannel }>('conversations.info', 'GET', { channel: id }, signal).catch((error: unknown) => {
+          if (signal?.aborted || !(error instanceof Error)) {
+            throw error;
+          }
+          throw this.getCoded(new Error(`Channel '${id}' of SLACK_CHANNEL_IDS not read: ${error.message}`, { cause: error }), (error as { code?: string }).code ?? 'unknown_error');
+        });
         if (!data.channel.is_archived) {
           channels.push(this.getChannel(data.channel));
         }
