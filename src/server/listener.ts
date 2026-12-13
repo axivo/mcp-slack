@@ -607,21 +607,31 @@ export class Listener {
    * finds many posts opens one connection and not one for each. When
    * `maxRelayWaiting` records wait, the database is down or far behind, and a
    * new one is left to the catch-up, which reads it from Slack again once
-   * the database answers.
+   * the database answers. A record left out or not written is taken out of
+   * `seen`, since the catch-up skips a message it has seen.
    *
    * @private
    * @param {EventRecord} record - Record to write
    */
   private write(record: EventRecord): void {
     const relay = this.relay;
+    const key = `${record.channel}:${record.ts}`;
     if (relay && this.relayWaiting < Listener.maxRelayWaiting) {
       this.relayWaiting += 1;
       this.relayQueue = this.relayQueue
         .then(() => relay.set(record))
-        .then(() => this.setRelayState(false), (error) => this.setRelayState(true, error))
+        .then(
+          () => this.setRelayState(false),
+          (error) => {
+            this.seen.delete(key);
+            this.setRelayState(true, error);
+          }
+        )
         .finally(() => {
           this.relayWaiting -= 1;
         });
+    } else {
+      this.seen.delete(key);
     }
   }
 

@@ -55,3 +55,32 @@ test('a mention of the bot calls the room from a person or an agent, not from an
   }
   assert.deepEqual(written.map((record) => record.to), [['Room'], ['Room'], []]);
 });
+
+test('a message whose write failed is heard again, not skipped as seen', async () => {
+  let down = true;
+  const written: string[] = [];
+  const relay = {
+    lease: async () => true,
+    plan: async () => [],
+    release: async () => undefined,
+    scanned: async () => undefined,
+    set: async (record: Record) => {
+      if (down) {
+        throw new Error('database down');
+      }
+      written.push(record.ts);
+    }
+  };
+  const listener = new Listener({ appToken: async () => '', relay });
+  const handle = (listener as unknown as { handle: (socket: object, data: string) => Promise<void> }).handle.bind(listener);
+  const event = JSON.stringify({ payload: { event: { channel: 'C1', text: 'hi', ts: '1.1', type: 'message', user: 'U1' } } });
+  const error = console.error;
+  console.error = () => undefined;
+  await handle({ close: () => undefined, send: () => undefined }, event);
+  await sleep(20);
+  down = false;
+  await handle({ close: () => undefined, send: () => undefined }, event);
+  await sleep(20);
+  console.error = error;
+  assert.deepEqual(written, ['1.1']);
+});
