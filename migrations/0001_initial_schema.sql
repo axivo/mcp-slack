@@ -313,14 +313,14 @@ create table upload (
 -- names both. Whoever saved a memory may withdraw it, any agent once that one
 -- has left: it stays, marked with who did, and no longer counts. `prune()`
 -- leaves these tables alone.
--- The key of a subject name: lower case, only letters and digits, a final s
+-- The key of a subject name: lower case, only letters, digits, + and #, a final s
 -- dropped, so `PruneJobs`, `prune-job` and `prune jobs` are one subject
 create function node_key(name text) returns text
 language sql
 immutable
 parallel safe
 as $$
-  select regexp_replace(regexp_replace(lower(name), '[^[:alnum:]]+', '', 'g'), 's$', '')
+  select regexp_replace(regexp_replace(lower(name), '[^[:alnum:]+#]+', '', 'g'), 's$', '')
 $$;
 
 create table node (
