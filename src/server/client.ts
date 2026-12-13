@@ -1119,8 +1119,9 @@ export class Client {
   private getBotId(): string | undefined {
     if (!this.botId && !this.botIdAsked) {
       this.botIdAsked = true;
-      this.getStatus().catch(() => {
+      this.getStatus().catch((error) => {
         this.botIdAsked = false;
+        console.error('Bot id not read, the posts of this app are not told apart yet:', error instanceof Error ? error.message : error);
       });
     }
     return this.botId;
@@ -1178,6 +1179,7 @@ export class Client {
       if (signal?.aborted) {
         throw error;
       }
+      console.error('Channels not listed, the post is sent with its channel names as written:', error instanceof Error ? error.message : error);
       return { text };
     }
     const linked = new Set<string>();
@@ -1618,7 +1620,8 @@ export class Client {
     try {
       const response = await fetch(Client.statusPage, { signal: AbortSignal.timeout(Client.statusPageMs) });
       return response.ok ? Failure.getIncident(await response.json(), (date) => Time.toLocal(new Date(date), Time.getServerZone()) ?? undefined) : '';
-    } catch {
+    } catch (error) {
+      console.error('Slack status page not read:', error instanceof Error ? error.message : error);
       return '';
     }
   }
@@ -1639,7 +1642,8 @@ export class Client {
     try {
       const data = await this.request<SlackResponse & { permalink: string }>('chat.getPermalink', 'GET', { channel: channelId, message_ts: ts }, signal);
       return data.permalink;
-    } catch {
+    } catch (error) {
+      console.error('Message link not read, left out:', error instanceof Error ? error.message : error);
       return undefined;
     }
   }
@@ -1691,8 +1695,8 @@ export class Client {
         } else {
           mentions.push({ id, isBot: false, name, ...(user.timezone ? { timezone: user.timezone } : {}) });
         }
-      } catch {
-        continue;
+      } catch (error) {
+        console.error('Mentioned member not read, left out:', error instanceof Error ? error.message : error);
       }
     }
     return mentions.length > 0 ? { mentions } : {};
@@ -2035,7 +2039,8 @@ export class Client {
         }
       }
       return undefined;
-    } catch {
+    } catch (error) {
+      console.error('File share not found, the link is left out:', error instanceof Error ? error.message : error);
       return undefined;
     }
   }
@@ -2868,7 +2873,11 @@ export class Client {
     if (!threadTs) {
       return 'named';
     }
-    if (await this.isFollowed(author.slice(7), channelId, threadTs).catch(() => false)) {
+    const followed = await this.isFollowed(author.slice(7), channelId, threadTs).catch((error) => {
+      console.error('Follow not read, Slack is asked:', error instanceof Error ? error.message : error);
+      return false;
+    });
+    if (followed) {
       return undefined;
     }
     let cursor: string | undefined;
@@ -2888,7 +2897,8 @@ export class Client {
         read += page.length;
         cursor = data.response_metadata?.next_cursor || undefined;
       } while (cursor && read < Client.maxHistory);
-    } catch {
+    } catch (error) {
+      console.error('Thread not read, the first post is not told apart:', error instanceof Error ? error.message : error);
       return undefined;
     }
     return cursor ? undefined : 'named';
