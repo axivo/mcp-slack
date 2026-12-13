@@ -88,10 +88,11 @@ export class Message {
   }
 
   /**
-   * Cuts a text to a length, never inside a character
+   * Cuts a text to a length, never between the two halves of a character
    *
    * JavaScript counts UTF-16 units, so a cut can fall between the two halves
    * of an emoji and leave a lone half, which reads as a broken character.
+   * A combining accent counts as its own character and may be left out.
    *
    * @static
    * @param {string} text - Text to cut
