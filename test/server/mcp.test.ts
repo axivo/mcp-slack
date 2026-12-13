@@ -110,3 +110,19 @@ test('seen_since is refused without its offset, since it would be read in the zo
   const mcp = Object.create(Mcp.prototype) as { handleGetAgents: (args: object) => Promise<unknown> };
   await assert.rejects(mcp.handleGetAgents({ seen_since: '2026-12-01T18:00:00' }), /with its offset/);
 });
+
+test('the machine id is the same for the same hostname and user, and another for another user', () => {
+  const id = Mcp.getMachineId('Mac-Studio.local', 'floren');
+  assert.match(id, /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+  assert.equal(Mcp.getMachineId('Mac-Studio.local', 'floren'), id);
+  assert.notEqual(Mcp.getMachineId('Mac-Studio.local', 'alex'), id);
+  assert.notEqual(Mcp.getMachineId('MacBook-Pro.local', 'floren'), id);
+  assert.notEqual(Mcp.getMachineId('Mac-Studio.local', null), id);
+  assert.match(Mcp.getMachineId(), /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+});
+
+test('with no username, the machine id is the hash of the hostname alone', async () => {
+  const { createHash } = await import('node:crypto');
+  const hex = createHash('sha256').update('box').digest('hex');
+  assert.equal(Mcp.getMachineId('box', null), [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20, 32)].join('-'));
+});

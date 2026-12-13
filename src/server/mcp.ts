@@ -10,7 +10,7 @@ import { McpServer, type RegisteredTool, type ServerContext } from '@modelcontex
 import { memorySkillFiles, type SkillCatalog, SkillsExtension } from '@modelcontextprotocol/server/ext/skills';
 import { createHash, randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
-import { homedir, hostname } from 'node:os';
+import { homedir, hostname, userInfo } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { z } from 'zod';
 import { Calendar } from '../lib/calendar.js';
@@ -1342,7 +1342,7 @@ export class Mcp {
    * `machineId`, 8 characters of the id of its computer. An agent of
    * another computer carries the
    * `owner` when its settings file names one. Computers are told apart by
-   * that id, made from the hostname. A headless run, entrypoint
+   * that id, made from the hostname and the username. A headless run, entrypoint
    * `sdk-cli`, is listed only once it has a row. Your own row carries `self`.
    * A database that cannot be read leaves only the sessions running here
    * and says `others: unknown`, since a missing place is a missing fact.
@@ -2245,19 +2245,40 @@ export class Mcp {
   }
 
   /**
-   * Gets the id of this computer, made from its hostname
+   * Gets the id of this computer and user, made from the hostname and the username
    *
-   * The hostname is hashed into the shape of a UUID, since the column holds
-   * one. The same computer gives the same id on every start, with no file to
-   * write and no race between two servers that start at once. Every row
-   * already carries the hostname, so the id tells nothing more.
+   * Both are hashed into the shape of a UUID, since the column holds one. The
+   * same user on the same computer gives the same id on every start, with no
+   * file to write and no race between two servers that start at once. The
+   * username keeps apart two people whose computers share a name across
+   * networks, and two users of one computer, whose session sockets only each
+   * can reach. A user with no passwd entry, as in some containers, makes
+   * `userInfo()` throw: the hostname alone is hashed then, with one log line.
    *
    * @static
+   * @param {string} [host] - Hostname, `os.hostname()` when left out
+   * @param {string | null} [user] - Username, `os.userInfo().username` when left out, `null` for none
    * @returns {string} Id
    */
-  static getMachineId(): string {
-    const hex = createHash('sha256').update(hostname()).digest('hex');
+  static getMachineId(host = hostname(), user: string | null = Mcp.getUsername()): string {
+    const hex = createHash('sha256').update(user === null ? host : `${host}\0${user}`).digest('hex');
     return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20, 32)].join('-');
+  }
+
+  /**
+   * Gets the name of the user that runs the server
+   *
+   * @private
+   * @static
+   * @returns {string | null} Username, `null` when the user has no passwd entry
+   */
+  private static getUsername(): string | null {
+    try {
+      return userInfo().username;
+    } catch (error) {
+      console.error('Username not read, the machine id is made from the hostname alone:', error instanceof Error ? error.message : error);
+      return null;
+    }
   }
 
   /**
