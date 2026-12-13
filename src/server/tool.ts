@@ -1412,6 +1412,13 @@ export class McpTool {
       }),
       outputSchema: z.object({
         about: z.array(z.string()).optional().describe('Subjects a new memory is about'),
+        alike: z.array(z.object({
+          id: z.number().describe('Id of the memory'),
+          kind: z.enum(['ask', 'dead_end', 'decision', 'reason']).describe('Kind of memory'),
+          replacedBy: z.number().optional().describe('Id of the memory that replaced it, absent while it stands'),
+          shared: z.array(z.string()).describe('Words of the new statement it holds'),
+          summary: z.string().describe('What it says')
+        })).optional().describe('Present when other memories hold two thirds of the words of the new one, history included: withdraw yours if one says the same, or save the right one with `replaces`'),
         changed: z.string().optional().describe('Present once when tools you knew take other inputs now'),
         id: z.number().describe('Id of the memory'),
         state: z.enum(['done', 'proposed', 'quoted', 'withdrawn']).optional().describe('Where it stands now, absent on a `take`'),

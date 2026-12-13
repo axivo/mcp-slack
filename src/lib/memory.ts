@@ -62,6 +62,17 @@ export type MemoryItem = {
 };
 
 /**
+ * A memory whose words a new statement shares, as `remember` returns it
+ */
+export type MemoryAlike = {
+  id: number;
+  kind: MemoryKind;
+  replacedBy?: number;
+  shared: string[];
+  summary: string;
+};
+
+/**
  * What a search compared, read from the database
  */
 export type MemoryCheck = {
