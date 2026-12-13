@@ -1483,6 +1483,7 @@ export class Client {
       if (response.status < 300 || response.status >= 400 || !location) {
         break;
       }
+      await response.body?.cancel().catch(() => undefined);
       target = new URL(location, target);
       response = undefined;
     }
@@ -1490,6 +1491,7 @@ export class Client {
       throw new Error(`Slack file download redirected more than ${Client.maxRedirects} times, stopped`);
     }
     if (!response.ok || !response.body) {
+      await response.body?.cancel().catch(() => undefined);
       throw new Error(`Slack file download answered HTTP ${response.status}`);
     }
     const chunks: Uint8Array[] = [];
