@@ -94,13 +94,16 @@ async function main(): Promise<void> {
       pushed = push !== undefined && sessionId !== undefined;
       const stop = () => {
         inbox?.stop();
-        listener.stop().then(() => client.stop()).catch(() => undefined).finally(() => process.exit(0));
+        listener.stop()
+          .then(() => client.stop())
+          .catch((error) => console.error('Server did not stop cleanly:', error instanceof Error ? error.message : error))
+          .finally(() => process.exit(0));
       };
       process.stdin.on('close', stop);
       process.on('SIGINT', stop);
       process.on('SIGTERM', stop);
     } catch (error) {
-      listener.stop().catch(() => undefined);
+      listener.stop().catch((error) => console.error('Listener did not stop:', error instanceof Error ? error.message : error));
       inbox = undefined;
       console.error('Notifications are off:', error instanceof Error ? error.message : error);
     }
