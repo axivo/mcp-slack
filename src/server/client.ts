@@ -3374,7 +3374,10 @@ export class Client {
    *
    * A memory that a later one replaced is left out, except a quoted one that
    * is not an ask, which stays until a later one in its chain is quoted too. A
-   * withdrawn memory replaces nothing, and shows only when a filter asks. With no filter
+   * withdrawn memory replaces nothing, and shows only when a filter asks. A
+   * reason or a dead end saved from the post of a decision goes with it: when
+   * that decision is replaced and no decision of the post stands, it is left
+   * out too, by the same rule for a quoted one. With no filter
    * the open asks come first, those of the viewer, then those nobody has,
    * then the others, and after them what is quoted and the dead ends, the
    * newest first. An
@@ -3393,6 +3396,14 @@ export class Client {
         union all
         select l.root, m.id from later l join memory m on m.replaces = l.id
       ),
+      dropped as (
+        select d.source, bool_or(x.peer = 'collaborator' and x.quote is not null) as requoted
+        from memory d
+        join later l on l.root = d.id
+        join memory x on x.id = l.id and x.withdrawn_at is null
+        where d.team_id = ${this.teamId} and d.kind = 'decision' and d.withdrawn_at is null
+        group by d.source
+      ),
       standing as (
         select m.*,
           case when m.withdrawn_at is not null then 'withdrawn' when m.proof is not null then 'done' when m.peer = 'collaborator' and m.quote is not null then 'quoted' else 'proposed' end as state,
@@ -3407,6 +3418,15 @@ export class Client {
       where not (
           exists (select 1 from later l join memory x on x.id = l.id where l.root = s.id and x.withdrawn_at is null)
           and (s.kind = 'ask' or s.state <> 'quoted' or exists (select 1 from later l join memory x on x.id = l.id where l.root = s.id and x.withdrawn_at is null and x.peer = 'collaborator' and x.quote is not null))
+        )
+        and not (
+          s.kind in ('dead_end', 'reason')
+          and exists (select 1 from dropped p where p.source = s.source and (s.state <> 'quoted' or p.requoted))
+          and not exists (
+            select 1 from memory d
+            where d.source = s.source and d.team_id = s.team_id and d.kind = 'decision' and d.withdrawn_at is null
+              and not exists (select 1 from later l join memory x on x.id = l.id where l.root = d.id and x.withdrawn_at is null)
+          )
         )
         and (not ${bare} or (s.state <> 'withdrawn' and ((s.kind = 'ask' and s.state <> 'done') or s.state = 'quoted' or s.kind = 'dead_end')))
         and (${filter.about ?? null}::text is null or exists (select 1 from memory_node mn join node n on n.id = mn.node where mn.memory = s.id and lower(n.name) = lower(${filter.about ?? null})))
