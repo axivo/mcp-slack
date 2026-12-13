@@ -628,7 +628,7 @@ export class Mcp {
    *
    * A long post is nudged. Any other of an agent says, the first
    * `chatReminders` times of this process, that its chat needs no repeat of
-   * what the workspace holds. A subagent has no chat of its own with a
+   * what the workspace holds, until `reply` is loaded, which says the same. A subagent has no chat of its own with a
    * collaborator, so it is told nothing.
    *
    * @private
@@ -639,7 +639,7 @@ export class Mcp {
    */
   private async getPostTip(text: string, author?: string, uuid?: string): Promise<{ tip?: Reminder }> {
     const long = await this.getLongTip(text);
-    if (long.tip || !author?.startsWith('Claude@')) {
+    if (long.tip || this.replyLoaded || !author?.startsWith('Claude@')) {
       return long;
     }
     const sessionId = this.getSessionId(uuid) ?? author;
