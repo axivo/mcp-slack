@@ -230,7 +230,7 @@ export class Mcp {
     if (threads.length > Mcp.maxReminderThreads) {
       throw new TypeError(`Pass up to ${Mcp.maxReminderThreads} threads as \`thread_ts\`, or none to read the whole channel`);
     }
-    if (args.until !== undefined && !/^\d{1,2}:\d{2}$/.test(args.until)) {
+    if (args.until !== undefined && !/^([01]?\d|2[0-3]):[0-5]\d$/.test(args.until)) {
       throw new TypeError('Pass `until` as a time of the day, like `18:00`');
     }
     if (args.timezone !== undefined && !Time.isZone(args.timezone)) {
