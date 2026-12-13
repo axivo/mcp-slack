@@ -16,6 +16,10 @@
  * @class Time
  */
 export class Time {
+  /**
+   * One formatter for each time zone, since building one costs far more than using it
+   */
+  private static readonly formatters = new Map<string, Intl.DateTimeFormat>();
   private static readonly zonePattern = /^[A-Za-z][A-Za-z0-9_+\-/]*$/;
 
   /**
@@ -136,17 +140,21 @@ export class Time {
     if (Number.isNaN(date.getTime())) {
       return null;
     }
-    const formatter = new Intl.DateTimeFormat('en-CA', {
-      timeZone: timezone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hourCycle: 'h23',
-      timeZoneName: 'longOffset'
-    });
+    let formatter = Time.formatters.get(timezone);
+    if (!formatter) {
+      formatter = new Intl.DateTimeFormat('en-CA', {
+        timeZone: timezone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hourCycle: 'h23',
+        timeZoneName: 'longOffset'
+      });
+      Time.formatters.set(timezone, formatter);
+    }
     const parts = formatter.formatToParts(date);
     const get = (type: string): string => parts.find(p => p.type === type)?.value ?? '';
     const offset = get('timeZoneName').replace('GMT', '') || '+00:00';
