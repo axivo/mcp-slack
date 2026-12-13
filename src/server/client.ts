@@ -865,6 +865,7 @@ export class Client {
   private static readonly maxTotalBytes = 10 * 1024 * 1024;
   private static readonly maxUserScan = 1000;
   private static readonly maxUsers = 200;
+  private static readonly maxWelcomeSubject = 40;
   private static readonly memoryOwnerDays = 7;
   private static readonly memoryRows = 100;
   private static readonly newcomerDays = 1;
@@ -3512,7 +3513,7 @@ export class Client {
       join memory_node mn on mn.node = n.id
       join memory m on m.id = mn.memory and m.withdrawn_at is null
         and not exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)
-      where n.team_id = ${this.teamId}
+      where n.team_id = ${this.teamId} and position('<' in n.name) = 0 and length(n.name) <= ${Client.maxWelcomeSubject}
       group by n.name
       order by count(*) desc, n.name
       limit 3
