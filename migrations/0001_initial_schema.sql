@@ -425,7 +425,12 @@ begin
   if not exists (select 1 from pg_available_extensions where name = 'vector') then
     return;
   end if;
-  execute format('create extension if not exists vector with schema %I', case when exists (select 1 from pg_namespace where nspname = 'extensions') then 'extensions' else 'public' end);
+  begin
+    execute format('create extension if not exists vector with schema %I', case when exists (select 1 from pg_namespace where nspname = 'extensions') then 'extensions' else 'public' end);
+  exception when insufficient_privilege then
+    raise warning 'pgvector was not created, this login may not: search by meaning stays off';
+    return;
+  end;
   home := (select extnamespace::regnamespace::text from pg_extension where extname = 'vector');
   execute format('create table embedding (memory bigint not null references memory (id), model text not null check (char_length(model) between 1 and 100), vector %s.vector not null, created_at timestamptz not null default now(), primary key (memory, model))', home);
   execute format('create function %1$I.set_embedding(m bigint, name text, numbers text) returns void language sql set search_path = %1$I, %2$s as $f$ insert into embedding (memory, model, vector) values (m, name, numbers::vector) on conflict do nothing $f$', current_schema(), home);

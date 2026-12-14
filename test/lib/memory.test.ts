@@ -141,13 +141,15 @@ describe('Memory', () => {
 
 test('two by meaning, the best by words that is not among them, each saying how it was found', () => {
   const at = (id: number) => ({ id }) as MemoryRow;
-  const merged = Memory.getMerged([at(1), at(2), at(3)], [at(2), at(4)]);
-  assert.deepEqual(merged.map((row) => [row.id, row.found]), [[1, 'meaning'], [2, 'words'], [4, 'words']]);
-  assert.deepEqual(Memory.getMerged([at(1), at(2), at(3)], []).map((row) => row.id), [1, 2, 3]);
+  const merged = Memory.getMerged([at(1), at(2), at(3)], [at(2), at(4)], new Set([2]));
+  assert.deepEqual(merged.map((row) => [row.id, row.found]), [[1, 'meaning'], [2, 'words'], [4, 'meaning']]);
+  assert.deepEqual(Memory.getMerged([at(1), at(2), at(3)], [], new Set()).map((row) => row.id), [1, 2, 3]);
 });
 
 test('the embedding function is found from the database', () => {
   assert.equal(Memory.getFunctionAddress('db.abc123.supabase.co', 'postgres'), 'https://abc123.supabase.co/functions/v1/embed');
   assert.equal(Memory.getFunctionAddress('aws-0-us-east-1.pooler.supabase.com', 'postgres.abc123'), 'https://abc123.supabase.co/functions/v1/embed');
   assert.equal(Memory.getFunctionAddress('127.0.0.1', 'postgres'), 'http://127.0.0.1:54321/functions/v1/embed');
+  assert.equal(Memory.getFunctionAddress('perses.local', 'postgres'), 'http://perses.local:54321/functions/v1/embed');
+  assert.equal(Memory.getFunctionAddress('db.example.com', 'postgres'), undefined);
 });

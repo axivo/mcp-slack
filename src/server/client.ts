@@ -824,7 +824,7 @@ export class Client {
   private static readonly catchUpSeconds = 300;
   private static readonly connectTimeoutSeconds = 5;
   private static readonly embedBatch = 4;
-  private static readonly embedNearest = 20;
+  private static readonly embedNearest = 1000;
   private static readonly eventChannel = 'slack_event';
   private static readonly fileHost = 'files.slack.com';
   private static readonly fileTimeoutMs = 60000;
@@ -1447,7 +1447,11 @@ export class Client {
    */
   private async getEmbeddings(input: string[]): Promise<{ embeddings: number[][]; model: string } | undefined> {
     const database = this.config.getDatabase();
-    const response = await fetch(this.embedUrl || Memory.getFunctionAddress(database.host, database.user), {
+    const address = this.embedUrl || Memory.getFunctionAddress(database.host, database.user);
+    if (!address) {
+      return undefined;
+    }
+    const response = await fetch(address, {
       body: JSON.stringify({ input, schema: database.schema }),
       headers: { 'Content-Type': 'application/json', ...(this.embedKey ? { Authorization: `Bearer ${this.embedKey}` } : {}) },
       method: 'POST',
@@ -3983,12 +3987,18 @@ export class Client {
    * @throws {Error} When the function or the database cannot be reached, or the database has no pgvector
    */
   async getNearestMemories(text: string): Promise<number[] | undefined> {
-    const asked = await this.getEmbeddings([text]);
     const sql = this.getPool();
+    const [table] = await sql<{ found: boolean }[]>`select to_regclass('embedding') is not null as found`;
+    if (!table.found) {
+      if (this.embedUrl) {
+        throw new Error('The database has no `embedding` table, it needs pgvector');
+      }
+      return undefined;
+    }
+    const asked = await this.getEmbeddings([text]);
     if (!asked) {
-      const [table] = await sql<{ found: boolean }[]>`select to_regclass('embedding') is not null as found`;
-      const used = table.found && (await sql`select 1 from embedding e join memory m on m.id = e.memory where m.team_id = ${this.teamId} limit 1`).length > 0;
-      if (used) {
+      const used = await sql`select 1 from embedding e join memory m on m.id = e.memory where m.team_id = ${this.teamId} limit 1`;
+      if (used.length) {
         throw new Error('The embedding function did not answer');
       }
       return undefined;

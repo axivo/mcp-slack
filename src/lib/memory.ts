@@ -293,17 +293,22 @@ export class Memory {
    * Gives the address of the embedding function that goes with a database
    *
    * A Supabase project names it in the host of its database, or in the user
-   * of its pooler. Any other host is taken for a local stack, whose
-   * functions answer on port 54321.
+   * of its pooler. A host of this computer or of a private network is taken
+   * for a local stack, whose functions answer on port 54321. No address is
+   * guessed for any other host, since a question would go there unasked.
    *
    * @static
    * @param {string} host - Database host
    * @param {string} user - Database user
-   * @returns {string} Address of the `embed` function
+   * @returns {string | undefined} Address of the `embed` function, `undefined` when the host names none
    */
-  static getFunctionAddress(host: string, user: string): string {
+  static getFunctionAddress(host: string, user: string): string | undefined {
     const project = /^db\.([a-z0-9]+)\.supabase\.co$/.exec(host)?.[1] ?? (host.endsWith('.pooler.supabase.com') ? user.split('.')[1] : undefined);
-    return project ? `https://${project}.supabase.co/functions/v1/embed` : `http://${host}:54321/functions/v1/embed`;
+    if (project) {
+      return `https://${project}.supabase.co/functions/v1/embed`;
+    }
+    const local = host === 'localhost' || host.endsWith('.local') || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)\d+(\.\d+){0,2}$/.test(host);
+    return local ? `http://${host}:54321/functions/v1/embed` : undefined;
   }
 
   /**
@@ -340,15 +345,17 @@ export class Memory {
    * Merges what words found with what meaning found, three at most
    *
    * Two by meaning, then the best by words that is not among them, and the
-   * rest by meaning. Each says how it was found, `words` whenever it shares
-   * them, since that is the surer of the two.
+   * rest by meaning. Each says how it was found, `words` only for one that
+   * holds enough of them, since a memory sharing one word of many answers
+   * little.
    *
    * @static
    * @param {MemoryRow[]} meaning - Memories closest in meaning, the closest first
    * @param {MemoryRow[]} words - Memories sharing words, the best first
+   * @param {Set<number>} strong - Ids of those that hold enough of the words
    * @returns {MemoryRow[]} The merged ones, each with `found`
    */
-  static getMerged(meaning: MemoryRow[], words: MemoryRow[]): MemoryRow[] {
+  static getMerged(meaning: MemoryRow[], words: MemoryRow[], strong: Set<number>): MemoryRow[] {
     const picked = meaning.slice(0, 2);
     const fresh = (row: MemoryRow): boolean => !picked.some((other) => other.id === row.id);
     const word = words.find(fresh);
@@ -357,7 +364,7 @@ export class Memory {
     }
     picked.push(...meaning.filter(fresh).slice(0, 3 - picked.length));
     picked.push(...words.filter(fresh).slice(0, 3 - picked.length));
-    return picked.map((row) => ({ ...row, found: words.some((other) => other.id === row.id) ? 'words' : 'meaning' }));
+    return picked.map((row) => ({ ...row, found: strong.has(row.id) ? 'words' : 'meaning' }));
   }
 
   /**

@@ -1863,7 +1863,9 @@ export class Mcp {
         fallback = `Search by meaning failed, words only: ${Database.getProblem(error, this.client.getAddress()) ?? (error instanceof Error ? error.message : String(error))}`;
       }
     }
-    const best = meaning.length ? Memory.getMerged(meaning, rows) : args.text ? rows.slice(0, Mcp.recallBest) : rows;
+    const shared = meaning.length ? await this.client.getMemoryCheck(args.text, rows.map((row) => row.id)) : undefined;
+    const sure = new Set(shared ? rows.filter((row) => !Memory.isWeak([row.id], shared)).map((row) => row.id) : []);
+    const best = meaning.length ? Memory.getMerged(meaning, rows, sure) : args.text ? rows.slice(0, Mcp.recallBest) : rows;
     const filtered = Boolean(args.about || args.by || args.kind || args.state || args.text);
     const check = !meaning.length && filtered && args.state !== 'withdrawn' && (best.length === 0 || args.text) ? await this.client.getMemoryCheck(args.text, best.map((row) => row.id)) : undefined;
     const whole = !args.text || best.length === 0 || (check?.held.get(best[0].id)?.length ?? 0) === check?.words.length;
@@ -1875,7 +1877,7 @@ export class Mcp {
     const near = memories.length === 0 && missed ? await this.client.getNearNodes(missed) : [];
     const weak = !meaning.length && (memories.length === 0 || Boolean(args.text) && strong.length === 0);
     const subjects = weak && missed ? await this.client.getSubjects(Mcp.recallSubjects) : [];
-    const compared = meaning.length && !rows.length ? 'No memory shares your words, these are only close in meaning, not proof' : meaning.length ? '`found` says how each was found, close in meaning is not proof' : undefined;
+    const compared = meaning.length && !sure.size ? 'No memory holds most of your words, these are only close in meaning, not proof' : meaning.length ? '`found` says how each was found, close in meaning is not proof' : undefined;
     const checked = [fallback, compared ?? (check && args.state !== 'withdrawn' ? Memory.getChecked(memories.map((memory) => memory.id), check, args) : undefined)].filter(Boolean).join('. ') || undefined;
     const proposed = Memory.getProposed(memories);
     const page = args.about && !args.by && !args.kind && !args.state && !args.text && memories.length ? await this.client.getNodePage(args.about) : undefined;
