@@ -3496,7 +3496,7 @@ export class Client {
    *
    * Standing memories only, neither withdrawn nor replaced, as
    * `getMemoryCheck` counts them. The subjects are the three that hold most
-   * of them, then by name.
+   * of them.
    *
    * @returns {Promise<MemorySummary>} When the first and the last were saved, absent with none, and the busiest subjects
    * @throws {Error} When the database cannot be reached or the schema is missing
@@ -3508,17 +3508,7 @@ export class Client {
       where m.team_id = ${this.teamId} and m.withdrawn_at is null
         and not exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)
     `;
-    const subjects = await sql<{ name: string }[]>`
-      select n.name from node n
-      join memory_node mn on mn.node = n.id
-      join memory m on m.id = mn.memory and m.withdrawn_at is null
-        and not exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)
-      where n.team_id = ${this.teamId} and position('<' in n.name) = 0 and length(n.name) <= ${Client.maxWelcomeSubject}
-      group by n.name
-      order by count(*) desc, n.name
-      limit 3
-    `;
-    return { ...(span.last ? { last: span.last } : {}), ...(span.since ? { since: span.since } : {}), subjects: subjects.map((row) => row.name) };
+    return { ...(span.last ? { last: span.last } : {}), ...(span.since ? { since: span.since } : {}), subjects: await this.getSubjects(3) };
   }
 
   /**
@@ -4244,6 +4234,30 @@ export class Client {
     } finally {
       await sql.end({ timeout: 5 });
     }
+  }
+
+  /**
+   * Reads the subjects that hold the most standing memories
+   *
+   * Names with a mention or longer than `maxWelcomeSubject` are left out,
+   * they are thread titles and not words to ask with.
+   *
+   * @param {number} limit - Subjects returned at most
+   * @returns {Promise<string[]>} Names, the most memories first, then by name
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async getSubjects(limit: number): Promise<string[]> {
+    const rows = await this.getPool()<{ name: string }[]>`
+      select n.name from node n
+      join memory_node mn on mn.node = n.id
+      join memory m on m.id = mn.memory and m.withdrawn_at is null
+        and not exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)
+      where n.team_id = ${this.teamId} and position('<' in n.name) = 0 and length(n.name) <= ${Client.maxWelcomeSubject}
+      group by n.name
+      order by count(*) desc, n.name
+      limit ${limit}
+    `;
+    return rows.map((row) => row.name);
   }
 
   /**

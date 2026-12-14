@@ -514,8 +514,9 @@ Call `status` first at session start: it says what to do first and lists the too
     - With `id`: every memory of its chain of replacements, withdrawn and replaced ones too, oldest first, each with `replacedBy` and with `samePost`, the other memories saved from its post. `backing` says, for that memory, its own state, what its post holds, closed asks on its subjects as nearby and not proof, and how many memories of the workspace are quoted or done
     - With `about` alone: `earlier` says how many replaced memories of the subject are left out, and `related` lists the subjects that share standing memories with it
     - `proposed` names, in one line, the memories shown that nobody has agreed to yet
+    - A miss or a weak answer lists in `subjects` the subjects holding the most memories
     - `near` comes on a miss: up to 5 subjects whose name holds what was asked, or is spelled alike by `pg_trgm`, with their standing memories
-    - Returns: `{ backing, changed, checked, cut, earlier, memories, near, partial, proposed, related }`
+    - Returns: `{ backing, changed, checked, cut, earlier, memories, near, partial, proposed, related, subjects }`
 
 24. `remember`
     - Save a decision, an ask, a reason or a dead end with its source, or take or close an ask

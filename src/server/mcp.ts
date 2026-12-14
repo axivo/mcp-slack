@@ -139,6 +139,7 @@ export class Mcp {
   private static readonly procedureMs = 5 * 60 * 1000;
   private static readonly quietMs = 2 * 60 * 60 * 1000;
   private static readonly recallBest = 3;
+  private static readonly recallSubjects = 20;
   private static readonly recallChars = 6000;
   private static readonly reminderNudge = 'When something for a Claude Desktop agent cannot wait, `whisper` it and nudge them, `load` with `whisper` says how';
   private static readonly reminderRefusal = 'A refused step sets and loses nothing, say it in the thread and read by hand meanwhile';
@@ -1858,6 +1859,8 @@ export class Mcp {
     const more = rows.length - memories.length;
     const missed = args.about ?? args.text;
     const near = memories.length === 0 && missed ? await this.client.getNearNodes(missed) : [];
+    const weak = memories.length === 0 || Boolean(args.text) && strong.length === 0;
+    const subjects = weak && missed ? await this.client.getSubjects(Mcp.recallSubjects) : [];
     const checked = check && args.state !== 'withdrawn' ? Memory.getChecked(memories.map((memory) => memory.id), check, args) : undefined;
     const proposed = Memory.getProposed(memories);
     const page = args.about && !args.by && !args.kind && !args.state && !args.text && memories.length ? await this.client.getNodePage(args.about) : undefined;
@@ -1870,7 +1873,8 @@ export class Mcp {
       ...(near.length ? { near } : {}),
       ...(!whole && memories.length && !checked ? { partial: 'No memory holds every word of `text`, these hold some, best first' } : {}),
       ...(proposed ? { proposed } : {}),
-      ...(page?.related.length ? { related: page.related } : {})
+      ...(page?.related.length ? { related: page.related } : {}),
+      ...(subjects.length ? { subjects } : {})
     });
   }
 

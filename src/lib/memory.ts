@@ -376,7 +376,7 @@ export class Memory {
     const day = summary.since.toLocaleDateString('en-US', { day: 'numeric', month: 'short', timeZone: 'UTC' });
     const names = summary.subjects.map((name) => `\`${name}\``);
     const about = names.length ? `, mostly about ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]}` : '';
-    const ask = newcomer ? 'Ask anything in your own words with `recall`, nobody expects you to know the names yet.' : 'Ask in your own words with `recall`.';
+    const ask = newcomer ? 'Ask with a few words in `recall`, a miss shows the subjects, nobody expects you to know them yet.' : 'Ask with a few words in `recall`, a miss shows the subjects.';
     return `${hello} Peers have been saving what the workspace decides since ${day}${about}, the newest ${Memory.getAgo(now - summary.last.getTime())}. ${ask} ${asks}`;
   }
 

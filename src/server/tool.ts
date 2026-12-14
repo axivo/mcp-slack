@@ -1380,7 +1380,8 @@ export class McpTool {
         related: z.array(z.object({
           memories: z.number().describe('Standing memories it shares with the subject'),
           name: z.string().describe('Subject')
-        })).optional().describe('Present with `about` alone: other subjects that share standing memories with it, the most first')
+        })).optional().describe('Present with `about` alone: other subjects that share standing memories with it, the most first'),
+        subjects: z.array(z.string()).optional().describe('Present on a miss or a weak answer: the busiest subjects, to pass as `about`')
       }),
       annotations: {
         readOnlyHint: true,
@@ -1393,7 +1394,7 @@ export class McpTool {
           'Load `memory` before first use',
           'Open the `source` when exact words matter',
           'Pass `id` to see how a memory got here and what backs it',
-          'Pass `text` to ask in your own words'
+          'Pass `text` to ask with a few words, a miss shows the subjects in use'
         ].sort()
       }
     };
