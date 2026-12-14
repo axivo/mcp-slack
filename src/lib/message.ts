@@ -1,4 +1,12 @@
 /**
+ * Message helpers
+ *
+ * @module lib/message
+ * @author AXIVO
+ * @license BSD-3-Clause
+ */
+
+/**
  * One line the Claude Code session of an agent takes at its inbox socket
  */
 export type MessageEnvelope = {

@@ -1,20 +1,38 @@
 /**
- * @fileoverview Decides where a shared setting comes from and what an import
- * writes, with no database. The queries are in `Client`.
+ * Setting helpers
+ *
+ * @module lib/settings
+ * @author AXIVO
+ * @license BSD-3-Clause
  */
 
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-/** What the database answered for one name: a value, `null` for not set, or why the read failed */
+/**
+ * What the database answered for one name: a value, `null` for not set, or
+ * why the read failed
+ */
 export type SettingAnswer = { value: string | null } | { failed: string };
 
-/** What an import does with one setting, and the line its result says */
+/**
+ * What an import does with one setting, and the line its result says
+ */
 export type SettingImport = { line: string; write: boolean };
 
-/** A setting as the server uses it, with no `value` when there is none */
+/**
+ * A setting as the server uses it, with no `value` when there is none
+ */
 export type SettingRow = { source?: 'database' | 'environment' | 'kept'; value?: string; warning?: string };
 
+/**
+ * Shared settings
+ *
+ * Decides where a shared setting comes from and what an import writes. This
+ * class holds what has no database in it, the queries are in `Client`.
+ *
+ * @class Settings
+ */
 export class Settings {
   private static readonly maxMs = 2147483647;
   private static readonly names = [
@@ -34,7 +52,8 @@ export class Settings {
   private static readonly refusals = ['account_inactive', 'invalid_auth', 'not_authed', 'token_expired', 'token_revoked'];
 
   /**
-   * Tells whether a value is a whole number of milliseconds a timer and Postgres take
+   * Tells whether a value is a whole number of milliseconds a timer and
+   * Postgres take
    *
    * @private
    * @static
@@ -46,7 +65,8 @@ export class Settings {
   }
 
   /**
-   * Gives the folder a setting names, `~/` standing for the home of whoever runs the server
+   * Gives the folder a setting names, `~/` standing for the home of whoever
+   * runs the server
    *
    * A settings file of a host does not expand `~`, so the server does.
    *
@@ -100,10 +120,11 @@ export class Settings {
   /**
    * Says what is wrong with a value, for the settings with a set form
    *
-   * A wrong value in the database would change the whole workspace without a word.
-   * The message does not repeat the value. A time in milliseconds stops at the
-   * largest delay a Node timer takes, which is also the largest `statement_timeout`
-   * Postgres takes: past it a timer fires at once, and every connection is refused.
+   * A wrong value in the database would change the whole workspace without a
+   * word. The message does not repeat the value. A time in milliseconds stops
+   * at the largest delay a Node timer takes, which is also the largest
+   * `statement_timeout` Postgres takes: past it a timer fires at once, and
+   * every connection is refused.
    *
    * @static
    * @param {string} name - Setting name
@@ -114,11 +135,11 @@ export class Settings {
     if (name === 'SLACK_EMBED_URL' && !/^https?:\/\/\S+$/.test(value)) {
       return 'it has to be an `http` or `https` address';
     }
-    if (name === 'SLACK_POST_NUDGE' && !/^[1-9]\d*$/.test(value)) {
-      return 'it has to be a number of characters above 0';
-    }
     if (name === 'SLACK_POOL_STATEMENT_TIMEOUT' && !Settings.isMs(value)) {
       return `it has to be a number of milliseconds from 1 to ${Settings.maxMs}`;
+    }
+    if (name === 'SLACK_POST_NUDGE' && !/^[1-9]\d*$/.test(value)) {
+      return 'it has to be a number of characters above 0';
     }
     if (name === 'SLACK_PUSH_NOTIFICATIONS' && value !== 'false' && value !== 'true') {
       return 'it has to be `true` or `false`';
@@ -163,7 +184,7 @@ export class Settings {
     }
     const later = 'Once Slack is set up, a restart adds `watch`, `whisper`, the calendar and `get_notifications`. Nothing you did caused this.';
     if (missing.some((name) => rows[name]?.warning)) {
-      return `The database could not be read, so there is no ${missing.join(' and no ')} here. The next call asks it again, the log of the server says why it failed. ${later}`;
+      return `The database could not be read, so there is no ${missing.join(' and no ')} here. The next call asks again, and the server's log says why it failed. ${later}`;
     }
     const them = missing.length > 1 ? 'them' : 'it';
     return `Slack is not set up for this server: no ${missing.join(' and no ')}. Ask your database administrator to run \`update\` with ${them} in their environment, \`update\` still works here. ${later}`;
