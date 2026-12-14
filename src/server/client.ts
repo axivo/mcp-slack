@@ -827,6 +827,7 @@ export class Client {
   private static readonly embedBatch = 4;
   private static readonly embedNearest = 1000;
   private static readonly embedQuietMs = 300000;
+  private static readonly embedRetried = [503, 546];
   private static readonly eventChannel = 'slack_event';
   private static readonly fileHost = 'files.slack.com';
   private static readonly fileTimeoutMs = 60000;
@@ -1453,7 +1454,7 @@ export class Client {
     if (!address || (!this.embedUrl && Date.now() < this.embedQuietUntil)) {
       return undefined;
     }
-    const response = await fetch(address, {
+    const ask = async (): Promise<Response | void> => fetch(address, {
       body: JSON.stringify({ input, schema: database.schema }),
       headers: { 'Content-Type': 'application/json', ...(this.embedKey ? { Authorization: `Bearer ${this.embedKey}` } : {}) },
       method: 'POST',
@@ -1464,6 +1465,10 @@ export class Client {
       }
       console.error('No embedding function, `recall` searches by words:', error instanceof Error ? error.message : error);
     });
+    let response = await ask();
+    if (!response || Client.embedRetried.includes(response.status)) {
+      response = await ask();
+    }
     if (!response || (!this.embedUrl && (response.status === 404 || response.status === 503))) {
       this.embedQuietUntil = Date.now() + Client.embedQuietMs;
       return undefined;
