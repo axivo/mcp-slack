@@ -228,8 +228,8 @@ create table whisper (
   from_agent    uuid not null references agent (id) on delete cascade,
   to_agent      uuid not null references agent (id) on delete cascade,
   body          text not null check (char_length(body) between 1 and 4000),
-  delivered_at  timestamptz,
   created_at    timestamptz not null default now(),
+  delivered_at  timestamptz,
   check (from_agent <> to_agent)
 );
 
@@ -275,8 +275,8 @@ create table alarm (
   note          text not null,
   due_at        timestamptz not null,
   rings         int not null default 1 check (rings >= 1),
-  delivered_at  timestamptz,
-  created_at    timestamptz not null default now()
+  created_at    timestamptz not null default now(),
+  delivered_at  timestamptz
 );
 
 create index idx_alarm_created on alarm (created_at);
