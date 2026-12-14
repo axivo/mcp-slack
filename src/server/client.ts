@@ -650,6 +650,13 @@ type SlackResponse = {
 };
 
 /**
+ * The answer of `files.info`, as far as the shares of a file are read
+ */
+type SlackShares = SlackResponse & {
+  file: { shares?: Record<string, Record<string, { ts: string }[]>> };
+};
+
+/**
  * User as sent by Slack
  */
 type SlackUser = {
@@ -851,6 +858,7 @@ export class Client {
   private static readonly fileHost = 'files.slack.com';
   private static readonly fileIdPattern = /^F[A-Z0-9]+$/;
   private static readonly fileTimeoutMs = 60000;
+  private static readonly footerPattern = /<@([UW][A-Z0-9]+)>/;
   private static readonly hints: Record<string, string> = {
     cant_update_message: 'Only the author of a post can edit it',
     channel_not_found: 'No channel the bot can see has this id: a channel is passed by its id, not its name, `get_channels` lists them, and a private channel needs the bot invited',
@@ -905,14 +913,20 @@ export class Client {
   private static readonly poolStatementMs = 10000;
   private static readonly rateLimitRequests = 60;
   private static readonly rateLimitWindowMs = 60000;
+  private static readonly reactionColonPattern = /^:+|:+$/g;
+  private static readonly reactionDropPattern = /[^a-zA-Z0-9_+-]/g;
+  private static readonly repeatablePattern = /^R_(\d+)_(.+)\.sql$/;
   private static readonly requestTimeoutMs = 10000;
   private static readonly settingTimeoutMs = 5000;
   private static readonly shareAttempts = 5;
   private static readonly shareDelayMs = 1000;
+  private static readonly shortIdChars = 8;
+  private static readonly skinTonePattern = /^skin-tone-[2-6]$/;
   private static readonly slackbotId = 'USLACKBOT';
   private static readonly statusPage = 'https://slack-status.com/api/v2.0.0/current';
   private static readonly statusPageMs = 1000;
   private static readonly statusTimeoutSeconds = 2;
+  private static readonly userIdPattern = /^[UW][A-Z0-9]+$/;
   private static readonly uuidPattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
   /**
@@ -2060,17 +2074,17 @@ export class Client {
    * Cleans the name of an emoji reaction
    *
    * Slack takes the name without colons, with a skin tone after two colons,
-   * like \`+1::skin-tone-2\`. Anything else outside letters, digits, underscore,
-   * plus and hyphen is dropped.
+   * like `+1::skin-tone-2`. Anything else outside letters, digits,
+   * underscore, plus and hyphen is dropped.
    *
    * @private
    * @param {string} reaction - Name as the agent wrote it, with or without colons around it
    * @returns {string} Name to send to Slack
    */
   private getReactionName(reaction: string): string {
-    const [base = '', tone] = reaction.replace(/^:+|:+$/g, '').split('::');
-    const name = base.replace(/[^a-zA-Z0-9_+-]/g, '');
-    return tone && /^skin-tone-[2-6]$/.test(tone) ? `${name}::${tone}` : name;
+    const [base = '', tone] = reaction.replace(Client.reactionColonPattern, '').split('::');
+    const name = base.replace(Client.reactionDropPattern, '');
+    return tone && Client.skinTonePattern.test(tone) ? `${name}::${tone}` : name;
   }
 
   /**
@@ -2083,7 +2097,7 @@ export class Client {
     const dir = join(this.getPackageRoot(), 'migrations');
     const files: (Repeatable & { order: number })[] = [];
     for (const file of readdirSync(dir)) {
-      const match = /^R_(\d+)_(.+)\.sql$/.exec(file);
+      const match = Client.repeatablePattern.exec(file);
       if (match?.[1] && match[2]) {
         files.push({ name: match[2], order: Number(match[1]), path: join(dir, file) });
       }
@@ -2134,10 +2148,10 @@ export class Client {
     if (!from) {
       return () => true;
     }
-    if (/^[UW][A-Z0-9]+$/.test(from)) {
+    if (Client.userIdPattern.test(from)) {
       return (message) => message.user === from;
     }
-    const named = `@${from.toLowerCase().slice(0, 8)}`;
+    const named = `@${from.toLowerCase().slice(0, Client.shortIdChars)}`;
     return (message) => message.botId !== undefined && (message.from ?? '').toLowerCase().includes(named);
   }
 
@@ -2145,11 +2159,11 @@ export class Client {
    * Finds the message a file was shared with
    *
    * `files.completeUploadExternal` returns no timestamp and Slack posts the
-   * message a moment later (an immediate `files.info` had no
-   * share), so `files.info` is asked up to `shareAttempts` times. A file
-   * shared before in the same channel has several shares, so only one made
-   * after the call began is taken, with a margin for the two clocks, and the
-   * newest of those is the one just made. A failure leaves the link out.
+   * message a moment later (an immediate `files.info` had no share), so
+   * `files.info` is asked up to `shareAttempts` times. A file shared before
+   * in the same channel has several shares, so only one made after the call
+   * began is taken, with a margin for the two clocks, and the newest of
+   * those is the one just made. A failure leaves the link out.
    *
    * @private
    * @param {string} fileId - File id
@@ -2158,13 +2172,19 @@ export class Client {
    * @param {AbortSignal} [signal] - Cancellation signal
    * @returns {Promise<string | undefined>} Message timestamp, or `undefined` when it never showed
    */
-  private async getShareTs(fileId: string, channelId: string, after: number, signal?: AbortSignal): Promise<string | undefined> {
+  private async getShareTs(
+    fileId: string,
+    channelId: string,
+    after: number,
+    signal?: AbortSignal
+  ): Promise<string | undefined> {
     try {
       for (let attempt = 0; attempt < Client.shareAttempts; attempt++) {
         await new Promise((resolve) => setTimeout(resolve, Client.shareDelayMs));
-        const data = await this.request<SlackResponse & { file: { shares?: Record<string, Record<string, { ts: string }[]>> } }>('files.info', 'GET', { file: fileId }, signal);
-        const shares = Object.values(data.file.shares ?? {}).flatMap((channels) => channels[channelId] ?? []).filter((share) => Number(share.ts) >= after);
-        const ts = shares.map((share) => share.ts).sort((a, b) => Number(b) - Number(a))[0];
+        const data = await this.request<SlackShares>('files.info', 'GET', { file: fileId }, signal);
+        const here = Object.values(data.file.shares ?? {}).flatMap((channels) => channels[channelId] ?? []);
+        const recent = here.map((share) => share.ts).filter((ts) => Number(ts) >= after);
+        const ts = recent.sort((a, b) => Number(b) - Number(a))[0];
         if (ts) {
           return ts;
         }
@@ -2185,9 +2205,8 @@ export class Client {
    * settings live there, and a message in Slack is untrusted text that could
    * ask an agent for one. The path is judged as given and as resolved, so a
    * hidden link to a plain file is refused, and so is a plain link to a hidden
-   * one. The bytes are read once, their count is the length
-   * announced to Slack, and they are posted to the one-time URL without the
-   * bot token.
+   * one. The bytes are read once, their count is the length announced to
+   * Slack, and they are posted to the one-time URL without the bot token.
    *
    * @private
    * @param {string} path - Path of the file on the machine where the server runs
@@ -2209,7 +2228,9 @@ export class Client {
       throw new TypeError(`Refused '${path}', a hidden file or a file in a hidden folder is not uploaded`);
     }
     if (info.size > Client.maxFileBytes) {
-      throw new TypeError(`The file at '${path}' is ${info.size} bytes, over the ${Client.maxFileBytes} the server uploads, send it from your own shell with \`get_upload_url\``);
+      const size = Math.ceil(info.size / Client.megabyte);
+      const cap = Client.maxFileBytes / Client.megabyte;
+      throw new TypeError(`The file at '${path}' is ${size} MB, over the ${cap} MB the server uploads, send it from your own shell with \`get_upload_url\``);
     }
     const body = await readFile(target);
     if (body.length === 0) {
@@ -2257,15 +2278,20 @@ export class Client {
    * @returns {Promise<SlackUser>} User as sent by Slack, with its profile
    */
   private async getUserInfo(userId: string, signal?: AbortSignal): Promise<SlackUser> {
-    const data = await this.request<SlackResponse & { user?: SlackUser }>('users.info', 'GET', { user: userId }, signal);
+    const data = await this.request<SlackResponse & { user?: SlackUser }>(
+      'users.info',
+      'GET',
+      { user: userId },
+      signal
+    );
     return data.user ?? { id: userId };
   }
 
   /**
    * Adds the name of each collaborator to the messages they wrote
    *
-   * One request per distinct collaborator in the rows. A message a bot posted is
-   * left as it is, its name says who wrote it. A name Slack does
+   * One request per distinct collaborator in the rows. A message a bot
+   * posted is left as it is, its name says who wrote it. A name Slack does
    * not give is left out, so a read never fails on it.
    *
    * A message an app sent from a member's account ends with a footer the
@@ -2298,12 +2324,19 @@ export class Client {
         console.error('User name not read, left out:', Failure.getReason(error));
       }
     }
-    const footer = (message: MessageRow): string | undefined => (message.via ? /<@([UW][A-Z0-9]+)>/.exec(message.text.trimEnd().split('\n').pop() ?? '')?.[1] : undefined);
+    const footer = (message: MessageRow): string | undefined => {
+      if (!message.via) {
+        return undefined;
+      }
+      const lastLine = message.text.trimEnd().split('\n').pop() ?? '';
+      return Client.footerPattern.exec(lastLine)?.[1];
+    };
     const apps = new Map<string, { id?: string; name?: string }>();
     for (const id of new Set(messages.flatMap((message) => footer(message) ?? []))) {
       try {
         const user = await this.getUserInfo(id, signal);
-        apps.set(id, { id: user.is_bot ? user.profile?.api_app_id : undefined, name: user.real_name || user.profile?.real_name || user.name });
+        const appId = user.is_bot ? user.profile?.api_app_id : undefined;
+        apps.set(id, { id: appId, name: user.real_name || user.profile?.real_name || user.name });
       } catch (error) {
         if (signal?.aborted) {
           throw error;
