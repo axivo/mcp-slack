@@ -3492,7 +3492,7 @@ export class Client {
   }
 
   /**
-   * Reads what the room has saved, for the welcome of `status`
+   * Reads what the workspace has saved, for the welcome of `status`
    *
    * Standing memories only, neither withdrawn nor replaced, as
    * `getMemoryCheck` counts them. The subjects are the three that hold most
@@ -3712,7 +3712,7 @@ export class Client {
    * The other memories saved from the post of each memory of the chain,
    * any kind, since a reason tells the decision it explains and the other way
    * round, the closed asks on the subjects of one memory from other posts, and
-   * how many standing memories of the room are quoted or done, of how many.
+   * how many standing memories of the workspace are quoted or done, of how many.
    * Standing is neither withdrawn nor replaced, as `getMemoryCheck` counts.
    *
    * @param {number[]} chain - Ids of the memories of the chain
@@ -3802,7 +3802,7 @@ export class Client {
    * A memory is alike when it holds two thirds or more of the words of the
    * statement that the english stop words leave in, and two at least, read
    * through `memory_words` as `recall` reads. A replaced memory counts, with
-   * what replaced it, so a sibling learns the room moved away from it. A
+   * what replaced it, so an agent learns the workspace moved away from it. A
    * withdrawn one does not.
    *
    * @param {string} statement - Words of the new memory
@@ -3848,12 +3848,12 @@ export class Client {
    * @returns {Promise<MemoryNear[]>} Subjects with how many standing memories each holds and the new name they are near, 3 for each at most
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
-  async getNearNames(fresh: string[], about: string[]): Promise<MemoryNear[]> {
+  async getNearNames(fresh: string[], about: string[]): Promise<(MemoryNear & { to: string })[]> {
     if (fresh.length === 0) {
       return [];
     }
     const rows = await this.getPool()<{ fresh: string; memories: string; name: string }[]>`
-      select f.fresh, n.name, (select count(*) from memory_node mn join memory m on m.id = mn.memory where mn.node = n.id and m.withdrawn_at is null) as memories
+      select f.fresh, n.name, (select count(*) from memory_node mn join memory m on m.id = mn.memory where mn.node = n.id and m.withdrawn_at is null and not exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)) as memories
       from unnest(${fresh}::text[]) as f(fresh)
       cross join lateral (
         select n.id, n.name from node n
@@ -3891,7 +3891,7 @@ export class Client {
         where n.team_id = ${this.teamId}
         group by n.id, n.name
       )
-      select c.name, (select count(*) from memory_node mn join memory m on m.id = mn.memory where mn.node = c.id and m.withdrawn_at is null) as memories
+      select c.name, (select count(*) from memory_node mn join memory m on m.id = mn.memory where mn.node = c.id and m.withdrawn_at is null and not exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)) as memories
       from close c
       where c.holds or c.alike >= 0.3
       order by c.holds desc, c.alike desc, 2 desc, c.name
@@ -3905,7 +3905,7 @@ export class Client {
    *
    * The subject is found as `recall` finds it, by name or by key. Earlier
    * are its memories that a standing one replaced, which `recall` leaves
-   * out. Neighbors are the other subjects that share standing memories with
+   * out. Related are the other subjects that share standing memories with
    * it, the most shared first.
    *
    * @param {string} about - Subject asked for
@@ -4497,43 +4497,6 @@ export class Client {
     } catch (error) {
       throw new Error(`Failed to read package.json version: ${error}`);
     }
-  }
-
-  /**
-   * Reads the memories shipped with the server that fit what is asked
-   *
-   * With no filter only the greeting comes, to an agent known for less than
-   * `newcomerDays`, with `about` those of that
-   * subject, with `text` the three closest ones that hold two thirds of its words,
-   * those whose subjects hold one before those that only say it.
-   * They have no kind, state or author, so a filter on one of those finds none.
-   *
-   * @param {MemoryFilter} filter - What `recall` was asked
-   * @param {string} session - Session UUID of who asks
-   * @returns {Promise<{ about: string[]; summary: string }[]>} Shipped memories, 3 at most for a `text`
-   * @throws {Error} When the database cannot be reached or the schema is missing
-   */
-  async getWelcome(filter: MemoryFilter, session: string): Promise<{ about: string[]; summary: string }[]> {
-    if (filter.by || filter.kind || filter.state) {
-      return [];
-    }
-    const sql = this.getPool();
-    const words = filter.text ? Memory.getAnyWord(filter.text) ?? filter.text : null;
-    const about = filter.about ?? null;
-    const greeting = !words && !about;
-    const rows = await sql<{ about: string[]; body: string; named: boolean }[]>`
-      select about, body, ${words !== null} and to_tsvector('english', array_to_string(about, ' ')) @@ websearch_to_tsquery('english', ${words ?? ''}) as named from welcome
-      where (not ${greeting} or (name = 'welcome' and not exists (select 1 from agent a where a.id = ${session} and a.created_at < now() - make_interval(days => ${Client.newcomerDays}))))
-        and (${about}::text is null or lower(${about}) = any(about))
-        and (${words}::text is null or to_tsvector('english', body || ' ' || array_to_string(about, ' ')) @@ websearch_to_tsquery('english', ${words ?? ''}))
-        and (${words}::text is null or (
-          select count(*) filter (where to_tsvector('english', body || ' ' || array_to_string(about, ' ')) @@ plainto_tsquery('english', word)) * 3 >= count(*) * 2
-          from (select distinct lower(word) as word from regexp_split_to_table(${filter.text ?? ''}, '[^[:alnum:]_]+') as word where word <> '' and numnode(plainto_tsquery('english', word)) > 0) asked
-        ))
-      order by named desc, ts_rank(to_tsvector('english', array_to_string(about, ' ')), websearch_to_tsquery('english', ${words ?? ''})) desc, name
-      limit 3
-    `;
-    return rows.filter((row) => row.named === rows[0].named).map((row) => ({ about: row.about, summary: row.body }));
   }
 
   /**

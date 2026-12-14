@@ -38,7 +38,7 @@ describe('Memory', () => {
     assert.throws(() => Memory.checkQuote('  ', 'Sure'), TypeError);
   });
 
-  test('welcomes an agent with the room, the subjects to ask about and the asks that wait', () => {
+  test('welcomes an agent with the workspace, the subjects to ask about and the asks that wait', () => {
     const viewer = 'Claude@1a2b3c4d';
     const other = { ...row, owner: 'Claude@5e6f7a8b' };
     const now = new Date('2026-12-13T12:00:00Z').getTime();
@@ -93,14 +93,6 @@ describe('Memory', () => {
     assert.equal(Memory.getChecked([2], { ...check, words: ['delet', 'hour', 'x'] }, { text: 'x' }), 'Weak match, the best memory holds 1 of 3 words and misses `hour`, `x`, compared 10 standing memories, words not meaning, for `delet`, `hour`, `x`');
     assert.equal(Memory.getChecked([3], { ...check, words: ['hour', 'post', 'x'] }, { text: 'x' }), undefined);
     assert.equal(Memory.getChecked([2], check, { about: 'prune job' }), undefined);
-  });
-
-  test('says what hello stands in for, never nothing found', () => {
-    const check = { held: new Map([[2, ['delet']], [3, ['hour', 'post', 'prune']], [4, ['hour']]]), standing: 10, words: ['delet', 'hour', 'post', 'prune'] };
-    assert.equal(Memory.getChecked([], check, { text: 'x' }, [2, 4]), 'Weak match, `hello` stands in for 2 of them: the best memory holds 1 of 4 words and misses `hour`, `post`, `prune`, compared 10 standing memories, words not meaning, for `delet`, `hour`, `post`, `prune`');
-    assert.equal(Memory.getChecked([], check, { text: 'x' }, [2]), 'Weak match, `hello` stands in for it: the best memory holds 1 of 4 words and misses `hour`, `post`, `prune`, compared 10 standing memories, words not meaning, for `delet`, `hour`, `post`, `prune`');
-    assert.equal(Memory.getChecked([], { ...check, held: new Map() }, { text: 'x' }, []), 'Nothing found among memories, `hello` holds the shipped ones that fit, compared 10 standing memories, words not meaning, for `delet`, `hour`, `post`, `prune`');
-    assert.equal(Memory.getChecked([2, 3], check, { text: 'x' }, []), undefined);
   });
 
   test('says what backs a memory, real backing first and nearby asks as not proof', () => {
