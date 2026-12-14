@@ -1151,6 +1151,22 @@ export class Mcp {
   }
 
   /**
+   * Gets the name of the user that runs the server
+   *
+   * @private
+   * @static
+   * @returns {string | null} Username, `null` when the user has no passwd entry
+   */
+  private static getUsername(): string | null {
+    try {
+      return userInfo().username;
+    } catch (error) {
+      console.error('Username not read, the machine id is made from the hostname alone:', error instanceof Error ? error.message : error);
+      return null;
+    }
+  }
+
+  /**
    * Gets the welcome of the workspace's memory, for `status`
    *
    * Memory that cannot be read gives no welcome, `status` answers all the same.
@@ -2410,22 +2426,6 @@ export class Mcp {
   static getMachineId(host = hostname(), user: string | null = Mcp.getUsername()): string {
     const hex = createHash('sha256').update(user === null ? host : `${host}\0${user}`).digest('hex');
     return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20, 32)].join('-');
-  }
-
-  /**
-   * Gets the name of the user that runs the server
-   *
-   * @private
-   * @static
-   * @returns {string | null} Username, `null` when the user has no passwd entry
-   */
-  private static getUsername(): string | null {
-    try {
-      return userInfo().username;
-    } catch (error) {
-      console.error('Username not read, the machine id is made from the hostname alone:', error instanceof Error ? error.message : error);
-      return null;
-    }
   }
 
   /**
