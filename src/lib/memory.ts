@@ -242,35 +242,29 @@ export class Memory {
    * A word of the question counts when the english stop words leave it in. The
    * best memory shown is the one holding most of them: under two thirds is a
    * weak match, and the line names the words it missed. A strong match gets
-   * no line, it speaks for itself. When shipped memories answer in `hello`,
-   * the line says so: an empty answer reads as nothing found among the
-   * memories of the workspace, and weak matches left out for `hello` are named as
-   * stood in for, never as nothing found.
+   * no line, it speaks for itself.
    *
    * @param {number[]} shown - Ids of the memories the answer shows
    * @param {MemoryCheck} check - What the database compared
    * @param {object} filter - Subject and words asked for
    * @param {string} [filter.about] - Subject, by name
    * @param {string} [filter.text] - Words of the question
-   * @param {number[]} [welcome] - Ids of the weak matches `hello` stands in for, empty when it hides none, absent with no `hello`
    * @returns {string | undefined} One line, `undefined` for a strong match or a filter with no words
    */
-  static getChecked(shown: number[], check: MemoryCheck, filter: { about?: string; text?: string }, welcome?: number[]): string | undefined {
+  static getChecked(shown: number[], check: MemoryCheck, filter: { about?: string; text?: string }): string | undefined {
     const compared = `${check.standing} standing ${check.standing === 1 ? 'memory' : 'memories'}`;
     const words = check.words.map((word) => `\`${word}\``).join(', ');
     const how = filter.text && check.words.length ? `, words not meaning, for ${words}` : '';
     const about = filter.about ? `, about \`${filter.about}\` by name, case, spaces, signs and a final s aside` : '';
-    const ids = welcome?.length ? welcome : shown;
-    if (ids.length === 0) {
-      return welcome ? `Nothing found among memories, \`hello\` holds the shipped ones that fit, compared ${compared}${about}${how}` : `Nothing found, compared ${compared}${about}${how}`;
+    if (shown.length === 0) {
+      return `Nothing found, compared ${compared}${about}${how}`;
     }
-    if (!filter.text || check.words.length === 0 || !Memory.isWeak(ids, check)) {
+    if (!filter.text || check.words.length === 0 || !Memory.isWeak(shown, check)) {
       return undefined;
     }
-    const best = Memory.getBestHeld(ids, check);
+    const best = Memory.getBestHeld(shown, check);
     const missed = check.words.filter((word) => !best.includes(word)).map((word) => `\`${word}\``).join(', ');
-    const lead = welcome?.length ? `Weak match, \`hello\` stands in for ${welcome.length === 1 ? 'it' : `${welcome.length} of them`}:` : 'Weak match,';
-    return `${lead} the best memory holds ${best.length} of ${check.words.length} words and misses ${missed}, compared ${compared}${about}${how}`;
+    return `Weak match, the best memory holds ${best.length} of ${check.words.length} words and misses ${missed}, compared ${compared}${about}${how}`;
   }
 
   /**

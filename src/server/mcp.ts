@@ -1846,16 +1846,13 @@ export class Mcp {
     const filtered = Boolean(args.about || args.by || args.kind || args.state || args.text);
     const check = filtered && args.state !== 'withdrawn' && (best.length === 0 || args.text) ? await this.client.getMemoryCheck(args.text, best.map((row) => row.id)) : undefined;
     const whole = !args.text || best.length === 0 || (check?.held.get(best[0].id)?.length ?? 0) === check?.words.length;
-    const hello = await this.client.getWelcome(filter, session);
-    const ids = best.map((row) => row.id);
-    const hidden = hello.length && check && Memory.isWeak(ids, check) ? ids : [];
     const strong = args.text && check ? best.filter((row) => !Memory.isWeak([row.id], check)) : best;
-    const items = (hidden.length ? [] : strong.length ? strong : best.slice(0, 1)).map((row) => Memory.getItem(row, Date.now()));
+    const items = (strong.length ? strong : best.slice(0, 1)).map((row) => Memory.getItem(row, Date.now()));
     const memories = Memory.getFitting(items, Mcp.recallChars);
     const more = rows.length - memories.length;
     const missed = args.about ?? args.text;
-    const near = memories.length === 0 && hello.length === 0 && missed ? await this.client.getNearNodes(missed) : [];
-    const checked = check && args.state !== 'withdrawn' ? Memory.getChecked(memories.map((memory) => memory.id), check, args, hello.length ? hidden : undefined) : undefined;
+    const near = memories.length === 0 && missed ? await this.client.getNearNodes(missed) : [];
+    const checked = check && args.state !== 'withdrawn' ? Memory.getChecked(memories.map((memory) => memory.id), check, args) : undefined;
     const proposed = Memory.getProposed(memories);
     const page = args.about && !args.by && !args.kind && !args.state && !args.text && memories.length ? await this.client.getNodePage(args.about) : undefined;
     return this.structured({
@@ -1863,7 +1860,6 @@ export class Mcp {
       ...(checked ? { checked } : {}),
       ...(memories.length && more > 0 ? { cut: args.text ? `Showing the best ${memories.length} of ${rows.length}, pass \`about\` or \`kind\` to narrow` : `Showing ${memories.length} of ${items.length}, pass \`about\`, \`kind\` or \`text\` to get fewer` } : {}),
       ...(page?.earlier ? { earlier: `${page.earlier} earlier ${page.earlier === 1 ? 'memory' : 'memories'} on this subject ${page.earlier === 1 ? 'was' : 'were'} replaced, pass the \`id\` of a memory to see how it got here` } : {}),
-      ...(hello.length ? { hello } : {}),
       memories,
       ...(near.length ? { near } : {}),
       ...(!whole && memories.length && !checked ? { partial: 'No memory holds every word of `text`, these hold some, best first' } : {}),

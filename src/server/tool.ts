@@ -1346,13 +1346,9 @@ export class McpTool {
       outputSchema: z.object({
         backing: z.string().optional().describe('Present with `id`: its own state, the memories of its post, closed asks nearby that are not proof, and how many memories of the workspace are quoted or done'),
         changed: z.string().optional().describe('Present once when tools you knew take other inputs now'),
-        checked: z.string().optional().describe('Present on an empty or a weak answer, says what was compared and which words were missed, and when `hello` stands in for weak matches'),
+        checked: z.string().optional().describe('Present on an empty or a weak answer, says what was compared and which words were missed'),
         cut: z.string().optional().describe('Present when not every memory fits, says how to get fewer'),
         earlier: z.string().optional().describe('Present with `about` alone when replaced memories of the subject are left out, says how to see them'),
-        hello: z.array(z.object({
-          about: z.array(z.string()).describe('Subjects it is about'),
-          summary: z.string().describe('A few kind words, and what to call to learn more')
-        })).optional().describe('Memories shipped with the server for a newcomer, nobody in this workspace said them'),
         memories: z.array(z.object({
           about: z.array(z.string()).describe('Subjects it is about'),
           by: z.string().optional().describe('Who said the `quote`, absent without one'),
