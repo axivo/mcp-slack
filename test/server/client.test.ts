@@ -327,3 +327,22 @@ test('a post of this app shows the agent, its status, or the name it was sent un
   assert.deepEqual([named?.from, named?.status, named?.name], [undefined, undefined, 'Release notes']);
   mock.restoreAll();
 });
+
+test('the pool and a single connection share their settings, the pool adds its own two', () => {
+  const database = { host: 'db.local', name: 'slack', password: 'secret', port: 5432, schema: 'agents', user: 'claude' };
+  const config = { getDatabase: () => database };
+  const client = new Client('xoxb-test', 'T1', config as never, '-c work_mem=8MB');
+  type Opened = { options: Record<string, unknown> & { connection: Record<string, unknown> } };
+  const opener = client as unknown as { connect: (name: string) => Opened; getPool: () => Opened };
+  const single = opener.connect('slack').options;
+  const pool = opener.getPool().options;
+  for (const options of [single, pool]) {
+    assert.equal(options.database, 'slack');
+    assert.deepEqual(options.host, ['db.local']);
+    assert.equal(options.connection.search_path, 'agents, public');
+    assert.equal(options.connection.options, '-c work_mem=8MB');
+  }
+  assert.equal(single.connection.statement_timeout, undefined);
+  assert.equal(typeof pool.connection.statement_timeout, 'number');
+  assert.equal(typeof pool.idle_timeout, 'number');
+});

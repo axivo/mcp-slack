@@ -16,7 +16,7 @@ import { mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { hostname, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import postgres, { type Sql, type TransactionSql } from 'postgres';
+import postgres, { type Options, type Sql, type TransactionSql } from 'postgres';
 import { Attachment } from '../lib/attachment.js';
 import { Calendar, type CalendarEvent } from '../lib/calendar.js';
 import { Database, type DatabaseAddress } from '../lib/database.js';
@@ -1358,20 +1358,7 @@ export class Client {
    * @returns {Sql} Connection handle
    */
   private connect(name: string, schema = true, timeout = Client.connectTimeoutSeconds): Sql {
-    const settings = this.config.getDatabase();
-    const path = schema ? { search_path: `${settings.schema}, public` } : {};
-    const connection = { ...path, ...(this.options ? { options: this.options } : {}) };
-    return postgres({
-      connect_timeout: timeout,
-      connection,
-      database: name,
-      host: settings.host,
-      max: 1,
-      onnotice: () => undefined,
-      password: settings.password,
-      port: settings.port,
-      username: settings.user
-    });
+    return postgres(this.getConnectionOptions(name, schema, timeout));
   }
 
   /**
@@ -1779,6 +1766,36 @@ export class Client {
    */
   private getCoded(error: Error, code: string): Error {
     return Object.assign(error, { code });
+  }
+
+  /**
+   * Gives the options of one connection to a database
+   *
+   * One connection, the configured schema first in the search path, and the
+   * options of the environment. `connect()` and the pool share them, so a
+   * setting added here reaches both.
+   *
+   * @private
+   * @param {string} name - Database to connect to
+   * @param {boolean} schema - Whether the search path holds the configured schema
+   * @param {number} timeout - Seconds to wait for the connection
+   * @returns {Options<{}>} Options for `postgres()`
+   */
+  private getConnectionOptions(name: string, schema: boolean, timeout: number): Options<{}> {
+    const settings = this.config.getDatabase();
+    const path = schema ? { search_path: `${settings.schema}, public` } : {};
+    const connection = { ...path, ...(this.options ? { options: this.options } : {}) };
+    return {
+      connect_timeout: timeout,
+      connection,
+      database: name,
+      host: settings.host,
+      max: 1,
+      onnotice: () => undefined,
+      password: settings.password,
+      port: settings.port,
+      username: settings.user
+    };
   }
 
   /**
@@ -2363,18 +2380,11 @@ export class Client {
    */
   private getPool(): Sql {
     if (!this.pool) {
-      const settings = this.config.getDatabase();
+      const shared = this.getConnectionOptions(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
       this.pool = postgres({
-        connect_timeout: Client.statusTimeoutSeconds,
-        connection: { search_path: `${settings.schema}, public`, statement_timeout: this.statementMs, ...(this.options ? { options: this.options } : {}) },
-        database: settings.name,
-        host: settings.host,
-        idle_timeout: Client.poolIdleSeconds,
-        max: 1,
-        onnotice: () => undefined,
-        password: settings.password,
-        port: settings.port,
-        username: settings.user
+        ...shared,
+        connection: { ...shared.connection, statement_timeout: this.statementMs },
+        idle_timeout: Client.poolIdleSeconds
       });
     }
     return this.pool;
@@ -2412,7 +2422,12 @@ export class Client {
    */
   private async getPresence(userId: string, signal?: AbortSignal): Promise<'active' | 'away' | undefined> {
     try {
-      const data = await this.request<SlackResponse & { presence?: string }>('users.getPresence', 'GET', { user: userId }, signal);
+      const data = await this.request<SlackResponse & { presence?: string }>(
+        'users.getPresence',
+        'GET',
+        { user: userId },
+        signal
+      );
       return data.presence === 'active' || data.presence === 'away' ? data.presence : undefined;
     } catch (error) {
       console.error('Presence not read:', Failure.getReason(error));
@@ -2430,11 +2445,19 @@ export class Client {
    * @private
    * @param {string} userId - User id
    * @param {AbortSignal} [signal] - Cancellation signal
-   * @returns {Promise<{ fields: ProfileFieldRow[]; pronouns: string; startDate: string }>} Custom fields with their labels, pronouns and start date
+   * @returns {Promise<Pick<UserProfileRow, 'fields' | 'pronouns' | 'startDate'>>} Custom fields with their labels, pronouns and start date
    */
-  private async getProfileFields(userId: string, signal?: AbortSignal): Promise<{ fields: ProfileFieldRow[]; pronouns: string; startDate: string }> {
+  private async getProfileFields(
+    userId: string,
+    signal?: AbortSignal
+  ): Promise<Pick<UserProfileRow, 'fields' | 'pronouns' | 'startDate'>> {
     try {
-      const data = await this.request<SlackResponse & { profile?: SlackProfile }>('users.profile.get', 'GET', { user: userId }, signal);
+      const data = await this.request<SlackResponse & { profile?: SlackProfile }>(
+        'users.profile.get',
+        'GET',
+        { user: userId },
+        signal
+      );
       const custom = data.profile?.fields;
       const fields: ProfileFieldRow[] = [];
       if (custom && !Array.isArray(custom) && Object.keys(custom).length > 0) {
