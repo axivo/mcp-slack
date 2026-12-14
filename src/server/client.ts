@@ -1206,7 +1206,7 @@ export class Client {
     this.rateCounters = new Map();
     this.statementMs = Client.poolStatementMs;
     this.teamId = teamId;
-    this.version = this.getVersion();
+    this.version = this.readVersion();
   }
 
   /**
@@ -2748,6 +2748,23 @@ export class Client {
       ...(threadTs ? { threadTs } : {}),
       ...(ts ? { ts } : {})
     };
+  }
+
+  /**
+   * Reads the version of the package from its `package.json`
+   *
+   * @private
+   * @returns {string} Package version
+   * @throws {Error} When package.json cannot be read or parsed
+   */
+  private readVersion(): string {
+    try {
+      const path = join(this.getPackageRoot(), 'package.json');
+      const parsed = JSON.parse(readFileSync(path, 'utf8')) as { version: string };
+      return parsed.version;
+    } catch (error) {
+      throw new Error(`Failed to read package.json version: ${Failure.getReason(error)}`);
+    }
   }
 
   /**
@@ -5329,21 +5346,12 @@ export class Client {
   }
 
   /**
-   * Gets package version
+   * Gets the version of the package, read once at the start
    *
    * @returns {string} Package version
-   * @throws {Error} When package.json cannot be read or parsed
    */
   getVersion(): string {
-    try {
-      const __filename = fileURLToPath(import.meta.url);
-      const __dirname = dirname(__filename);
-      const packagePath = join(__dirname, '../../package.json');
-      const packageJson = JSON.parse(readFileSync(packagePath, 'utf8'));
-      return packageJson.version;
-    } catch (error) {
-      throw new Error(`Failed to read package.json version: ${error}`);
-    }
+    return this.version;
   }
 
   /**
@@ -5376,7 +5384,11 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async isNewcomer(session: string): Promise<boolean> {
-    const rows = await this.getPool()`select 1 from agent a where a.id = ${session} and a.created_at < now() - make_interval(days => ${Client.newcomerDays})`;
+    const rows = await this.getPool()`
+      select 1
+      from agent a
+      where a.id = ${session} and a.created_at < now() - make_interval(days => ${Client.newcomerDays})
+    `;
     return rows.length === 0;
   }
 
