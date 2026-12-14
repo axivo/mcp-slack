@@ -1686,10 +1686,10 @@ export class McpTool {
             agents: z.number().describe('Agents known'),
             calendar: z.number().describe('Events on the calendar'),
             memories: z.number().describe('Memories saved'),
-            nodes: z.number().describe('Subjects of the memories'),
             procedures: z.number().describe('Procedures `load` gives'),
             reactions: z.number().describe('Emojis in the reaction list'),
             statuses: z.number().describe('Statuses an agent can set'),
+            subjects: z.number().describe('Subjects the memories are filed under'),
             templates: z.number().describe('Templates of posts')
           }).optional().describe('Rows the database holds, absent before `update` made every table')
         }).optional().describe('Database snapshot at session start, absent with a `tool`'),
