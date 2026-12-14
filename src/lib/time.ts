@@ -17,7 +17,8 @@
  */
 export class Time {
   /**
-   * One formatter for each time zone, since building one costs far more than using it
+   * One formatter for each time zone, since building one costs far more than
+   * using it
    */
   private static readonly formatters = new Map<string, Intl.DateTimeFormat>();
   private static readonly zonePattern = /^[A-Za-z][A-Za-z0-9_+\-/]*$/;
@@ -120,7 +121,7 @@ export class Time {
   }
 
   /**
-   * Converts a UTC timestamp to ISO 8601 with the active agent's timezone offset
+   * Converts a UTC timestamp to ISO 8601 with the active agent's zone offset
    *
    * Database columns are stored as UTC (`timestamptz`). Wire format is always
    * local-with-offset for the active agent's timezone, so consumers see
@@ -156,7 +157,7 @@ export class Time {
       Time.formatters.set(timezone, formatter);
     }
     const parts = formatter.formatToParts(date);
-    const get = (type: string): string => parts.find(p => p.type === type)?.value ?? '';
+    const get = (type: string): string => parts.find((part) => part.type === type)?.value ?? '';
     const offset = get('timeZoneName').replace('GMT', '') || '+00:00';
     return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}:${get('second')}${offset}`;
   }
