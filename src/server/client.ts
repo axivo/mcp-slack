@@ -241,6 +241,14 @@ type ChimeRow = {
 };
 
 /**
+ * The names this computer shows to others
+ */
+type ComputerRow = {
+  name: string;
+  owner: string;
+};
+
+/**
  * What `status` says of the database
  */
 type DatabaseSnapshot = {
@@ -999,6 +1007,8 @@ export class Client {
   private static readonly migrationPattern = /^(\d+)_(.+)\.sql$/;
   private static readonly nameRefusals = ['invalid_arguments', 'invalid_username', 'missing_scope', 'not_allowed_token_type'];
   private static readonly newcomerDays = 1;
+  private static readonly noDatabaseCode = '3D000';
+  private static readonly noTableCode = '42P01';
   private static readonly poolIdleSeconds = 60;
   private static readonly poolStatementMs = 10000;
   private static readonly rateLimitRequests = 60;
@@ -3098,9 +3108,9 @@ export class Client {
   /**
    * Reads the agents every server wrote, the ones seen last first
    *
-   * One connection for the call, closed when it returns. It waits 2 seconds
-   * at most for the connection, so a tool call is not held by a database that
-   * is down. A row not written for `maxAgentDays` is left out of the list, and
+   * One connection for the call, closed when it returns. It waits
+   * `statusTimeoutSeconds` at most for the connection, so a tool call is not
+   * held by a database that is down. A row not written for `maxAgentDays` is left out of the list, and
    * the hourly cleanup deletes one not seen for 30 days.
    *
    * @returns {Promise<AgentRow[]>} Rows of the `agent` table, `maxAgents` at most
@@ -3380,28 +3390,31 @@ export class Client {
    * `maxScan` messages are read and only the news is kept: the newer
    * messages and the parents with a newer reply. Each of those parents
    * carries its new replies, up to `maxThreadNews`, in the order they were
-   * posted, so one call reads the workspace. A parent older than the mark comes
-   * back as its first line, the reader has seen it. The newest timestamp of
-   * all, replies included, is one mark for the channel and its threads. With `before` the
-   * read ends at that timestamp, so a reader can walk back through a channel.
+   * posted, so one call reads the workspace. A parent older than the mark
+   * comes back as its first line, the reader has seen it. The newest
+   * timestamp of all, replies included, is one mark for the channel and its
+   * threads. With `before` the read ends at that timestamp, so a reader can
+   * walk back through a channel.
    *
    * With `text` the read is a search: the last `maxHistory` messages are
    * read without `oldest`, each thread with a reply newer than `since` is
    * searched too, and the matches come back together, newest first. A reply
-   * also shown in the channel is left to its thread. Threads are walked from
-   * the newest opener down, and the cursor is the opener the walk stopped
-   * at. A first call spends half of its threads on the ones that moved
-   * last, whatever the age of their opener: a search of two
-   * channels opened 10 threads in each and missed the thread with the
-   * newest replies of the workspace, opened days before. Such a thread is opened
-   * again when the walk reaches it, so a search carried on with a cursor
-   * can return a reply twice and never skips one. A search that reaches
-   * the rate limit while it opens threads returns what it found, and its
-   * cursor is the last opener the walk read, so nothing found is thrown
-   * away and the next call carries on from there. When more matched than
-   * `limit`, the cursor is the oldest match returned, so the rest come in the
-   * next call. A search takes a text, a
-   * sender, or both: with a sender alone every post of theirs is found.
+   * also shown in the channel is left to its thread. A search takes a text,
+   * a sender, or both: with a sender alone every post of theirs is found.
+   *
+   * Threads are walked from the newest opener down, and the cursor is the
+   * opener the walk stopped at. A first call spends half of its threads on
+   * the ones that moved last, whatever the age of their opener: a search of
+   * two channels opened 10 threads in each and missed the thread with the
+   * newest replies of the workspace, opened days before. Such a thread is
+   * opened again when the walk reaches it, so a search carried on with a
+   * cursor can return a reply twice and never skips one.
+   *
+   * A search that reaches the rate limit while it opens threads returns what
+   * it found, and its cursor is the last opener the walk read, so nothing
+   * found is thrown away and the next call carries on from there. When more
+   * matched than `limit`, the cursor is the oldest match returned, so the
+   * rest come in the next call.
    *
    * @param {HistoryOptions} options - Channel, number of messages, and the timestamps to read after and before
    * @param {AbortSignal} [signal] - Cancellation signal
@@ -3410,24 +3423,32 @@ export class Client {
   async getChannelHistory(options: HistoryOptions, signal?: AbortSignal): Promise<MessagesResult> {
     const search = Boolean(options.text || options.from);
     const scan = options.since !== undefined && !search;
-    const limit = scan ? Client.maxScan : search ? Client.maxHistory : Math.min(options.limit, Client.maxHistory);
+    const read = search ? Client.maxHistory : Math.min(options.limit, Client.maxHistory);
+    const limit = scan ? Client.maxScan : read;
     const data = await this.request<SlackResponse & { messages?: SlackMessage[] }>(
       'conversations.history',
       'GET',
-      { channel: options.channelId, latest: options.cursor ?? options.before, limit, oldest: scan || search ? undefined : options.since },
+      {
+        channel: options.channelId,
+        latest: options.cursor ?? options.before,
+        limit,
+        oldest: scan || search ? undefined : options.since
+      },
       signal
     );
+    const more = data.has_more ?? false;
     const rows = (data.messages ?? []).map((message) => this.getMessage(message));
     const marks = rows.flatMap((message) => (message.latestReply ? [message.ts, message.latestReply] : [message.ts]));
-    const latestTs = marks.length > 0 ? marks.reduce((newest, mark) => (Number(mark) > Number(newest) ? mark : newest)) : options.since ?? '';
+    const newer = (newest: string, mark: string): string => (Number(mark) > Number(newest) ? mark : newest);
+    const latestTs = marks.length > 0 ? marks.reduce(newer) : options.since ?? '';
     if (search) {
-      return this.getChannelSearch(options, rows, latestTs, data.has_more ?? false, signal);
+      return this.getChannelSearch(options, rows, latestTs, more, signal);
     }
     if (scan) {
-      return this.getChannelScan(options, rows, latestTs, data.has_more ?? false, signal);
+      return this.getChannelScan(options, rows, latestTs, more, signal);
     }
     const messages = await this.getUserNames(rows, signal);
-    return { channel: options.channelId, count: messages.length, hasMore: data.has_more ?? false, latestTs, messages };
+    return { channel: options.channelId, count: messages.length, hasMore: more, latestTs, messages };
   }
 
   /**
@@ -3460,7 +3481,12 @@ export class Client {
         members.push(this.getUser({ id }));
       }
     }
-    return { channel: options.channelId, count: members.length, members, nextCursor: data.response_metadata?.next_cursor ?? '' };
+    return {
+      channel: options.channelId,
+      count: members.length,
+      members,
+      nextCursor: data.response_metadata?.next_cursor ?? ''
+    };
   }
 
   /**
@@ -3477,11 +3503,17 @@ export class Client {
     if (this.channelIds.length > 0) {
       const channels: ChannelRow[] = [];
       for (const id of this.channelIds) {
-        const data = await this.request<SlackResponse & { channel: SlackChannel }>('conversations.info', 'GET', { channel: id }, signal).catch((error: unknown) => {
+        const data = await this.request<SlackResponse & { channel: SlackChannel }>(
+          'conversations.info',
+          'GET',
+          { channel: id },
+          signal
+        ).catch((error: unknown) => {
           if (signal?.aborted || !(error instanceof Error)) {
             throw error;
           }
-          throw this.getCoded(new Error(`Channel '${id}' of SLACK_CHANNEL_IDS not read: ${error.message}`, { cause: error }), Failure.getCode(error) ?? 'unknown_error');
+          const message = `Channel '${id}' of SLACK_CHANNEL_IDS not read: ${error.message}`;
+          throw this.getCoded(new Error(message, { cause: error }), Failure.getCode(error) ?? 'unknown_error');
         });
         if (!data.channel.is_archived) {
           channels.push(this.getChannel(data.channel));
@@ -3515,7 +3547,7 @@ export class Client {
    *
    * @returns {{ name: string; owner: string }} Hostname of the computer, and its owner, empty unless the file sets it
    */
-  getComputer(): { name: string; owner: string } {
+  getComputer(): ComputerRow {
     return { name: hostname(), owner: this.config.getComputer().owner };
   }
 
@@ -3531,11 +3563,13 @@ export class Client {
   /**
    * Reads a snapshot of the database, for `status`
    *
-   * The version applied and, once there is a schema, how many rows the workspace
-   * holds of each kind. Creates nothing, and waits 2 seconds at most for a
-   * connection, so `status` stays quick at the start of a session. A database,
-   * schema or tracking table that is missing is version 0, for `update` to
-   * make. A schema behind this package keeps its version and gives no counts. A database that cannot be reached is an error, as in `mcp-ccp`.
+   * The version applied and, once there is a schema, how many rows the
+   * workspace holds of each kind. Creates nothing, and waits
+   * `statusTimeoutSeconds` at most for a connection, so `status` stays quick
+   * at the start of a session. A database, schema or tracking table that is
+   * missing is version 0, for `update` to make. A schema behind this package
+   * keeps its version and gives no counts. A database that cannot be reached
+   * is an error, as in `mcp-ccp`.
    *
    * @returns {Promise<DatabaseSnapshot>} Versions, and the counts when there is a schema
    * @throws {Error} When the database cannot be reached, `Database.getProblem()` words it for the caller
@@ -3557,7 +3591,7 @@ export class Client {
           (select count(*)::int from status where is_active) as statuses,
           (select count(*)::int from template where is_active) as templates
       `.catch((error: unknown) => {
-        if (Failure.getCode(error) !== '42P01') {
+        if (Failure.getCode(error) !== Client.noTableCode) {
           throw error;
         }
         return [];
@@ -3565,7 +3599,7 @@ export class Client {
       return { latestVersion, schemaVersion, ...(rows[0] ? { statistics: rows[0] } : {}) };
     } catch (error) {
       const code = Failure.getCode(error);
-      if (code === '3D000' || code === '42P01') {
+      if (code === Client.noDatabaseCode || code === Client.noTableCode) {
         return { latestVersion, schemaVersion: 0 };
       }
       throw error;
@@ -3632,9 +3666,16 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getHabits(product: 'code' | 'desktop', mark: string): Promise<HabitsSnapshot | undefined> {
-    const rows = await this.getPool()<{ parts: Partial<HabitsSnapshot> | string }[]>`select parts from habits where product = ${product} and mark = ${mark}`;
+    const rows = await this.getPool()<{ parts: Partial<HabitsSnapshot> | string }[]>`
+      select parts
+      from habits
+      where product = ${product} and mark = ${mark}
+    `;
     const parts = rows[0]?.parts;
-    return typeof parts === 'object' && parts?.hashes && parts.usage ? { hashes: parts.hashes, ...(parts.inputs ? { inputs: parts.inputs } : {}), usage: parts.usage } : undefined;
+    if (typeof parts !== 'object' || !parts?.hashes || !parts.usage) {
+      return undefined;
+    }
+    return { hashes: parts.hashes, ...(parts.inputs ? { inputs: parts.inputs } : {}), usage: parts.usage };
   }
 
   /**
@@ -4548,7 +4589,7 @@ export class Client {
       return { value: rows[0]?.value ?? null };
     } catch (error) {
       const code = Failure.getCode(error);
-      if (code === '3D000') {
+      if (code === Client.noDatabaseCode) {
         return { value: null };
       }
       if (code === '42883') {
@@ -5682,7 +5723,7 @@ export class Client {
    * and the notification carries the id of the whisper and never its text. A
    * whisper older than 7 days is removed by `prune()`, the hourly job. It
    * opens its own connection with a short timeout, so a database that is down
-   * holds a tool call for 2 seconds at most.
+   * holds a tool call for `statusTimeoutSeconds` at most.
    *
    * @param {string} from - Session UUID of the agent that whispers
    * @param {string} to - First 8 characters of the session UUID of the recipient

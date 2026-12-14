@@ -285,7 +285,8 @@ The settings file has three sections, each strict, so a misspelled key is an err
 
 - JSDoc module-level docblock on every file, `@param`/`@returns` on all methods
 - Comments wrap at 80 columns, indent included. A JSDoc tag line, like `@param`, stays on one line whatever its length
-- A code line is 120 characters at most, indent included. A line that holds one long string, like an error message or a line of SQL, may pass it. A call or a signature that passes it puts one argument on each line
+- A code line is 120 characters at most, indent included. A line that holds one long string, like an error message, may pass it. A call or a signature that passes it puts one argument on each line
+- SQL in a template is laid out as in an SQL editor: one clause per line (`select`, `from`, `join`, `where`, `and`, `order by`), and a long column list one column per line, so it keeps to 120 characters like any code
 - No empty lines inside functions
 - Braces on every `if`, `for` and `while`, with no single-line body, even for a trivial guard
 - TypeScript strict mode, ES2022 target, NodeNext modules
