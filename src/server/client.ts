@@ -450,6 +450,29 @@ type MemoryPost = MemorySource & {
 };
 
 /**
+ * One memory as the list of memories reads it, with its source and state
+ */
+type MemoryRecord = {
+  about: string[];
+  author: string;
+  body: string;
+  commit_hash: string | null;
+  created_at: Date;
+  id: string;
+  kind: MemoryKind;
+  link: string | null;
+  owner: string | null;
+  owner_left: boolean;
+  peer: MemoryPeer;
+  quote: string | null;
+  replaced_by: string | null;
+  replaces: string | null;
+  repo: string | null;
+  saved_by: string;
+  state: MemoryState;
+};
+
+/**
  * Where a memory comes from: a post of the workspace, or a commit
  */
 type MemorySource = {
@@ -3744,7 +3767,8 @@ export class Client {
    */
   async getLinkedHistory(options: LinkedOptions, signal?: AbortSignal): Promise<MessagesResult> {
     const target = this.getLinkTarget(options.link);
-    const missing = `No message with ts ${target.ts} was found in channel ${target.channelId}${target.threadTs ? `, the link names thread ${target.threadTs}` : ''}`;
+    const thread = target.threadTs ? `, the link names thread ${target.threadTs}` : '';
+    const missing = `No message with ts ${target.ts} was found in channel ${target.channelId}${thread}`;
     const probe = await this.request<SlackResponse & { messages?: SlackMessage[] }>(
       'conversations.replies',
       'GET',
@@ -3794,23 +3818,25 @@ export class Client {
   }
 
   /**
-   * Reads the memories that stand, filtered, or the open asks and what was quoted
+   * Reads the standing memories, filtered, or the open asks and what was quoted
    *
-   * A memory that a later one replaced is left out, except a quoted one that
-   * is not an ask, which stays until a later one in its chain is quoted too. A
+   * A memory that a later one replaced is left out, except a quoted one that is
+   * not an ask, which stays until a later one in its chain is quoted too. A
    * withdrawn memory replaces nothing, and shows only when a filter asks. A
    * reason or a dead end saved from the post of a decision goes with it: when
    * that decision is replaced and no decision of the post stands, it is left
-   * out too, by the same rule for a quoted one. With no filter
-   * the open asks come first, those of the viewer, then those nobody has,
-   * then the others, and after them what is quoted and the dead ends, the
-   * newest first. A withdrawn memory comes after every standing one. With `rank`, the memories that hold every word of it come
-   * first, then by how many words of `text` they hold and how close together,
-   * then the newest. With `chain`, every memory of the chain of replacements
-   * that holds that id comes instead, withdrawn and replaced ones too, the
-   * oldest first, and every other filter is left aside. Each memory says which
-   * standing one replaced it. An
-   * owner agent not seen for `memoryOwnerDays` has left.
+   * out too, by the same rule for a quoted one.
+   *
+   * With no filter the open asks come first, those of the viewer, then those
+   * nobody has, then the others, and after them what is quoted and the dead
+   * ends, the newest first. A withdrawn memory comes after every standing one.
+   *
+   * With `rank`, the memories that hold every word of it come first, then by
+   * how many words of `text` they hold and how close together, then the newest.
+   * With `chain`, every memory of the chain of replacements that holds that id
+   * comes instead, withdrawn and replaced ones too, the oldest first, and every
+   * other filter is left aside. Each memory says which standing one replaced
+   * it. An owner agent not seen for `memoryOwnerDays` has left.
    *
    * @param {MemoryFilter} filter - Subject, kind, state, ids or words, the words to rank by, and the reader prefix of who asks
    * @returns {Promise<MemoryRow[]>} Memories, `memoryRows` at most
@@ -3818,8 +3844,9 @@ export class Client {
    */
   async getMemories(filter: MemoryFilter): Promise<MemoryRow[]> {
     const sql = this.getPool();
-    const bare = !filter.about && !filter.by && !filter.chain && !filter.ids && !filter.kind && !filter.state && !filter.text;
-    const rows = await sql<{ about: string[]; author: string; commit_hash: string | null; created_at: Date; id: string; kind: MemoryKind; link: string | null; owner: string | null; owner_left: boolean; peer: MemoryPeer; quote: string | null; replaced_by: string | null; replaces: string | null; repo: string | null; saved_by: string; state: MemoryState; body: string }[]>`
+    const filters = [filter.about, filter.by, filter.chain, filter.ids, filter.kind, filter.state, filter.text];
+    const bare = filters.every((value) => !value);
+    const rows = await sql<MemoryRecord[]>`
       with recursive later (root, id) as (
         select replaces, id from memory where team_id = ${this.teamId} and replaces is not null
         union all
@@ -3848,20 +3875,51 @@ export class Client {
       ),
       standing as (
         select m.*,
-          case when m.withdrawn_at is not null then 'withdrawn' when m.proof is not null then 'done' when m.peer = 'collaborator' and m.quote is not null then 'quoted' else 'proposed' end as state,
-          coalesce(m.owner like 'Claude@%' and not exists (select 1 from agent a where a.short = substr(m.owner, 8) and a.seen_at > now() - make_interval(days => ${Client.memoryOwnerDays})), false) as owner_left
+          case
+            when m.withdrawn_at is not null then 'withdrawn'
+            when m.proof is not null then 'done'
+            when m.peer = 'collaborator' and m.quote is not null then 'quoted'
+            else 'proposed'
+          end as state,
+          coalesce(m.owner like 'Claude@%' and not exists (
+            select 1 from agent a
+            where a.short = substr(m.owner, 8)
+              and a.seen_at > now() - make_interval(days => ${Client.memoryOwnerDays})
+          ), false) as owner_left
         from memory m
         where m.team_id = ${this.teamId}
       )
-      select s.author, s.body, c.commit_hash, s.created_at, s.id, s.kind, c.link, s.owner, s.owner_left, s.peer, s.quote, s.replaces, c.repo, s.saved_by, s.state,
-        array(select n.name from memory_node mn join node n on n.id = mn.node where mn.memory = s.id order by n.name) as about,
+      select
+        s.author,
+        s.body,
+        c.commit_hash,
+        s.created_at,
+        s.id,
+        s.kind,
+        c.link,
+        s.owner,
+        s.owner_left,
+        s.peer,
+        s.quote,
+        s.replaces,
+        c.repo,
+        s.saved_by,
+        s.state,
+        array(
+          select n.name from memory_node mn join node n on n.id = mn.node
+          where mn.memory = s.id
+          order by n.name
+        ) as about,
         (select x.id from memory x where x.replaces = s.id and x.withdrawn_at is null) as replaced_by
       from standing s
       join source c on c.id = s.source
       where (${filter.chain ?? null}::bigint is not null and s.id in (select id from chain))
         or (${filter.chain ?? null}::bigint is null and not (
           exists (select 1 from later l join memory x on x.id = l.id where l.root = s.id and x.withdrawn_at is null)
-          and (s.kind = 'ask' or s.state <> 'quoted' or exists (select 1 from later l join memory x on x.id = l.id where l.root = s.id and x.withdrawn_at is null and x.peer = 'collaborator' and x.quote is not null))
+          and (s.kind = 'ask' or s.state <> 'quoted' or exists (
+            select 1 from later l join memory x on x.id = l.id
+            where l.root = s.id and x.withdrawn_at is null and x.peer = 'collaborator' and x.quote is not null
+          ))
         )
         and not (
           s.kind in ('dead_end', 'reason')
@@ -3869,18 +3927,35 @@ export class Client {
           and not exists (
             select 1 from memory d
             where d.source = s.source and d.team_id = s.team_id and d.kind = 'decision' and d.withdrawn_at is null
-              and not exists (select 1 from later l join memory x on x.id = l.id where l.root = d.id and x.withdrawn_at is null)
+              and not exists (
+                select 1 from later l join memory x on x.id = l.id
+                where l.root = d.id and x.withdrawn_at is null
+              )
           )
         )
-        and (not ${bare} or (s.state <> 'withdrawn' and ((s.kind = 'ask' and s.state <> 'done') or s.state = 'quoted' or s.kind = 'dead_end')))
-        and (${filter.about ?? null}::text is null or exists (select 1 from memory_node mn join node n on n.id = mn.node where mn.memory = s.id and (lower(n.name) = lower(${filter.about ?? null}) or (n.key <> '' and n.key = node_key(${filter.about ?? null})))))
+        and (not ${bare} or (
+          s.state <> 'withdrawn'
+          and ((s.kind = 'ask' and s.state <> 'done') or s.state = 'quoted' or s.kind = 'dead_end')
+        ))
+        and (${filter.about ?? null}::text is null or exists (
+          select 1 from memory_node mn join node n on n.id = mn.node
+          where mn.memory = s.id
+            and (
+              lower(n.name) = lower(${filter.about ?? null})
+              or (n.key <> '' and n.key = node_key(${filter.about ?? null}))
+            )
+        ))
         and (${filter.ids ?? null}::bigint[] is null or s.id = any(${filter.ids ?? null}::bigint[]))
         and (${filter.by ?? null}::text is null or s.author = ${filter.by ?? null})
         and (${filter.kind ?? null}::text is null or s.kind::text = ${filter.kind ?? null})
         and (${filter.state ?? null}::text is null or s.state = ${filter.state ?? null})
-        and (${filter.text ?? null}::text is null or memory_words(s.body) @@ websearch_to_tsquery('english', ${filter.text ?? ''})))
+        and (
+          ${filter.text ?? null}::text is null
+          or memory_words(s.body) @@ websearch_to_tsquery('english', ${filter.text ?? ''})
+        ))
       order by
-        case when ${filter.chain ?? null}::bigint is not null then s.created_at end, case when ${filter.chain ?? null}::bigint is not null then s.id end,
+        case when ${filter.chain ?? null}::bigint is not null then s.created_at end,
+        case when ${filter.chain ?? null}::bigint is not null then s.id end,
         case
           when not ${bare} or s.kind <> 'ask' or s.state = 'done' then 3
           when s.owner = ${filter.viewer} then 0
@@ -3888,7 +3963,8 @@ export class Client {
           else 2
         end,
         s.state = 'withdrawn',
-        ${filter.rank ?? null}::text is not null and memory_words(s.body) @@ websearch_to_tsquery('english', ${filter.rank ?? ''}) desc,
+        ${filter.rank ?? null}::text is not null
+          and memory_words(s.body) @@ websearch_to_tsquery('english', ${filter.rank ?? ''}) desc,
         ts_rank_cd(memory_words(s.body), websearch_to_tsquery('english', ${filter.text ?? ''})) desc,
         s.created_at desc, s.id desc
       limit ${Client.memoryRows}
