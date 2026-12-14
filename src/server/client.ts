@@ -620,6 +620,17 @@ type SlackProfile = {
 };
 
 /**
+ * The answer of `dnd.info`, as far as it is read
+ */
+type SlackQuiet = SlackResponse & {
+  dnd_enabled?: boolean;
+  next_dnd_end_ts?: number;
+  next_dnd_start_ts?: number;
+  snooze_enabled?: boolean;
+  snooze_endtime?: number;
+};
+
+/**
  * A reaction as Slack sends it on a message
  */
 type SlackReaction = {
@@ -886,6 +897,8 @@ export class Client {
   private static readonly megabyte = 1024 * 1024;
   private static readonly memoryOwnerDays = 7;
   private static readonly memoryRows = 100;
+  private static readonly mentionPattern = /<@([UW][A-Z0-9]+)(?:\|[^>]*)?>/g;
+  private static readonly migrationPattern = /^(\d+)_(.+)\.sql$/;
   private static readonly nameRefusals = ['invalid_arguments', 'invalid_username', 'missing_scope', 'not_allowed_token_type'];
   private static readonly newcomerDays = 1;
   private static readonly poolIdleSeconds = 60;
@@ -896,6 +909,7 @@ export class Client {
   private static readonly settingTimeoutMs = 5000;
   private static readonly shareAttempts = 5;
   private static readonly shareDelayMs = 1000;
+  private static readonly slackbotId = 'USLACKBOT';
   private static readonly statusPage = 'https://slack-status.com/api/v2.0.0/current';
   private static readonly statusPageMs = 1000;
   private static readonly statusTimeoutSeconds = 2;
@@ -1771,11 +1785,12 @@ export class Client {
   /**
    * Reads who a sent text mentions, with the timezone of each
    *
-   * A writer who mentions someone cannot see what time it is for them. Each `<@id>` outside code is looked up, up to `maxNames`.
-   * A bot is listed too, since it was mentioned, every entry saying `isBot`, a
-   * bot's with no timezone, which for an app says nothing. It never throws: it runs after
-   * the post, and an error there would have the writer send the message
-   * twice.
+   * A writer who mentions someone cannot see what time it is for them. Each
+   * `<@id>` outside code is looked up, up to `maxNames`. A bot is listed too,
+   * since it was mentioned, every entry saying `isBot`, a bot's with no
+   * timezone, which for an app says nothing. Slack does not mark Slackbot as
+   * a bot, so it is named by its id. It never throws: it runs after the
+   * post, and an error there would have the writer send the message twice.
    *
    * @private
    * @param {string} text - Message text that was sent
@@ -1783,14 +1798,14 @@ export class Client {
    * @returns {Promise<object>} The `mentions`, left out when nobody was
    */
   private async getMentions(text: string, signal?: AbortSignal): Promise<{ mentions?: MentionRow[] }> {
-    const prose = text.split(/(```[\s\S]*?```|`[^`\n]*`)/).filter((_, index) => index % 2 === 0).join(' ');
-    const ids = new Set([...prose.matchAll(/<@([UW][A-Z0-9]+)(?:\|[^>]*)?>/g)].map((mention) => mention[1]));
+    const prose = text.split(Client.codePattern).filter((_, index) => index % 2 === 0).join(' ');
+    const ids = new Set([...prose.matchAll(Client.mentionPattern)].map((mention) => mention[1]));
     const mentions: MentionRow[] = [];
     for (const id of [...ids].slice(0, Client.maxNames)) {
       try {
         const user = this.getUser(await this.getUserInfo(id, signal));
         const name = user.displayName || user.realName || user.name;
-        if (user.isBot || user.id === 'USLACKBOT') {
+        if (user.isBot || user.id === Client.slackbotId) {
           mentions.push({ id, isBot: true, name });
         } else {
           mentions.push({ id, isBot: false, name, ...(user.timezone ? { timezone: user.timezone } : {}) });
@@ -1844,11 +1859,13 @@ export class Client {
     if (from) {
       row.from = from;
     }
-    if (message.bot_id && message.username && message.username !== from && !(from && message.username.startsWith(`${from} `) && !/\s/.test(message.username.slice(from.length + 1)))) {
+    const suffix = from && message.username?.startsWith(`${from} `) ? message.username.slice(from.length + 1) : undefined;
+    const oneWord = suffix !== undefined && !/\s/.test(suffix);
+    if (message.bot_id && message.username && message.username !== from && !oneWord) {
       row.name = message.username;
     }
     const plain = from !== undefined && message.username === from && this.getNamed(message.username, message.bot_id) === from;
-    const shown = (from && message.username?.startsWith(`${from} `) ? Status.getByEmoji(message.username.slice(from.length + 1)) : undefined) ?? (plain ? Status.get('available') : undefined);
+    const shown = (suffix !== undefined ? Status.getByEmoji(suffix) : undefined) ?? (plain ? Status.get('available') : undefined);
     if (shown) {
       row.status = `${shown.emoji} ${shown.word}`;
     }
@@ -1868,7 +1885,7 @@ export class Client {
     const dir = join(this.getPackageRoot(), 'migrations');
     const migrations: Migration[] = [];
     for (const file of readdirSync(dir)) {
-      const match = /^(\d+)_(.+)\.sql$/.exec(file);
+      const match = Client.migrationPattern.exec(file);
       if (match?.[1] && match[2]) {
         migrations.push({ name: match[2], path: join(dir, file), version: Number(match[1]) });
       }
@@ -1892,9 +1909,9 @@ export class Client {
    * The other methods open a connection for one query and close it, as
    * `mcp-ccp` does, where a tool call makes one query. Here a tool call reads
    * and writes the state of an agent several times, and the lamp of an agent
-   * is read before every post, so one pool of one connection is kept and reused. It
-   * closes by itself after `poolIdleSeconds` with no query, so a server
-   * nobody calls holds nothing, and opens again at the next query.
+   * is read before every post, so one pool of one connection is kept and
+   * reused. It closes by itself after `poolIdleSeconds` with no query, so a
+   * server nobody calls holds nothing, and opens again at the next query.
    *
    * @private
    * @returns {Sql} Pool, made at the first call
@@ -1931,8 +1948,9 @@ export class Client {
    */
   private getPost(text: string): string {
     if (text.length > Client.maxPostChars) {
-      const over = (text.length - Client.maxPostChars).toLocaleString('en-US');
-      throw new TypeError(`This post is ${text.length.toLocaleString('en-US')} characters, ${over} over what Slack keeps in one message. Nothing was sent and nothing is lost: cut it, or send it in parts of ${Client.maxPostChars.toLocaleString('en-US')} or less`);
+      const count = (value: number): string => value.toLocaleString('en-US');
+      const over = count(text.length - Client.maxPostChars);
+      throw new TypeError(`This post is ${count(text.length)} characters, ${over} over what Slack keeps in one message. Nothing was sent and nothing is lost: cut it, or send it in parts of ${count(Client.maxPostChars)} or less`);
     }
     return text;
   }
@@ -2013,12 +2031,13 @@ export class Client {
    */
   private async getQuietEnd(userId: string, signal?: AbortSignal): Promise<number | undefined> {
     try {
-      const data = await this.request<SlackResponse & { dnd_enabled?: boolean; next_dnd_end_ts?: number; next_dnd_start_ts?: number; snooze_enabled?: boolean; snooze_endtime?: number }>('dnd.info', 'GET', { user: userId }, signal);
+      const data = await this.request<SlackQuiet>('dnd.info', 'GET', { user: userId }, signal);
       const now = Date.now() / 1000;
       if (data.snooze_enabled && (data.snooze_endtime ?? 0) > now) {
         return data.snooze_endtime;
       }
-      return data.dnd_enabled && (data.next_dnd_start_ts ?? 0) <= now && (data.next_dnd_end_ts ?? 0) > now ? data.next_dnd_end_ts : undefined;
+      const scheduled = data.dnd_enabled && (data.next_dnd_start_ts ?? 0) <= now && (data.next_dnd_end_ts ?? 0) > now;
+      return scheduled ? data.next_dnd_end_ts : undefined;
     } catch (error) {
       console.error('Do Not Disturb not read:', Failure.getReason(error));
       return undefined;
