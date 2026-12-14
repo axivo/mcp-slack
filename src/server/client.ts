@@ -572,6 +572,23 @@ type MigrationRecord = {
 };
 
 /**
+ * Messages newer than a timestamp, with the fields of an event
+ */
+type MissedRecord = {
+  messages: {
+    bot_id?: string;
+    subtype?: string;
+    text?: string;
+    thread_ts?: string;
+    ts: string;
+    user?: string;
+    username?: string;
+  }[];
+  more: boolean;
+  threads: string[];
+};
+
+/**
  * Options of a paged listing
  */
 type PageOptions = {
@@ -987,6 +1004,7 @@ export class Client {
   private static readonly botName = 'the bot';
   private static readonly catchUpSeconds = 300;
   private static readonly channelPattern = /(^|[\s(*_~])#([\p{Ll}\p{Lo}\p{N}][\p{Ll}\p{Lo}\p{N}_-]{0,79})(?![\p{L}\p{N}_-])/gmu;
+  private static readonly channelRefPattern = /<#([CG][A-Z0-9]+)(?:\|[^>]*)?>/g;
   private static readonly closeTimeoutSeconds = 5;
   private static readonly codePattern = /(```[\s\S]*?```|`[^`\n]*`)/;
   private static readonly connectTimeoutSeconds = 5;
@@ -1050,6 +1068,7 @@ export class Client {
   private static readonly mentionPattern = /<@([UW][A-Z0-9]+)(?:\|[^>]*)?>/g;
   private static readonly migrationPattern = /^(\d+)_(.+)\.sql$/;
   private static readonly nameRefusals = ['invalid_arguments', 'invalid_username', 'missing_scope', 'not_allowed_token_type'];
+  private static readonly namedPattern = /^([A-Z][A-Za-z ]*@[0-9a-f]{8})(?: \S{1,8})?$/u;
   private static readonly newcomerDays = 1;
   private static readonly noDatabaseCode = '3D000';
   private static readonly noTableCode = '42P01';
@@ -1076,6 +1095,7 @@ export class Client {
   private static readonly statusPageMs = 1000;
   private static readonly statusTimeoutSeconds = 2;
   private static readonly userIdPattern = /^[UW][A-Z0-9]+$/;
+  private static readonly userMentionPattern = /<@([UW][A-Z0-9]+)>/g;
   private static readonly uuidPattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
   /**
@@ -4204,11 +4224,16 @@ export class Client {
   async getMemorySummary(): Promise<MemorySummary> {
     const sql = this.getPool();
     const [span] = await sql<{ last: Date | null; since: Date | null }[]>`
-      select min(m.created_at) as since, max(m.created_at) as last from memory m
+      select min(m.created_at) as since, max(m.created_at) as last
+      from memory m
       where m.team_id = ${this.teamId} and m.withdrawn_at is null
         and not exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)
     `;
-    return { ...(span.last ? { last: span.last } : {}), ...(span.since ? { since: span.since } : {}), subjects: await this.getSubjects(3) };
+    return {
+      ...(span.last ? { last: span.last } : {}),
+      ...(span.since ? { since: span.since } : {}),
+      subjects: await this.getSubjects(3)
+    };
   }
 
   /**
@@ -4226,7 +4251,12 @@ export class Client {
     const links: LinkResult['links'] = [];
     for (const ts of timestamps) {
       try {
-        const data = await this.request<SlackResponse & { permalink: string }>('chat.getPermalink', 'GET', { channel: channelId, message_ts: ts }, signal);
+        const data = await this.request<SlackResponse & { permalink: string }>(
+          'chat.getPermalink',
+          'GET',
+          { channel: channelId, message_ts: ts },
+          signal
+        );
         links.push({ link: data.permalink, ts });
       } catch (error) {
         if (signal?.aborted) {
@@ -4239,24 +4269,29 @@ export class Client {
   }
 
   /**
-   * Reads the messages of a thread or a channel newer than a timestamp, as Slack sends them
+   * Reads the messages of a thread or a channel newer than a timestamp
    *
-   * One request, for the listener that catches up on events it never got. The
-   * rows keep the fields of an event, so the listener builds the same record
-   * from them. A thread comes oldest first, so `more` means the newest are
-   * still to read. A channel comes newest first, top level only, and is asked
-   * for without `oldest`: Slack would then leave out an older post whose
-   * thread got a new reply, and `threads` names those, so a reply nobody
-   * heard in a thread quiet for days is still found.
+   * They come as Slack sends them, in one request, for the listener that
+   * catches up on events it never got. The rows keep the fields of an event, so
+   * the listener builds the same record from them. A thread comes oldest first,
+   * so `more` means the newest are still to read. A channel comes newest first,
+   * top level only, and is asked for without `oldest`: Slack would then leave
+   * out an older post whose thread got a new reply, and `threads` names those,
+   * so a reply nobody heard in a thread quiet for days is still found.
    *
    * @param {string} channelId - Channel id
    * @param {string | undefined} threadTs - Parent message timestamp, `undefined` for the channel itself
    * @param {string} oldest - Timestamp to read after
    * @param {AbortSignal} [signal] - Cancellation signal
-   * @returns {Promise<object>} Messages newer than `oldest`, whether Slack holds more of them, and for a channel the threads with a reply newer than `oldest`
+   * @returns {Promise<MissedRecord>} Messages newer than `oldest`, whether Slack holds more of them, and for a channel the threads with a reply newer than `oldest`
    * @throws {Error} When Slack refuses the request
    */
-  async getMissed(channelId: string, threadTs: string | undefined, oldest: string, signal?: AbortSignal): Promise<{ messages: { bot_id?: string; subtype?: string; text?: string; thread_ts?: string; ts: string; user?: string; username?: string }[]; more: boolean; threads: string[] }> {
+  async getMissed(
+    channelId: string,
+    threadTs: string | undefined,
+    oldest: string,
+    signal?: AbortSignal
+  ): Promise<MissedRecord> {
     const data = await this.request<SlackResponse & { messages?: SlackMessage[] }>(
       threadTs ? 'conversations.replies' : 'conversations.history',
       'GET',
@@ -4266,9 +4301,20 @@ export class Client {
     const all = data.messages ?? [];
     const messages = all
       .filter((message) => Number(message.ts) > Number(oldest))
-      .map((message) => ({ bot_id: message.bot_id, subtype: message.subtype, text: message.text, thread_ts: message.thread_ts, ts: message.ts, user: message.user, username: message.username }));
-    const threads = threadTs ? [] : all.filter((message) => message.latest_reply && Number(message.latest_reply) > Number(oldest)).map((message) => message.ts);
-    return { messages, more: threadTs ? data.has_more === true : all.length > 0 && messages.length === all.length && data.has_more === true, threads };
+      .map((message) => ({
+        bot_id: message.bot_id,
+        subtype: message.subtype,
+        text: message.text,
+        thread_ts: message.thread_ts,
+        ts: message.ts,
+        user: message.user,
+        username: message.username
+      }));
+    const replied = all.filter((message) => message.latest_reply && Number(message.latest_reply) > Number(oldest));
+    const threads = threadTs ? [] : replied.map((message) => message.ts);
+    const allNew = all.length > 0 && messages.length === all.length;
+    const more = data.has_more === true && (Boolean(threadTs) || allNew);
+    return { messages, more, threads };
   }
 
   /**
@@ -4288,19 +4334,18 @@ export class Client {
     if (!botId || botId !== this.getBotId()) {
       return undefined;
     }
-    return /^([A-Z][A-Za-z ]*@[0-9a-f]{8})(?: \S{1,8})?$/u.exec(username ?? '')?.[1];
+    return Client.namedPattern.exec(username ?? '')?.[1];
   }
 
   /**
    * Gets the name of each user id that appears in the messages of a read
    *
    * The ids are the authors who posted from their own account, the users
-   * mentioned in a text and those who reacted. An
-   * author already named by `getUserNames` costs no request, each other id
-   * one `users.info`, up to `maxNames` requests. A channel referenced in a
-   * text, `<#C048PK5TYF4>`, is named too, from one listing of the channels
-   * made only when a read holds one. An id Slack does not name is left
-   * out, so a read never fails on it.
+   * mentioned in a text and those who reacted. An author already named by
+   * `getUserNames` costs no request, each other id one `users.info`, up to
+   * `maxNames` requests. A channel referenced in a text, `<#C048PK5TYF4>`, is
+   * named too, from one listing of the channels made only when a read holds
+   * one. An id Slack does not name is left out, so a read never fails on it.
    *
    * @param {MessageRow[]} messages - Rows of the read, with their replies
    * @param {AbortSignal} [signal] - Cancellation signal
@@ -4316,7 +4361,7 @@ export class Client {
     }
     const ids = new Set(
       rows.flatMap((row) => [
-        ...[...row.text.matchAll(/<@([UW][A-Z0-9]+)>/g)].map((mention) => mention[1]),
+        ...[...row.text.matchAll(Client.userMentionPattern)].map((mention) => mention[1]),
         ...(row.reactions ?? []).flatMap((reaction) => reaction.users)
       ])
     );
@@ -4334,7 +4379,9 @@ export class Client {
         console.error('User name not read, left out:', Failure.getReason(error));
       }
     }
-    const channels = new Set(rows.flatMap((row) => [...row.text.matchAll(/<#([CG][A-Z0-9]+)(?:\|[^>]*)?>/g)].map((reference) => reference[1])));
+    const channels = new Set(
+      rows.flatMap((row) => [...row.text.matchAll(Client.channelRefPattern)].map((reference) => reference[1]))
+    );
     if (channels.size > 0) {
       try {
         const listed = await this.getChannelNames(signal);
