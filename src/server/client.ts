@@ -619,6 +619,31 @@ type NewsRecord = {
 };
 
 /**
+ * One row of the observation table, as the database holds it
+ */
+type ObservationRecord = {
+  body: string;
+  label: string | null;
+  ord: number;
+  parent: string;
+};
+
+/**
+ * One row of the observation table, as the server reads it
+ */
+type ObservationRow = {
+  body: string;
+  label?: string;
+  ord: number;
+  parent: string;
+};
+
+/**
+ * Type of the rows of the observation table
+ */
+type ObservationType = 'instruction' | 'payload' | 'skill';
+
+/**
  * Options of a paged listing
  */
 type PageOptions = {
@@ -4725,12 +4750,12 @@ export class Client {
   /**
    * Reads the rows of one type the table holds, in the order of their lines
    *
-   * @param {'instruction' | 'payload' | 'skill'} [type] - Type of the rows, the procedures by default
-   * @returns {Promise<{ body: string; label?: string; ord: number; parent: string }[]>} Active rows of the type, `maxObservations` at most
+   * @param {ObservationType} [type] - Type of the rows, the procedures by default
+   * @returns {Promise<ObservationRow[]>} Active rows of the type, `maxObservations` at most
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
-  async getObservations(type: 'instruction' | 'payload' | 'skill' = 'instruction'): Promise<{ body: string; label?: string; ord: number; parent: string }[]> {
-    const rows = await this.getPool()<{ body: string; label: string | null; ord: number; parent: string }[]>`
+  async getObservations(type: ObservationType = 'instruction'): Promise<ObservationRow[]> {
+    const rows = await this.getPool()<ObservationRecord[]>`
       select body, label, ord, parent
       from observation
       where type = ${type} and is_active
@@ -4740,7 +4765,12 @@ export class Client {
     if (rows.length >= Client.maxObservations) {
       console.error(`The ${type} rows reach ${Client.maxObservations}, the ones after it are not read`);
     }
-    return rows.map((row) => ({ body: row.body, ...(row.label === null ? {} : { label: row.label }), ord: row.ord, parent: row.parent }));
+    return rows.map((row) => ({
+      body: row.body,
+      ...(row.label === null ? {} : { label: row.label }),
+      ord: row.ord,
+      parent: row.parent
+    }));
   }
 
   /**
@@ -4757,7 +4787,11 @@ export class Client {
     const sql = this.getQuickConnection();
     try {
       const rows = await sql<{ is_lock: boolean; meaning: string; name: string }[]>`
-        select name, meaning, is_lock from reaction where is_active order by name limit ${Client.maxObservations}
+        select name, meaning, is_lock
+        from reaction
+        where is_active
+        order by name
+        limit ${Client.maxObservations}
       `;
       if (rows.length >= Client.maxObservations) {
         console.error(`The reactions reach ${Client.maxObservations}, the ones after it are not read`);
@@ -4784,12 +4818,14 @@ export class Client {
    */
   async getReadBy(channelId: string, threadTs: string, ts: string, except?: string): Promise<string[]> {
     const rows = await this.getPool()<{ short: string }[]>`
-      select a.short from mark m join agent a on a.id = m.agent_id
+      select a.short
+      from mark m
+      join agent a on a.id = m.agent_id
       where m.channel_id = ${channelId} and m.thread_ts = ${threadTs} and m.ts::numeric >= ${ts}::numeric
         and a.type = 'agent' and a.short <> ${except ?? ''}
       order by a.short
     `;
-    return rows.map((row) => `Claude@${row.short}`);
+    return rows.map((row) => `${Client.agentPrefix}${row.short}`);
   }
 
   /**
