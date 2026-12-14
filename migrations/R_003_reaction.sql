@@ -1,5 +1,5 @@
 -- =============================================================================
--- R_003 - reaction - the emojis the workspace uses and what each says (repeatable)
+-- R_003 - reaction - emojis the workspace uses and what each says (repeatable)
 -- =============================================================================
 
 delete from reaction where name not in (

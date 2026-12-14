@@ -137,9 +137,9 @@ create table agent (
   updated_at        timestamptz not null default now()
 );
 
-create index idx_agent_product on agent (product);
-
 create index idx_agent_parent on agent (parent) where parent is not null;
+
+create index idx_agent_product on agent (product);
 
 create index idx_agent_seen on agent (seen_at desc);
 
@@ -150,7 +150,7 @@ create index idx_agent_short on agent (short);
 -- -----------------------------------------------------------------------------
 
 create table mark (
-  agent_id    uuid not null references agent(id) on delete cascade,
+  agent_id    uuid not null references agent (id) on delete cascade,
   channel_id  text not null check (channel_id ~ '^[A-Z0-9]+$'),
   thread_ts   text not null default '',
   ts          text not null check (ts ~ '^\d+\.\d+$'),
@@ -163,7 +163,7 @@ create table mark (
 -- -----------------------------------------------------------------------------
 
 create table follow (
-  agent_id    uuid not null references agent(id) on delete cascade,
+  agent_id    uuid not null references agent (id) on delete cascade,
   channel_id  text not null check (channel_id ~ '^[A-Z0-9]+$'),
   thread_ts   text not null default '',
   kind        thread_kind not null,
@@ -441,7 +441,7 @@ end
 $$;
 
 -- A closed ask stays closed, by what closed it, and a withdrawn memory stays
--- withdrawn
+-- withdrawn.
 create function memory_closed() returns trigger
 language plpgsql
 as $$
@@ -464,7 +464,7 @@ create trigger memory_closed before update on memory
 -- -----------------------------------------------------------------------------
 
 create table observation (
-  id          bigserial primary key,
+  id          bigint generated always as identity primary key,
   type        observation_type not null,
   parent      text not null,
   label       text,
