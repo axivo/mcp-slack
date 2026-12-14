@@ -449,6 +449,13 @@ type MemoryFilter = {
 };
 
 /**
+ * A subject alike in name to a new subject of a memory, with the new name
+ */
+type MemoryNearName = MemoryNear & {
+  to: string;
+};
+
+/**
  * The post a link points to, as a memory keeps it
  */
 type MemoryPost = MemorySource & {
@@ -1097,6 +1104,7 @@ export class Client {
   private static readonly userIdPattern = /^[UW][A-Z0-9]+$/;
   private static readonly userMentionPattern = /<@([UW][A-Z0-9]+)>/g;
   private static readonly uuidPattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+  private static readonly wordSplitPattern = /[^\p{L}\p{N}]+/u;
 
   /**
    * Creates a new Client instance
@@ -4410,19 +4418,29 @@ export class Client {
    *
    * @param {string[]} fresh - Subjects the memory made
    * @param {string[]} about - Every subject the memory is about
-   * @returns {Promise<MemoryNear[]>} Subjects with how many standing memories each holds and the new name they are near, 3 for each at most
+   * @returns {Promise<MemoryNearName[]>} Subjects with how many standing memories each holds and the new name they are near, 3 for each at most
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
-  async getNearNames(fresh: string[], about: string[]): Promise<(MemoryNear & { to: string })[]> {
+  async getNearNames(fresh: string[], about: string[]): Promise<MemoryNearName[]> {
     if (fresh.length === 0) {
       return [];
     }
     const rows = await this.getPool()<{ fresh: string; memories: string; name: string }[]>`
-      select f.fresh, n.name, (select count(*) from memory_node mn join memory m on m.id = mn.memory where mn.node = n.id and m.withdrawn_at is null and not exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)) as memories
+      select
+        f.fresh,
+        n.name,
+        (
+          select count(*) from memory_node mn join memory m on m.id = mn.memory
+          where mn.node = n.id
+            and m.withdrawn_at is null
+            and not exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)
+        ) as memories
       from unnest(${fresh}::text[]) as f(fresh)
       cross join lateral (
         select n.id, n.name from node n
-        where n.team_id = ${this.teamId} and lower(n.name) <> all(select lower(x) from unnest(${about}::text[]) as x) and node_similarity(n.name, f.fresh) >= 0.5
+        where n.team_id = ${this.teamId}
+          and lower(n.name) <> all(select lower(x) from unnest(${about}::text[]) as x)
+          and node_similarity(n.name, f.fresh) >= 0.5
         order by node_similarity(n.name, f.fresh) desc, n.name
         limit 3
       ) n
@@ -4445,18 +4463,32 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getNearNodes(words: string): Promise<MemoryNear[]> {
-    const parts = [...new Set([words, ...words.split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 2)])];
+    const pieces = words.split(Client.wordSplitPattern).filter((word) => word.length > 2);
+    const parts = [...new Set([words, ...pieces])];
     const rows = await this.getPool()<{ memories: string; name: string }[]>`
       with asked as (select unnest(${parts}::text[]) as part),
       close as (
-        select n.id, n.name,
-          bool_or(node_key(a.part) <> '' and numnode(plainto_tsquery('english', a.part)) > 0 and position(node_key(a.part) in n.key) > 0) as holds,
+        select
+          n.id,
+          n.name,
+          bool_or(
+            node_key(a.part) <> ''
+            and numnode(plainto_tsquery('english', a.part)) > 0
+            and position(node_key(a.part) in n.key) > 0
+          ) as holds,
           max(node_similarity(n.name, a.part)) as alike
         from node n cross join asked a
         where n.team_id = ${this.teamId}
         group by n.id, n.name
       )
-      select c.name, (select count(*) from memory_node mn join memory m on m.id = mn.memory where mn.node = c.id and m.withdrawn_at is null and not exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)) as memories
+      select
+        c.name,
+        (
+          select count(*) from memory_node mn join memory m on m.id = mn.memory
+          where mn.node = c.id
+            and m.withdrawn_at is null
+            and not exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)
+        ) as memories
       from close c
       where c.holds or c.alike >= 0.3
       order by c.holds desc, c.alike desc, 2 desc, c.name
@@ -4480,7 +4512,9 @@ export class Client {
    */
   async getNearestMemories(text: string): Promise<number[] | undefined> {
     const sql = this.getPool();
-    const [table] = await sql<{ found: boolean }[]>`select to_regclass('memory_embedding') is not null as found`;
+    const [table] = await sql<{ found: boolean }[]>`
+      select to_regclass('memory_embedding') is not null as found
+    `;
     if (!table.found) {
       if (this.embedUrl) {
         throw new Error('The database has no `memory_embedding` table, it needs pgvector');
@@ -4489,14 +4523,21 @@ export class Client {
     }
     const asked = await this.getEmbeddings([text]);
     if (!asked) {
-      const used = await sql`select 1 from memory_embedding e join memory m on m.id = e.memory where m.team_id = ${this.teamId} limit 1`;
+      const used = await sql`
+        select 1
+        from memory_embedding e
+        join memory m on m.id = e.memory
+        where m.team_id = ${this.teamId}
+        limit 1
+      `;
       if (used.length) {
         throw new Error('The embedding function did not answer');
       }
       return undefined;
     }
     const missing = await sql<{ body: string; id: string }[]>`
-      select m.id, m.body from memory m
+      select m.id, m.body
+      from memory m
       where m.team_id = ${this.teamId} and m.withdrawn_at is null
         and not exists (select 1 from memory_embedding e where e.memory = m.id and e.model = ${asked.model})
       order by m.id
@@ -4511,7 +4552,11 @@ export class Client {
         await sql`select set_embedding(${row.id}, ${made.model}, ${JSON.stringify(made.embeddings[index])})`;
       }
     }
-    const found = await sql<{ id: string }[]>`select memory_nearest as id from memory_nearest(${this.teamId}, ${asked.model}, ${JSON.stringify(asked.embeddings[0])}, ${Client.embedNearest})`;
+    const vector = JSON.stringify(asked.embeddings[0]);
+    const found = await sql<{ id: string }[]>`
+      select memory_nearest as id
+      from memory_nearest(${this.teamId}, ${asked.model}, ${vector}, ${Client.embedNearest})
+    `;
     return found.map((row) => Number(row.id));
   }
 
