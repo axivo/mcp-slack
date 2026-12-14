@@ -30,6 +30,7 @@ export class Failure {
    * succeeded, so a write is read back before it is sent again.
    *
    * @private
+   * @static
    * @param {boolean} writes - True for a call that changes something
    * @returns {string} The advice, with its leading space
    */
@@ -40,6 +41,7 @@ export class Failure {
   /**
    * Gets the message for an error code Slack answered with
    *
+   * @static
    * @param {string} endpoint - Slack Web API method
    * @param {string} code - Error code of Slack
    * @param {boolean} writes - True for a call that changes something
@@ -62,6 +64,7 @@ export class Failure {
    * The title is text from outside, kept to one line of `maxTitle` characters
    * with no control characters.
    *
+   * @static
    * @param {unknown} answer - Body of the current status of Slack
    * @param {(date: string) => string | undefined} time - Writes a time of that body for the reader
    * @returns {string} A sentence with its leading space, empty when the body is not a status
@@ -83,6 +86,7 @@ export class Failure {
   /**
    * Gets the message for an HTTP status that is not a success
    *
+   * @static
    * @param {string} endpoint - Slack Web API method
    * @param {number} status - HTTP status
    * @param {boolean} writes - True for a call that changes something
@@ -98,6 +102,7 @@ export class Failure {
    * A connection that was never made sent nothing. One lost on the way, or
    * that ran out of time, may have reached Slack.
    *
+   * @static
    * @param {string} endpoint - Slack Web API method
    * @param {unknown} error - What the request threw
    * @param {boolean} writes - True for a call that changes something
@@ -116,6 +121,7 @@ export class Failure {
    * The answer is not JSON, or the time ran out while it arrived. Slack took
    * the request either way.
    *
+   * @static
    * @param {string} endpoint - Slack Web API method
    * @param {boolean} writes - True for a call that changes something
    * @returns {string} Message
@@ -127,6 +133,7 @@ export class Failure {
   /**
    * Gets whether a failure is one the status page of Slack may explain
    *
+   * @static
    * @param {string} code - `unreachable`, `http`, or an error code of Slack
    * @param {number} [status] - HTTP status of an `http` failure
    * @returns {boolean} True for no answer, a server error, or a failure Slack calls its own
