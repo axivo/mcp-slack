@@ -9,7 +9,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
-- Search by meaning, optional: `recall` with `text` also finds what was said in other words, with the `gte-small` model in a Supabase Edge Function and `pgvector`. Each memory shown says in `found` how it was found, and the search falls back to words and says so when the function stops answering
+- Search by meaning, optional: `recall` with `text` also finds what was said in other words, with the `gte-small` model in a Supabase Edge Function and `pgvector`. Each memory shown says in `found` how it was found, and the search falls back to words and says so when the function stops answering. `SLACK_EMBED_URL` names another function, for another model
 - `mcp-slack embed` adds the embedding function to a Supabase folder, so a database administrator copies and edits no file
 - A miss or a weak answer of `recall` lists in `subjects` the subjects holding the most memories
 - `load` takes `name` for one procedure or template, and refuses an input it does not know
