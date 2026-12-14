@@ -14,11 +14,15 @@ describe('Skill.getFiles', () => {
   test('builds one SKILL.md for each row, with its front matter', () => {
     const files = Skill.getFiles([{ body: '# Usage\n\nText.\n\n', label: 'Refresh the usage', parent: 'usage' }]);
     assert.deepEqual(Object.keys(files), ['usage/SKILL.md']);
-    assert.equal(files['usage/SKILL.md'], '---\nname: usage\ndescription: Refresh the usage\n---\n\n# Usage\n\nText.\n');
+    assert.equal(files['usage/SKILL.md'], '---\nname: usage\ndescription: "Refresh the usage"\n---\n\n# Usage\n\nText.\n');
   });
   test('joins a description written on several lines', () => {
     const files = Skill.getFiles([{ body: 'b', label: ' first line\n   second line ', parent: 's' }]);
-    assert.match(files['s/SKILL.md'], /^description: first line second line$/m);
+    assert.match(files['s/SKILL.md'], /^description: "first line second line"$/m);
+  });
+  test('quotes a description, so a colon or a hash stays text', () => {
+    const files = Skill.getFiles([{ body: 'b', label: 'Use when: a "nudge" is refused #setup', parent: 's' }]);
+    assert.match(files['s/SKILL.md'], /^description: "Use when: a \\"nudge\\" is refused #setup"$/m);
   });
   test('skips a row with no description', () => {
     assert.deepEqual(Skill.getFiles([{ body: 'b', parent: 'none' }, { body: 'b', label: '   ', parent: 'blank' }]), {});

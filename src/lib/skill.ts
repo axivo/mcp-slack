@@ -31,8 +31,9 @@ export class Skill {
    *
    * Each row becomes one `SKILL.md` with the frontmatter a host reads, the
    * name and the description, in front of the body. A description is one
-   * line in the frontmatter, so its line breaks become spaces. A row with no
-   * description is left out, a host cannot list a skill without one.
+   * line in the frontmatter, so its line breaks become spaces, and it is
+   * written as a quoted string, so a `: ` or a ` #` in it stays text. A row
+   * with no description is left out, a host cannot list a skill without one.
    *
    * @static
    * @param {SkillRow[]} rows - Rows of type `skill`
@@ -43,7 +44,7 @@ export class Skill {
       .filter((row) => row.label?.trim())
       .map((row) => [
         `${row.parent}/SKILL.md`,
-        ['---', `name: ${row.parent}`, `description: ${row.label?.trim().replace(/\s*\n\s*/g, ' ')}`, '---', '', row.body.trimEnd(), ''].join('\n')
+        ['---', `name: ${row.parent}`, `description: ${JSON.stringify(row.label?.trim().replace(/\s*\n\s*/g, ' '))}`, '---', '', row.body.trimEnd(), ''].join('\n')
       ]);
     return Object.fromEntries(files);
   }
