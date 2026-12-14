@@ -456,6 +456,14 @@ type MemoryNearName = MemoryNear & {
 };
 
 /**
+ * The page of a subject: its replaced memories and the subjects related to it
+ */
+type MemoryNodePage = {
+  earlier: number;
+  related: MemoryNear[];
+};
+
+/**
  * The post a link points to, as a memory keeps it
  */
 type MemoryPost = MemorySource & {
@@ -593,6 +601,21 @@ type MissedRecord = {
   }[];
   more: boolean;
   threads: string[];
+};
+
+/**
+ * An event that is news for an agent, with the first unread one of its place
+ */
+type NewsRecord = {
+  author: string | null;
+  channel_id: string;
+  created_at: Date;
+  first_ts: string;
+  sender: string | null;
+  sender_name: string | null;
+  thread_ts: string | null;
+  to_names: string[];
+  ts: string;
 };
 
 /**
@@ -4563,15 +4586,14 @@ export class Client {
   /**
    * Reads the news of an agent, the events it has not read yet
    *
-   * An event is news for an agent when it names the agent or is in a thread
-   * or a channel the agent follows, was written by someone else after the
-   * row of the agent was made, and is newer than the read mark of its thread
-   * or channel. One query on the pool, since the push asks at
-   * each notification. The channels of `SLACK_CHANNEL_IDS` apply when set.
-   * With more unread than `maxEvents` the newest are kept: a backlog never
-   * hides what just arrived. Each event also says the `first` unread one of its
-   * thread or channel, counted before the limit, so a read from there skips
-   * none of those cut.
+   * An event is news for an agent when it names the agent or is in a thread or
+   * a channel the agent follows, was written by someone else after the row of
+   * the agent was made, and is newer than the read mark of its thread or
+   * channel. One query on the pool, since the push asks at each notification.
+   * The channels of `SLACK_CHANNEL_IDS` apply when set. With more unread than
+   * `maxEvents` the newest are kept: a backlog never hides what just arrived.
+   * Each event also says the `first` unread one of its thread or channel,
+   * counted before the limit, so a read from there skips none of those cut.
    *
    * @param {string} id - Session UUID of the agent
    * @param {string} own - Reader prefix of the agent, like `Claude@70fd2cb3`
@@ -4579,8 +4601,18 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getNews(id: string, own: string): Promise<EventRow[]> {
-    const rows = await this.getPool()<{ channel_id: string; created_at: Date; sender: string | null; sender_name: string | null; author: string | null; thread_ts: string | null; to_names: string[]; ts: string; first_ts: string }[]>`
-      select * from (select min(e.ts::numeric) over (partition by e.channel_id, coalesce(e.thread_ts, ''))::text as first_ts, e.channel_id, e.created_at, e.sender, e.sender_name, e.author, e.thread_ts, e.to_names, e.ts
+    const rows = await this.getPool()<NewsRecord[]>`
+      select * from (
+      select
+        min(e.ts::numeric) over (partition by e.channel_id, coalesce(e.thread_ts, ''))::text as first_ts,
+        e.channel_id,
+        e.created_at,
+        e.sender,
+        e.sender_name,
+        e.author,
+        e.thread_ts,
+        e.to_names,
+        e.ts
       from event e
       join agent a on a.id = ${id}
       where e.team_id = ${this.teamId}
@@ -4592,24 +4624,29 @@ export class Client {
           or ${Message.workspace} = any(e.to_names)
           or exists (
             select 1 from follow f
-            where f.agent_id = a.id and f.channel_id = e.channel_id and (f.thread_ts = coalesce(e.thread_ts, '') or (f.kind = 'watched' and f.thread_ts = ''))
+            where f.agent_id = a.id
+              and f.channel_id = e.channel_id
+              and (f.thread_ts = coalesce(e.thread_ts, '') or (f.kind = 'watched' and f.thread_ts = ''))
           )
         )
         and not exists (
           select 1 from mark m
-          where m.agent_id = a.id and m.channel_id = e.channel_id and m.thread_ts = coalesce(e.thread_ts, '') and m.ts::numeric >= e.ts::numeric
+          where m.agent_id = a.id
+            and m.channel_id = e.channel_id
+            and m.thread_ts = coalesce(e.thread_ts, '')
+            and m.ts::numeric >= e.ts::numeric
         )
       order by e.ts::numeric desc
       limit ${Client.maxEvents}) newest
       order by ts::numeric
     `;
     return rows.map((row) => ({
+      ...(row.author ? { author: row.author } : {}),
       channel: row.channel_id,
       created: row.created_at.toISOString(),
       first: row.first_ts,
       ...(row.sender ? { from: row.sender } : {}),
       ...(row.sender_name ? { name: row.sender_name } : {}),
-      ...(row.author ? { author: row.author } : {}),
       ...(row.thread_ts ? { threadTs: row.thread_ts } : {}),
       to: row.to_names,
       ts: row.ts
@@ -4630,8 +4667,16 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getNextDue(agent: string): Promise<string | undefined> {
-    const rows = await this.getPool()<{ due_at: Date | null }[]>`select date_trunc('minute', min(due_at) + interval '59 seconds 999 milliseconds') as due_at from calendar where agent = ${agent} and turn`;
-    return rows[0]?.due_at ? Time.toLocal(rows[0].due_at, Time.getServerZone()) ?? undefined : undefined;
+    const rows = await this.getPool()<{ due_at: Date | null }[]>`
+      select date_trunc('minute', min(due_at) + interval '59 seconds 999 milliseconds') as due_at
+      from calendar
+      where agent = ${agent} and turn
+    `;
+    const due = rows[0]?.due_at;
+    if (!due) {
+      return undefined;
+    }
+    return Time.toLocal(due, Time.getServerZone()) ?? undefined;
   }
 
   /**
@@ -4643,17 +4688,18 @@ export class Client {
    * it, the most shared first.
    *
    * @param {string} about - Subject asked for
-   * @returns {Promise<{ earlier: number; related: MemoryNear[] }>} How many replaced memories it holds, and 5 related at most with how many memories each shares
+   * @returns {Promise<MemoryNodePage>} How many replaced memories it holds, and 5 related at most with how many memories each shares
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
-  async getNodePage(about: string): Promise<{ earlier: number; related: MemoryNear[] }> {
+  async getNodePage(about: string): Promise<MemoryNodePage> {
     const sql = this.getPool();
     const [count] = await sql<{ earlier: string }[]>`
       select count(distinct m.id) as earlier
       from node n
       join memory_node mn on mn.node = n.id
       join memory m on m.id = mn.memory and m.withdrawn_at is null
-      where n.team_id = ${this.teamId} and (lower(n.name) = lower(${about}) or (n.key <> '' and n.key = node_key(${about})))
+      where n.team_id = ${this.teamId}
+        and (lower(n.name) = lower(${about}) or (n.key <> '' and n.key = node_key(${about})))
         and exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)
     `;
     const related = await sql<{ memories: string; name: string }[]>`
@@ -4664,12 +4710,16 @@ export class Client {
         and not exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)
       join memory_node theirs on theirs.memory = m.id
       join node o on o.id = theirs.node and o.key <> n.key
-      where n.team_id = ${this.teamId} and (lower(n.name) = lower(${about}) or (n.key <> '' and n.key = node_key(${about})))
+      where n.team_id = ${this.teamId}
+        and (lower(n.name) = lower(${about}) or (n.key <> '' and n.key = node_key(${about})))
       group by o.name
       order by 2 desc, o.name
       limit 5
     `;
-    return { earlier: Number(count.earlier), related: related.map((row) => ({ memories: Number(row.memories), name: row.name })) };
+    return {
+      earlier: Number(count.earlier),
+      related: related.map((row) => ({ memories: Number(row.memories), name: row.name }))
+    };
   }
 
   /**
