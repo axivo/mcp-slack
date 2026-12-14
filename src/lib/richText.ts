@@ -7,7 +7,8 @@
  */
 
 /**
- * Lists met so far in a message, the marker width and the next number of each level
+ * Lists met so far in a message, the marker width and the next number of
+ * each level
  */
 interface ListState {
   counts: number[];
@@ -132,9 +133,10 @@ export class RichText {
   /**
    * Converts Slack formatting to Markdown, outside code
    *
-   * Links become `[label](url)`, bullets become `-`, a numbered item takes one
-   * space, trailing spaces go, and each marker of `RichText.markers` becomes its
-   * Markdown one. Mentions like `<@U048H1HBZD4>` stay as they are.
+   * Links become `[label](url)`, bullets become `-`, a numbered item takes
+   * one space, trailing spaces go, and each marker of `RichText.markers`
+   * becomes its Markdown one. Mentions like `<@U048H1HBZD4>` stay as they
+   * are.
    *
    * @private
    * @static
@@ -397,8 +399,8 @@ export class RichText {
    * language of a code block, the level of a nested list, a heading and a
    * table. Only `rich_text`, `context`, `divider`, `header` and `table` are
    * read. Any other block or element gives `undefined`, and the message is
-   * read from its `text`, since a message half converted
-   * looks complete and is not.
+   * read from its `text`, since a message half converted looks complete and
+   * is not.
    *
    * @static
    * @param {SlackBlock[]} [blocks] - Blocks of the message
@@ -438,9 +440,9 @@ export class RichText {
    * puts around formatting go first. Each code span is set aside behind a
    * placeholder, given back by `getCode()`, so `getFormatting()` converts the
    * rest in one piece, bold around inline code included, and the code comes
-   * back as written. Slack escapes only `&`, `<` and `>`,
-   * so those three are decoded next, `&amp;` last so an escaped entity stays
-   * literal, then `getBlocks()` puts back the blank lines between blocks.
+   * back as written. Slack escapes only `&`, `<` and `>`, so those three are
+   * decoded next, `&amp;` last so an escaped entity stays literal, then
+   * `getBlocks()` puts back the blank lines between blocks.
    *
    * @static
    * @param {string} text - Text as stored by Slack
