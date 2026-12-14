@@ -1135,6 +1135,7 @@ export class Client {
   private static readonly fileHost = 'files.slack.com';
   private static readonly fileIdPattern = /^F[A-Z0-9]+$/;
   private static readonly fileTimeoutMs = 60000;
+  private static readonly fileTypePattern = /^[a-z0-9]+$/i;
   private static readonly footerPattern = /<@([UW][A-Z0-9]+)>/;
   private static readonly inputCodes = [
     'channel_not_found',
@@ -1188,6 +1189,7 @@ export class Client {
   private static readonly noDatabaseCode = '3D000';
   private static readonly noFunctionCode = '42883';
   private static readonly noTableCode = '42P01';
+  private static readonly pngPattern = /\.png$/i;
   private static readonly poolIdleSeconds = 60;
   private static readonly poolStatementMs = 10000;
   private static readonly rateLimitRequests = 60;
@@ -1939,7 +1941,8 @@ export class Client {
         throw new Error(`Refused to send the token to '${target.hostname}', only '${Client.fileHost}' is allowed`);
       }
       await this.checkSettings();
-      response = await fetch(target, { headers: { Authorization: `Bearer ${this.botToken}` }, redirect: 'manual', signal: combined });
+      const authorization = { Authorization: `Bearer ${this.botToken}` };
+      response = await fetch(target, { headers: authorization, redirect: 'manual', signal: combined });
       const location = response.headers.get('location');
       if (response.status < 300 || response.status >= 400 || !location) {
         break;
@@ -1984,7 +1987,13 @@ export class Client {
    * @param {AbortSignal} [signal] - Cancellation signal
    * @returns {Promise<FileResult | undefined>} The file, a `refused` row with the reason, or `undefined` when it fits a call but not what is left of this one
    */
-  private async getFileResult(fileId: string, save: boolean, budget: number, full: boolean, signal?: AbortSignal): Promise<FileResult | undefined> {
+  private async getFileResult(
+    fileId: string,
+    save: boolean,
+    budget: number,
+    full: boolean,
+    signal?: AbortSignal
+  ): Promise<FileResult | undefined> {
     const refused = (reason: string, file?: SlackFile): FileResult => ({
       delivered: 'refused',
       id: fileId,
@@ -1999,7 +2008,13 @@ export class Client {
     }
     let file: SlackFile | undefined;
     try {
-      file = (await this.request<SlackResponse & { file?: SlackFile }>('files.info', 'GET', { file: fileId }, signal)).file;
+      const data = await this.request<SlackResponse & { file?: SlackFile }>(
+        'files.info',
+        'GET',
+        { file: fileId },
+        signal
+      );
+      file = data.file;
     } catch (error) {
       if (signal?.aborted) {
         throw error;
@@ -2014,8 +2029,10 @@ export class Client {
     const size = thumb ? 0 : file.size ?? 0;
     const cap = save ? Client.maxFileBytes : Client.maxInlineBytes;
     if (size > cap) {
-      const where = save ? '' : ` for inline content, \`save\` allows up to ${Client.maxFileBytes / Client.megabyte} MB`;
-      return refused(`File is ${Math.ceil(size / Client.megabyte)} MB, over the ${cap / Client.megabyte} MB limit${where}`, file);
+      const savable = Client.maxFileBytes / Client.megabyte;
+      const where = save ? '' : ` for inline content, \`save\` allows up to ${savable} MB`;
+      const megabytes = Math.ceil(size / Client.megabyte);
+      return refused(`File is ${megabytes} MB, over the ${cap / Client.megabyte} MB limit${where}`, file);
     }
     if (!save && size > budget) {
       return undefined;
@@ -2037,7 +2054,7 @@ export class Client {
       user: file.user ?? ''
     };
     if (save) {
-      const type = file.filetype && /^[a-z0-9]+$/i.test(file.filetype) ? file.filetype.toLowerCase() : 'bin';
+      const type = file.filetype && Client.fileTypePattern.test(file.filetype) ? file.filetype.toLowerCase() : 'bin';
       await mkdir(this.filesDir, { mode: 0o700, recursive: true });
       row.path = join(this.filesDir, `${fileId}.${type}`);
       await writeFile(row.path, body, { mode: 0o600 });
@@ -2045,7 +2062,7 @@ export class Client {
       return row;
     }
     if (thumb) {
-      row.mimetype = /\.png$/i.test(new URL(thumb).pathname) ? 'image/png' : 'image/jpeg';
+      row.mimetype = Client.pngPattern.test(new URL(thumb).pathname) ? 'image/png' : 'image/jpeg';
     }
     row.delivered = Attachment.getKind(row.mimetype);
     if (row.delivered === 'image') {

@@ -240,3 +240,54 @@ test('a search opens the threads that moved and shows a broadcast reply once', a
   assert.deepEqual(result.messages.map((message) => message.ts), ['400.000100', '300.000100', '250.000100']);
   mock.restoreAll();
 });
+
+test('a file download never follows a redirect off the Slack file host with the token', async () => {
+  const asked: string[] = [];
+  mock.method(globalThis, 'fetch', async (url: string | URL) => {
+    const address = new URL(String(url));
+    asked.push(address.hostname);
+    if (address.pathname.endsWith('files.info')) {
+      const file = {
+        id: 'F1',
+        mimetype: 'text/plain',
+        name: 'a.txt',
+        size: 10,
+        url_private_download: 'https://files.slack.com/a.txt'
+      };
+      return new Response(JSON.stringify({ file, ok: true }));
+    }
+    return new Response(null, { headers: { location: 'https://evil.example/a.txt' }, status: 302 });
+  });
+  const stubs = Client.prototype as unknown as Record<'checkSettings', () => unknown>;
+  mock.method(stubs, 'checkSettings', async () => undefined);
+  const client = new Client('xoxb-test', 'T1', {} as never);
+  await assert.rejects(client.getFiles(['F1'], false, false), /Refused to send the token to 'evil.example'/);
+  assert.equal(asked.includes('evil.example'), false);
+  mock.restoreAll();
+});
+
+test('an image read inline comes as its png thumbnail when the thumbnail is a png', async () => {
+  mock.method(globalThis, 'fetch', async (url: string | URL) => {
+    const address = new URL(String(url));
+    if (address.pathname.endsWith('files.info')) {
+      const file = {
+        id: 'F2',
+        mimetype: 'image/heic',
+        name: 'photo.heic',
+        size: 5000000,
+        thumb_1024: 'https://files.slack.com/thumb_1024.png',
+        url_private_download: 'https://files.slack.com/photo.heic'
+      };
+      return new Response(JSON.stringify({ file, ok: true }));
+    }
+    return new Response(new Uint8Array([1, 2, 3]));
+  });
+  const stubs = Client.prototype as unknown as Record<'checkSettings', () => unknown>;
+  mock.method(stubs, 'checkSettings', async () => undefined);
+  const client = new Client('xoxb-test', 'T1', {} as never);
+  const { files } = await client.getFiles(['F2'], false, false);
+  assert.equal(files[0]?.mimetype, 'image/png');
+  assert.equal(files[0]?.delivered, 'image');
+  assert.equal(files[0]?.resolution, '1024px');
+  mock.restoreAll();
+});
