@@ -832,11 +832,13 @@ export class Client {
   private static readonly connectTimeoutSeconds = 5;
   private static readonly embedBatch = 1;
   private static readonly embedNearest = 1000;
+  private static readonly embedMissing = [404, 503];
   private static readonly embedQuietMs = 300000;
   private static readonly embedRetried = [500, 503, 546];
   private static readonly existsCodes = ['42P04', '23505'];
   private static readonly eventChannel = 'slack_event';
   private static readonly fileHost = 'files.slack.com';
+  private static readonly fileIdPattern = /^F[A-Z0-9]+$/;
   private static readonly fileTimeoutMs = 60000;
   private static readonly hints: Record<string, string> = {
     cant_update_message: 'Only the author of a post can edit it',
@@ -881,6 +883,7 @@ export class Client {
   private static readonly maxUserScan = 1000;
   private static readonly maxUsers = 200;
   private static readonly maxWelcomeSubject = 40;
+  private static readonly megabyte = 1024 * 1024;
   private static readonly memoryOwnerDays = 7;
   private static readonly memoryRows = 100;
   private static readonly nameRefusals = ['invalid_arguments', 'invalid_username', 'missing_scope', 'not_allowed_token_type'];
@@ -1438,7 +1441,9 @@ export class Client {
    * process: a scope is added by installing the app again, and the host
    * starts the server again to use it. A failure counts as no for that
    * post and is not kept, so the next post asks again. The request has its
-   * own timeout and no caller's signal, since several posts share it.
+   * own timeout and no caller's signal, since several posts share it. The
+   * first `await` lets `customize` hold the promise before a failure clears
+   * it, or a failed answer would be kept for good.
    *
    * @private
    * @returns {Promise<boolean>} True when the token holds `chat:write.customize`
@@ -1495,7 +1500,7 @@ export class Client {
     if (!response || Client.embedRetried.includes(response.status)) {
       response = await ask();
     }
-    if (!response || (!this.embedUrl && (response.status === 404 || response.status === 503))) {
+    if (!response || (!this.embedUrl && Client.embedMissing.includes(response.status))) {
       this.embedQuietUntil = Date.now() + Client.embedQuietMs;
       return undefined;
     }
@@ -1504,7 +1509,9 @@ export class Client {
     }
     const data = (await response.json()) as { embeddings?: unknown; model?: unknown };
     const lists = data.embeddings;
-    if (typeof data.model !== 'string' || !Array.isArray(lists) || lists.length !== input.length || !lists.every((list) => Array.isArray(list) && list.length > 0 && list.every((value) => Number.isFinite(value)))) {
+    const isNumbers = (list: unknown): boolean => Array.isArray(list) && list.length > 0 && list.every((value) => Number.isFinite(value));
+    const shaped = Array.isArray(lists) && lists.length === input.length && lists.every(isNumbers);
+    if (typeof data.model !== 'string' || !shaped) {
       throw new Error('The embedding function did not answer with a `model` and one list of numbers for each text');
     }
     return { embeddings: lists as number[][], model: data.model };
@@ -1588,7 +1595,7 @@ export class Client {
       total += value.byteLength;
       if (total > cap) {
         await reader.cancel();
-        throw new Error(`File is larger than ${cap / (1024 * 1024)} MB, download stopped`);
+        throw new Error(`File is larger than ${cap / Client.megabyte} MB, download stopped`);
       }
       chunks.push(value);
     }
@@ -1616,7 +1623,7 @@ export class Client {
       size: file?.size ?? 0,
       user: file?.user ?? ''
     });
-    if (!/^F[A-Z0-9]+$/.test(fileId)) {
+    if (!Client.fileIdPattern.test(fileId)) {
       return refused(`Invalid file id, expected an id like 'F0CL8R3M2QY'`);
     }
     let file: SlackFile | undefined;
@@ -1636,7 +1643,8 @@ export class Client {
     const size = thumb ? 0 : file.size ?? 0;
     const cap = save ? Client.maxFileBytes : Client.maxInlineBytes;
     if (size > cap) {
-      return refused(`File is ${Math.ceil(size / (1024 * 1024))} MB, over the ${cap / (1024 * 1024)} MB limit${save ? '' : ' for inline content, `save` allows up to 20 MB'}`, file);
+      const where = save ? '' : ` for inline content, \`save\` allows up to ${Client.maxFileBytes / Client.megabyte} MB`;
+      return refused(`File is ${Math.ceil(size / Client.megabyte)} MB, over the ${cap / Client.megabyte} MB limit${where}`, file);
     }
     if (!save && size > budget) {
       return undefined;
@@ -1649,7 +1657,14 @@ export class Client {
     if (thumb && body.byteLength > budget) {
       return undefined;
     }
-    const row: FileResult = { delivered: 'resource', id: fileId, mimetype: file.mimetype ?? '', name: file.name ?? '', size: body.byteLength, user: file.user ?? '' };
+    const row: FileResult = {
+      delivered: 'resource',
+      id: fileId,
+      mimetype: file.mimetype ?? '',
+      name: file.name ?? '',
+      size: body.byteLength,
+      user: file.user ?? ''
+    };
     if (save) {
       const type = file.filetype && /^[a-z0-9]+$/i.test(file.filetype) ? file.filetype.toLowerCase() : 'bin';
       await mkdir(this.filesDir, { mode: 0o700, recursive: true });
@@ -1694,7 +1709,8 @@ export class Client {
    * Asks the status page of Slack, only after a call to Slack failed
    *
    * The page is public and the request carries no token and nothing of the
-   * workspace. It has `statusPageMs` to answer, and gives nothing when it does not.
+   * workspace. It has `statusPageMs` to answer, and gives nothing when it
+   * does not.
    *
    * @private
    * @returns {Promise<string>} A sentence for the error, or empty
@@ -1702,7 +1718,8 @@ export class Client {
   private async getIncident(): Promise<string> {
     try {
       const response = await fetch(Client.statusPage, { signal: AbortSignal.timeout(Client.statusPageMs) });
-      return response.ok ? Failure.getIncident(await response.json(), (date) => Time.toLocal(new Date(date), Time.getServerZone()) ?? undefined) : '';
+      const toLocal = (date: string): string | undefined => Time.toLocal(new Date(date), Time.getServerZone()) ?? undefined;
+      return response.ok ? Failure.getIncident(await response.json(), toLocal) : '';
     } catch (error) {
       console.error('Slack status page not read:', error instanceof Error ? error.message : error);
       return '';
