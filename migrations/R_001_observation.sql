@@ -127,7 +127,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'memory', null, 11, '├── ⚙️ Say what it helps them do'),
   ('instruction', 'memory', null, 12, '├── ⚙️ Say how they use it'),
   ('instruction', 'memory', null, 13, '└── ⚙️ Wait while one answer is missing'),
-  ('instruction', 'memory', null, 14, '⚙️ Call `remember` with `kind`, `statement` and source'),
+  ('instruction', 'memory', null, 14, '⚙️ Named or alone → Call `remember` with `kind`, `statement` and source'),
   ('instruction', 'memory', null, 15, '⚙️ Put your collaborator''s words in `quote`'),
   ('instruction', 'memory', null, 16, '⁉️ Is an ask done, or a memory wrong?'),
   ('instruction', 'memory', null, 17, '├── ⚙️ Done → Call `remember` with `action` `close` and its `id`'),
