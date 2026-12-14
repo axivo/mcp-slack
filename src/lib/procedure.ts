@@ -39,6 +39,9 @@ export interface ProcedureRow {
  * @class Procedure
  */
 export class Procedure {
+  private static readonly maxBody = 1000;
+  private static readonly parentPattern = /^[a-z][a-z_]{0,39}$/;
+
   /**
    * Tells whether a row of the table can be used
    *
@@ -51,8 +54,11 @@ export class Procedure {
    * @returns {boolean} True for a row with a name, an order and a text of sane size
    */
   private static isRow(row: ProcedureRow): boolean {
-    return typeof row?.parent === 'string' && /^[a-z][a-z_]{0,39}$/.test(row.parent) && Number.isInteger(row.ord) && row.ord >= 0 && typeof row.body === 'string' && row.body.length > 0 && row.body.length <= 1000
-      && (row.label === undefined || row.label === 'code' || row.label === 'desktop');
+    const named = typeof row?.parent === 'string' && Procedure.parentPattern.test(row.parent);
+    const placed = Number.isInteger(row?.ord) && row.ord >= 0;
+    const written = typeof row?.body === 'string' && row.body.length > 0 && row.body.length <= Procedure.maxBody;
+    const labeled = row?.label === undefined || row.label === 'code' || row.label === 'desktop';
+    return named && placed && written && labeled;
   }
 
   /**
@@ -71,12 +77,14 @@ export class Procedure {
     const groups = new Map<string, ProcedureRow[]>();
     for (const row of rows.filter((entry) => Procedure.isRow(entry))) {
       const key = `${row.parent}\u0000${row.label ?? ''}`;
-      groups.set(key, [...(groups.get(key) ?? []), row]);
+      const group = groups.get(key) ?? [];
+      group.push(row);
+      groups.set(key, group);
     }
     const best = new Map<string, ProcedureRow[]>();
     for (const group of groups.values()) {
       const first = group[0];
-      if (!first || (first.label !== undefined && first.label !== host) || (name !== undefined && first.parent !== name)) {
+      if ((first.label !== undefined && first.label !== host) || (name !== undefined && first.parent !== name)) {
         continue;
       }
       if (!best.has(first.parent) || first.label !== undefined) {
@@ -86,12 +94,12 @@ export class Procedure {
     const entries: ProcedureEntry[] = [];
     for (const group of best.values()) {
       const first = group[0];
-      if (!first) {
-        continue;
-      }
-      const preamble = group.filter((row) => row.ord === 0).map((row) => row.body);
-      const steps = Object.fromEntries(group.filter((row) => row.ord > 0).sort((left, right) => left.ord - right.ord).map((row) => [String(row.ord), row.body]));
-      entries.push({ ...(first.label === 'code' || first.label === 'desktop' ? { product: first.label } : {}), name: first.parent, ...(preamble.length > 0 ? { preamble } : {}), steps });
+      const lines = group.filter((row) => row.ord === 0).map((row) => row.body);
+      const ordered = group.filter((row) => row.ord > 0).sort((left, right) => left.ord - right.ord);
+      const steps = Object.fromEntries(ordered.map((row) => [String(row.ord), row.body]));
+      const product: Pick<ProcedureEntry, 'product'> = first.label === 'code' || first.label === 'desktop' ? { product: first.label } : {};
+      const preamble: Pick<ProcedureEntry, 'preamble'> = lines.length > 0 ? { preamble: lines } : {};
+      entries.push({ ...product, name: first.parent, ...preamble, steps });
     }
     return entries.sort((left, right) => left.name.localeCompare(right.name));
   }
