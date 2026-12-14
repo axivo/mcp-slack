@@ -16,6 +16,19 @@
 import { Message } from '../lib/message.js';
 
 /**
+ * One record of the `event` table: where a message is and who it is for, no text
+ */
+type EventRecord = {
+  author?: string;
+  channel: string;
+  from?: string;
+  name?: string;
+  threadTs?: string;
+  to: string[];
+  ts: string;
+};
+
+/**
  * What the listener needs to run
  */
 type ListenerOptions = {
@@ -55,19 +68,6 @@ type SlackEvent = {
   user?: string;
   username?: string;
   files?: { id: string }[];
-};
-
-/**
- * One record of the `event` table: where a message is and who it is for, no text
- */
-type EventRecord = {
-  author?: string;
-  channel: string;
-  from?: string;
-  name?: string;
-  threadTs?: string;
-  to: string[];
-  ts: string;
 };
 
 /**
