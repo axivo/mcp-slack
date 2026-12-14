@@ -1124,6 +1124,7 @@ export class Client {
   private static readonly closeTimeoutSeconds = 5;
   private static readonly codePattern = /(```[\s\S]*?```|`[^`\n]*`)/;
   private static readonly connectTimeoutSeconds = 5;
+  private static readonly customizeScope = 'chat:write.customize';
   private static readonly embedBatch = 1;
   private static readonly embedNearest = 1000;
   private static readonly embedMissing = [404, 503];
@@ -1787,7 +1788,11 @@ export class Client {
    * @returns {Promise<number>} Version, 0 when nothing was applied
    */
   private async getCurrentVersion(sql: Sql): Promise<number> {
-    const rows = await sql<{ max: number | null }[]>`select max(version) as max from ${sql(this.config.getDatabase().schema)}.platform_migrations`;
+    const schema = this.config.getDatabase().schema;
+    const rows = await sql<{ max: number | null }[]>`
+      select max(version) as max
+      from ${sql(schema)}.platform_migrations
+    `;
     return rows[0]?.max ?? 0;
   }
 
@@ -1812,7 +1817,11 @@ export class Client {
       try {
         await Promise.resolve();
         this.checkRateLimit('auth.test');
-        const response = await fetch(`${Client.apiUrl}/auth.test`, { headers: this.headers, method: 'POST', signal: AbortSignal.timeout(Client.requestTimeoutMs) });
+        const response = await fetch(`${Client.apiUrl}/auth.test`, {
+          headers: this.headers,
+          method: 'POST',
+          signal: AbortSignal.timeout(Client.requestTimeoutMs)
+        });
         if (!response.ok) {
           await response.body?.cancel();
           throw new Error(`Slack 'auth.test' answered HTTP ${response.status}`);
@@ -1820,7 +1829,8 @@ export class Client {
         if (!((await response.json()) as SlackResponse).ok) {
           throw new Error(`Slack refused 'auth.test'`);
         }
-        return (response.headers.get('x-oauth-scopes') ?? '').split(',').some((scope) => scope.trim() === 'chat:write.customize');
+        const scopes = Message.getEntries(response.headers.get('x-oauth-scopes') ?? undefined);
+        return scopes.includes(Client.customizeScope);
       } catch (error) {
         this.customize = undefined;
         console.error('Posting without the agent name, auth.test failed:', Failure.getReason(error));
@@ -1844,9 +1854,10 @@ export class Client {
     if (!address || (!this.embedUrl && Date.now() < this.embedQuietUntil)) {
       return undefined;
     }
+    const authorization = this.embedKey ? { Authorization: `Bearer ${this.embedKey}` } : {};
     const ask = async (): Promise<Response | void> => fetch(address, {
       body: JSON.stringify({ input, schema: database.schema }),
-      headers: { 'Content-Type': 'application/json', ...(this.embedKey ? { Authorization: `Bearer ${this.embedKey}` } : {}) },
+      headers: { 'Content-Type': 'application/json', ...authorization },
       method: 'POST',
       signal: AbortSignal.timeout(Client.requestTimeoutMs)
     }).catch((error: unknown) => {
@@ -1868,7 +1879,8 @@ export class Client {
     }
     const data = (await response.json()) as { embeddings?: unknown; model?: unknown };
     const lists = data.embeddings;
-    const isNumbers = (list: unknown): boolean => Array.isArray(list) && list.length > 0 && list.every((value) => Number.isFinite(value));
+    const isNumbers = (list: unknown): boolean =>
+      Array.isArray(list) && list.length > 0 && list.every((value) => Number.isFinite(value));
     const shaped = Array.isArray(lists) && lists.length === input.length && lists.every(isNumbers);
     if (typeof data.model !== 'string' || !shaped) {
       throw new Error('The embedding function did not answer with a `model` and one list of numbers for each text');
