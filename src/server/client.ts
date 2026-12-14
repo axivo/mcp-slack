@@ -1595,21 +1595,34 @@ export class Client {
    * @param {AbortSignal} [signal] - Cancellation signal
    * @returns {Promise<MessagesResult>} Messages
    */
-  private async getChannelScan(options: HistoryOptions, rows: MessageRow[], latestTs: string, more: boolean, signal?: AbortSignal): Promise<MessagesResult> {
+  private async getChannelScan(
+    options: HistoryOptions,
+    rows: MessageRow[],
+    latestTs: string,
+    more: boolean,
+    signal?: AbortSignal
+  ): Promise<MessagesResult> {
     const since = Number(options.since);
+    const hasNewReply = (message: MessageRow): boolean =>
+      message.latestReply !== undefined && Number(message.latestReply) > since;
     const unread = new Set(rows.filter((message) => Number(message.ts) > since).map((message) => message.ts));
-    const news = rows.filter((message) => unread.has(message.ts) || (message.latestReply !== undefined && Number(message.latestReply) > since));
+    const news = rows.filter((message) => unread.has(message.ts) || hasNewReply(message));
     const oldest = Number(rows.at(-1)?.ts ?? 0);
     const ordered = [...news].sort((left, right) => Client.getActive(right) - Client.getActive(left));
     const page = await this.getUserNames(ordered.slice(Math.max(0, ordered.length - options.limit)), signal);
     const fresh: MessageRow[] = [];
     const read: MessageRow[] = [];
     for (const message of [...page].reverse()) {
-      if (message.latestReply !== undefined && Number(message.latestReply) > since) {
+      if (hasNewReply(message)) {
         let thread: MessagesResult;
         try {
           thread = await this.getThreadHistory(
-            { channelId: options.channelId, limit: Client.maxThreadNews, since: options.since, threadTs: message.ts },
+            {
+              channelId: options.channelId,
+              limit: Client.maxThreadNews,
+              since: options.since,
+              threadTs: message.ts
+            },
             signal
           );
         } catch (error) {
@@ -1634,8 +1647,7 @@ export class Client {
     }
     fresh.reverse();
     const cut = read.length < news.length;
-    const seen = read.flatMap((message) => (message.latestReply ? [message.ts, message.latestReply] : [message.ts]));
-    const reached = seen.length > 0 ? seen.reduce((newest, mark) => (Number(mark) > Number(newest) ? mark : newest)) : options.since ?? '';
+    const reached = Client.getNewestMark(read, options.since ?? '');
     return {
       channel: options.channelId,
       count: fresh.length,
@@ -1660,14 +1672,23 @@ export class Client {
    * @param {AbortSignal} [signal] - Cancellation signal
    * @returns {Promise<MessagesResult>} Messages
    */
-  private async getChannelSearch(options: HistoryOptions, rows: MessageRow[], latestTs: string, more: boolean, signal?: AbortSignal): Promise<MessagesResult> {
+  private async getChannelSearch(
+    options: HistoryOptions,
+    rows: MessageRow[],
+    latestTs: string,
+    more: boolean,
+    signal?: AbortSignal
+  ): Promise<MessagesResult> {
     const match = options.text ? Search.getMatch(options.text) : () => 0;
     const sender = this.getSender(options.from);
     const since = Number(options.since ?? 0);
     const parents = rows.filter((message) => (message.replyCount ?? 0) > 0 && Client.getActive(message) > since);
     const threads = options.threads ?? Client.maxSearchThreads;
-    const recent = (): MessageRow[] => [...parents].sort((left, right) => Client.getActive(right) - Client.getActive(left));
-    const moved = options.cursor ? [] : recent().slice(0, Math.floor(threads / 2));
+    const moved = options.cursor
+      ? []
+      : [...parents]
+          .sort((left, right) => Client.getActive(right) - Client.getActive(left))
+          .slice(0, Math.floor(threads / 2));
     const walked = parents.filter((parent) => !moved.includes(parent)).slice(0, threads - moved.length);
     const opened = [...moved, ...walked];
     const replies: MessageRow[] = [];
@@ -1676,7 +1697,15 @@ export class Client {
     for (const parent of opened) {
       try {
         const thread = await this.getThreadHistory(
-          { channelId: options.channelId, from: options.from, full: true, limit: Client.maxHistory, since: options.since, text: options.text, threadTs: parent.ts },
+          {
+            channelId: options.channelId,
+            from: options.from,
+            full: true,
+            limit: Client.maxHistory,
+            since: options.since,
+            text: options.text,
+            threadTs: parent.ts
+          },
           signal
         );
         replies.push(...thread.messages.filter((reply) => reply.ts !== parent.ts));
@@ -1694,20 +1723,23 @@ export class Client {
     if (limited) {
       cut = last?.ts ?? options.cursor ?? top;
     } else if (parents.length > opened.length) {
-      cut = walked[walked.length - 1].ts;
+      cut = walked.at(-1)?.ts ?? '';
     }
     const floor = cut ? Number(cut) : 0;
     const posted = new Set(rows.map((message) => message.ts));
     const found = rows.filter((message) => {
-      const shown = message.threadTs !== undefined && message.threadTs !== message.ts && posted.has(message.threadTs);
-      return !shown && Number(message.ts) > since && Number(message.ts) >= floor && sender(message) && match(message.text) >= 0;
+      const reply = message.threadTs !== undefined && message.threadTs !== message.ts;
+      const inThread = reply && posted.has(message.threadTs as string);
+      const afterMark = Number(message.ts) > since && Number(message.ts) >= floor;
+      const matches = sender(message) && match(message.text) >= 0;
+      return !inThread && afterMark && matches;
     });
     found.push(...replies);
     const unique = [...new Map(found.map((message) => [message.ts, message])).values()];
     unique.sort((left, right) => Number(right.ts) - Number(left.ts));
     const kept = unique.slice(0, options.limit);
     const matched = await this.getUserNames(kept, signal);
-    const oldest = unique.length > kept.length ? kept[kept.length - 1]?.ts ?? '' : '';
+    const oldest = unique.length > kept.length ? kept.at(-1)?.ts ?? '' : '';
     const rest = more ? rows.at(-1)?.ts ?? '' : '';
     const nextCursor = oldest && (!cut || Number(oldest) > Number(cut)) ? oldest : cut || rest;
     return {
@@ -2241,6 +2273,23 @@ export class Client {
       }
     }
     return migrations.sort((left, right) => left.version - right.version);
+  }
+
+  /**
+   * Gives the newest timestamp a page of messages reached, replies included
+   *
+   * @private
+   * @static
+   * @param {MessageRow[]} rows - Messages read
+   * @param {string} fallback - Timestamp to give when there is no message
+   * @returns {string} The newest `ts` or latest reply of the rows, or the fallback
+   */
+  private static getNewestMark(rows: MessageRow[], fallback: string): string {
+    const marks = rows.flatMap((message) => (message.latestReply ? [message.ts, message.latestReply] : [message.ts]));
+    if (marks.length === 0) {
+      return fallback;
+    }
+    return marks.reduce((newest, mark) => (Time.isNewer(mark, newest) ? mark : newest));
   }
 
   /**
@@ -3714,9 +3763,7 @@ export class Client {
     );
     const more = data.has_more ?? false;
     const rows = (data.messages ?? []).map((message) => this.getMessage(message));
-    const marks = rows.flatMap((message) => (message.latestReply ? [message.ts, message.latestReply] : [message.ts]));
-    const newer = (newest: string, mark: string): string => (Number(mark) > Number(newest) ? mark : newest);
-    const latestTs = marks.length > 0 ? marks.reduce(newer) : options.since ?? '';
+    const latestTs = Client.getNewestMark(rows, options.since ?? '');
     if (search) {
       return this.getChannelSearch(options, rows, latestTs, more, signal);
     }

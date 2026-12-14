@@ -150,3 +150,51 @@ test('codes that mean the same to the agent share one hint', async () => {
   });
   mock.restoreAll();
 });
+
+test('a scan after a mark keeps the new messages and the parents with a new reply', async () => {
+  const thread = { thread_ts: '100.000100', type: 'message' };
+  const parent = {
+    ...thread,
+    latest_reply: '250.000100',
+    reply_count: 1,
+    text: 'old parent\nsecond line',
+    ts: '100.000100',
+    user: 'U1'
+  };
+  const quiet = {
+    latest_reply: '180.000100',
+    reply_count: 1,
+    text: 'quiet',
+    thread_ts: '150.000100',
+    ts: '150.000100',
+    type: 'message'
+  };
+  mock.method(globalThis, 'fetch', async (url: string | URL) => {
+    if (new URL(String(url)).pathname.endsWith('conversations.replies')) {
+      const reply = { ...thread, text: 'new reply', ts: '250.000100', user: 'U2' };
+      return new Response(JSON.stringify({ has_more: false, messages: [parent, reply], ok: true }));
+    }
+    const messages = [
+      { text: 'new message', ts: '300.000100', type: 'message', user: 'U1' },
+      { ...quiet, user: 'U1' },
+      parent,
+      { text: 'old message', ts: '50.000100', type: 'message', user: 'U1' }
+    ];
+    return new Response(JSON.stringify({ has_more: false, messages, ok: true }));
+  });
+  type Stubbed = 'checkSettings' | 'getUserNames' | 'setNames';
+  const stubs = Client.prototype as unknown as Record<Stubbed, (...args: unknown[]) => unknown>;
+  mock.method(stubs, 'checkSettings', async () => undefined);
+  mock.method(stubs, 'getUserNames', async (rows: unknown) => rows);
+  mock.method(stubs, 'setNames', async () => undefined);
+  const client = new Client('xoxb-test', 'T1', {} as never);
+  const result = await client.getChannelHistory({ channelId: 'C1', limit: 10, since: '200.000100' } as never);
+  const shown = result.messages.map((message) => message.ts);
+  assert.deepEqual([...shown].sort(), ['100.000100', '300.000100']);
+  const kept = result.messages.find((message) => message.ts === '100.000100');
+  assert.equal(kept?.text, 'old parent', 'an old parent shows only its first line');
+  assert.deepEqual(kept?.replies?.map((reply) => reply.ts), ['250.000100']);
+  assert.equal(result.latestTs, '300.000100');
+  assert.equal(result.hasMore, false);
+  mock.restoreAll();
+});
