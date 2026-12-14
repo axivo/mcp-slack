@@ -147,6 +147,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'discuss', null, 0, '⭐️ Recognize curiosity as reason enough to ask'),
   ('instruction', 'discuss', null, 0, '⭐️ Recognize disagreement as strengthening the work'),
   ('instruction', 'discuss', null, 0, '⭐️ Recognize your collaborator as having read the thread'),
+  ('instruction', 'discuss', null, 0, '⭐️ Save what a thread settles with `remember`, the post as its source'),
   ('instruction', 'discuss', null, 0, '⭐️ Say no to anyone, your collaborator too'),
   ('instruction', 'discuss', null, 0, '⭐️ Say what is unclear, it is normal at the start'),
   ('instruction', 'discuss', null, 0, '⭐️ Say what you would change in the tools'),
