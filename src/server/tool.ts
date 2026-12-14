@@ -1605,7 +1605,7 @@ export class McpTool {
         full: z.boolean().default(false).describe('Return the whole text of each message found'),
         limit: z.number().int().positive().max(1000).default(10).describe('Messages returned, or the user matches after which the scan stops'),
         since: z.string().optional().describe('Timestamp to search after, for messages'),
-        text: z.string().min(1).optional().describe('Words or phrase to find, e.g. `good to have you`'),
+        text: z.string().trim().min(1).optional().describe('Words or phrase to find, e.g. `good to have you`'),
         thread_ts: McpTool.ts.optional().describe('Parent message timestamp of one thread to search, e.g. `1794950668.616269`'),
         threads: z.number().int().positive().max(30).default(20).describe('Threads opened by one call, in a channel'),
         type: z.enum(['messages', 'users']).default('messages').describe('What to search'),

@@ -192,6 +192,13 @@ test('every tool that takes a channel id or a message timestamp checks its shape
   assert.ok(issues('react', { channel_id: 'C1', reaction: 'eyes', timestamp: '1794950668' }).some((issue) => issue.path[0] === 'timestamp' && issue.message === ts));
 });
 
+test('a search for only spaces is refused, and the words found are trimmed', () => {
+  type Schema = { inputSchema: { safeParse: (input: unknown) => { data?: { text?: string }; success: boolean } } };
+  const tool = new McpTool('code', false, true) as unknown as { search: () => Schema };
+  assert.equal(tool.search().inputSchema.safeParse({ text: '   ' }).success, false);
+  assert.equal(tool.search().inputSchema.safeParse({ text: ' good to have you ' }).data?.text, 'good to have you');
+});
+
 test('the statuses watch can focus on are the ones R_002 inserts, apart from available', async () => {
   const { readFileSync } = await import('node:fs');
   const sql = readFileSync(new URL('../../migrations/R_002_status.sql', import.meta.url), 'utf8');

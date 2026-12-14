@@ -20,6 +20,22 @@ export class Search {
   private static readonly maxSnippetChars = 120;
 
   /**
+   * Folds a text for matching
+   *
+   * Accents are taken off and the case is lowered. The final sigma `ς` is
+   * the form a whole word gets when it is lowered, and one letter alone gets
+   * `σ`, so both become `σ`.
+   *
+   * @private
+   * @static
+   * @param {string} value - Text to fold
+   * @returns {string} Folded text
+   */
+  private static getFolded(value: string): string {
+    return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/ς/g, 'σ');
+  }
+
+  /**
    * Builds the test for messages that contain a text
    *
    * The text is matched as whole words, so `back` does not find `background`,
@@ -32,15 +48,15 @@ export class Search {
    * @returns {Function} Test that gives where a text contains it, counted in the text as it is written, or -1
    */
   static getMatch(text: string): (candidate: string) => number {
-    const fold = (value: string): string => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/ς/g, 'σ');
-    const needle = fold(text).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+    const escaped = Search.getFolded(text).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const needle = escaped.replace(/\s+/g, '\\s+');
     const pattern = new RegExp(`(?<![\\p{L}\\p{N}])${needle}(?![\\p{L}\\p{N}])`, 'u');
     return (candidate) => {
       let folded = '';
-      const places: number[] = [];
       let place = 0;
+      const places: number[] = [];
       for (const character of candidate) {
-        for (const unit of fold(character).split('')) {
+        for (const unit of Search.getFolded(character).split('')) {
           folded += unit;
           places.push(place);
         }
@@ -78,8 +94,8 @@ export class Search {
    * Cuts a message found by a search to the text around the match
    *
    * A hit is there to be located, and a thread that quotes the searched words
-   * returns long posts. The row keeps `maxSnippetChars` on each side of the
-   * match, with `...` where text was left out.
+   * returns long posts. The row keeps `maxSnippetChars` on each side of
+   * where the match starts, with `...` where text was left out.
    *
    * @static
    * @template T
@@ -88,11 +104,16 @@ export class Search {
    * @returns {T} The message with its text cut around the match
    */
   static getSnippet<T extends { text: string }>(message: T, index: number): T {
-    const start = Math.max(0, index - Search.maxSnippetChars);
-    const end = Math.min(message.text.length, index + Search.maxSnippetChars);
-    if (index < 0 || (start === 0 && end === message.text.length)) {
+    if (index < 0) {
       return message;
     }
-    return { ...message, text: `${start > 0 ? '...' : ''}${message.text.slice(start, end)}${end < message.text.length ? '...' : ''}` };
+    const start = Math.max(0, index - Search.maxSnippetChars);
+    const end = Math.min(message.text.length, index + Search.maxSnippetChars);
+    if (start === 0 && end === message.text.length) {
+      return message;
+    }
+    const before = start > 0 ? '...' : '';
+    const after = end < message.text.length ? '...' : '';
+    return { ...message, text: `${before}${message.text.slice(start, end)}${after}` };
   }
 }
