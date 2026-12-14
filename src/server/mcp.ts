@@ -1640,10 +1640,10 @@ export class Mcp {
         void inbox.setRead(entry.channel_id, entry.latestTs, entry.thread_ts, agent);
       }
     }
-    const alarms = this.push ? [] : await inbox.getAlarms(agent, args.peek);
+    const chimes = this.push ? [] : await inbox.getChimes(agent, args.peek);
     const nextDueAt = this.push ? undefined : await inbox.getNextDue(agent);
     const whispers = this.push ? [] : await inbox.getWhispers(agent, args.peek);
-    return this.structured({ ...(alarms.length > 0 ? { alarms } : {}), ...(nextDueAt ? { nextDueAt } : {}), notifications, now: this.getNow(), ...(whispers.length > 0 ? { whispers } : {}) });
+    return this.structured({ ...(chimes.length > 0 ? { chimes } : {}), ...(nextDueAt ? { nextDueAt } : {}), notifications, now: this.getNow(), ...(whispers.length > 0 ? { whispers } : {}) });
   }
 
   /**

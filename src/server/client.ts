@@ -76,9 +76,9 @@ type TemplateRow = {
 };
 
 /**
- * An alarm waiting for an agent, an event that rang, and how long ago it was due
+ * A chime waiting for an agent, an event that rang, and how long ago it was due
  */
-type AlarmRow = {
+type ChimeRow = {
   id: string;
   late: number;
   note: string;
@@ -2599,23 +2599,23 @@ export class Client {
   }
 
   /**
-   * Claims the alarms waiting for an agent, the oldest first
+   * Claims the chimes waiting for an agent, the oldest first
    *
-   * An alarm is an event that rang. One statement marks each row delivered
+   * A chime is an event that rang. One statement marks each row delivered
    * and returns it, as `claimWhispers()` does, so two servers of one session
-   * get it once between them, and `releaseAlarms()` gives it back.
+   * get it once between them, and `releaseChimes()` gives it back.
    *
    * @param {string} id - Session UUID of the agent
-   * @param {number} limit - Alarms to claim at most
-   * @returns {Promise<AlarmRow[]>} Alarms claimed, each with how long ago it was due by the clock of the database
+   * @param {number} limit - Chimes to claim at most
+   * @returns {Promise<ChimeRow[]>} Chimes claimed, each with how long ago it was due by the clock of the database
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
-  async claimAlarms(id: string, limit: number): Promise<AlarmRow[]> {
+  async claimChimes(id: string, limit: number): Promise<ChimeRow[]> {
     const rows = await this.getPool()<{ id: string; late_ms: number; note: string; rings: number }[]>`
       with claimed as (
-        update alarm set delivered_at = now()
+        update chime set delivered_at = now()
         where id in (
-          select id from alarm where agent = ${id} and delivered_at is null order by due_at limit ${limit} for update skip locked
+          select id from chime where agent = ${id} and delivered_at is null order by due_at limit ${limit} for update skip locked
         )
         returning id, note, rings, due_at, round(extract(epoch from (now() - due_at)) * 1000)::int as late_ms
       )
@@ -4725,21 +4725,21 @@ export class Client {
   }
 
   /**
-   * Looks at the alarms waiting for an agent, without taking any
+   * Looks at the chimes waiting for an agent, without taking any
    *
-   * Nothing is marked delivered, so the alarms are still there for
-   * `claimAlarms()`. It gives how long ago each was due, never its note,
+   * Nothing is marked delivered, so the chimes are still there for
+   * `claimChimes()`. It gives how long ago each was due, never its note,
    * since a look is not a read.
    *
    * @param {string} id - Session UUID of the agent
-   * @param {number} limit - Alarms to look at, at most
+   * @param {number} limit - Chimes to look at, at most
    * @returns {Promise<{ late: number }[]>} How long ago each was due by the clock of the database, soonest first
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
-  async peekAlarms(id: string, limit: number): Promise<{ late: number }[]> {
+  async peekChimes(id: string, limit: number): Promise<{ late: number }[]> {
     const rows = await this.getPool()<{ late_ms: number }[]>`
       select round(extract(epoch from (now() - due_at)) * 1000)::int as late_ms
-      from alarm
+      from chime
       where agent = ${id} and delivered_at is null
       order by due_at
       limit ${limit}
@@ -4827,21 +4827,21 @@ export class Client {
   }
 
   /**
-   * Gives claimed alarms back, so the next look delivers them
+   * Gives claimed chimes back, so the next look delivers them
    *
    * For a write to the socket that failed before it connected: nothing
-   * reached the session, so the alarm is still owed.
+   * reached the session, so the chime is still owed.
    *
-   * @param {string[]} ids - Ids of the alarms
+   * @param {string[]} ids - Ids of the chimes
    * @returns {Promise<void>}
    * @throws {Error} When the database cannot be reached
    */
-  async releaseAlarms(ids: string[]): Promise<void> {
+  async releaseChimes(ids: string[]): Promise<void> {
     if (ids.length === 0) {
       return;
     }
     const sql = this.getPool();
-    await sql`update alarm set delivered_at = null where id in ${sql(ids)}`;
+    await sql`update chime set delivered_at = null where id in ${sql(ids)}`;
   }
 
   /**

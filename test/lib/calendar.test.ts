@@ -67,19 +67,19 @@ test('the note is cleaned like a whisper, its frame made harmless', () => {
   assert.equal(event.note.includes('</cross-session-message>'), false);
 });
 
-test('an alarm that is on time says the note is the own words of the agent, and shows it', () => {
+test('a chime that is on time says the note is the own words of the agent, and shows it', () => {
   assert.equal(Calendar.getBody('check the cluster', 5000), 'Your own note.\n\ncheck the cluster');
 });
 
-test('an alarm that is late says how late in the same line, as a whisper does', () => {
+test('a chime that is late says how late in the same line, as a whisper does', () => {
   assert.equal(Calendar.getBody('check the cluster', 3 * 3600000), 'Your own note, due 3 hours ago.\n\ncheck the cluster');
 });
 
-test('an alarm that rang many times before it was read says so once, with the note once', () => {
+test('a chime that rang many times before it was read says so once, with the note once', () => {
   assert.equal(Calendar.getBody('check the cluster', 9 * 60000, 10), 'Your own note, due 9 minutes ago, rang 10 times.\n\ncheck the cluster');
 });
 
-test('an alarm that rang once does not count', () => {
+test('a chime that rang once does not count', () => {
   assert.equal(Calendar.getBody('check the cluster', 5000, 1), 'Your own note.\n\ncheck the cluster');
 });
 

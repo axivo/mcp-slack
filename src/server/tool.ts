@@ -326,7 +326,7 @@ export class McpTool {
           'Pass `at` with its offset, the calendar takes no cron',
           'Pass `every` with `unit` to repeat',
           'Pass `id` with `remove`, `get_calendar` shows yours with `mine`',
-          ...(this.push ? [] : ['Pass `turn` to let an event bring your next turn earlier', 'Set your next turn no later than `nextDueAt`', 'Read an alarm with `get_notifications`'])
+          ...(this.push ? [] : ['Pass `turn` to let an event bring your next turn earlier', 'Set your next turn no later than `nextDueAt`', 'Read a chime with `get_notifications`'])
         ].sort()
       }
     };
@@ -891,7 +891,7 @@ export class McpTool {
       description: 'Get what is new in the threads you follow, without a request to Slack',
       inputSchema: this.host === 'desktop' ? input : input.omit({ peek: true }) as unknown as typeof input,
       outputSchema: z.object({
-        alarms: z.array(z.object({
+        chimes: z.array(z.object({
           late: z.string().optional().describe('How long ago it was due, in plain words, in a `peek`'),
           text: z.string().optional().describe('The note of the event, with a line on how late it is when it waited, in a read')
         })).optional().describe('Events of your calendar that rang, present when there are any'),
@@ -921,10 +921,10 @@ export class McpTool {
       },
       _meta: {
         usage: [
-          ...this.getFor('desktop', 'Keep the `since` of an entry, it is returned once', 'Pass `peek` first at each turn, it takes no alarm or whisper', 'Call without `peek` to mark the news read'),
+          ...this.getFor('desktop', 'Keep the `since` of an entry, it is returned once', 'Pass `peek` first at each turn, it takes no chime or whisper', 'Call without `peek` to mark the news read'),
           'Load `notify` before first use',
           'Read a thread once, an unread one is not caught up',
-          ...(this.push ? [] : ['Read an alarm or a whisper now, it comes once', 'Set your next turn no later than `nextDueAt`']),
+          ...(this.push ? [] : ['Read a chime or a whisper now, it comes once', 'Set your next turn no later than `nextDueAt`']),
           ...this.getFor('code', 'Read the thread of an entry to clear it'),
           'Read what an entry names with its history tool and `since`'
         ].sort()

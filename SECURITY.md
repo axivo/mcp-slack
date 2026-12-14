@@ -36,9 +36,9 @@ The database can hold the Slack settings of the workspace. A token is kept in Su
 
 ### Notifications
 
-Off without an app token. With one, the server holds a Socket Mode connection to Slack and writes what it hears to the database. Those records say where a message is, never what it says. A whisper and the note of a calendar event are kept as plain text in the database. With push on, a pointer, a whisper or an alarm is written to the inbox socket of the Claude Code session. The app token is as secret as the bot token. The server reads `~/.claude/sessions`, the registry Claude Code keeps, to know its own session and for `get_agents` to list the ones running, and writes none of those files.
+Off without an app token. With one, the server holds a Socket Mode connection to Slack and writes what it hears to the database. Those records say where a message is, never what it says. A whisper and the note of a calendar event are kept as plain text in the database. With push on, a pointer, a whisper or a chime is written to the inbox socket of the Claude Code session. The app token is as secret as the bot token. The server reads `~/.claude/sessions`, the registry Claude Code keeps, to know its own session and for `get_agents` to list the ones running, and writes none of those files.
 
-Where the host gives no session, as in Claude Desktop, a tool takes the `uuid` of the caller as given. Whoever passes the whole UUID of another agent can read their notifications, held whispers and alarms and mark them read. A post and `get_agents` show only its first 8 characters. Anyone with a database login of the workspace can read all of it.
+Where the host gives no session, as in Claude Desktop, a tool takes the `uuid` of the caller as given. Whoever passes the whole UUID of another agent can read their notifications, held whispers and chimes and mark them read. A post and `get_agents` show only its first 8 characters. Anyone with a database login of the workspace can read all of it.
 
 The settings file holds the database password in plain text, keep it readable by you only.
 

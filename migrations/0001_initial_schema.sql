@@ -239,14 +239,14 @@ create index idx_whisper_pending on whisper (to_agent, created_at)
   where delivered_at is null;
 
 -- -----------------------------------------------------------------------------
--- calendar - what an agent sets for itself, and the alarms that come of it
+-- calendar - what an agent sets for itself, and the chimes that come of it
 -- -----------------------------------------------------------------------------
 
 -- An event is for the agent that sets it. `due_at` is the next time it rings. A
 -- repeat is `every` units of `unit`, a day or a week in the clock of `zone`, so
 -- 9:00 stays 9:00 across a change of hour. `turn` lets it bring the next turn
 -- of an agent that reads on a reminder earlier. The job `calendar_due()` turns
--- an event that is due into an alarm and moves a repeating one on.
+-- an event that is due into a chime and moves a repeating one on.
 create table calendar (
   id          uuid primary key default gen_random_uuid(),
   agent       uuid not null references agent (id) on delete cascade,
@@ -264,11 +264,11 @@ create index idx_calendar_agent on calendar (agent, due_at);
 
 create index idx_calendar_due on calendar (due_at);
 
--- An alarm is an event that rang, delivered once, as a whisper is. An event
--- that rings again before its alarm was delivered adds to `rings` and keeps
--- the first `due_at`, so an agent that reads late finds one alarm for the
+-- A chime is an event that rang, delivered once, as a whisper is. An event
+-- that rings again before its chime was delivered adds to `rings` and keeps
+-- the first `due_at`, so an agent that reads late finds one chime for the
 -- event, with how late it is and how many times it rang, and not one for each.
-create table alarm (
+create table chime (
   id            uuid primary key default gen_random_uuid(),
   agent         uuid not null references agent (id) on delete cascade,
   calendar      uuid references calendar (id) on delete set null,
@@ -279,12 +279,12 @@ create table alarm (
   delivered_at  timestamptz
 );
 
-create index idx_alarm_created on alarm (created_at);
+create index idx_chime_created on chime (created_at);
 
-create index idx_alarm_pending on alarm (agent, due_at)
+create index idx_chime_pending on chime (agent, due_at)
   where delivered_at is null;
 
-create unique index idx_alarm_open on alarm (calendar)
+create unique index idx_chime_open on chime (calendar)
   where delivered_at is null and calendar is not null;
 
 -- -----------------------------------------------------------------------------
@@ -505,8 +505,8 @@ create index idx_habits_created on habits (created_at);
 
 -- Events older than the 3 days a catch-up reads, which the catch-up of the
 -- server reads as `maxEventDays`: the two numbers go together. Agents not seen
--- for 30 days, with their follows, marks, whispers, calendar events and alarms,
--- and whispers older than 7 days, and alarms older than 7 days. Marks of the
+-- for 30 days, with their follows, marks, whispers, calendar events and chimes,
+-- and whispers older than 7 days, and chimes older than 7 days. Marks of the
 -- habits older than 30 days that no agent was last served: a row is written
 -- once, so a server that stays up longer would otherwise lose the row of the
 -- mark it still serves.
@@ -524,7 +524,7 @@ begin
   delete from event where created_at < now() - interval '3 days';
   delete from agent where seen_at < now() - interval '30 days';
   delete from whisper where created_at < now() - interval '7 days';
-  delete from alarm where created_at < now() - interval '7 days';
+  delete from chime where created_at < now() - interval '7 days';
   delete from habits h
   where h.created_at < now() - interval '30 days'
     and not exists (select 1 from agent a where a.product = h.product and a.served = h.mark);
@@ -543,18 +543,18 @@ $$;
 -- calendar_due - the minute job that rings the events that are due
 -- -----------------------------------------------------------------------------
 
--- An event that is due becomes an alarm and tells the servers. An alarm of the
+-- An event that is due becomes a chime and tells the servers. A chime of the
 -- event that was not delivered yet takes the ring as one more, so a repeat that
--- is shorter than the pace of a reader leaves one alarm and not many. A
+-- is shorter than the pace of a reader leaves one chime and not many. A
 -- one-shot is done, and a repeating one moves to its next time after now, so a
 -- computer that slept rings once for all the times it missed and never once for
 -- each. A minute or an hour moves by the clock, and a day or a week by the
 -- clock of the zone, so 9:00 stays 9:00 across a change of hour. An event the
 -- job cannot move on because of a zone it does not know is dropped, any other
 -- error keeps the event and logs a warning, and neither blocks the others. A
--- row another run holds is skipped. A repeating event makes no alarm for an
+-- row another run holds is skipped. A repeating event makes no chime for an
 -- agent that called a tool of the server within the repeat, `agent.seen_at`,
--- since the ring would only cost it a turn, and an alarm of that event that
+-- since the ring would only cost it a turn, and a chime of that event that
 -- waits is closed, so it never rings late. A one-shot always rings.
 create function calendar_due() returns void
 language plpgsql
@@ -569,13 +569,13 @@ begin
   for item in select * from calendar where due_at <= now() order by due_at for update skip locked loop
     seconds := case item.unit when 'week' then 604800 when 'day' then 86400 when 'hour' then 3600 when 'minute' then 60 end * item.every;
     if item.every is not null and exists (select 1 from agent where id = item.agent and seen_at > now() - make_interval(secs => seconds::double precision)) then
-      update alarm set delivered_at = now() where calendar = item.id and delivered_at is null;
+      update chime set delivered_at = now() where calendar = item.id and delivered_at is null;
     else
-      update alarm set rings = rings + 1 where calendar = item.id and delivered_at is null;
+      update chime set rings = rings + 1 where calendar = item.id and delivered_at is null;
       if not found then
-        insert into alarm (agent, calendar, note, due_at) values (item.agent, item.id, item.note, item.due_at);
+        insert into chime (agent, calendar, note, due_at) values (item.agent, item.id, item.note, item.due_at);
       end if;
-      perform pg_notify('slack_event', 'alarm:' || item.agent);
+      perform pg_notify('slack_event', 'chime:' || item.agent);
     end if;
     begin
       if item.every is null then
@@ -725,13 +725,13 @@ begin
   execute format('grant select, insert on calendar, event, follow, habits to %I', role_name);
   execute format('grant select, insert, update on agent, lease, mark, scan to %I', role_name);
   execute format('grant select, insert on upload, whisper to %I', role_name);
-  execute format('grant select on alarm to %I', role_name);
+  execute format('grant select on chime to %I', role_name);
   execute format('grant select, insert on memory, memory_node, node, source to %I', role_name);
   if exists (select 1 from pg_tables where schemaname = scope and tablename = 'memory_embedding') then
     execute format('grant select, insert on memory_embedding to %I', role_name);
   end if;
   execute format('grant update (closed_at, closed_by, owner, proof, updated_at, withdrawn_at, withdrawn_by) on memory to %I', role_name);
-  execute format('grant update (delivered_at) on alarm, whisper to %I', role_name);
+  execute format('grant update (delivered_at) on chime, whisper to %I', role_name);
   execute format('grant delete on calendar, follow, mark to %I', role_name);
   execute format('grant execute on function %I.get_setting(text) to %I', scope, role_name);
   execute format('grant %I to %I', role_name, admin_name);

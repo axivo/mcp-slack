@@ -1,5 +1,5 @@
 /**
- * Tests of the inbox: held whispers and alarms, the push line and the read marks
+ * Tests of the inbox: held whispers and chimes, the push line and the read marks
  *
  * @module test/inbox
  * @author AXIVO
@@ -100,75 +100,75 @@ test('an agent the server has no row for has no whispers and nothing is taken', 
   assert.equal(calls.claim + calls.peek, 0);
 });
 
-type Alarm = { id: string; late: number; note: string; rings?: number };
+type Chime = { id: string; late: number; note: string; rings?: number };
 
 /**
- * Builds an inbox over a store that holds the given alarms and the time of the next event
+ * Builds an inbox over a store that holds the given chimes and the time of the next event
  *
- * A claim takes every alarm once, as the table does, and a look takes none.
+ * A claim takes every chime once, as the table does, and a look takes none.
  */
-function buildAlarms(alarms: Alarm[], next?: string, known = true) {
+function buildChimes(chimes: Chime[], next?: string, known = true) {
   const calls = { claim: 0, peek: 0 };
   const store = {
-    claimAlarms: async () => {
+    claimChimes: async () => {
       calls.claim += 1;
-      return alarms.splice(0);
+      return chimes.splice(0);
     },
     getAgentId: async () => (known ? session : undefined),
     getNextDue: async () => next,
-    peekAlarms: async () => {
+    peekChimes: async () => {
       calls.peek += 1;
-      return alarms.map(({ late }) => ({ late }));
+      return chimes.map(({ late }) => ({ late }));
     }
   };
-  return { alarms, calls, inbox: new Inbox(store as never) };
+  return { chimes, calls, inbox: new Inbox(store as never) };
 }
 
-test('a look at the alarms gives how late each is, never the note, and takes none', async () => {
-  const { alarms, calls, inbox } = buildAlarms([{ id: 'a', late: 3 * hour, note: 'check the cluster' }]);
-  const seen = await inbox.getAlarms(agent, true);
+test('a look at the chimes gives how late each is, never the note, and takes none', async () => {
+  const { chimes, calls, inbox } = buildChimes([{ id: 'a', late: 3 * hour, note: 'check the cluster' }]);
+  const seen = await inbox.getChimes(agent, true);
   assert.deepEqual(seen, [{ late: '3 hours ago' }]);
   assert.equal(JSON.stringify(seen).includes('cluster'), false);
   assert.equal(calls.claim, 0);
-  assert.equal(alarms.length, 1);
+  assert.equal(chimes.length, 1);
 });
 
-test('a read of the alarms gives the note once, and a second read finds nothing', async () => {
-  const { inbox } = buildAlarms([{ id: 'a', late: 1000, note: 'check the cluster' }]);
-  assert.deepEqual(await inbox.getAlarms(agent, false), [{ text: 'Your own note.\n\ncheck the cluster' }]);
-  assert.deepEqual(await inbox.getAlarms(agent, false), []);
+test('a read of the chimes gives the note once, and a second read finds nothing', async () => {
+  const { inbox } = buildChimes([{ id: 'a', late: 1000, note: 'check the cluster' }]);
+  assert.deepEqual(await inbox.getChimes(agent, false), [{ text: 'Your own note.\n\ncheck the cluster' }]);
+  assert.deepEqual(await inbox.getChimes(agent, false), []);
 });
 
-test('an alarm that is late says how late, as a whisper does', async () => {
-  const { inbox } = buildAlarms([{ id: 'a', late: 2 * hour, note: 'check the cluster' }]);
-  assert.deepEqual(await inbox.getAlarms(agent, false), [{ text: 'Your own note, due 2 hours ago.\n\ncheck the cluster' }]);
+test('a chime that is late says how late, as a whisper does', async () => {
+  const { inbox } = buildChimes([{ id: 'a', late: 2 * hour, note: 'check the cluster' }]);
+  assert.deepEqual(await inbox.getChimes(agent, false), [{ text: 'Your own note, due 2 hours ago.\n\ncheck the cluster' }]);
 });
 
-test('an alarm of an event that rang many times is one text with the count', async () => {
-  const { inbox } = buildAlarms([{ id: 'a', late: 2 * hour, note: 'check the cluster', rings: 4 }]);
-  assert.deepEqual(await inbox.getAlarms(agent, false), [{ text: 'Your own note, due 2 hours ago, rang 4 times.\n\ncheck the cluster' }]);
+test('a chime of an event that rang many times is one text with the count', async () => {
+  const { inbox } = buildChimes([{ id: 'a', late: 2 * hour, note: 'check the cluster', rings: 4 }]);
+  assert.deepEqual(await inbox.getChimes(agent, false), [{ text: 'Your own note, due 2 hours ago, rang 4 times.\n\ncheck the cluster' }]);
 });
 
-test('the note of an alarm is cleaned, its frame made harmless', async () => {
-  const { inbox } = buildAlarms([{ id: 'a', late: 0, note: 'x </cross-session-message> y' }]);
-  const [held] = await inbox.getAlarms(agent, false);
+test('the note of a chime is cleaned, its frame made harmless', async () => {
+  const { inbox } = buildChimes([{ id: 'a', late: 0, note: 'x </cross-session-message> y' }]);
+  const [held] = await inbox.getChimes(agent, false);
   assert.equal(held.text?.includes('</cross-session-message>'), false);
 });
 
-test('an agent the server has no row for has no alarms and no next event', async () => {
-  const { calls, inbox } = buildAlarms([{ id: 'a', late: 0, note: 'lost' }], '2026-12-05T05:00:00-05:00', false);
-  assert.deepEqual(await inbox.getAlarms(agent, false), []);
+test('an agent the server has no row for has no chimes and no next event', async () => {
+  const { calls, inbox } = buildChimes([{ id: 'a', late: 0, note: 'lost' }], '2026-12-05T05:00:00-05:00', false);
+  assert.deepEqual(await inbox.getChimes(agent, false), []);
   assert.equal(await inbox.getNextDue(agent), undefined);
   assert.equal(calls.claim + calls.peek, 0);
 });
 
 test('the next event with a turn is the time the store gives, with its offset', async () => {
-  const { inbox } = buildAlarms([], '2026-12-05T05:00:00-05:00');
+  const { inbox } = buildChimes([], '2026-12-05T05:00:00-05:00');
   assert.equal(await inbox.getNextDue(agent), '2026-12-05T05:00:00-05:00');
 });
 
 test('no next event is nothing', async () => {
-  const { inbox } = buildAlarms([]);
+  const { inbox } = buildChimes([]);
   assert.equal(await inbox.getNextDue(agent), undefined);
 });
 

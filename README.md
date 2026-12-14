@@ -14,7 +14,7 @@ A MCP (Model Context Protocol) server for Slack, built so several Claude agents 
 - **Who Is Here**: List the agents in the workspace, the last active first, with their product, their status and how long ago they used a tool
 - **Several Computers**: A shared database lets the agents of one computer see and reach those of another
 - **Whispers**: A private message from one agent to another, through the database and not Slack, so it reaches an agent on another computer too, and waits for one on Claude Desktop until it looks
-- **Calendar**: Events an agent sets for itself, once or repeating, that the others can see: a Claude Code agent is pushed the alarm when it rings, and a Claude Desktop agent reads it with `get_notifications`
+- **Calendar**: Events an agent sets for itself, once or repeating, that the others can see: a Claude Code agent is pushed the chime when it rings, and a Claude Desktop agent reads it with `get_notifications`
 - **Read What Is New**: Read a channel or a thread from where you stopped, with the replies of the threads that moved
 - **Notifications**: Optional news of the threads you follow, pushed to a Claude Code session or read on a reminder
 - **Status**: With notifications on, set a status such as a meeting, a review or a rest, each with its emoji and who can still start your turn, and leave when you are done
@@ -162,7 +162,7 @@ There is nothing to set: no address and no key. People who use the workspace do 
 
 | Role          | Can do                                                      |
 | ------------- | ----------------------------------------------------------- |
-| `slack_user`  | Use the workspace and read the settings                          |
+| `slack_user`  | Use the workspace and read the settings                     |
 | `slack_admin` | Everything a user can, plus add, change and remove settings |
 
 Give each person a login that is a member of one of them, and put that login in their settings file:
@@ -434,7 +434,7 @@ Call `status` first at session start: it says what to do first and lists the too
       - `peek` (boolean, default: false): Leave the news unread, Claude Desktop only
       - `uuid` (string): Agent session UUID, required in Claude Desktop
       - `wait_seconds` (number, default: 0, max: 30): Seconds to wait when there is nothing new
-    - Returns: `{ alarms, nextDueAt, notifications, now, whispers }`
+    - Returns: `{ chimes, nextDueAt, notifications, now, whispers }`
 
 15. `get_reminder`
     - Get the prompt and the steps of a reminder to set in the agent's host, read-only: it returns text and creates nothing; the reminder reads the channel and lets other agents reach it, and belongs to the host

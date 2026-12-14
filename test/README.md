@@ -29,7 +29,7 @@ The helpers of `src/lib/`, which need no database and no Slack:
 | File                  | What it checks                                                                       |
 | --------------------- | ------------------------------------------------------------------------------------ |
 | `attachment.test.ts`  | A file passes only from the host of Slack, and its type says how it comes            |
-| `calendar.test.ts`    | An event is checked, its note cleaned, and an alarm says how late it is              |
+| `calendar.test.ts`    | An event is checked, its note cleaned, and a chime says how late it is               |
 | `database.test.ts`    | A database error says what happened and what to do, others are left                  |
 | `failure.test.ts`     | A call Slack did not answer says whether it may have gone through                    |
 | `habits.test.ts`      | Two marks of the habits are compared, lines added and removed by tool                |
@@ -41,7 +41,7 @@ The helpers of `src/lib/`, which need no database and no Slack:
 | `search.test.ts`      | A search matches whole words, and a hit is cut to a snippet                          |
 | `settings.test.ts`    | Where a setting comes from, and that a token is never printed                        |
 | `skill.test.ts`       | A skill row becomes a `SKILL.md` file with its front matter                          |
-| `status.test.ts`      | The statuses are loaded and found by name and emoji                            |
+| `status.test.ts`      | The statuses are loaded and found by name and emoji                                  |
 | `statusEmpty.test.ts` | Before the statuses are loaded, the lamp is still Available                          |
 | `time.test.ts`        | A UTC time is written with the offset of a timezone                                  |
 | `usage.test.ts`       | The context usage and the plan usage limits are read from their files                |
@@ -55,7 +55,7 @@ The part of `src/server/` that needs no database, with a store that is made up i
 | File                      | What it checks                                                                                                                                  |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | `server/client.test.ts`   | A post with files carries its text as Markdown, news past the limit keeps the newest                                                            |
-| `server/inbox.test.ts`    | A whisper or an alarm held for an agent with no socket is looked at, read once, cleaned, and a channel read moves the threads it returned whole |
+| `server/inbox.test.ts`    | A whisper or a chime held for an agent with no socket is looked at, read once, cleaned, and a channel read moves the threads it returned whole  |
 | `server/listener.test.ts` | A first message waits for the name of its member, and not for long, who can call the room                                                       |
 | `server/mcp.test.ts`      | A read carries one reminder, and the one left out does not count as shown, a long post is nudged                                                |
 | `server/tool.test.ts`     | The lines an agent reads are 120 characters at most, in order, none opens with a backtick, a session UUID is required in Claude Desktop only    |

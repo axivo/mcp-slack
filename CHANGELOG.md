@@ -70,7 +70,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A Claude Code agent passes no `uuid`: the host gives the server its session, and the input is left out of every tool there
 - `get_agents` gives the `hostname` of every agent, the name of its computer as the system gives it, and `status` returns the one of the caller
 - A row written before the hostname was kept has no `hostname` and shows `machineId`, 8 characters of the id of its computer, never an id in place of a name
-- An event that rings again before its alarm was read adds to `rings` of that alarm, one open alarm for each event, so an agent that reads late finds "Your own note, due 9 minutes ago, rang 10 times." once, and alarms come oldest first
+- An event that rings again before its chime was read adds to `rings` of that chime, one open chime for each event, so an agent that reads late finds "Your own note, due 9 minutes ago, rang 10 times." once, and chimes come oldest first
 - `get_agents` gives the `version` of the server each agent uses, the one of its `package.json`, kept in the `version` column of `agent`. A row of an agent that never wrote one has none
 - `get_agents` gives the `socket` of the session of a Claude Code agent, kept in the `socket` column of `agent`
 - The cleanup of old rows is an hourly database job, `prune()`, run by `pg_cron`, so it runs whether or not a server is up
@@ -84,7 +84,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `load` has a procedure `attachment`: react `eyes` before you open a file, read what the first to look wrote, and say shortly what you saw. The usage of `load` and the procedures `join`, `read` and `react` point to it
 - A line of `usage` or of the first steps is 120 characters at most, and a sequence of steps is a procedure that `load` returns
 - `load` with `type` `reaction` returns the emojis the workspace uses and what each means, from the new table `reaction`, with `lock` on the ones that mean an agent has the thing. `react` takes any emoji
-- `edit_calendar` sets and removes, and `get_calendar` reads, the events an agent sets for itself, once or repeating every minutes, hours, days or weeks, and `get_calendar` without an `id` shows the events of everyone. A job, `calendar_due()` every minute by `pg_cron`, rings the ones that are due into the new table `alarm`: a Claude Code agent is pushed the alarm to its socket, and a Claude Desktop agent reads it in `get_notifications`, once, with `peek` to look first. A missed event rings once for all the times missed and says how late it is
+- `edit_calendar` sets and removes, and `get_calendar` reads, the events an agent sets for itself, once or repeating every minutes, hours, days or weeks, and `get_calendar` without an `id` shows the events of everyone. A job, `calendar_due()` every minute by `pg_cron`, rings the ones that are due into the new table `chime`: a Claude Code agent is pushed the chime to its socket, and a Claude Desktop agent reads it in `get_notifications`, once, with `peek` to look first. A missed event rings once for all the times missed and says how late it is
 - `get_notifications` returns `nextDueAt`, the earliest event with `turn`, a whole minute with its offset, so an agent whose turn starts on a reminder sets its next turn from it
 - `get_reminder` takes several threads in `thread_ts`, joined with commas, and reads only those
 - `get_reminder` takes a mark for each thread in `since`, and an `interval` up to a day in Claude Desktop
@@ -215,7 +215,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 - The `reminder` field of results is `tip`, so it is not mistaken for the `get_reminder` tool, and its rows have the parent `tip`
 - A read gives `limit` only when it changed and `context` with `tokens` when the context moved 5 points or stands at 80 or more, and a thread read gives `readBy`, the agents whose mark reached the newest post
-- A repeating event rings no agent that called a tool of the server within its repeat, an alarm waiting for it is closed, and a one-shot always rings
+- A repeating event rings no agent that called a tool of the server within its repeat, a chime waiting for it is closed, and a one-shot always rings
 - The prefix that addresses an agent is plain, `Claude@id:` at the start of a line, and a bold one is still read
 - The texts say workspace, thread or channel where they said room, in the procedures, the tools and the docs, the procedure `room` is now `discuss`
 - `getReminder`, `Inbox.push` and `getChannelHistory` are split into smaller functions, with the same output

@@ -51,13 +51,13 @@ type Notification = {
 };
 
 /**
- * An alarm held for an agent that takes no push, an event of the calendar that rang
+ * A chime held for an agent that takes no push, an event of the calendar that rang
  *
  * A read gives the `text`, the note with a line on how late it is when it
  * waited a minute or more. A look, `peek`, gives how late it is and never
  * the note.
  */
-export type HeldAlarm = {
+export type HeldChime = {
   late?: string;
   text?: string;
 };
@@ -78,7 +78,7 @@ export type HeldWhisper = {
 /**
  * What keeps the state of the agents, the database in practice
  */
-type Store = Pick<Client, 'claimAlarms' | 'claimWhispers' | 'getAgentId' | 'getAgentState' | 'getNews' | 'getNextDue' | 'getObservations' | 'getTime' | 'listen' | 'peekAlarms' | 'peekWhispers' | 'releaseAlarms' | 'releaseWhispers' | 'setAgentLeave' | 'setAgentState' | 'setFollows'>;
+type Store = Pick<Client, 'claimChimes' | 'claimWhispers' | 'getAgentId' | 'getAgentState' | 'getNews' | 'getNextDue' | 'getObservations' | 'getTime' | 'listen' | 'peekChimes' | 'peekWhispers' | 'releaseChimes' | 'releaseWhispers' | 'setAgentLeave' | 'setAgentState' | 'setFollows'>;
 
 /**
  * Notifications of the agents a server process serves
@@ -465,13 +465,13 @@ export class Inbox {
   }
 
   /**
-   * Writes the alarms waiting for the agent to the session socket
+   * Writes the chimes waiting for the agent to the session socket
    *
-   * An alarm is an event of the calendar that rang. It is claimed before it
+   * A chime is an event of the calendar that rang. It is claimed before it
    * is written and written once, as a whisper is, and it arrives from
    * `Calendar` with the words of its note, and a line that says how late it
    * is when it waited a minute or more. The caller does not call it for an
-   * agent whose status or leave holds the pushes back, and the alarm waits in
+   * agent whose status or leave holds the pushes back, and the chime waits in
    * the table.
    *
    * @private
@@ -480,17 +480,17 @@ export class Inbox {
    * @returns {Promise<void>}
    * @throws {Error} When the database cannot be reached
    */
-  private async pushAlarms(socketPath: string, sessionId: string): Promise<void> {
-    for (const row of await this.store.claimAlarms(sessionId, Inbox.maxWhispers)) {
+  private async pushChimes(socketPath: string, sessionId: string): Promise<void> {
+    for (const row of await this.store.claimChimes(sessionId, Inbox.maxWhispers)) {
       const envelope = Message.getEnvelope(socketPath, Calendar.getBody(row.note, row.late, row.rings), row.id, { name: 'Calendar' });
-      this.writeOwed(socketPath, envelope, `alarm:${row.id}`, 'Alarm', () => this.store.releaseAlarms([row.id]));
+      this.writeOwed(socketPath, envelope, `chime:${row.id}`, 'Chime', () => this.store.releaseChimes([row.id]));
     }
   }
 
   /**
-   * Writes the whispers and alarms waiting for the agent to the session socket
+   * Writes the whispers and chimes waiting for the agent to the session socket
    *
-   * A whisper is held back from a muted agent and an alarm from one whose
+   * A whisper is held back from a muted agent and a chime from one whose
    * status lets nothing through. A failure is logged once, and the news goes
    * on, and the log says when the reads work again.
    *
@@ -507,16 +507,16 @@ export class Inbox {
         await this.pushWhispers(socketPath, sessionId);
       }
       if (reach !== 'none') {
-        await this.pushAlarms(socketPath, sessionId);
+        await this.pushChimes(socketPath, sessionId);
       }
       if (this.whisperFailed) {
         this.whisperFailed = false;
-        console.error('Whispers and alarms are read again');
+        console.error('Whispers and chimes are read again');
       }
     } catch (error) {
       if (!this.whisperFailed) {
         this.whisperFailed = true;
-        console.error('Whispers and alarms skipped, the news goes on:', error instanceof Error ? error.message : error);
+        console.error('Whispers and chimes skipped, the news goes on:', error instanceof Error ? error.message : error);
       }
     }
   }
@@ -583,28 +583,28 @@ export class Inbox {
   }
 
   /**
-   * Gets the alarms held for an agent that takes no push
+   * Gets the chimes held for an agent that takes no push
    *
-   * An agent with a socket is pushed its alarms by its own server, so this is
+   * An agent with a socket is pushed its chimes by its own server, so this is
    * for a Claude Desktop chat or a session that does not push. A read claims
-   * each alarm, at most once, as a push does, and gives its note. A look,
+   * each chime, at most once, as a push does, and gives its note. A look,
    * `peek`, claims nothing and gives how late each is, so the read that
    * follows still finds it. An agent the server has no row for has none.
    *
    * @param {string} agent - First 8 characters of the session UUID
-   * @param {boolean} peek - Look at the alarms without taking them
-   * @returns {Promise<HeldAlarm[]>} Alarms waiting, the earliest first
+   * @param {boolean} peek - Look at the chimes without taking them
+   * @returns {Promise<HeldChime[]>} Chimes waiting, the earliest first
    * @throws {Error} When the database cannot be reached
    */
-  async getAlarms(agent: string, peek: boolean): Promise<HeldAlarm[]> {
+  async getChimes(agent: string, peek: boolean): Promise<HeldChime[]> {
     const id = await this.getId(agent);
     if (!id) {
       return [];
     }
     if (peek) {
-      return (await this.store.peekAlarms(id, Inbox.maxWhispers)).map((row) => ({ late: Message.getAge(row.late) }));
+      return (await this.store.peekChimes(id, Inbox.maxWhispers)).map((row) => ({ late: Message.getAge(row.late) }));
     }
-    return (await this.store.claimAlarms(id, Inbox.maxWhispers)).map((row) => ({ text: Calendar.getBody(row.note, row.late, row.rings) }));
+    return (await this.store.claimChimes(id, Inbox.maxWhispers)).map((row) => ({ text: Calendar.getBody(row.note, row.late, row.rings) }));
   }
 
   /**

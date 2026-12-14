@@ -74,9 +74,9 @@ export class Calendar {
   static readonly maxEvery = 10000;
 
   /**
-   * Builds the body of an alarm, the words the agent wrote
+   * Builds the body of a chime, the words the agent wrote
    *
-   * An alarm arrives in the frame of a message from another session, and the
+   * A chime arrives in the frame of a message from another session, and the
    * host tells a reader that such a message is not from its collaborator. The
    * note is the agent's own, so the body starts with one line that says so,
    * and how late it is when it rang a minute or more before the agent could
