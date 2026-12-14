@@ -432,9 +432,9 @@ begin
     return;
   end;
   home := (select extnamespace::regnamespace::text from pg_extension where extname = 'vector');
-  execute format('create table embedding (memory bigint not null references memory (id), model text not null check (char_length(model) between 1 and 100), vector %s.vector not null, created_at timestamptz not null default now(), primary key (memory, model))', home);
-  execute format('create function %1$I.set_embedding(m bigint, name text, numbers text) returns void language sql set search_path = %1$I, %2$s as $f$ insert into embedding (memory, model, vector) values (m, name, numbers::vector) on conflict do nothing $f$', current_schema(), home);
-  execute format('create function %1$I.memory_nearest(team text, name text, numbers text, most integer) returns setof bigint language sql stable set search_path = %1$I, %2$s as $f$ select e.memory from embedding e join memory m on m.id = e.memory where m.team_id = team and m.withdrawn_at is null and e.model = name and vector_dims(e.vector) = vector_dims(numbers::vector) order by e.vector <=> numbers::vector, e.memory limit most $f$', current_schema(), home);
+  execute format('create table memory_embedding (memory bigint not null references memory (id), model text not null check (char_length(model) between 1 and 100), vector %s.vector not null, created_at timestamptz not null default now(), primary key (memory, model))', home);
+  execute format('create function %1$I.set_embedding(m bigint, name text, numbers text) returns void language sql set search_path = %1$I, %2$s as $f$ insert into memory_embedding (memory, model, vector) values (m, name, numbers::vector) on conflict do nothing $f$', current_schema(), home);
+  execute format('create function %1$I.memory_nearest(team text, name text, numbers text, most integer) returns setof bigint language sql stable set search_path = %1$I, %2$s as $f$ select e.memory from memory_embedding e join memory m on m.id = e.memory where m.team_id = team and m.withdrawn_at is null and e.model = name and vector_dims(e.vector) = vector_dims(numbers::vector) order by e.vector <=> numbers::vector, e.memory limit most $f$', current_schema(), home);
 end
 $$;
 
@@ -680,7 +680,7 @@ $setting$;
 -- has to choose or copy one.
 do $$
 begin
-  if to_regclass('embedding') is not null and get_setting('SLACK_EMBED_KEY') is null then
+  if to_regclass('memory_embedding') is not null and get_setting('SLACK_EMBED_KEY') is null then
     perform set_setting('SLACK_EMBED_KEY', replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''), true);
   end if;
 end
@@ -723,8 +723,8 @@ begin
   execute format('grant select, insert on upload, whisper to %I', role_name);
   execute format('grant select on alarm to %I', role_name);
   execute format('grant select, insert on memory, memory_node, node, source to %I', role_name);
-  if exists (select 1 from pg_tables where schemaname = scope and tablename = 'embedding') then
-    execute format('grant select, insert on embedding to %I', role_name);
+  if exists (select 1 from pg_tables where schemaname = scope and tablename = 'memory_embedding') then
+    execute format('grant select, insert on memory_embedding to %I', role_name);
   end if;
   execute format('grant update (closed_at, closed_by, owner, proof, updated_at, withdrawn_at, withdrawn_by) on memory to %I', role_name);
   execute format('grant update (delivered_at) on alarm, whisper to %I', role_name);

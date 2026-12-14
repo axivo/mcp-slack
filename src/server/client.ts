@@ -3991,16 +3991,16 @@ export class Client {
    */
   async getNearestMemories(text: string): Promise<number[] | undefined> {
     const sql = this.getPool();
-    const [table] = await sql<{ found: boolean }[]>`select to_regclass('embedding') is not null as found`;
+    const [table] = await sql<{ found: boolean }[]>`select to_regclass('memory_embedding') is not null as found`;
     if (!table.found) {
       if (this.embedUrl) {
-        throw new Error('The database has no `embedding` table, it needs pgvector');
+        throw new Error('The database has no `memory_embedding` table, it needs pgvector');
       }
       return undefined;
     }
     const asked = await this.getEmbeddings([text]);
     if (!asked) {
-      const used = await sql`select 1 from embedding e join memory m on m.id = e.memory where m.team_id = ${this.teamId} limit 1`;
+      const used = await sql`select 1 from memory_embedding e join memory m on m.id = e.memory where m.team_id = ${this.teamId} limit 1`;
       if (used.length) {
         throw new Error('The embedding function did not answer');
       }
@@ -4009,7 +4009,7 @@ export class Client {
     const missing = await sql<{ body: string; id: string }[]>`
       select m.id, m.body from memory m
       where m.team_id = ${this.teamId} and m.withdrawn_at is null
-        and not exists (select 1 from embedding e where e.memory = m.id and e.model = ${asked.model})
+        and not exists (select 1 from memory_embedding e where e.memory = m.id and e.model = ${asked.model})
       order by m.id
     `;
     for (let at = 0; at < missing.length; at += Client.embedBatch) {
