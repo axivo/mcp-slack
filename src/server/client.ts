@@ -191,10 +191,10 @@ type DatabaseStatistics = {
   agents: number;
   calendar: number;
   memories: number;
-  nodes: number;
   procedures: number;
   reactions: number;
   statuses: number;
+  subjects: number;
   templates: number;
 };
 
@@ -3184,7 +3184,7 @@ export class Client {
           (select count(*)::int from agent) as agents,
           (select count(*)::int from calendar) as calendar,
           (select count(*)::int from memory) as memories,
-          (select count(*)::int from node) as nodes,
+          (select count(*)::int from node) as subjects,
           (select count(distinct parent)::int from observation where type = 'instruction' and is_active) as procedures,
           (select count(*)::int from reaction where is_active) as reactions,
           (select count(*)::int from status where is_active) as statuses,
