@@ -58,11 +58,11 @@ export type CalendarEvent = {
  *
  * An event is for the agent that sets it: to reach another agent, whisper.
  * The time is one finished moment with its offset, since an agent whose turn
- * starts on a reminder sets its next turn from it and should never read a cron. A
- * repeat is plain, a number of minutes, hours, days or weeks, and a day or a
- * week counts in the clock of a zone, so 9:00 stays 9:00 when the hour
- * changes. The note is the words of an agent, cleaned as a whisper is. This
- * class holds what has no database in it.
+ * starts on a reminder sets its next turn from it and should never read a
+ * cron. A repeat is plain, a number of minutes, hours, days or weeks, and a
+ * day or a week counts in the clock of a zone, so 9:00 stays 9:00 when the
+ * hour changes. The note is the words of an agent, cleaned as a whisper is.
+ * This class holds what has no database in it.
  *
  * @class Calendar
  */
@@ -72,6 +72,29 @@ export class Calendar {
   static readonly lateMs = 60000;
   static readonly maxEvents = 50;
   static readonly maxEvery = 10000;
+
+  /**
+   * Says whether the day and the time of a text exist
+   *
+   * The pattern fixes the shape and `Date.parse` is lenient, so `2026-02-31`
+   * reads as March 3 and `T24:00:00` as the next day. A text is real when
+   * its year, month, day, hour, minute and second come back the same from a
+   * date made of them.
+   *
+   * @private
+   * @static
+   * @param {string} text - Time with its offset, in the shape of `atPattern`
+   * @returns {boolean} True when every part is a real one
+   */
+  private static isRealTime(text: string): boolean {
+    const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/.exec(text);
+    if (!match) {
+      return false;
+    }
+    const [year, month, day, hour, minute, second] = [...match.slice(1, 6), match[6] ?? '0'].map(Number);
+    const made = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
+    return made.getUTCFullYear() === year && made.getUTCMonth() === month - 1 && made.getUTCDate() === day && made.getUTCHours() === hour && made.getUTCMinutes() === minute && made.getUTCSeconds() === second;
+  }
 
   /**
    * Builds the body of a chime, the words the agent wrote
@@ -92,28 +115,6 @@ export class Calendar {
     const late = lateMs >= Calendar.lateMs ? `, due ${Message.getAge(lateMs)}` : '';
     const times = rings > 1 ? `, rang ${rings} times` : '';
     return `Your own note${late}${times}.\n\n${Message.clean(note).trim()}`;
-  }
-
-  /**
-   * Says whether the day and the time of a text exist
-   *
-   * The pattern fixes the shape and `Date.parse` is lenient, so `2026-02-31`
-   * reads as March 3 and `T24:00:00` as the next day. A text is real when
-   * its year, month, day, hour, minute and second come back the same from a date made of them.
-   *
-   * @private
-   * @static
-   * @param {string} text - Time with its offset, in the shape of `atPattern`
-   * @returns {boolean} True when every part is a real one
-   */
-  private static isRealTime(text: string): boolean {
-    const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/.exec(text);
-    if (!match) {
-      return false;
-    }
-    const [year, month, day, hour, minute, second] = [...match.slice(1, 6), match[6] ?? '0'].map(Number);
-    const made = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
-    return made.getUTCFullYear() === year && made.getUTCMonth() === month - 1 && made.getUTCDate() === day && made.getUTCHours() === hour && made.getUTCMinutes() === minute && made.getUTCSeconds() === second;
   }
 
   /**
