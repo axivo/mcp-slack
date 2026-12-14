@@ -40,12 +40,16 @@ export class Skill {
    * @returns {Record<string, string>} Skill files, each key a path like `setup/SKILL.md`
    */
   static getFiles(rows: SkillRow[]): Record<string, string> {
-    const files = rows
-      .filter((row) => row.label?.trim())
-      .map((row) => [
-        `${row.parent}/SKILL.md`,
-        ['---', `name: ${row.parent}`, `description: ${JSON.stringify(row.label?.trim().replace(/\s*\n\s*/g, ' '))}`, '---', '', row.body.trimEnd(), ''].join('\n')
-      ]);
-    return Object.fromEntries(files);
+    const files: Record<string, string> = {};
+    for (const row of rows) {
+      const description = row.label?.trim().replace(/\s*\n\s*/g, ' ');
+      if (!description) {
+        continue;
+      }
+      const head = ['---', `name: ${row.parent}`, `description: ${JSON.stringify(description)}`, '---'];
+      files[`${row.parent}/SKILL.md`] = [...head, '', row.body.trimEnd(), ''].join('\n');
+    }
+    return files;
   }
+
 }
