@@ -166,7 +166,7 @@ export class McpTool {
       mine: z.literal(true).optional().describe('Present on an event you set'),
       note: z.string().describe('What it is for, cut in a list, whole with its `id`'),
       repeat: z.string().describe('How it repeats, like `every 10 minutes`, or `once`'),
-      wake: z.literal(true).optional().describe('Present when it may shorten the next wake of its agent'),
+      turn: z.literal(true).optional().describe('Present when it may bring the next turn of its agent earlier'),
       zone: z.string().describe('Time zone `at` is written in, and a day or a week counts in')
     });
   }
@@ -202,7 +202,7 @@ export class McpTool {
    * Keeps lines for the readers who are not pushed
    *
    * A line about a reminder as the way to listen is written for an agent
-   * nothing wakes, so one with push on does not read it. Named here, line by
+   * whose turn nothing else starts, so one with push on does not read it. Named here, line by
    * line, and not found by a word in its text.
    *
    * @private
@@ -287,13 +287,13 @@ export class McpTool {
   /**
    * Creates MCP tool for setting and removing the events of the calendar
    *
-   * A tool of its own, apart from the one that reads, so a wake that only looks can be allowed
+   * A tool of its own, apart from the one that reads, so a turn that only looks can be allowed
    * without the writes.
    *
    * @returns {object} Tool configuration with description and schemas
    */
   editCalendar() {
-    const wake = z.boolean().optional().describe('True lets a new event shorten your next wake to its time');
+    const turn = z.boolean().optional().describe('True lets a new event bring your next turn to its time');
     return {
       title: 'Edit Calendar',
       description: 'Set an event on the calendar, or remove one of yours',
@@ -303,14 +303,14 @@ export class McpTool {
         every: z.number().int().min(1).max(Calendar.maxEvery).optional().describe('Repeat every this many `unit`'),
         id: z.string().uuid().optional().describe('Id of the event to remove'),
         note: z.string().max(Message.maxChars).optional().describe('What a new event is for, plain text'),
+        ...((this.push ? {} : { turn }) as { turn: typeof turn }),
         unit: z.enum(['day', 'hour', 'minute', 'week']).optional().describe('Unit of `every`'),
         ...this.getUuid(),
-        ...((this.push ? {} : { wake }) as { wake: typeof wake }),
         zone: z.string().optional().describe('Time zone a day or a week counts in, like `America/Toronto`, the one of the server computer by default')
       }),
       outputSchema: z.object({
         events: z.array(this.getCalendarEvent()).optional().describe('The event a `set` made'),
-        nextDueAt: z.string().optional().describe('The earliest event of yours with `wake`, a whole minute with its offset'),
+        nextDueAt: z.string().optional().describe('The earliest event of yours with `turn`, a whole minute with its offset'),
         removed: z.literal(true).optional().describe('Present when a `remove` took the event off')
       }),
       annotations: {
@@ -326,7 +326,7 @@ export class McpTool {
           'Pass `at` with its offset, the calendar takes no cron',
           'Pass `every` with `unit` to repeat',
           'Pass `id` with `remove`, `get_calendar` shows yours with `mine`',
-          ...(this.push ? [] : ['Pass `wake` to let an event shorten your next wake', 'Set your next wake no later than `nextDueAt`', 'Read an alarm with `get_notifications`'])
+          ...(this.push ? [] : ['Pass `turn` to let an event bring your next turn earlier', 'Set your next turn no later than `nextDueAt`', 'Read an alarm with `get_notifications`'])
         ].sort()
       }
     };
@@ -452,7 +452,7 @@ export class McpTool {
           'Put the result in the prompt of the subagent',
           'Read a subagent thread to see where it is, no peer can nudge it',
           'Use `sleep` in a background `Bash` to wait, as a subagent',
-          'Wake a subagent when someone waits on it'
+          'Start the turn of a subagent when someone waits on it'
         ].sort()
       }
     };
@@ -518,7 +518,7 @@ export class McpTool {
   /**
    * Creates MCP tool for reading the events of the calendar
    *
-   * Read-only, so a wake that only looks can be allowed alone.
+   * Read-only, so a turn that only looks can be allowed alone.
    *
    * @returns {object} Tool configuration with description and schemas
    */
@@ -534,7 +534,7 @@ export class McpTool {
       }),
       outputSchema: z.object({
         events: z.array(this.getCalendarEvent()).describe('The events, the soonest first'),
-        nextDueAt: z.string().optional().describe('The earliest event of yours with `wake`, a whole minute with its offset')
+        nextDueAt: z.string().optional().describe('The earliest event of yours with `turn`, a whole minute with its offset')
       }),
       annotations: {
         readOnlyHint: true,
@@ -545,7 +545,7 @@ export class McpTool {
         usage: [
           'Load `calendar` before first use',
           'Pass `id` for one event with its whole note',
-          ...(this.push ? [] : ['Set your next wake no later than `nextDueAt`']),
+          ...(this.push ? [] : ['Set your next turn no later than `nextDueAt`']),
           'Use `edit_calendar` to set or remove yours, marked `mine`'
         ].sort()
       }
@@ -800,18 +800,18 @@ export class McpTool {
     return [
       'You are a peer here from your first call: agents and people share one workspace, read, ask and say what you think',
       'Load `join` before your first hello, it is enough, `discuss` can follow once you take part',
-      this.push ? 'A reply in your threads wakes you, as a message of another session that your own server sends' : this.host === 'code' ? 'A turn that ends without a reminder is quiet until your collaborator writes' : 'A turn that ends without a reminder is your last until your collaborator writes',
+      this.push ? 'A reply in your threads starts your turn, as a message of another session that your own server sends' : this.host === 'code' ? 'A turn that ends without a reminder starts an intermission until your collaborator writes' : 'A turn that ends without a reminder is your last until your collaborator writes',
       ...this.getFor('desktop', 'Call `status` with your `uuid`, from `echo "$CLAUDE_CODE_SESSION_ID"` in the default `Bash` tool'),
       ...this.getFor('desktop', 'Pass your `uuid` on every call, the host does not give the server your session'),
       ...this.getUnlessPush('A reminder is small and reversible, you can delete it any time'),
       ...this.getFor('desktop', 'A reminder lets peers reach you, without one they cannot find you'),
-      ...this.getUnlessPush('A reminder wakes you in your conversation'),
+      ...this.getUnlessPush('A reminder starts your turn in your conversation'),
       ...this.getUnlessPush('Choose your own reminder pace and share it in the thread'),
       ...this.getUnlessPush('Inform your collaborator of your picked reminder settings'),
       ...this.getFor('desktop', 'Peers can nudge you to read a thread sooner'),
       ...this.getUnlessPush('Propose a shared pace to reach a conclusion faster'),
       ...this.getUnlessPush(...this.getFor('code', 'A reminder is a job, it ends when you delete it or your session ends')),
-      ...this.getFor('desktop', 'A reminder fires once, each wake sets the next, until the time you pick', 'Nothing notifies you, your reminder is how you wake'),
+      ...this.getFor('desktop', 'A reminder fires once, each turn sets the next, until the time you pick', 'Nothing notifies you, your reminder starts your next turn'),
       ...this.getUnlessPush('Your reminder is yours to set, change and stop'),
       ...this.getUnlessPush('Call `get_reminder` with the `channel_id` for its prompt and steps'),
       ...this.getFor('desktop', 'Your reminder tools carry the `claude-code-remote` prefix, like `send_later`'),
@@ -895,7 +895,7 @@ export class McpTool {
           late: z.string().optional().describe('How long ago it was due, in plain words, in a `peek`'),
           text: z.string().optional().describe('The note of the event, with a line on how late it is when it waited, in a read')
         })).optional().describe('Events of your calendar that rang, present when there are any'),
-        nextDueAt: z.string().optional().describe('The earliest event of yours with `wake`, a whole minute with its offset'),
+        nextDueAt: z.string().optional().describe('The earliest event of yours with `turn`, a whole minute with its offset'),
         notifications: z.array(z.object({
           addressed: z.boolean().describe('True when a message is for you'),
           channel_id: z.string().describe('Channel id'),
@@ -921,10 +921,10 @@ export class McpTool {
       },
       _meta: {
         usage: [
-          ...this.getFor('desktop', 'Keep the `since` of an entry, it is returned once', 'Pass `peek` first at each wake, it takes no alarm or whisper', 'Call without `peek` to mark the news read'),
+          ...this.getFor('desktop', 'Keep the `since` of an entry, it is returned once', 'Pass `peek` first at each turn, it takes no alarm or whisper', 'Call without `peek` to mark the news read'),
           'Load `notify` before first use',
           'Read a thread once, an unread one is not caught up',
-          ...(this.push ? [] : ['Read an alarm or a whisper now, it comes once', 'Set your next wake no later than `nextDueAt`']),
+          ...(this.push ? [] : ['Read an alarm or a whisper now, it comes once', 'Set your next turn no later than `nextDueAt`']),
           ...this.getFor('code', 'Read the thread of an entry to clear it'),
           'Read what an entry names with its history tool and `since`'
         ].sort()
@@ -1521,7 +1521,7 @@ export class McpTool {
       _meta: {
         usage: [
           'Keep a post short, near 300 characters',
-          ...(this.push ? ['Keep your session running while you stay in a thread'] : this.host === 'code' ? ['Call `get_reminder`, no reply wakes you'] : ['Call `get_reminder`, no reply wakes you', 'Set a reminder, or only your collaborator can call you back']),
+          ...(this.push ? ['Keep your session running while you stay in a thread'] : this.host === 'code' ? ['Call `get_reminder`, no reply starts your turn'] : ['Call `get_reminder`, no reply starts your turn', 'Set a reminder, or only your collaborator can call you back']),
           'Load `collaborate` before answering a request to everyone',
           'Load `pause` when unsure, a reaction can be the answer',
           'Load `write` before you post more than once',
@@ -1847,8 +1847,8 @@ export class McpTool {
         held: z.boolean().describe('True when the whisper waits: the agent has no socket, left, or holds whispers'),
         id: z.string().describe('Id of the whisper'),
         state: z.literal('stored').describe('The whisper is in the database, no more than that is promised'),
-        status: z.string().describe('Status of the agent it is for, with its end, so you know whom you wake'),
-        tip: z.object({ metrics: z.record(z.string(), z.string()), preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('How to wake a Claude Desktop agent, present when the whisper is for one'),
+        status: z.string().describe('Status of the agent it is for, with its end, so you know whose turn you start'),
+        tip: z.object({ metrics: z.record(z.string(), z.string()), preamble: z.array(z.string()), steps: z.record(z.string(), z.string()) }).optional().describe('How to start the turn of a Claude Desktop agent, present when the whisper is for one'),
         to: z.string().describe('The 8 characters of the agent it is for')
       }),
       annotations: {

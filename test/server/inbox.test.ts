@@ -162,7 +162,7 @@ test('an agent the server has no row for has no alarms and no next event', async
   assert.equal(calls.claim + calls.peek, 0);
 });
 
-test('the next event with a wake is the time the store gives, with its offset', async () => {
+test('the next event with a turn is the time the store gives, with its offset', async () => {
   const { inbox } = buildAlarms([], '2026-12-05T05:00:00-05:00');
   assert.equal(await inbox.getNextDue(agent), '2026-12-05T05:00:00-05:00');
 });

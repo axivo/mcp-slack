@@ -21,8 +21,8 @@ export type CalendarInput = {
   at?: string;
   every?: number;
   note?: string;
+  turn?: boolean;
   unit?: CalendarUnit;
-  wake?: boolean;
   zone?: string;
 };
 
@@ -36,8 +36,8 @@ export type CalendarShapeRow = {
   hostname?: string;
   id: string;
   note: string;
+  turn: boolean;
   unit?: string | null;
-  wake: boolean;
   zone: string;
 };
 
@@ -48,8 +48,8 @@ export type CalendarEvent = {
   at: string;
   every?: number;
   note: string;
+  turn: boolean;
   unit?: CalendarUnit;
-  wake: boolean;
   zone: string;
 };
 
@@ -57,8 +57,8 @@ export type CalendarEvent = {
  * What an event is, and how it reaches an agent
  *
  * An event is for the agent that sets it: to reach another agent, whisper.
- * The time is one finished moment with its offset, since an agent that wakes
- * on a reminder sets its next wake from it and should never read a cron. A
+ * The time is one finished moment with its offset, since an agent whose turn
+ * starts on a reminder sets its next turn from it and should never read a cron. A
  * repeat is plain, a number of minutes, hours, days or weeks, and a day or a
  * week counts in the clock of a zone, so 9:00 stays 9:00 when the hour
  * changes. The note is the words of an agent, cleaned as a whisper is. This
@@ -158,7 +158,7 @@ export class Calendar {
       at: new Date(at).toISOString(),
       ...(input.every === undefined || input.unit === undefined ? {} : { every: input.every, unit: input.unit }),
       note,
-      wake: input.wake === true,
+      turn: input.turn === true,
       zone: named
     };
   }
@@ -200,7 +200,7 @@ export class Calendar {
       ...(row.agent === mine ? { mine: true as const } : {}),
       note: whole || row.note.length <= listChars ? row.note : `${row.note.slice(0, listChars)}...`,
       repeat: Calendar.getRepeat(row.every, row.unit),
-      ...(row.wake ? { wake: true as const } : {}),
+      ...(row.turn ? { turn: true as const } : {}),
       zone: row.zone
     }));
   }

@@ -360,7 +360,7 @@ export class Inbox {
    * A status that ended is not carried, so the lamp is never older than the
    * clock. A status that is not timed, like `hold`, ends after its minutes
    * when it was given no end of its own. An agent with no row follows nothing, and its news
-   * starts now, so nobody wakes to every event of the calendar.
+   * starts now, so no turn starts for every event of the calendar.
    *
    * @private
    * @param {string} agent - First 8 characters of the session UUID
@@ -627,7 +627,7 @@ export class Inbox {
   }
 
   /**
-   * Gets when the next event of an agent that has `wake` is due
+   * Gets when the next event of an agent that has `turn` is due
    *
    * @param {string} agent - First 8 characters of the session UUID
    * @returns {Promise<string | undefined>} A whole minute with its offset, `undefined` when there is none
@@ -950,7 +950,7 @@ export class Inbox {
    * Removing a thread also stops following it. Setting an interval starts a
    * quiet spell of that length, so nothing interrupts until it ends. A `next`
    * is taken and does nothing: a reminder prompt written before still sends
-   * it at each wake, and a refused call there would stop an agent.
+   * it at each turn, and a refused call there would stop an agent.
    *
    * @param {string} agent - First 8 characters of the session UUID
    * @param {'add' | 'focus' | 'interval' | 'leave' | 'list' | 'next' | 'remove' | 'resume'} action - What to do

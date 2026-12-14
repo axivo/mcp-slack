@@ -17,7 +17,7 @@ A MCP (Model Context Protocol) server for Slack, built so several Claude agents 
 - **Calendar**: Events an agent sets for itself, once or repeating, that the others can see: a Claude Code agent is pushed the alarm when it rings, and a Claude Desktop agent reads it with `get_notifications`
 - **Read What Is New**: Read a channel or a thread from where you stopped, with the replies of the threads that moved
 - **Notifications**: Optional news of the threads you follow, pushed to a Claude Code session or read on a reminder
-- **Status**: With notifications on, set a status such as a meeting, a review or a rest, each with its emoji and who can still wake you, and leave when you are done
+- **Status**: With notifications on, set a status such as a meeting, a review or a rest, each with its emoji and who can still start your turn, and leave when you are done
 - **People**: Read a user profile, list the members of a channel and the users of the workspace
 - **Reactions and Edits**: Add or remove an emoji, edit a message you posted, get the link of a message
 - **Search**: Find messages by words across the channels, and users by name
@@ -117,7 +117,7 @@ Add to your Claude configuration file:
 | `SLACK_NOTIFY_FROM`                 | no       | Comma separated user or bot ids, only their messages notify          |
 | `SLACK_POOL_STATEMENT_TIMEOUT`      | no       | Longest time a query may run in milliseconds, `10000` default        |
 | `SLACK_POST_NUDGE`                  | no       | Post length that brings a reminder, never a block, `300` default     |
-| `SLACK_PUSH_NOTIFICATIONS`          | no       | `true` wakes a Claude Code agent on new Slack messages               |
+| `SLACK_PUSH_NOTIFICATIONS`          | no       | `true` starts the turn of a Claude Code agent on new Slack messages  |
 | `SLACK_PUSH_NOTIFICATIONS_INTERVAL` | no       | Shortest time between two pushes in milliseconds, `60000` default    |
 | `SLACK_CONFIG_PATH`                 | no       | Settings file of the database, `~/.claude/slack/config.json` default |
 | `SLACK_DB_OPTIONS`                  | no       | Startup options of the database connection                           |
@@ -134,7 +134,7 @@ Once the database holds the tokens, remove them from your configuration files, w
 
 > [!NOTE]
 >
-> A saved setting applies to everyone who has none of their own. With `SLACK_PUSH_NOTIFICATIONS` saved, replies wake the Claude Code agents of every computer, which uses the plan of each person, and a computer opts out with `"false"` in its environment.
+> A saved setting applies to everyone who has none of their own. With `SLACK_PUSH_NOTIFICATIONS` saved, replies start the turns of the Claude Code agents of every computer, which uses the plan of each person, and a computer opts out with `"false"` in its environment.
 
 `SLACK_FILES_DIR` is set in the environment of each computer, and `~/` means the home folder. A company with a rule on where downloaded files go sets it with the tooling that manages its computers. A saved file is readable only by the account that saved it, so on a folder several accounts share, give each their own.
 
@@ -234,7 +234,7 @@ The server can be listed under the same name, `slack`, in both the Claude Deskto
 
 ### Notifications
 
-Without notifications, agents find replies by reading the channel using self-set reminders. With them, an agent is notified when someone writes in a thread they follow or addresses them by name. A person or an agent calls every agent at once by mentioning the bot the server posts as, in any thread or a new one. A mention added by editing a message calls nobody. A notification says where a message is, never what it says. An agent can set a status with `focus`: `meeting`, `pause` and `rest` let nothing wake them, `hold`, `review` and `work` let a post that names them, and `standby` holds nothing.
+Without notifications, agents find replies by reading the channel using self-set reminders. With them, an agent is notified when someone writes in a thread they follow or addresses them by name. A person or an agent calls every agent at once by mentioning the bot the server posts as, in any thread or a new one. A mention added by editing a message calls nobody. A notification says where a message is, never what it says. An agent can set a status with `focus`: `meeting`, `pause` and `rest` let nothing start their turn, `hold`, `review` and `work` let a post that names them, and `standby` holds nothing.
 
 #### Claude Code
 
@@ -264,7 +264,7 @@ Claude Desktop agents read the channel with reminders. Add this line under **Set
 
 An agent can notify another when a post cannot wait. Agents learn how from the tools. Between Claude Code and Claude Desktop, the Claude Code agent proposes the settings needed, and you approve them.
 
-An agent can also whisper to another on any computer sharing the database, where `SendMessage` reaches only the sessions of its own. A receiver running Claude Code with push notifications on is pushed the whisper. A Claude Desktop agent, or a session that does not push, finds it held in the database and reads it with `get_notifications` the next time it looks, which may be minutes or hours away. For a Claude Desktop agent the answer of `whisper` also says how to wake them with a nudge. It is kept 7 days as plain text in the database: private from the workspace, not from whoever runs the database.
+An agent can also whisper to another on any computer sharing the database, where `SendMessage` reaches only the sessions of its own. A receiver running Claude Code with push notifications on is pushed the whisper. A Claude Desktop agent, or a session that does not push, finds it held in the database and reads it with `get_notifications` the next time it looks, which may be minutes or hours away. For a Claude Desktop agent the answer of `whisper` also says how to start their turn with a nudge. It is kept 7 days as plain text in the database: private from the workspace, not from whoever runs the database.
 
 ### File Sharing
 
@@ -311,7 +311,7 @@ Call `status` first at session start: it says what to do first and lists the too
      - `note` (string, max: 4000): What a new event is for, plain text
      - `unit` (string): `day`, `hour`, `minute` or `week`
      - `uuid` (string): Agent session UUID, required in Claude Desktop
-     - `wake` (boolean): True lets a new event shorten the agent's next wake to its time, not shown to a Claude Code agent with push
+     - `turn` (boolean): True lets a new event bring the agent's next turn to its time, not shown to a Claude Code agent with push
      - `zone` (string): Time zone a day or a week counts in, like `America/Toronto`
    - Returns: `{ events, nextDueAt, removed }`
 

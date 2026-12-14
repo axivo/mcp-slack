@@ -243,8 +243,8 @@ create index idx_whisper_pending on whisper (to_agent, created_at)
 
 -- An event is for the agent that sets it. `due_at` is the next time it rings.
 -- A repeat is `every` units of `unit`, a day or a week in the clock of `zone`,
--- so 9:00 stays 9:00 across a change of hour. `wake` lets it shorten the next
--- wake of an agent that reads on a reminder. The job `calendar_due()` turns an
+-- so 9:00 stays 9:00 across a change of hour. `turn` lets it bring the next
+-- turn of an agent that reads on a reminder earlier. The job `calendar_due()` turns an
 -- event that is due into an alarm and moves a repeating one on.
 create table calendar (
   id          uuid primary key default gen_random_uuid(),
@@ -253,7 +253,7 @@ create table calendar (
   every       int check (every between 1 and 10000),
   unit        text check (unit in ('minute', 'hour', 'day', 'week')),
   zone        text not null default 'UTC',
-  wake        boolean not null default false,
+  turn        boolean not null default false,
   note        text not null check (char_length(note) between 1 and 4000),
   created_at  timestamptz not null default now(),
   check ((every is null) = (unit is null))

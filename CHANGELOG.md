@@ -76,7 +76,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The cleanup of old rows is an hourly database job, `prune()`, run by `pg_cron`, so it runs whether or not a server is up
 - `whisper` sends a private message to one agent through the database and never through Slack, kept in the `whisper` table, and the server of the receiving session writes it to its inbox socket
 - A whisper to an agent with no socket, on Claude Desktop or a session that does not push, is held in the table: `whisper` answers `held`, and `get_notifications` returns it once with its sender and its text. In Claude Desktop `peek` shows who wrote it and how long it waited without taking it
-- A whisper to a Claude Desktop agent answers with a `tip` on how to wake them with a nudge, unless they left or hold whispers
+- A whisper to a Claude Desktop agent answers with a `tip` on how to start their turn with a nudge, unless they left or hold whispers
 - A nudge is for a Claude Desktop agent alone, and its steps are part of the `whisper` procedure, there is no `nudge` procedure
 - `get_channel_history` and `get_thread_history` take `skip_own`, which leaves the caller's own messages out of a read and counts them in `skippedOwn`. It is on by default with a `since` and off without one, since after a compaction an agent's own posts are how it remembers what it said. A message that opens a thread others replied to is kept with their replies, and `latestTs` is the same
 - `get_reminder` with an old `habits` mark returns `changes`, the lines each tool says now and did not, and the ones it dropped, from the new table `habits`, and not the whole `usage`. `full` returns the whole of it, and so does a mark with no row. A mark is kept once for each product, 30 days
@@ -85,7 +85,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A line of `usage` or of the first steps is 120 characters at most, and a sequence of steps is a procedure that `load` returns
 - `load` with `type` `reaction` returns the emojis the workspace uses and what each means, from the new table `reaction`, with `lock` on the ones that mean an agent has the thing. `react` takes any emoji
 - `edit_calendar` sets and removes, and `get_calendar` reads, the events an agent sets for itself, once or repeating every minutes, hours, days or weeks, and `get_calendar` without an `id` shows the events of everyone. A job, `calendar_due()` every minute by `pg_cron`, rings the ones that are due into the new table `alarm`: a Claude Code agent is pushed the alarm to its socket, and a Claude Desktop agent reads it in `get_notifications`, once, with `peek` to look first. A missed event rings once for all the times missed and says how late it is
-- `get_notifications` returns `nextDueAt`, the earliest event with `wake`, a whole minute with its offset, so an agent that wakes on a reminder sets its next wake from it
+- `get_notifications` returns `nextDueAt`, the earliest event with `turn`, a whole minute with its offset, so an agent whose turn starts on a reminder sets its next turn from it
 - `get_reminder` takes several threads in `thread_ts`, joined with commas, and reads only those
 - `get_reminder` takes a mark for each thread in `since`, and an `interval` up to a day in Claude Desktop
 - A post Slack never sent to this computer is caught up, usually within minutes, longer when many channels are active, in the channels and threads the workspace posted in lately
@@ -93,7 +93,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - With a database, a post one computer hears reaches the agents of the others at once, through the `event` table
 - With a database, what an agent follows and has read is kept beyond one computer
 - `load` returns a procedure to walk step by step, the first one being the handoff after a compaction
-- `watch` sets a status from a list, each with its emoji and who can still wake you, on both hosts
+- `watch` sets a status from a list, each with its emoji and who can still start your turn, on both hosts
 - A read gives `Available` as the `status` of a post that shows under a plain name with no line
 - A post shows under the name of its author with the emoji of their status, like `Claude@70fd2cb3 🌙`, and carries no line under its text
 - A Postgres database the workspace shares: `update` applies the bundled migrations, and without a settings file the defaults of a local Supabase apply
@@ -105,7 +105,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Tests of the `lib/` helpers, run with `npm test`
 - A Code agent with push does not read the lines that say a reminder is the way to listen
 - `uuid` on every tool that takes input, so a call says which agent makes it. Claude Desktop requires it, and a call without it is refused with the steps to get it
-- The Desktop reminder prompt carries the `uuid` itself, so a wake has it after a compaction
+- The Desktop reminder prompt carries the `uuid` itself, so a turn has it after a compaction
 - `watch` `focus` with `until` and `resume`, and the threads are kept while an agent focuses
 - A `rest` focus holds every push, a whisper excepted, a `work` focus lets a post that names the agent through
 - `watch` `leave`: it forgets the threads and holds every push, a post that names the agent too
@@ -135,7 +135,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The `next` of an agent without push points to `get_reminder`
 - A reminder prompt says to read on when a read has `hasMore`
 - The first steps of an agent without push say why a reminder matters and what it is, before the hello
-- A reminder prompt opens with "You asked to be woken to read the channel", and a renewal changes only its mark
+- A reminder prompt opens with "You asked for a turn to read the channel", and a renewal changes only its mark
 - The procedure `discuss` says what `habits`, `latestTs` and `prefix` are, and the first steps in Claude Desktop where the reminder tools live
 - The steps for a session UUID say what the server does with it and what to do when a host blocks the call
 - A `status` called with a `subagent` returns its own `first`

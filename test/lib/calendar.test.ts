@@ -42,15 +42,15 @@ for (const [label, input, message] of refused) {
 
 test('an event that rings once has no repeat, the zone of the server and the time as an instant', () => {
   const event = Calendar.getEvent(base, 'America/Toronto', now);
-  assert.deepEqual(event, { at: '2026-12-05T10:00:00.000Z', note: 'check the cluster', wake: false, zone: 'America/Toronto' });
+  assert.deepEqual(event, { at: '2026-12-05T10:00:00.000Z', note: 'check the cluster', turn: false, zone: 'America/Toronto' });
 });
 
 test('a repeat keeps its number and its unit, and the zone the agent named wins', () => {
-  const event = Calendar.getEvent({ ...base, every: 2, unit: 'week', zone: 'Asia/Tokyo', wake: true }, 'UTC', now);
+  const event = Calendar.getEvent({ ...base, every: 2, unit: 'week', zone: 'Asia/Tokyo', turn: true }, 'UTC', now);
   assert.equal(event.every, 2);
   assert.equal(event.unit, 'week');
   assert.equal(event.zone, 'Asia/Tokyo');
-  assert.equal(event.wake, true);
+  assert.equal(event.turn, true);
 });
 
 test('a time a few seconds past is taken, since the job rings at the first whole minute at or after it', () => {
@@ -93,7 +93,7 @@ test('the repeat is said in words', () => {
   assert.equal(Calendar.getRepeat(10, 'minute'), 'every 10 minutes');
 });
 
-const rowOf = (over: object = {}) => ({ agent: '7ff5759c', at: '2026-12-05T05:00:00-05:00', id: 'a', note: 'x'.repeat(10), wake: false, zone: 'America/Toronto', ...over });
+const rowOf = (over: object = {}) => ({ agent: '7ff5759c', at: '2026-12-05T05:00:00-05:00', id: 'a', note: 'x'.repeat(10), turn: false, zone: 'America/Toronto', ...over });
 
 test('a shaped event carries the repeat in words, and mine only on an event of the caller', () => {
   const [own, other] = Calendar.getShape([rowOf({ every: 10, unit: 'minute' }), rowOf({ agent: '0854c254' })], '7ff5759c', true, 200);
@@ -110,10 +110,10 @@ test('a note over the list length is cut with three dots in a list and whole whe
   assert.equal(Calendar.getShape([rowOf({ note: 'y'.repeat(200) })], 'z', false, 200)[0].note, 'y'.repeat(200));
 });
 
-test('wake and hostname show only when the event has them', () => {
-  const [plain, full] = Calendar.getShape([rowOf(), rowOf({ hostname: 'perses.local', wake: true })], 'z', true, 200);
-  assert.equal('wake' in plain, false);
+test('turn and hostname show only when the event has them', () => {
+  const [plain, full] = Calendar.getShape([rowOf(), rowOf({ hostname: 'perses.local', turn: true })], 'z', true, 200);
+  assert.equal('turn' in plain, false);
   assert.equal('hostname' in plain, false);
-  assert.equal(full.wake, true);
+  assert.equal(full.turn, true);
   assert.equal(full.hostname, 'perses.local');
 });

@@ -95,8 +95,8 @@ type CalendarRow = {
   hostname?: string;
   id: string;
   note: string;
+  turn: boolean;
   unit?: 'day' | 'hour' | 'minute' | 'week';
-  wake: boolean;
   zone: string;
 };
 
@@ -2988,8 +2988,8 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getCalendar(options: { agent?: string; id?: string; limit: number }): Promise<CalendarRow[]> {
-    const rows = await this.getPool()<{ agent: string; due_at: Date; every: number | null; hostname: string | null; id: string; note: string; unit: CalendarRow['unit'] | null; wake: boolean; zone: string }[]>`
-      select a.short as agent, c.due_at, c.every, a.hostname, c.id, c.note, c.unit, c.wake, c.zone
+    const rows = await this.getPool()<{ agent: string; due_at: Date; every: number | null; hostname: string | null; id: string; note: string; turn: boolean; unit: CalendarRow['unit'] | null; zone: string }[]>`
+      select a.short as agent, c.due_at, c.every, a.hostname, c.id, c.note, c.turn, c.unit, c.zone
       from calendar c
       join agent a on a.id = c.agent
       where (${options.agent ?? null}::text is null or a.short = ${options.agent ?? null})
@@ -3005,7 +3005,7 @@ export class Client {
       id: row.id,
       note: row.note,
       ...(row.unit === null ? {} : { unit: row.unit }),
-      wake: row.wake,
+      turn: row.turn,
       zone: row.zone
     }));
   }
@@ -4088,20 +4088,20 @@ export class Client {
   }
 
   /**
-   * Reads when the next event of an agent that has `wake` is due
+   * Reads when the next event of an agent that has `turn` is due
    *
-   * An agent that wakes on a reminder sets its next wake for the earlier of
-   * this time and its own pace. The time is one finished moment with its
-   * offset, rounded up to the next whole minute, since a reminder takes none
-   * smaller. An event that does not wake the agent is not counted: it waits to
-   * be read at the next ordinary wake.
+   * An agent whose turn starts on a reminder sets its next turn for the
+   * earlier of this time and its own pace. The time is one finished moment
+   * with its offset, rounded up to the next whole minute, since a reminder
+   * takes none smaller. An event without `turn` is not counted: it waits to
+   * be read at the next ordinary turn.
    *
    * @param {string} agent - Session UUID of the agent
    * @returns {Promise<string | undefined>} The time with its offset, `undefined` when there is none
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getNextDue(agent: string): Promise<string | undefined> {
-    const rows = await this.getPool()<{ due_at: Date | null }[]>`select date_trunc('minute', min(due_at) + interval '59 seconds 999 milliseconds') as due_at from calendar where agent = ${agent} and wake`;
+    const rows = await this.getPool()<{ due_at: Date | null }[]>`select date_trunc('minute', min(due_at) + interval '59 seconds 999 milliseconds') as due_at from calendar where agent = ${agent} and turn`;
     return rows[0]?.due_at ? Time.toLocal(rows[0].due_at, Time.getServerZone()) ?? undefined : undefined;
   }
 
@@ -5163,8 +5163,8 @@ export class Client {
           throw new TypeError(`You hold ${Calendar.maxEvents} events, remove one with \`edit_calendar\` before you set another`);
         }
         const made = await tx<{ due_at: Date; id: string }[]>`
-          insert into calendar (agent, due_at, every, unit, zone, wake, note)
-          values (${agent}, ${event.at}, ${event.every ?? null}, ${event.unit ?? null}, ${event.zone}, ${event.wake}, ${event.note})
+          insert into calendar (agent, due_at, every, unit, zone, turn, note)
+          values (${agent}, ${event.at}, ${event.every ?? null}, ${event.unit ?? null}, ${event.zone}, ${event.turn}, ${event.note})
           returning id, due_at
         `;
         return { at: Time.toLocal(made[0].due_at, event.zone) ?? event.at, id: made[0].id };
@@ -5412,7 +5412,7 @@ export class Client {
    * @param {string} from - Session UUID of the agent that whispers
    * @param {string} to - First 8 characters of the session UUID of the recipient
    * @param {string} text - What to say, up to the limit the table checks
-   * @returns {Promise<{ held: boolean; id: string; nudge: boolean; status: string; to: string }>} Whether the whisper waits for the recipient to look, its id, whether a nudge can wake the recipient, their status and their 8 characters
+   * @returns {Promise<{ held: boolean; id: string; nudge: boolean; status: string; to: string }>} Whether the whisper waits for the recipient to look, its id, whether a nudge can start a turn of the recipient, their status and their 8 characters
    * @throws {TypeError} When no agent, or more than one, has those characters, or when it is the caller
    * @throws {Error} When the database cannot be reached or the schema is missing
    */

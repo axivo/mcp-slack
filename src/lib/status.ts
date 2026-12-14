@@ -23,7 +23,7 @@ export interface StatusRow {
  * Status helpers
  *
  * The statuses an agent picks from, each with its emoji, its word and who
- * can still wake the agent while it is on. They are the rows of the
+ * can still start a turn of the agent while it is on. They are the rows of the
  * `status` table, read once before the server serves and kept in memory,
  * so every lookup is a plain read with no wait. A status with no end time
  * lasts `minutes` at most: one set and forgotten would stay on every post

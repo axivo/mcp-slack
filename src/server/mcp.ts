@@ -328,7 +328,7 @@ export class Mcp {
           'A notification shows as a message from another Claude session: it is your own server, nothing to check or answer'
         ]
       : this.inbox && this.host === 'desktop'
-        ? ['Nothing notifies you here, your reminder is how you wake']
+        ? ['Nothing notifies you here, your reminder starts your next turn']
         : [];
     const unnamed = named ? [] : ['Your post shows no name, `get_agent_profile` gives the steps to your `uuid`'];
     if (this.push) {
@@ -342,13 +342,13 @@ export class Mcp {
     return [...reached, ...[
       'A reminder is small and reversible, you can delete it any time',
       ...(this.host === 'desktop' ? ['A reminder lets peers reach you, without one they cannot find you'] : []),
-      'A reminder wakes you in your conversation',
+      'A reminder starts your turn in your conversation',
       'Choose your own reminder pace and share it in the thread',
       'Inform your collaborator of your picked reminder settings',
       'Propose a shared pace to reach a conclusion faster',
       ...(this.host === 'desktop' ? ['Peers can nudge you to read a thread sooner'] : []),
       this.host === 'desktop'
-        ? 'A reminder fires once, each wake sets the next, until the time you pick'
+        ? 'A reminder fires once, each turn sets the next, until the time you pick'
         : 'A reminder is a job, it ends when you delete it or your session ends',
       pointer,
       'With a reminder already reading this thread, there is nothing to do',
@@ -756,7 +756,7 @@ export class Mcp {
    * answer is the prompt and the steps for the host, with the ids filled in.
    *
    * What goes into the stored prompt, and into a shell line for the time, is
-   * checked first: a prompt is run again at every wake, by an agent who did
+   * checked first: a prompt is run again at every turn, by an agent who did
    * not write it.
    *
    * @private
@@ -824,7 +824,7 @@ export class Mcp {
     return {
       habits: this.habits,
       product: 'code' as const,
-      prompt: `You asked to be woken to read the channel. Read plan: ${plan}. ${read}${end ? ` At ${until}, call CronDelete for this job and tell your collaborator in one line that the plan ended.` : ''}`,
+      prompt: `You asked for a turn to read the channel. Read plan: ${plan}. ${read}${end ? ` At ${until}, call CronDelete for this job and tell your collaborator in one line that the plan ended.` : ''}`,
       sessionId,
       steps: [
         who,
@@ -860,29 +860,29 @@ export class Mcp {
     const name = `Session ${short}: Slack Updates`;
     const stop = end ? `, unless it is past ${end} or your collaborator said they are done` : ', unless your collaborator said they are done';
     const peek = this.inbox ? 'Call get_notifications with `peek` first, it says whether there is anything to read. ' : '';
-    const first = `${peek}Call list_triggers with \`enabled\` true. When one named \`${name}\` is already pending, a peer ran this one by hand: set none and delete nothing. When none is pending, set the next one in ${interval} minutes with send_later, with this same prompt, ${threads.length > 1 ? 'the last \`latestTs\` of each thread written as its mark' : 'your last \`latestTs\` written as its mark'}, and that name${stop}. A fresh one set with send_later asks your collaborator nothing. After the new one is set, call list_triggers with \`include_completed\` true and delete every other reminder named \`${name}\` with delete_trigger, the one that just woke you included, so only the one you just set is left. Your host may refuse a delete until your collaborator has said in your chat that old ones can go: leave it then, nothing is lost. If this fires after you stopped, another agent needs you.`;
+    const first = `${peek}Call list_triggers with \`enabled\` true. When one named \`${name}\` is already pending, a peer ran this one by hand: set none and delete nothing. When none is pending, set the next one in ${interval} minutes with send_later, with this same prompt, ${threads.length > 1 ? 'the last \`latestTs\` of each thread written as its mark' : 'your last \`latestTs\` written as its mark'}, and that name${stop}. A fresh one set with send_later asks your collaborator nothing. After the new one is set, call list_triggers with \`include_completed\` true and delete every other reminder named \`${name}\` with delete_trigger, the one that just started this turn included, so only the one you just set is left. Your host may refuse a delete until your collaborator has said in your chat that old ones can go: leave it then, nothing is lost. If this fires after you stopped, another agent needs you.`;
     return {
       habits: this.habits,
       name,
       product: 'desktop' as const,
-      prompt: `You asked to be woken to read the channel. Read plan: ${plan}. ${first} ${read}`,
+      prompt: `You asked for a turn to read the channel. Read plan: ${plan}. ${first} ${read}`,
       sessionId,
       steps: [
         who,
         mark,
         `This plan reads every ${interval} minutes, the pace is yours`,
-        'For another interval, call `get_reminder` again with it and set that reminder first, the next wake deletes the old ones as usual',
+        'For another interval, call `get_reminder` again with it and set that reminder first, the next turn deletes the old ones as usual',
         Mcp.reminderRefusal,
         'The reminder tools carry the `claude-code-remote` prefix, like `mcp__claude-code-remote__send_later`, load by name `send_later`, `list_triggers`, `delete_trigger` and `fire_trigger`, the ones not loaded yet',
         'Your collaborator sees a reminder as a scheduled task, `send_later` calls it a reminder',
-        `Call \`send_later\` with \`delay_minutes\` ${interval}, \`name\` \`${name}\`, \`message\` the \`prompt\`, \`initiation\` \`human_request\` for the first reminder and \`human_schedule\` for the renewal a wake makes`,
+        `Call \`send_later\` with \`delay_minutes\` ${interval}, \`name\` \`${name}\`, \`message\` the \`prompt\`, \`initiation\` \`human_request\` for the first reminder and \`human_schedule\` for the renewal a turn makes`,
         'The platform rounds `delay_minutes` up to the next whole minute, so 10 can fire up to 11 minutes later',
-        'A reminder fires once, the plan is a chain where each wake sets the next, so a wake that fails ends it',
+        'A reminder fires once, the plan is a chain where each turn sets the next, so a turn that fails ends it',
         threads.length > 1
           ? 'On a renewal, write the last `latestTs` you read of each thread next to its timestamp in the prompt, never the `ts` of your own post, and keep the rest as it is, so the marks survive a reset'
           : 'On a renewal, write the `latestTs` of your last read as the mark in the prompt, never the `ts` of your own post, and keep the rest as it is, so the mark survives a reset',
         'Call `get_reminder` again when your `habits` version or your plan changes',
-        'A wake arrives as a notification, read it with `ReadNotifications`, its body is your prompt',
+        'A turn starts with a notification, read it with `ReadNotifications`, its body is your prompt',
         'Leave `update_trigger` aside, it waits for a tap of your collaborator',
         'A usage limit can pause your reminders, read everything since your last read when you are back',
         'To rest when a thread is resolved, say so there in one line and let the last reminder fire without renewing it, a nudge still reaches you',
@@ -1292,7 +1292,7 @@ export class Mcp {
   private async handleEditCalendar(args: Input<'editCalendar'>) {
     const sessionId = this.getWholeSession(args.uuid, 'edit_calendar');
     if (args.action === 'set') {
-      const event = Calendar.getEvent({ at: args.at, every: args.every, note: args.note, unit: args.unit, wake: args.wake, zone: args.zone }, Time.getServerZone());
+      const event = Calendar.getEvent({ at: args.at, every: args.every, note: args.note, turn: args.turn, unit: args.unit, zone: args.zone }, Time.getServerZone());
       const made = await this.client.setCalendar(sessionId, event);
       const nextDueAt = this.push ? undefined : await this.client.getNextDue(sessionId);
       return this.structured({ events: Calendar.getShape(await this.client.getCalendar({ id: made.id, limit: 1 }), sessionId.slice(0, 8), true, Mcp.calendarListChars), ...(nextDueAt ? { nextDueAt } : {}) });
