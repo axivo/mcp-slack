@@ -31,6 +31,7 @@ The helpers of `src/lib/`, which need no database and no Slack:
 | `attachment.test.ts`  | A file passes only from the host of Slack, and its type says how it comes                 |
 | `calendar.test.ts`    | An event is checked, its note cleaned, and a chime says how late it is                    |
 | `database.test.ts`    | A database error says what happened and what to do, others are left                       |
+| `embed.test.ts`       | The function is declared once and copied, and its address found from the database         |
 | `failure.test.ts`     | A call Slack did not answer says whether it may have gone through                         |
 | `habits.test.ts`      | Two marks of the habits are compared, lines added and removed by tool                     |
 | `memory.test.ts`      | An owner and a quote are checked, a title is cut, a long answer fits                      |

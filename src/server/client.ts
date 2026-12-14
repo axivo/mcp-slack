@@ -20,10 +20,11 @@ import postgres, { type Sql, type TransactionSql } from 'postgres';
 import { Attachment } from '../lib/attachment.js';
 import { Calendar, type CalendarEvent } from '../lib/calendar.js';
 import { Database, type DatabaseAddress } from '../lib/database.js';
+import { Embed } from '../lib/embed.js';
 import { Failure } from '../lib/failure.js';
 import type { HabitsSnapshot } from '../lib/habits.js';
-import { Message } from '../lib/message.js';
 import { Memory, type MemoryAlike, type MemoryBacking, type MemoryCheck, type MemoryKind, type MemoryNear, type MemoryPeer, type MemoryRow, type MemoryState, type MemoryStep, type MemorySummary } from '../lib/memory.js';
+import { Message } from '../lib/message.js';
 import { RichText, type SlackBlock } from '../lib/richText.js';
 import { Search } from '../lib/search.js';
 import { type SettingAnswer, type SettingRow, Settings } from '../lib/settings.js';
@@ -1450,7 +1451,7 @@ export class Client {
    */
   private async getEmbeddings(input: string[]): Promise<{ embeddings: number[][]; model: string } | undefined> {
     const database = this.config.getDatabase();
-    const address = this.embedUrl || Memory.getFunctionAddress(database.host, database.user);
+    const address = this.embedUrl || Embed.getAddress(database.host, database.user);
     if (!address || (!this.embedUrl && Date.now() < this.embedQuietUntil)) {
       return undefined;
     }

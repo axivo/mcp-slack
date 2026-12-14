@@ -13,12 +13,34 @@ import { dirname, join } from 'node:path';
  * Embedding function helpers
  *
  * Adds the embedding function to a Supabase folder, so a database
- * administrator copies and edits no file by hand. Stateless static methods,
- * no instance required.
+ * administrator copies and edits no file by hand, and finds the address it
+ * answers on. Stateless static methods, no instance required.
  *
  * @class Embed
  */
 export class Embed {
+  /**
+   * Gives the address the function answers on for a database
+   *
+   * A Supabase project names it in the host of its database, or in the user
+   * of its pooler. A host of this computer or of a private network is taken
+   * for a local stack, whose functions answer on port 54321. No address is
+   * guessed for any other host, since a question would go there unasked.
+   *
+   * @static
+   * @param {string} host - Database host
+   * @param {string} user - Database user
+   * @returns {string | undefined} Address of the `embed` function, `undefined` when the host names none
+   */
+  static getAddress(host: string, user: string): string | undefined {
+    const project = /^db\.([a-z0-9]+)\.supabase\.co$/.exec(host)?.[1] ?? (host.endsWith('.pooler.supabase.com') ? user.split('.')[1] : undefined);
+    if (project) {
+      return `https://${project}.supabase.co/functions/v1/embed`;
+    }
+    const local = host === 'localhost' || host.endsWith('.local') || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)\d+(\.\d+){0,2}$/.test(host);
+    return local ? `http://${host}:54321/functions/v1/embed` : undefined;
+  }
+
   /**
    * Gives a Supabase config that lets the function check its own caller
    *

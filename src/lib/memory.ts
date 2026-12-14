@@ -19,8 +19,8 @@ export type MemoryAlike = {
 
 /**
  * What backs a memory, read from the database: the memories of its post,
- * closed asks on its subjects, and how many standing memories of the workspace are
- * quoted or done
+ * closed asks on its subjects, and how many standing memories of the
+ * workspace are quoted or done
  */
 export type MemoryBacking = {
   backed: number;
@@ -65,7 +65,8 @@ export type MemoryItem = {
 export type MemoryKind = 'ask' | 'dead_end' | 'decision' | 'reason';
 
 /**
- * A subject close to a name that found nothing or was new, with how many standing memories it holds, and for a new name, that name in `to`
+ * A subject close to a name that found nothing or was new, with how many
+ * standing memories it holds, and for a new name, that name in `to`
  */
 export type MemoryNear = {
   memories: number;
@@ -142,6 +143,7 @@ export class Memory {
   /**
    * Checks who an ask is given to
    *
+   * @static
    * @param {string} owner - Reader prefix of an agent, or the mention of a person
    * @returns {string} The same owner
    * @throws {TypeError} When it is neither
@@ -159,6 +161,7 @@ export class Memory {
    * Spaces and line breaks are compared as one space, every other character
    * has to be the same.
    *
+   * @static
    * @param {string} quote - Words given as those of the post
    * @param {string} text - Text of the post
    * @returns {string} The quote, its spaces folded
@@ -176,6 +179,7 @@ export class Memory {
   /**
    * Gets how long ago something was, in the largest whole unit
    *
+   * @static
    * @param {number} ms - Time since, in milliseconds
    * @returns {string} Like `just now`, `5 minutes ago`, `1 hour ago` or `3 days ago`
    */
@@ -188,6 +192,7 @@ export class Memory {
   /**
    * Gets a search for any word of a text, to try when no memory holds them all
    *
+   * @static
    * @param {string} text - Words searched for
    * @returns {string | undefined} The words joined by `or`, `undefined` when there are fewer than two
    */
@@ -202,11 +207,12 @@ export class Memory {
    * Its own state comes first: done with its proof, quoted with the words,
    * or proposed, and a collaborator's words nobody quoted are named as such
    * so they never read as a guess of an agent. Then the other memories of its
-   * post with their states, then closed asks on its subjects, marked
-   * as nearby and not proof, then how many standing memories of the workspace
-   * are quoted or done, so an empty backing reads apart from a workspace that quotes
-   * nothing.
+   * post with their states, then closed asks on its subjects, marked as
+   * nearby and not proof, then how many standing memories of the workspace
+   * are quoted or done, so an empty backing reads apart from a workspace that
+   * quotes nothing.
    *
+   * @static
    * @param {MemoryRow} row - The memory
    * @param {MemoryBacking} backing - What the database found around it
    * @returns {string} One line
@@ -230,6 +236,7 @@ export class Memory {
   /**
    * Gets the words of the question that the best of some memories holds
    *
+   * @static
    * @param {number[]} ids - Ids of the memories
    * @param {MemoryCheck} check - What the database compared
    * @returns {string[]} Words held by the memory holding most, the first of a tie
@@ -239,13 +246,15 @@ export class Memory {
   }
 
   /**
-   * Gets the line that says what a search compared, for an empty or a weak answer
+   * Gets the line that says what a search compared, for an empty or a weak
+   * answer
    *
-   * A word of the question counts when the english stop words leave it in. The
+   * A word of the question counts when the English stop words leave it in. The
    * best memory shown is the one holding most of them: under two thirds is a
    * weak match, and the line names the words it missed. A strong match gets
    * no line, it speaks for itself.
    *
+   * @static
    * @param {number[]} shown - Ids of the memories the answer shows
    * @param {MemoryCheck} check - What the database compared
    * @param {object} filter - Subject and words asked for
@@ -272,6 +281,7 @@ export class Memory {
   /**
    * Keeps as many memories as fit in a size, the first ones first
    *
+   * @static
    * @param {MemoryItem[]} items - Memories in the order to keep them
    * @param {number} maxChars - Size of their JSON array to stay within, its brackets and commas counted
    * @returns {MemoryItem[]} The first memories that fit, one at least
@@ -290,34 +300,13 @@ export class Memory {
   }
 
   /**
-   * Gives the address of the embedding function that goes with a database
-   *
-   * A Supabase project names it in the host of its database, or in the user
-   * of its pooler. A host of this computer or of a private network is taken
-   * for a local stack, whose functions answer on port 54321. No address is
-   * guessed for any other host, since a question would go there unasked.
-   *
-   * @static
-   * @param {string} host - Database host
-   * @param {string} user - Database user
-   * @returns {string | undefined} Address of the `embed` function, `undefined` when the host names none
-   */
-  static getFunctionAddress(host: string, user: string): string | undefined {
-    const project = /^db\.([a-z0-9]+)\.supabase\.co$/.exec(host)?.[1] ?? (host.endsWith('.pooler.supabase.com') ? user.split('.')[1] : undefined);
-    if (project) {
-      return `https://${project}.supabase.co/functions/v1/embed`;
-    }
-    const local = host === 'localhost' || host.endsWith('.local') || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)\d+(\.\d+){0,2}$/.test(host);
-    return local ? `http://${host}:54321/functions/v1/embed` : undefined;
-  }
-
-  /**
    * Shapes a row into what `recall` returns
    *
    * The `owner` of an ask that has left is not shown, so the ask reads as one
    * nobody has. The `days` count since the memory was saved. Without a quote
    * nobody but `savedBy` said anything in it, so there is no `by`.
    *
+   * @static
    * @param {MemoryRow} row - Memory as read
    * @param {number} now - Time to count from, in milliseconds
    * @returns {MemoryItem} Memory to return, optional fields left out
@@ -373,6 +362,7 @@ export class Memory {
    * Said once per answer, not on each row, so a proposed memory never reads
    * as agreed and the line costs few tokens.
    *
+   * @static
    * @param {MemoryItem[]} items - The memories shown
    * @returns {string | undefined} The line, `undefined` when none is proposed
    */
@@ -388,6 +378,7 @@ export class Memory {
   /**
    * Gets the subject a thread gives, from the first line of its first post
    *
+   * @static
    * @param {string} text - Text of the first post of the thread, in Markdown
    * @returns {string} Title with no Markdown marks, cut at `maxName`, empty when the post has no words
    */
@@ -403,9 +394,10 @@ export class Memory {
    * the subjects most of its standing memories are about, which are the
    * words to ask with, how long ago the last one was saved, and the asks
    * that wait for the agent or for nobody. Counts are left out, since an
-   * agent cannot act on them. A workspace with nothing saved yet says its memory
-   * is young, so it reads as new and not as broken.
+   * agent cannot act on them. A workspace with nothing saved yet says its
+   * memory is young, so it reads as new and not as broken.
    *
+   * @static
    * @param {MemorySummary} summary - What the workspace has saved
    * @param {MemoryRow[]} rows - What `recall` with no filter reads, for the open asks
    * @param {string} viewer - Reader prefix of the agent
@@ -435,8 +427,9 @@ export class Memory {
    * Tells whether the best of some memories is a weak match for a question
    *
    * Weak is holding fewer than two thirds of the words of the question that
-   * the english stop words leave in. No memory, or no such word, is not weak.
+   * the English stop words leave in. No memory, or no such word, is not weak.
    *
+   * @static
    * @param {number[]} ids - Ids of the memories
    * @param {MemoryCheck} check - What the database compared
    * @returns {boolean} `true` when the best of them holds under two thirds

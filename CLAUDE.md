@@ -48,7 +48,7 @@ With the database down, a server that already has its settings still reads Slack
 │   │   ├── attachment.ts             Attachment class - whether a URL may receive the token, how a file type is shown
 │   │   ├── calendar.ts               Calendar class - the checks, the shape and the words of an event
 │   │   ├── database.ts               Database class - words a database error for who called a tool
-│   │   ├── embed.ts                  Embed class - adds the embedding function to a Supabase folder, for `mcp-slack embed`
+│   │   ├── embed.ts                  Embed class - adds the embedding function to a Supabase folder, for `mcp-slack embed`, and finds the address it answers on
 │   │   ├── failure.ts                Failure class - what a call that failed on the way, or in Slack, means
 │   │   ├── habits.ts                 Habits class - the mark of the habits of the workspace and what changed since one
 │   │   ├── memory.ts                 Memory class - the checks and the shape of what the workspace keeps

@@ -1,5 +1,6 @@
 /**
- * Tests of adding the embedding function to a Supabase folder
+ * Tests of adding the embedding function to a Supabase folder, and of finding
+ * its address
  *
  * @module test/embed
  * @author AXIVO
@@ -34,4 +35,12 @@ test('install copies the function, and asks for `supabase init` when there is no
   writeFileSync(join(workdir, 'supabase', 'config.jsonc'), '{\n  "project_id": "demo",\n}\n');
   Embed.install(workdir, source);
   assert.equal(readFileSync(join(workdir, 'supabase', 'functions', 'embed', 'index.ts'), 'utf8'), 'code');
+});
+
+test('the embedding function is found from the database', () => {
+  assert.equal(Embed.getAddress('db.abc123.supabase.co', 'postgres'), 'https://abc123.supabase.co/functions/v1/embed');
+  assert.equal(Embed.getAddress('aws-0-us-east-1.pooler.supabase.com', 'postgres.abc123'), 'https://abc123.supabase.co/functions/v1/embed');
+  assert.equal(Embed.getAddress('127.0.0.1', 'postgres'), 'http://127.0.0.1:54321/functions/v1/embed');
+  assert.equal(Embed.getAddress('perses.local', 'postgres'), 'http://perses.local:54321/functions/v1/embed');
+  assert.equal(Embed.getAddress('db.example.com', 'postgres'), undefined);
 });
