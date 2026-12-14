@@ -195,7 +195,8 @@ type EditResult = {
 };
 
 /**
- * An emoji the workspace uses and its meaning, `lock` when the first agent to add it goes first
+ * An emoji the workspace uses and its meaning, `lock` when the first agent to
+ * add it goes first
  */
 type EmojiRow = {
   lock: boolean;
@@ -224,7 +225,8 @@ type EventRow = {
 type FileDelivery = 'image' | 'refused' | 'resource' | 'saved' | 'text';
 
 /**
- * A fetched file as returned to the agent, with its content when delivered inline
+ * A fetched file as returned to the agent, with its content when delivered
+ * inline
  */
 type FileResult = {
   data?: string;
@@ -824,11 +826,13 @@ export class Client {
   private static readonly apiUrl = 'https://slack.com/api';
   private static readonly botName = 'the bot';
   private static readonly catchUpSeconds = 300;
+  private static readonly closeTimeoutSeconds = 5;
   private static readonly connectTimeoutSeconds = 5;
   private static readonly embedBatch = 1;
   private static readonly embedNearest = 1000;
   private static readonly embedQuietMs = 300000;
   private static readonly embedRetried = [500, 503, 546];
+  private static readonly existsCodes = ['42P04', '23505'];
   private static readonly eventChannel = 'slack_event';
   private static readonly fileHost = 'files.slack.com';
   private static readonly fileTimeoutMs = 60000;
@@ -877,16 +881,16 @@ export class Client {
   private static readonly maxWelcomeSubject = 40;
   private static readonly memoryOwnerDays = 7;
   private static readonly memoryRows = 100;
-  private static readonly newcomerDays = 1;
   private static readonly nameRefusals = ['invalid_arguments', 'invalid_username', 'missing_scope', 'not_allowed_token_type'];
+  private static readonly newcomerDays = 1;
   private static readonly poolIdleSeconds = 60;
   private static readonly poolStatementMs = 10000;
   private static readonly rateLimitRequests = 60;
   private static readonly rateLimitWindowMs = 60000;
   private static readonly requestTimeoutMs = 10000;
+  private static readonly settingTimeoutMs = 5000;
   private static readonly shareAttempts = 5;
   private static readonly shareDelayMs = 1000;
-  private static readonly settingTimeoutMs = 5000;
   private static readonly statusPage = 'https://slack-status.com/api/v2.0.0/current';
   private static readonly statusPageMs = 1000;
   private static readonly statusTimeoutSeconds = 2;
@@ -903,7 +907,6 @@ export class Client {
    * @param {string} [filesDir] - Folder where downloaded files are saved, a folder in the system temp directory by default
    */
   constructor(botToken: string, teamId: string, config: Config, options?: string, channelIds?: string, filesDir?: string) {
-    this.statementMs = Client.poolStatementMs;
     this.botToken = botToken;
     this.channelIds = channelIds ? channelIds.split(',').map((id) => id.trim()).filter((id) => id.length > 0) : [];
     this.config = config;
@@ -912,6 +915,7 @@ export class Client {
     this.options = options?.trim() || undefined;
     this.rateBlocks = new Map();
     this.rateCounters = new Map();
+    this.statementMs = Client.poolStatementMs;
     this.teamId = teamId;
     this.version = this.getVersion();
   }
@@ -955,11 +959,13 @@ export class Client {
    * @throws {Error} When Slack asked to wait, or the endpoint has reached its limit for the current window
    */
   private checkRateLimit(endpoint: string): void {
+    const now = Date.now();
     const blocked = this.rateBlocks.get(endpoint) ?? 0;
-    if (blocked > Date.now()) {
-      throw this.getCoded(new Error(`Slack limits '${endpoint}', try again in ${Math.ceil((blocked - Date.now()) / 1000)} seconds`), 'rate_limited');
+    if (blocked > now) {
+      const seconds = Math.ceil((blocked - now) / 1000);
+      throw this.getCoded(new Error(`Slack limits '${endpoint}', try again in ${seconds} seconds`), 'rate_limited');
     }
-    const window = Math.floor(Date.now() / Client.rateLimitWindowMs);
+    const window = Math.floor(now / Client.rateLimitWindowMs);
     const counter = this.rateCounters.get(endpoint);
     if (!counter || counter.window !== window) {
       this.rateCounters.set(endpoint, { count: 1, window });
@@ -1023,13 +1029,15 @@ export class Client {
    */
   private connect(name: string, schema = true, timeout = Client.connectTimeoutSeconds): Sql {
     const settings = this.config.getDatabase();
+    const path = schema ? { search_path: `${settings.schema}, public` } : {};
+    const connection = { ...path, ...(this.options ? { options: this.options } : {}) };
     return postgres({
       connect_timeout: timeout,
-      connection: { ...(schema ? { search_path: `${settings.schema}, public` } : {}), ...(this.options ? { options: this.options } : {}) },
+      connection,
       database: name,
       host: settings.host,
       max: 1,
-      onnotice: () => { },
+      onnotice: () => undefined,
       password: settings.password,
       port: settings.port,
       username: settings.user
@@ -1041,7 +1049,9 @@ export class Client {
    *
    * A hosted Supabase always has `postgres`, so that name needs no check. For
    * another name the role must be allowed to create a database. Two servers
-   * can both find it missing, and the loser gets `42P04` or, when both run at once, a unique violation on the catalog (`23505`), neither is a failure.
+   * can both find it missing, and the loser gets `42P04` or, when both run at
+   * once, a unique violation on the catalog (`23505`). Neither is a failure,
+   * and `existsCodes` holds both.
    *
    * @private
    * @returns {Promise<void>}
@@ -1055,14 +1065,14 @@ export class Client {
     try {
       const rows = await admin<{ datname: string }[]>`select datname from pg_database where datname = ${name}`;
       if (rows.length === 0) {
-        await admin.unsafe(`create database "${name.replace(/"/g, '""')}"`).catch((error: { code?: string }) => {
-          if (error.code !== '42P04' && error.code !== '23505') {
+        await admin.unsafe(`create database ${Client.getQuoted(name)}`).catch((error: { code?: string }) => {
+          if (!Client.existsCodes.includes(error.code ?? '')) {
             throw error;
           }
         });
       }
     } finally {
-      await admin.end({ timeout: 5 });
+      await admin.end({ timeout: Client.closeTimeoutSeconds });
     }
   }
 
@@ -1074,15 +1084,15 @@ export class Client {
    * @returns {Promise<void>}
    */
   private async ensureSchema(sql: Sql): Promise<void> {
-    await sql.unsafe(`create schema if not exists "${this.config.getDatabase().schema.replace(/"/g, '""')}"`);
+    await sql.unsafe(`create schema if not exists ${Client.getQuoted(this.config.getDatabase().schema)}`);
   }
 
   /**
    * Creates the two tracking tables when they are missing
    *
-   * `platform_migrations` holds the versioned files applied, `platform_repeatable`
-   * the checksum of each repeatable file. Both are made here, outside the
-   * files, so a database that lacks one still updates.
+   * `platform_migrations` holds the versioned files applied,
+   * `platform_repeatable` the checksum of each repeatable file. Both are made
+   * here, outside the files, so a database that lacks one still updates.
    *
    * @private
    * @param {Sql} sql - Connection to the target database
@@ -1164,8 +1174,8 @@ export class Client {
    * Slack links `<#C048PK5TYF4>` and leaves `#general` a plain word, so a
    * writer who names a channel the natural way posts no link. A `#name`
    * that is the exact name of a channel is replaced by its reference,
-   * outside code, at the start of a word or of a style: a heading, a link target and
-   * `#123` with no channel of that name stay as written. The channels are
+   * outside code, at the start of a word or of a style: a heading, a link
+   * target and `#123` with no channel of that name stay as written. The channels are
    * listed only for a text that holds such a word, and a list that fails
    * leaves the text as written, the post matters more than the link.
    * The names linked are returned, so a writer is told when the text
@@ -1867,7 +1877,7 @@ export class Client {
         host: settings.host,
         idle_timeout: Client.poolIdleSeconds,
         max: 1,
-        onnotice: () => { },
+        onnotice: () => undefined,
         password: settings.password,
         port: settings.port,
         username: settings.user
@@ -1981,6 +1991,18 @@ export class Client {
       console.error('Do Not Disturb not read:', error instanceof Error ? error.message : error);
       return undefined;
     }
+  }
+
+  /**
+   * Quotes a name for a statement that cannot take it as a parameter
+   *
+   * @private
+   * @static
+   * @param {string} name - Name of a database or a schema
+   * @returns {string} The name in double quotes, with its own quotes doubled
+   */
+  private static getQuoted(name: string): string {
+    return `"${name.replace(/"/g, '""')}"`;
   }
 
   /**
@@ -2880,7 +2902,7 @@ export class Client {
         ...(row.version ? { version: row.version } : {})
       }));
     } finally {
-      await sql.end({ timeout: 5 });
+      await sql.end({ timeout: Client.closeTimeoutSeconds });
     }
   }
 
@@ -3296,7 +3318,7 @@ export class Client {
       }
       throw error;
     } finally {
-      await sql.end({ timeout: 5 });
+      await sql.end({ timeout: Client.closeTimeoutSeconds });
     }
   }
 
@@ -4148,7 +4170,7 @@ export class Client {
       }
       return rows.map((row) => ({ lock: row.is_lock, meaning: row.meaning, name: row.name }));
     } finally {
-      await sql.end({ timeout: 5 });
+      await sql.end({ timeout: Client.closeTimeoutSeconds });
     }
   }
 
@@ -4249,7 +4271,7 @@ export class Client {
       `;
       return rows.map((row) => ({ channel: row.channel_id, oldest: row.scanned_ts ?? (row.thread_ts || row.newest_ts), ...(row.thread_ts ? { threadTs: row.thread_ts } : {}) }));
     } finally {
-      await sql.end({ timeout: 5 });
+      await sql.end({ timeout: Client.closeTimeoutSeconds });
     }
   }
 
@@ -4336,7 +4358,7 @@ export class Client {
     try {
       return [...await sql<StatusRow[]>`select code, emoji, minutes, name, reach, timed, word from status where is_active order by name`];
     } finally {
-      await sql.end({ timeout: 5 });
+      await sql.end({ timeout: Client.closeTimeoutSeconds });
     }
   }
 
@@ -4384,7 +4406,7 @@ export class Client {
       }
       return rows.map((row) => ({ body: row.body, id: row.id }));
     } finally {
-      await sql.end({ timeout: 5 });
+      await sql.end({ timeout: Client.closeTimeoutSeconds });
     }
   }
 
@@ -4674,7 +4696,7 @@ export class Client {
       await sql.listen(Client.eventChannel, () => onEvent());
     } catch (error) {
       this.listening = undefined;
-      await sql.end({ timeout: 5 });
+      await sql.end({ timeout: Client.closeTimeoutSeconds });
       throw error;
     }
   }
@@ -4720,7 +4742,7 @@ export class Client {
       const opened = this.pool;
       this.statementMs = statement;
       this.pool = undefined;
-      await opened?.end({ timeout: 5 }).catch((error) => console.error('The first pool did not close:', error instanceof Error ? error.message : error));
+      await opened?.end({ timeout: Client.closeTimeoutSeconds }).catch((error) => console.error('The first pool did not close:', error instanceof Error ? error.message : error));
     }
     return rows;
   }
@@ -5052,7 +5074,7 @@ export class Client {
           updated_at = now()
       `;
     } finally {
-      await sql.end({ timeout: 5 });
+      await sql.end({ timeout: Client.closeTimeoutSeconds });
     }
   }
 
@@ -5129,7 +5151,7 @@ export class Client {
         }
       });
     } finally {
-      await sql.end({ timeout: 5 });
+      await sql.end({ timeout: Client.closeTimeoutSeconds });
     }
   }
 
@@ -5171,7 +5193,7 @@ export class Client {
         return { at: Time.toLocal(made[0].due_at, event.zone) ?? event.at, id: made[0].id };
       });
     } finally {
-      await sql.end({ timeout: 5 });
+      await sql.end({ timeout: Client.closeTimeoutSeconds });
     }
   }
 
@@ -5352,7 +5374,7 @@ export class Client {
       }
       throw error;
     } finally {
-      await sql.end({ timeout: 5 });
+      await sql.end({ timeout: Client.closeTimeoutSeconds });
     }
   }
 
@@ -5441,7 +5463,7 @@ export class Client {
         return { held: !socket || Boolean(left) || muted, id: written[0].id, nudge: product === 'desktop' && !left && !muted, status: shown, to };
       });
     } finally {
-      await sql.end({ timeout: 5 });
+      await sql.end({ timeout: Client.closeTimeoutSeconds });
     }
   }
 
@@ -5478,7 +5500,7 @@ export class Client {
         throw new TypeError(`Memory ${id} is not yours to withdraw, is withdrawn already, or is a correction that was corrected since`);
       }
     } finally {
-      await sql.end({ timeout: 5 });
+      await sql.end({ timeout: Client.closeTimeoutSeconds });
     }
   }
 
@@ -5491,7 +5513,7 @@ export class Client {
     const open = [this.listening, this.pool];
     this.listening = undefined;
     this.pool = undefined;
-    await Promise.all(open.map((sql) => sql?.end({ timeout: 5 })));
+    await Promise.all(open.map((sql) => sql?.end({ timeout: Client.closeTimeoutSeconds })));
   }
 
   /**
@@ -5566,7 +5588,7 @@ export class Client {
       }
       throw error;
     } finally {
-      await sql?.end({ timeout: 5 });
+      await sql?.end({ timeout: Client.closeTimeoutSeconds });
     }
   }
 }
