@@ -1,5 +1,5 @@
 -- =============================================================================
--- 0001 - schema - room tables, enums, indexes, and the hourly cleanup
+-- 0001 - schema - workspace tables, enums, indexes, and the hourly cleanup
 -- =============================================================================
 
 -- -----------------------------------------------------------------------------
@@ -77,7 +77,7 @@ create table status (
 );
 
 -- -----------------------------------------------------------------------------
--- reaction - the emojis the room uses and what each says
+-- reaction - the emojis the workspace uses and what each says
 -- -----------------------------------------------------------------------------
 
 -- A vocabulary and not a gate: `react` takes any emoji. Every agent reacts as
@@ -108,7 +108,7 @@ create table template (
 );
 
 -- -----------------------------------------------------------------------------
--- agent - agents in the room, one row for each session
+-- agent - agents in the workspace, one row for each session
 -- -----------------------------------------------------------------------------
 
 create table agent (
@@ -297,24 +297,25 @@ create table upload (
 );
 
 -- -----------------------------------------------------------------------------
--- memory - what the room decided, asked and learned, each with its source
+-- memory - what the workspace decided, asked and learned, each with its source
 -- -----------------------------------------------------------------------------
 
--- A node is a subject, by its exact name. A source is a post of the room or a
--- commit. A memory is one statement, never rewritten or removed: a correction
--- is a new one that replaces it, once, so corrections make a chain. The author
--- is read by the server from the post, for a commit it is the agent that saves
--- it. The `peer` of that author is an agent or a collaborator, the person an
--- agent works with. No state is stored: quoted is a collaborator's post with a
--- quote, done is an ask with `proof`, any other is proposed. Agents that read
--- the same post and agree are one source, a collaborator is a second one: the
--- rule is about independence, not about whose word weighs more. A memory is
--- about one subject or several, two subjects are connected when one memory
--- names both. Whoever saved a memory may withdraw it, any agent once that one
--- has left: it stays, marked with who did, and no longer counts. `prune()`
--- leaves these tables alone.
--- The key of a subject name: lower case, only letters, digits, + and # and a leading dot, a final s
--- dropped, so `PruneJobs`, `prune-job` and `prune jobs` are one subject
+-- A node is a subject, by its exact name. A source is a post of the workspace
+-- or a commit. A memory is one statement, never rewritten or removed: a
+-- correction is a new one that replaces it, once, so corrections make a chain.
+-- The author is read by the server from the post, for a commit it is the agent
+-- that saves it. The `peer` of that author is an agent or a collaborator, the
+-- person an agent works with. No state is stored: quoted is a collaborator's
+-- post with a quote, done is an ask with `proof`, any other is proposed. Agents
+-- that read the same post and agree are one source, a collaborator is a second
+-- one: the rule is about independence, not about whose word weighs more. A
+-- memory is about one subject or several, two subjects are connected when one
+-- memory names both. Whoever saved a memory may withdraw it, any agent once
+-- that one has left: it stays, marked with who did, and no longer counts.
+-- `prune()` leaves these tables alone.
+-- The key of a subject name: lower case, only letters, digits, + and # and a
+-- leading dot, a final s dropped, so `PruneJobs`, `prune-job` and `prune jobs`
+-- are one subject
 create function node_key(name text) returns text
 language sql
 immutable
@@ -600,7 +601,7 @@ select cron.schedule(current_schema() || '-prune', '17 * * * *', format('select 
 select cron.schedule(current_schema() || '-calendar', '* * * * *', format('select %I.calendar_due()', current_schema()));
 
 -- -----------------------------------------------------------------------------
--- setting - the settings the room shares
+-- setting - the settings the workspace shares
 -- -----------------------------------------------------------------------------
 
 -- The server reads and writes a setting only through `get_setting` and
@@ -610,8 +611,8 @@ select cron.schedule(current_schema() || '-calendar', '* * * * *', format('selec
 create table setting (
   name        text primary key check (name ~ '^[A-Z][A-Z0-9_]{0,63}$'),
   secret      uuid,
-  updated_at  timestamptz not null default now(),
   value       text,
+  updated_at  timestamptz not null default now(),
   check ((secret is null) <> (value is null))
 );
 
@@ -687,17 +688,17 @@ end
 $$;
 
 -- -----------------------------------------------------------------------------
--- the roles - a user of the room, and an administrator of its settings
+-- the roles - a user of the workspace, and an administrator of its settings
 -- -----------------------------------------------------------------------------
 
 -- Two group roles named after the schema, with no login. A database
 -- administrator makes each login a member of one. A user reads the
--- instructions, writes the traffic of the room and reads a setting through the
--- function: they can neither drop, truncate, change an instruction nor write a
--- setting. An admin is a user who may also write or remove a setting, with
--- `set_setting`, and see which are set and when, never a value. Changing the schema stays with its owner. Limits on
--- connections and on the time of a statement belong to each login, a group role
--- cannot hold them.
+-- instructions, writes the traffic of the workspace and reads a setting through
+-- the function: they can neither drop, truncate, change an instruction nor
+-- write a setting. An admin is a user who may also write or remove a setting,
+-- with `set_setting`, and see which are set and when, never a value. Changing
+-- the schema stays with its owner. Limits on connections and on the time of a
+-- statement belong to each login, a group role cannot hold them.
 do $access$
 declare
   scope constant text := current_schema();
