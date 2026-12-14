@@ -2138,6 +2138,20 @@ export class Client {
   }
 
   /**
+   * Opens one connection for a call that must not wait on a database that is
+   * down
+   *
+   * It waits `statusTimeoutSeconds` at most for the connection, so a tool
+   * call stays quick. The caller closes it when the call returns.
+   *
+   * @private
+   * @returns {Sql} Connection handle
+   */
+  private getQuickConnection(): Sql {
+    return this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+  }
+
+  /**
    * Gives when Do Not Disturb ends for a person who has it on now
    *
    * It is on while a snooze runs, or inside the next scheduled window. A
@@ -3117,7 +3131,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getAgents(): Promise<AgentRow[]> {
-    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+    const sql = this.getQuickConnection();
     try {
       const rows = await sql<AgentRecord[]>`
         select product, id, seen_at, left_step, hostname, machine_id, name, owner, socket, status, end_at, version
@@ -3575,9 +3589,8 @@ export class Client {
    * @throws {Error} When the database cannot be reached, `Database.getProblem()` words it for the caller
    */
   async getDatabase(): Promise<DatabaseSnapshot> {
-    const settings = this.config.getDatabase();
     const latestVersion = this.getLatest();
-    const sql = this.connect(settings.name, true, Client.statusTimeoutSeconds);
+    const sql = this.getQuickConnection();
     try {
       const schemaVersion = await this.getCurrentVersion(sql);
       const rows = await sql<DatabaseStatistics[]>`
@@ -4453,7 +4466,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getReactions(): Promise<EmojiRow[]> {
-    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+    const sql = this.getQuickConnection();
     try {
       const rows = await sql<{ is_lock: boolean; meaning: string; name: string }[]>`
         select name, meaning, is_lock from reaction where is_active order by name limit ${Client.maxObservations}
@@ -4526,7 +4539,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getScans(teamId: string, holder: string): Promise<{ channel: string; oldest: string; threadTs?: string }[] | undefined> {
-    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+    const sql = this.getQuickConnection();
     try {
       const won = await sql<{ holder: string }[]>`
         insert into lease (team_id, name, holder, next_at)
@@ -4647,7 +4660,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getStatuses(): Promise<StatusRow[]> {
-    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+    const sql = this.getQuickConnection();
     try {
       return [...await sql<StatusRow[]>`select code, emoji, minutes, name, reach, timed, word from status where is_active order by name`];
     } finally {
@@ -4689,7 +4702,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getTemplates(): Promise<TemplateRow[]> {
-    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+    const sql = this.getQuickConnection();
     try {
       const rows = await sql<{ body: string; id: string }[]>`
         select id, body from template where is_active order by id limit ${Client.maxObservations}
@@ -5345,7 +5358,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async setAgent(row: AgentRow): Promise<void> {
-    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+    const sql = this.getQuickConnection();
     try {
       if (row.parent) {
         await sql`insert into agent (id) values (${row.parent}) on conflict (id) do nothing`;
@@ -5433,7 +5446,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async setAsk(id: number, change: { owner?: string; savedBy: string; source?: MemorySource }): Promise<void> {
-    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+    const sql = this.getQuickConnection();
     try {
       await sql.begin(async (tx) => {
         const done = change.source
@@ -5465,7 +5478,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async setCalendar(agent: string, event: CalendarEvent): Promise<{ at: string; id: string }> {
-    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+    const sql = this.getQuickConnection();
     try {
       return await sql.begin(async (tx) => {
         const known = await tx`select 1 from pg_timezone_names where name = ${event.zone}`;
@@ -5618,7 +5631,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async setMemory(entry: MemoryEntry): Promise<{ about: string[]; fresh: string[]; id: number }> {
-    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+    const sql = this.getQuickConnection();
     try {
       return await sql.begin(async (tx) => {
         if (entry.replaces) {
@@ -5736,7 +5749,7 @@ export class Client {
     if (from.startsWith(to)) {
       throw new TypeError('A whisper goes to another agent, not to yourself');
     }
-    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+    const sql = this.getQuickConnection();
     try {
       return await sql.begin(async (tx) => {
         const found = await tx<{ end_at: Date | null; id: string; left_step: string | null; product: string | null; socket: string | null; status: string | null; whisper: boolean }[]>`select end_at, id, left_step, product, socket, status, whisper from agent where short = ${to} and type = 'agent'`;
@@ -5776,7 +5789,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async setWithdrawn(id: number, by: string): Promise<void> {
-    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+    const sql = this.getQuickConnection();
     try {
       const done = await sql`
         update memory m set withdrawn_at = now(), withdrawn_by = ${by}, updated_at = now()
