@@ -147,11 +147,13 @@ Once the database holds the tokens, remove them from your configuration files, w
 
 `recall` compares words. With the `embed` function it also finds what was said in other words. It is optional, needs the [pgvector](https://supabase.com/docs/guides/database/extensions/pgvector) extension and [Supabase Edge Functions](https://supabase.com/docs/guides/functions), and is set up once by the database administrator:
 
-```sh
-supabase functions deploy embed --no-verify-jwt
-```
+1. Add the function, from a clone of this repository
+    - Local Supabase: the commands of [Local Configuration](#local-configuration)
+    - Hosted Supabase: `supabase functions deploy embed --no-verify-jwt`, in a folder linked to the project
+2. Run the `update` tool
+3. Restart the agents
 
-Copy the [function of this package](supabase/functions/embed/index.ts) into the `supabase` folder first, then run `update`. People who use the workspace set nothing.
+There is nothing to set: no address and no key. People who use the workspace do none of this.
 
 - The server finds the function from the address of the database, and `update` makes the word they share
 - `gte-small` runs inside your Supabase and reads English only
