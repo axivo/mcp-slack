@@ -22,10 +22,10 @@ export class Search {
   /**
    * Builds the test for messages that contain a text
    *
-   * The text is matched as whole words, so `back` does not find
-   * `background`, with case and accents folded, so `resume` finds `Résumé`. The two
-   * small forms of the Greek sigma are one letter.
-   * A text of several words is matched as that phrase.
+   * The text is matched as whole words, so `back` does not find `background`,
+   * with case and accents folded, so `resume` finds `Résumé`. The two small
+   * forms of the Greek sigma are one letter. A text of several words is matched
+   * as that phrase.
    *
    * @static
    * @param {string} text - Text to look for
@@ -82,6 +82,7 @@ export class Search {
    * match, with `...` where text was left out.
    *
    * @static
+   * @template T
    * @param {T} message - Message found
    * @param {number} index - Where its text contains the searched words
    * @returns {T} The message with its text cut around the match
