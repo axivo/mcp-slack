@@ -64,6 +64,7 @@ export interface WindowUsage {
  */
 export class Usage {
   private static readonly chunkBytes = 1048576;
+  private static readonly lockName = 'claude-usage.lock';
   private static missing = false;
   private static readonly refreshAgeMs = 300000;
   private static readonly refreshRequest = '{"type":"control_request","request_id":"usage","request":{"subtype":"get_usage","skip_behaviors":true}}';
@@ -99,14 +100,14 @@ export class Usage {
    * Nothing is started when the cache is under 5 minutes old, when a try was
    * made in the last 5 minutes, when `claude` was not found before, or when
    * another server of the computer holds the lock file. The process is
-   * killed after 15 seconds, and a lock older than 30 seconds is taken over.
+   * stopped after 15 seconds, and a lock older than 30 seconds is taken over.
    *
    * @private
    * @static
    * @returns {boolean} True when a process was started
    */
   private static startRefresh(): boolean {
-    const lock = join(tmpdir(), 'claude-usage.lock');
+    const lock = join(tmpdir(), Usage.lockName);
     const now = Date.now();
     if (Usage.missing || now - Usage.tried < Usage.refreshAgeMs || now - (Usage.getCache()?.fetchedAtMs ?? 0) < Usage.refreshAgeMs) {
       return false;
@@ -150,8 +151,8 @@ export class Usage {
    * the transcript is missing or holds no such entry. An entry with no
    * tokens is passed over: Claude Code writes one for a notice of its own,
    * like a usage limit that was reached, and it says nothing about the
-   * context. The transcript is read
-   * from its end, so the cost does not grow with the session.
+   * context. The transcript is read from its end, so the cost does not grow
+   * with the session.
    *
    * @static
    * @param {string | undefined} transcriptPath - Absolute path of the session transcript
@@ -305,7 +306,7 @@ export class Usage {
   static async refresh(): Promise<boolean> {
     const before = Usage.getCache()?.fetchedAtMs ?? 0;
     const started = Usage.startRefresh();
-    if (!started && !existsSync(join(tmpdir(), 'claude-usage.lock'))) {
+    if (!started && !existsSync(join(tmpdir(), Usage.lockName))) {
       return false;
     }
     const end = Date.now() + Usage.refreshWaitMs;
