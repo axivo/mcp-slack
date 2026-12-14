@@ -56,14 +56,17 @@ supabase start
 >
 > Set `SUPABASE_WORKDIR` in `.bashrc` to use the same Supabase configuration from any directory.
 
-For [search by meaning](#search-by-meaning), add the `embed` function, then restart Supabase. Run it from a clone of this repository:
+For [search by meaning](#search-by-meaning), add the `embed` function, then restart Supabase. Run it in a clone of this repository, or in the `package` folder of `npm pack @axivo/mcp-slack` once extracted:
 
 ```shell
 mkdir -p "$SUPABASE_WORKDIR/supabase/functions"
 cp -r supabase/functions/embed "$SUPABASE_WORKDIR/supabase/functions/"
-printf '\n[functions.embed]\nverify_jwt = false\n' >> "$SUPABASE_WORKDIR/supabase/config.toml"
+grep -q 'functions.embed' "$SUPABASE_WORKDIR/supabase/config.toml" ||
+  printf '\n[functions.embed]\nverify_jwt = false\n' >> "$SUPABASE_WORKDIR/supabase/config.toml"
 supabase stop && supabase start
 ```
+
+After the [Slack setup](#slack-setup), run the `update` tool and restart the agents.
 
 ### Slack Setup
 
@@ -116,6 +119,7 @@ Add to your Claude configuration file:
 | `SLACK_BOT_TOKEN`                   | yes, [1] | Bot token                                                            |
 | `SLACK_TEAM_ID`                     | yes, [1] | Team ID                                                              |
 | `SLACK_CHANNEL_IDS`                 | no       | Comma separated channel ids to list, every public channel by default |
+| `SLACK_EMBED_KEY`                   | no       | Made by `update`, nothing to set                                     |
 | `SLACK_EMBED_URL`                   | no       | Embedding function elsewhere than the Supabase of the database       |
 | `SLACK_FILES_DIR`                   | no       | Folder for downloaded files, the system temp folder by default       |
 | `SLACK_APP_TOKEN`                   | no       | App-level token, turns notifications on                              |
@@ -147,9 +151,9 @@ Once the database holds the tokens, remove them from your configuration files, w
 
 `recall` compares words. With the `embed` function it also finds what was said in other words. It is optional, needs the [pgvector](https://supabase.com/docs/guides/database/extensions/pgvector) extension and [Supabase Edge Functions](https://supabase.com/docs/guides/functions), and is set up once by the database administrator:
 
-1. Add the function, from a clone of this repository
+1. Add the function, from the folder of this package or a clone
     - Local Supabase: the commands of [Local Configuration](#local-configuration)
-    - Hosted Supabase: `supabase functions deploy embed --no-verify-jwt`, in a folder linked to the project
+    - Hosted Supabase: `supabase init`, `supabase link --project-ref <ref>`, then `supabase functions deploy embed --no-verify-jwt`
 2. Run the `update` tool
 3. Restart the agents
 
