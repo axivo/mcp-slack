@@ -505,10 +505,11 @@ create index idx_habits_created on habits (created_at);
 
 -- Events older than the 3 days a catch-up reads, which the catch-up of the
 -- server reads as `maxEventDays`: the two numbers go together. Agents not seen
--- for 30 days, with their follows, marks and whispers, and whispers older than
--- 7 days, and alarms older than 7 days. Marks of the habits older than 30 days
--- that no agent was last served: a row is written once, so a server that stays
--- up longer would otherwise lose the row of the mark it still serves.
+-- for 30 days, with their follows, marks, whispers, calendar events and alarms,
+-- and whispers older than 7 days, and alarms older than 7 days. Marks of the
+-- habits older than 30 days that no agent was last served: a row is written
+-- once, so a server that stays up longer would otherwise lose the row of the
+-- mark it still serves.
 -- The place of a catch-up in a thread not tried for 30 days: the catch-up reads
 -- a thread row only beside events of the last 3 days, and a try moves
 -- `scanned_at`. The row of a channel stays, it holds the place of the channel.
