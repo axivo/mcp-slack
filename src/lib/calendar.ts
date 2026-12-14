@@ -10,9 +10,16 @@ import { Message } from './message.js';
 import { Time } from './time.js';
 
 /**
- * One unit a repeat counts in
+ * An event that was checked and is ready to be stored
  */
-export type CalendarUnit = 'day' | 'hour' | 'minute' | 'week';
+export type CalendarEvent = {
+  at: string;
+  every?: number;
+  note: string;
+  turn: boolean;
+  unit?: CalendarUnit;
+  zone: string;
+};
 
 /**
  * What an agent asks to set, as the tool takes it
@@ -42,16 +49,9 @@ export type CalendarShapeRow = {
 };
 
 /**
- * An event that was checked and is ready to be stored
+ * One unit a repeat counts in
  */
-export type CalendarEvent = {
-  at: string;
-  every?: number;
-  note: string;
-  turn: boolean;
-  unit?: CalendarUnit;
-  zone: string;
-};
+export type CalendarUnit = 'day' | 'hour' | 'minute' | 'week';
 
 /**
  * What an event is, and how it reaches an agent
