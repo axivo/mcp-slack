@@ -1266,7 +1266,7 @@ export class Mcp {
         if (problem) {
           throw new Error(problem, { cause: error });
         }
-        const label = Reminders.getLabel((error as { code?: string }).code ?? '');
+        const label = Reminders.getLabel(Failure.getCode(error) ?? '');
         if (label && error instanceof Error) {
           throw new Error(`${error.message}\n\n${Reminders.getText(await this.getTipRows(label))}`, { cause: error });
         }

@@ -13,6 +13,12 @@ import { Failure } from '../../dist/lib/failure.js';
 const failed = (code: string) => Object.assign(new TypeError('fetch failed'), { cause: { code } });
 
 describe('Failure', () => {
+  test('reads the code of an error, and nothing from a value without one', () => {
+    assert.equal(Failure.getCode(Object.assign(new Error('x'), { code: 'rate_limited' })), 'rate_limited');
+    assert.equal(Failure.getCode(new Error('x')), undefined);
+    assert.equal(Failure.getCode(null), undefined);
+  });
+
   test('reads the message of an error, and any other thrown value as text', () => {
     assert.equal(Failure.getReason(new Error('gone')), 'gone');
     assert.equal(Failure.getReason('plain'), 'plain');

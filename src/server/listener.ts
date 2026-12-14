@@ -260,7 +260,7 @@ export class Listener {
           missed = await this.getMissed(channel, threadTs, oldest);
         } catch (error) {
           const message = Failure.getReason(error);
-          if ((error as { code?: string }).code === 'rate_limited') {
+          if (Failure.getCode(error) === 'rate_limited') {
             throw error;
           }
           failed++;

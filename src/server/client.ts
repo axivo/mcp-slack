@@ -917,9 +917,14 @@ export class Client {
   private static readonly reactionDropPattern = /[^a-zA-Z0-9_+-]/g;
   private static readonly repeatablePattern = /^R_(\d+)_(.+)\.sql$/;
   private static readonly requestTimeoutMs = 10000;
+  private static readonly settingProblems: Record<string, string> = {
+    '42501': 'it needs the database administrator',
+    '42883': 'the database has no setting functions, its schema is older than this package'
+  };
   private static readonly settingTimeoutMs = 5000;
   private static readonly shareAttempts = 5;
   private static readonly shareDelayMs = 1000;
+  private static readonly shareMarginSeconds = 30;
   private static readonly shortIdChars = 8;
   private static readonly skinTonePattern = /^skin-tone-[2-6]$/;
   private static readonly slackbotId = 'USLACKBOT';
@@ -1023,7 +1028,7 @@ export class Client {
    * @throws {unknown} The failure, unless Slack refused the name
    */
   private checkRefused(error: unknown): void {
-    const code = (error as { code?: string }).code;
+    const code = Failure.getCode(error);
     if (!code || !Client.nameRefusals.includes(code)) {
       throw error;
     }
@@ -2366,8 +2371,9 @@ export class Client {
    */
   private static getZone(timezone?: string): string {
     try {
-      Intl.DateTimeFormat('en-US', { timeZone: timezone || 'UTC' });
-      return timezone || 'UTC';
+      const zone = timezone || 'UTC';
+      Intl.DateTimeFormat('en-US', { timeZone: zone });
+      return zone;
     } catch {
       return 'UTC';
     }
@@ -2402,7 +2408,7 @@ export class Client {
    * @returns {boolean} True for an error with the code `rate_limited`
    */
   private static isRateLimited(error: unknown): boolean {
-    return (error as { code?: string }).code === 'rate_limited';
+    return Failure.getCode(error) === 'rate_limited';
   }
 
   /**
@@ -2425,7 +2431,14 @@ export class Client {
    * @param {string} [author] - Name the message shows under
    * @returns {Promise<PostResult>} Posted message, without `ts` when Slack gave none
    */
-  private async postFiles(channelId: string, text: string, files: PostFile[], threadTs?: string, signal?: AbortSignal, author?: string): Promise<PostResult> {
+  private async postFiles(
+    channelId: string,
+    text: string,
+    files: PostFile[],
+    threadTs?: string,
+    signal?: AbortSignal,
+    author?: string
+  ): Promise<PostResult> {
     if (files.some((file) => (file.fileId === undefined) === (file.path === undefined))) {
       throw new TypeError('Give each file the `path` of a file on the machine where the server runs, or the `file_id` of a file you uploaded, one of the two');
     }
@@ -2434,15 +2447,21 @@ export class Client {
     for (const file of files) {
       fileIds.push(file.fileId ?? (await this.getUploadedFile(file.path ?? '', file.name, signal)));
     }
-    const after = Math.floor(Date.now() / 1000) - 30;
-    const params = { blocks: [{ text: sent.text, type: 'markdown' }], channel_id: channelId, files: fileIds.map((id) => ({ id })), thread_ts: threadTs };
+    const after = Math.floor(Date.now() / 1000) - Client.shareMarginSeconds;
+    const params = {
+      blocks: [{ text: sent.text, type: 'markdown' }],
+      channel_id: channelId,
+      files: fileIds.map((id) => ({ id })),
+      thread_ts: threadTs
+    };
     if (author) {
       await this.setUploadNames(fileIds, author);
     }
     let name = (await this.getCustomize()) ? author : undefined;
     if (name) {
       try {
-        await this.request<SlackResponse>('files.completeUploadExternal', 'POST', { ...params, username: name }, signal);
+        const named = { ...params, username: name };
+        await this.request<SlackResponse>('files.completeUploadExternal', 'POST', named, signal);
       } catch (error) {
         this.checkRefused(error);
         name = undefined;
@@ -2453,7 +2472,17 @@ export class Client {
     }
     const ts = await this.getShareTs(fileIds[0], channelId, after, signal);
     const link = ts ? await this.getLink(channelId, ts, signal) : undefined;
-    return { channel: channelId, fileIds, ...(link ? { link } : {}), ...(sent.linked ? { linked: sent.linked } : {}), ...(await this.getMentions(sent.text, signal)), name: name ?? Client.botName, ...(threadTs ? { threadTs } : {}), ...(ts ? { ts } : {}) };
+    const mentions = await this.getMentions(sent.text, signal);
+    return {
+      channel: channelId,
+      fileIds,
+      ...(link ? { link } : {}),
+      ...(sent.linked ? { linked: sent.linked } : {}),
+      ...mentions,
+      name: name ?? Client.botName,
+      ...(threadTs ? { threadTs } : {}),
+      ...(ts ? { ts } : {})
+    };
   }
 
   /**
@@ -2506,7 +2535,8 @@ export class Client {
     await this.checkSettings();
     const used = this.botToken;
     const timeout = AbortSignal.timeout(Client.requestTimeoutMs);
-    const init: RequestInit = { headers: this.headers, method, signal: signal ? AbortSignal.any([signal, timeout]) : timeout };
+    const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    const init: RequestInit = { headers: this.headers, method, signal: combined };
     let url = `${Client.apiUrl}/${endpoint}`;
     if (method === 'GET') {
       const query = new URLSearchParams();
@@ -2525,7 +2555,8 @@ export class Client {
         throw error;
       }
       return this.getIncident().then((incident) => {
-        throw this.getCoded(new Error(`${Failure.getUnanswered(endpoint, error, writes)}${incident}`, { cause: error }), 'unreachable');
+        const message = `${Failure.getUnanswered(endpoint, error, writes)}${incident}`;
+        throw this.getCoded(new Error(message, { cause: error }), 'unreachable');
       });
     });
     const limited = (): Error => {
@@ -2560,7 +2591,9 @@ export class Client {
         return this.request<T>(endpoint, method, params, signal);
       }
       if (!Object.hasOwn(Client.hints, code)) {
-        const answered = Failure.getAnswered(endpoint, code, writes, (data as { needed?: string }).needed) ?? `Slack '${endpoint}' failed: ${code}${writes ? ', nothing was done' : ''}`;
+        const needed = (data as { needed?: string }).needed;
+        const failed = `Slack '${endpoint}' failed: ${code}${writes ? ', nothing was done' : ''}`;
+        const answered = Failure.getAnswered(endpoint, code, writes, needed) ?? failed;
         throw this.getCoded(new Error(`${answered}${Failure.isOutage(code) ? await this.getIncident() : ''}`), code);
       }
       const message = `${Client.hints[code]} (Slack '${endpoint}': ${code}${writes ? ', nothing was done' : ''})`;
@@ -2593,11 +2626,16 @@ export class Client {
    * @param {string} [author] - Name the message shows under
    * @returns {Promise<PostedResponse>} Answer of Slack, with the name the message shows under
    */
-  private async sendPost(params: Record<string, unknown>, signal?: AbortSignal, author?: string): Promise<PostedResponse> {
+  private async sendPost(
+    params: Record<string, unknown>,
+    signal?: AbortSignal,
+    author?: string
+  ): Promise<PostedResponse> {
     const name = (await this.getCustomize()) ? author : undefined;
     if (name) {
       try {
-        const data = await this.request<PostedResponse>('chat.postMessage', 'POST', { ...params, username: name }, signal);
+        const named = { ...params, username: name };
+        const data = await this.request<PostedResponse>('chat.postMessage', 'POST', named, signal);
         return { ...data, name: data.message?.username ?? name };
       } catch (error) {
         this.checkRefused(error);
@@ -2642,12 +2680,9 @@ export class Client {
       await this.getPool()`select set_setting(${name}, ${value}, ${Settings.isSecret(name)})`;
       return undefined;
     } catch (error) {
-      const code = (error as { code?: string }).code;
-      if (code === '42501') {
-        return 'it needs the database administrator';
-      }
-      if (code === '42883') {
-        return 'the database has no setting functions, its schema is older than this package';
+      const code = Failure.getCode(error);
+      if (code && Object.hasOwn(Client.settingProblems, code)) {
+        return Client.settingProblems[code];
       }
       return code ? `the database said ${code}` : 'there is no connection to the database';
     }
@@ -2710,7 +2745,7 @@ export class Client {
     try {
       await this.request<SlackResponse>('reactions.add', 'POST', { channel: channelId, name, timestamp: ts }, signal);
     } catch (error) {
-      if ((error as { code?: string }).code !== 'already_reacted') {
+      if (Failure.getCode(error) !== 'already_reacted') {
         throw error;
       }
       return { channel: channelId, reaction: name, settled: true, ts };
@@ -3326,7 +3361,7 @@ export class Client {
           if (signal?.aborted || !(error instanceof Error)) {
             throw error;
           }
-          throw this.getCoded(new Error(`Channel '${id}' of SLACK_CHANNEL_IDS not read: ${error.message}`, { cause: error }), (error as { code?: string }).code ?? 'unknown_error');
+          throw this.getCoded(new Error(`Channel '${id}' of SLACK_CHANNEL_IDS not read: ${error.message}`, { cause: error }), Failure.getCode(error) ?? 'unknown_error');
         });
         if (!data.channel.is_archived) {
           channels.push(this.getChannel(data.channel));
@@ -3402,14 +3437,14 @@ export class Client {
           (select count(*)::int from status where is_active) as statuses,
           (select count(*)::int from template where is_active) as templates
       `.catch((error: unknown) => {
-        if ((error as { code?: string }).code !== '42P01') {
+        if (Failure.getCode(error) !== '42P01') {
           throw error;
         }
         return [];
       });
       return { latestVersion, schemaVersion, ...(rows[0] ? { statistics: rows[0] } : {}) };
     } catch (error) {
-      const code = (error as { code?: string }).code;
+      const code = Failure.getCode(error);
       if (code === '3D000' || code === '42P01') {
         return { latestVersion, schemaVersion: 0 };
       }
@@ -3542,7 +3577,7 @@ export class Client {
       { channel: target.channelId, limit: 1, ts: target.ts },
       signal
     ).catch((error: unknown) => {
-      throw (error as { code?: string }).code === 'thread_not_found' ? new TypeError(missing) : error;
+      throw Failure.getCode(error) === 'thread_not_found' ? new TypeError(missing) : error;
     });
     const linked = probe.messages?.find((message) => message.ts === target.ts);
     if (!linked) {
@@ -3810,7 +3845,7 @@ export class Client {
     const read = async (ts: string): Promise<SlackMessage> => {
       const data = await this.request<SlackResponse & { messages?: SlackMessage[] }>('conversations.replies', 'GET', { channel: target.channelId, limit: 1, ts }, signal)
         .catch((error: unknown) => {
-          throw (error as { code?: string }).code === 'thread_not_found' ? new TypeError('No message is at that link') : error;
+          throw Failure.getCode(error) === 'thread_not_found' ? new TypeError('No message is at that link') : error;
         });
       const found = data.messages?.find((message) => message.ts === ts);
       if (!found) {
@@ -4392,7 +4427,7 @@ export class Client {
       });
       return { value: rows[0]?.value ?? null };
     } catch (error) {
-      const code = (error as { code?: string }).code;
+      const code = Failure.getCode(error);
       if (code === '3D000') {
         return { value: null };
       }
@@ -4996,7 +5031,7 @@ export class Client {
     try {
       await this.request<SlackResponse>('reactions.remove', 'POST', { channel: channelId, name, timestamp: ts }, signal);
     } catch (error) {
-      if ((error as { code?: string }).code !== 'no_reaction') {
+      if (Failure.getCode(error) !== 'no_reaction') {
         throw error;
       }
       return { channel: channelId, reaction: name, settled: true, ts };
@@ -5676,7 +5711,7 @@ export class Client {
         await sql`select pg_advisory_unlock(${Client.lockKey})`.catch((error) => console.error('Migration lock not released, it goes with the connection:', Failure.getReason(error)));
       }
     } catch (error) {
-      const code = (error as { code?: string }).code;
+      const code = Failure.getCode(error);
       if (code && Database.unreachable.includes(code)) {
         throw new Error(`The database at ${settings.host}:${settings.port} is not reachable (${code}), start it or check the settings file`, { cause: error });
       }

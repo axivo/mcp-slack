@@ -67,6 +67,18 @@ export class Failure {
   }
 
   /**
+   * Gets the code an error carries, as Slack, Node and Postgres set it
+   *
+   * @static
+   * @param {unknown} error - What was thrown
+   * @returns {string | undefined} The `code` of the error, `undefined` when it has none
+   */
+  static getCode(error: unknown): string | undefined {
+    const code = (error as { code?: unknown } | null | undefined)?.code;
+    return typeof code === 'string' ? code : undefined;
+  }
+
+  /**
    * Gets what the status page of Slack says, for the error of a failed call
    *
    * The title is text from outside, kept to one line of `maxTitle` characters
