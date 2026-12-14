@@ -284,6 +284,7 @@ The settings file has three sections, each strict, so a misspelled key is an err
 ## Coding Standards
 
 - JSDoc module-level docblock on every file, `@param`/`@returns` on all methods
+- Comments wrap at 80 columns, indent included. A JSDoc tag line, like `@param`, stays on one line whatever its length
 - No empty lines inside functions
 - Braces on every `if`, `for` and `while`, with no single-line body, even for a trivial guard
 - TypeScript strict mode, ES2022 target, NodeNext modules
@@ -291,7 +292,7 @@ The settings file has three sections, each strict, so a misspelled key is an err
 - Top-of-file types in alphabetical order, none exported from `server/`, the `lib/` files export theirs
 - Class fields declared with explicit types, alphabetical, instance fields before static ones
 - Class members in this order: constructor, private methods alphabetical, public methods alphabetical
-- Alphabetical wherever the order carries nothing: imports, types, class members, the lines of a `usage` array. Keep the order where it carries meaning, like steps or a reading sequence
+- Alphabetical wherever the order carries nothing: imports, types, class members, the lines of a `usage` array. Keep the order where it carries meaning, like steps or a reading sequence. Alphabetical is the order `Array.prototype.sort()` gives, by code point, so `LinkResult` comes before `LinkedOptions` and `getAgentState` before `getAgents`
 - SQL columns in logical order: the key first, the row's data in reading order, the `_at` columns of the row's life as one closing group, then the constraints. The columns of a group are alphabetical, like `closed_at` and `closed_by`, or `created_at`, `seen_at` and `updated_at`
 - The top-level keys of a tool result are alphabetical, the keys the server adds around it included. Rows inside a result keep the order that reads best, with `text` first in a message
 - A file is named with one lowercase word, and in camelCase when it needs two, like `richText.ts`, as the MCP SDK does
