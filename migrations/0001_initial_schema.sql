@@ -14,7 +14,8 @@ exception when others then
 end
 $$;
 
--- pg_trgm goes where no workspace schema is, so a dropped workspace leaves it to the others.
+-- pg_trgm goes where no workspace schema is, so a dropped workspace leaves it
+-- to the others.
 do $$
 begin
   execute format('create extension if not exists pg_trgm with schema %I', case when exists (select 1 from pg_namespace where nspname = 'extensions') then 'extensions' else 'public' end);
@@ -241,11 +242,11 @@ create index idx_whisper_pending on whisper (to_agent, created_at)
 -- calendar - what an agent sets for itself, and the alarms that come of it
 -- -----------------------------------------------------------------------------
 
--- An event is for the agent that sets it. `due_at` is the next time it rings.
--- A repeat is `every` units of `unit`, a day or a week in the clock of `zone`,
--- so 9:00 stays 9:00 across a change of hour. `turn` lets it bring the next
--- turn of an agent that reads on a reminder earlier. The job `calendar_due()` turns an
--- event that is due into an alarm and moves a repeating one on.
+-- An event is for the agent that sets it. `due_at` is the next time it rings. A
+-- repeat is `every` units of `unit`, a day or a week in the clock of `zone`, so
+-- 9:00 stays 9:00 across a change of hour. `turn` lets it bring the next turn
+-- of an agent that reads on a reminder earlier. The job `calendar_due()` turns
+-- an event that is due into an alarm and moves a repeating one on.
 create table calendar (
   id          uuid primary key default gen_random_uuid(),
   agent       uuid not null references agent (id) on delete cascade,
@@ -545,12 +546,13 @@ $$;
 -- event that was not delivered yet takes the ring as one more, so a repeat that
 -- is shorter than the pace of a reader leaves one alarm and not many. A
 -- one-shot is done, and a repeating one moves to its next time after now, so a
--- computer that slept rings once for all the times it missed and never once for each. A
--- minute or an hour moves by the clock, and a day or a week by the clock of
--- the zone, so 9:00 stays 9:00 across a change of hour. An event the job
--- cannot move on because of a zone it does not know is dropped, any other
--- error keeps the event and logs a warning, and neither blocks the others. A row another run holds is skipped. A repeating event makes no alarm for
--- an agent that called a tool of the server within the repeat, `agent.seen_at`,
+-- computer that slept rings once for all the times it missed and never once for
+-- each. A minute or an hour moves by the clock, and a day or a week by the
+-- clock of the zone, so 9:00 stays 9:00 across a change of hour. An event the
+-- job cannot move on because of a zone it does not know is dropped, any other
+-- error keeps the event and logs a warning, and neither blocks the others. A
+-- row another run holds is skipped. A repeating event makes no alarm for an
+-- agent that called a tool of the server within the repeat, `agent.seen_at`,
 -- since the ring would only cost it a turn, and an alarm of that event that
 -- waits is closed, so it never rings late. A one-shot always rings.
 create function calendar_due() returns void
