@@ -824,7 +824,7 @@ export class Client {
   private static readonly botName = 'the bot';
   private static readonly catchUpSeconds = 300;
   private static readonly connectTimeoutSeconds = 5;
-  private static readonly embedBatch = 4;
+  private static readonly embedBatch = 1;
   private static readonly embedNearest = 1000;
   private static readonly embedQuietMs = 300000;
   private static readonly embedRetried = [503, 546];
