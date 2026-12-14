@@ -1,0 +1,37 @@
+/**
+ * Tests of adding the embedding function to a Supabase folder
+ *
+ * @module test/embed
+ * @author AXIVO
+ * @license BSD-3-Clause
+ */
+
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { Embed } from '../../dist/lib/embed.js';
+
+test('the function is declared once, in the config a folder has', () => {
+  const jsonc = Embed.getConfig('{\n  "project_id": "demo",\n  "api": {}\n}\n', false);
+  assert.match(jsonc, /"project_id": "demo",\n  "functions": \{ "embed": \{ "verify_jwt": false \} \},\n/);
+  assert.equal(Embed.getConfig(jsonc, false), jsonc);
+  const other = Embed.getConfig('{\n  "functions": {\n    "other": {}\n  }\n}\n', false);
+  assert.equal(other.match(/"functions"/g)?.length, 1);
+  assert.match(other, /"embed": \{ "verify_jwt": false \},/);
+  const toml = Embed.getConfig('project_id = "demo"\n', true);
+  assert.equal(Embed.getConfig(toml, true), toml);
+  assert.match(toml, /\[functions\.embed\]\nverify_jwt = false/);
+});
+
+test('install copies the function, and asks for `supabase init` when there is no config', () => {
+  const workdir = mkdtempSync(join(tmpdir(), 'embed-'));
+  const source = join(workdir, 'source.ts');
+  writeFileSync(source, 'code');
+  assert.throws(() => Embed.install(workdir, source), /supabase init/);
+  mkdirSync(join(workdir, 'supabase'));
+  writeFileSync(join(workdir, 'supabase', 'config.jsonc'), '{\n  "project_id": "demo",\n}\n');
+  Embed.install(workdir, source);
+  assert.equal(readFileSync(join(workdir, 'supabase', 'functions', 'embed', 'index.ts'), 'utf8'), 'code');
+});

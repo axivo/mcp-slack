@@ -12,6 +12,8 @@
 
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { Embed } from './lib/embed.js';
 import { Settings } from './lib/settings.js';
 import { Status } from './lib/status.js';
 import { Client } from './server/client.js';
@@ -32,6 +34,10 @@ import { Mcp } from './server/mcp.js';
  * @throws {Error} When server initialization fails
  */
 async function main(): Promise<void> {
+  if (process.argv[2] === 'embed') {
+    console.log(Embed.install(process.env.SUPABASE_WORKDIR || process.cwd(), fileURLToPath(new URL('../supabase/functions/embed/index.ts', import.meta.url))));
+    return;
+  }
   process.on('uncaughtException', (error: NodeJS.ErrnoException) => {
     if (error.message.includes('EPIPE') || error.code === 'EPIPE') {
       process.exit(0);

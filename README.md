@@ -49,23 +49,15 @@ Initialize and start Supabase locally:
 install -d ~/.claude
 export SUPABASE_WORKDIR="$HOME/.claude"
 supabase init
+npx @axivo/mcp-slack embed
 supabase start
 ```
+
+The `embed` line adds [search by meaning](#search-by-meaning), leave it out to search by words only.
 
 > [!TIP]
 >
 > Set `SUPABASE_WORKDIR` in `.bashrc` to use the same Supabase configuration from any directory.
-
-For [search by meaning](#search-by-meaning), add the `embed` function, then restart Supabase. Run it in a clone of this repository, or in the `package` folder of `npm pack @axivo/mcp-slack` once extracted. The command below expects the `config.jsonc` of Supabase CLI 3.6 or later, with no `functions` entry yet:
-
-```shell
-mkdir -p "$SUPABASE_WORKDIR/supabase/functions"
-cp -r supabase/functions/embed "$SUPABASE_WORKDIR/supabase/functions/"
-node -e 'const fs = require("fs"), p = process.env.SUPABASE_WORKDIR + "/supabase/config.jsonc", s = fs.readFileSync(p, "utf8"); if (!s.includes("\"embed\"")) fs.writeFileSync(p, s.replace(/"project_id"[^\n]*/, "$&\n  \"functions\": { \"embed\": { \"verify_jwt\": false } },"))'
-supabase stop && supabase start
-```
-
-After the [Slack setup](#slack-setup), run the `update` tool and restart the agents.
 
 ### Slack Setup
 
@@ -150,9 +142,9 @@ Once the database holds the tokens, remove them from your configuration files, w
 
 `recall` compares words. With the `embed` function it also finds what was said in other words. It is optional, needs the [pgvector](https://supabase.com/docs/guides/database/extensions/pgvector) extension and [Supabase Edge Functions](https://supabase.com/docs/guides/functions), and is set up once by the database administrator:
 
-1. Add the function, from the folder of this package or a clone
-    - Local Supabase: the commands of [Local Configuration](#local-configuration)
-    - Hosted Supabase: `supabase init`, `supabase link --project-ref <ref>`, then `supabase functions deploy embed --no-verify-jwt`
+1. Add the function
+    - Local Supabase: `npx @axivo/mcp-slack embed`, as in [Local Configuration](#local-configuration)
+    - Hosted Supabase: the same, then `supabase link --project-ref <ref>` and `supabase functions deploy embed`
 2. Run the `update` tool
 3. Restart the agents
 

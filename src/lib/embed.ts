@@ -1,0 +1,64 @@
+/**
+ * @fileoverview Adds the embedding function to a Supabase folder, so a
+ * database administrator copies and edits no file by hand.
+ */
+
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+
+export class Embed {
+  /**
+   * Gives a Supabase config that lets the function check its own caller
+   *
+   * The word the server sends is not a JWT, so the function is served with
+   * `verify_jwt` off. A config that names the function is left as it is.
+   *
+   * @static
+   * @param {string} config - Content of `config.jsonc` or `config.toml`
+   * @param {boolean} toml - Whether it is the `toml` one
+   * @returns {string} Content with the function declared
+   * @throws {Error} When a `jsonc` config has no `project_id` line to add after
+   */
+  static getConfig(config: string, toml: boolean): string {
+    if (toml) {
+      return /^\s*\[functions\.embed\]/m.test(config) ? config : `${config}\n[functions.embed]\nverify_jwt = false\n`;
+    }
+    if (/^\s*"embed"\s*:/m.test(config) || /^\s*"functions"\s*:\s*\{\s*"embed"/m.test(config)) {
+      return config;
+    }
+    const entry = '"embed": { "verify_jwt": false }';
+    const functions = /^\s*"functions"\s*:\s*\{/m;
+    if (functions.test(config)) {
+      return config.replace(functions, (found) => `${found}\n    ${entry},`);
+    }
+    const project = /^(\s*)"project_id"\s*:[^\n]*$/m;
+    if (!project.test(config)) {
+      throw new Error('The config has no `project_id` line, is it the one `supabase init` made?');
+    }
+    return config.replace(project, (line, indent: string) => `${line}\n${indent}"functions": { ${entry} },`);
+  }
+
+  /**
+   * Copies the function into the Supabase folder of a working folder and declares it
+   *
+   * @static
+   * @param {string} workdir - Folder that holds the `supabase` folder, as `SUPABASE_WORKDIR` names it
+   * @param {string} source - The function of this package
+   * @returns {string} What was done and what comes next
+   * @throws {Error} When the folder holds no Supabase config
+   */
+  static install(workdir: string, source: string): string {
+    const folder = join(workdir, 'supabase');
+    const name = ['config.jsonc', 'config.toml'].find((file) => existsSync(join(folder, file)));
+    if (!name) {
+      throw new Error(`No Supabase config in ${folder}, run \`supabase init\` first`);
+    }
+    const path = join(folder, name);
+    const config = Embed.getConfig(readFileSync(path, 'utf8'), name.endsWith('.toml'));
+    const target = join(folder, 'functions', 'embed', 'index.ts');
+    mkdirSync(dirname(target), { recursive: true });
+    copyFileSync(source, target);
+    writeFileSync(path, config);
+    return `Added \`embed\` to ${folder}. Now run \`supabase start\`, or \`supabase stop\` and \`supabase start\` if it runs.`;
+  }
+}
