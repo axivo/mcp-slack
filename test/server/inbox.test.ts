@@ -356,7 +356,7 @@ test('a post of a person that names no agent is marked open, one of an agent is 
     return entry?.open;
   };
   assert.equal(await news({ from: 'U048H1HBZD4' }), true);
-  assert.equal(await news({ from: 'U048H1HBZD4', to: [Message.room] }), true);
+  assert.equal(await news({ from: 'U048H1HBZD4', to: [Message.workspace] }), true);
   assert.equal(await news({ from: 'U048H1HBZD4', to: ['Claude@7ff5759c'] }), undefined);
   assert.equal(await news({ author: 'Claude@bdecfe5c', from: 'B092GB0BGHY' }), undefined);
   const { inbox } = buildMarks([post(100, { from: 'U048H1HBZD4', threadTs: thread })]);

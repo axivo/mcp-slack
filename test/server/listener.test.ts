@@ -45,15 +45,15 @@ test('a name that does not come in time holds no message back', async () => {
   assert.equal(record.name, undefined);
 });
 
-test('a mention of the bot calls the room from a person or an agent, not from another app', async () => {
+test('a mention of the bot calls the workspace from a person or an agent, not from another app', async () => {
   const written: { to: string[] }[] = [];
-  const listener = Object.assign(new Listener({ appToken: async () => '', getBotId: async () => 'U0ROOM1', getNamed: (username) => username }), { write: (record: { to: string[] }) => written.push(record) });
+  const listener = Object.assign(new Listener({ appToken: async () => '', getBotId: async () => 'U0WORK1', getNamed: (username) => username }), { write: (record: { to: string[] }) => written.push(record) });
   const handle = (listener as unknown as { handle: (socket: object, data: string) => Promise<void> }).handle.bind(listener);
   const senders = [{ user: 'U1' }, { bot_id: 'B1', username: 'Claude@1a2b3c4d' }, { bot_id: 'B2' }];
   for (const [index, sender] of senders.entries()) {
-    await handle({ close: () => undefined, send: () => undefined }, JSON.stringify({ payload: { event: { channel: 'C1', text: '<@U0ROOM1> hi', ts: `1.${index}`, type: 'message', ...sender } } }));
+    await handle({ close: () => undefined, send: () => undefined }, JSON.stringify({ payload: { event: { channel: 'C1', text: '<@U0WORK1> hi', ts: `1.${index}`, type: 'message', ...sender } } }));
   }
-  assert.deepEqual(written.map((record) => record.to), [['Room'], ['Room'], []]);
+  assert.deepEqual(written.map((record) => record.to), [['Workspace'], ['Workspace'], []]);
 });
 
 test('a message whose write failed is heard again, not skipped as seen', async () => {

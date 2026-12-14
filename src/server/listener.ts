@@ -364,7 +364,7 @@ export class Listener {
     const readers = Message.getReaders(text);
     const named = this.getNamed?.(event.username, event.bot_id);
     const caller = named !== undefined || (event.user !== undefined && !event.bot_id);
-    const to = caller && this.botId && Message.isRoomMention(text, this.botId) ? [Message.room, ...readers] : readers;
+    const to = caller && this.botId && Message.isWorkspaceMention(text, this.botId) ? [Message.workspace, ...readers] : readers;
     return {
       author: named,
       channel,

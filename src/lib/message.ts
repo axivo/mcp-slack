@@ -44,9 +44,9 @@ export class Message {
   private static readonly framePattern = /<(\/?)cross-session-message/gi;
   private static readonly idPattern = /^[0-9a-f]{8}$/;
   private static readonly maxReaders = 50;
-  static readonly room = 'Room';
   static readonly lateMs = 60000;
   static readonly maxChars = 4000;
+  static readonly workspace = 'Workspace';
 
   /**
    * Checks what an agent asks to whisper
@@ -279,7 +279,7 @@ export class Message {
    * @param {string} botId - User id of the bot the server posts as
    * @returns {boolean} True when the post calls the workspace
    */
-  static isRoomMention(text: string, botId: string): boolean {
+  static isWorkspaceMention(text: string, botId: string): boolean {
     const said = text
       .replace(/```[\s\S]*?```/g, '')
       .replace(/`[^`\n]*`/g, '')

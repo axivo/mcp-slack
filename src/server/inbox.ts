@@ -237,9 +237,9 @@ export class Inbox {
       const entry = news.get(key) ?? { addressed: false, channel_id: row.channel, count: 0, forYou: 0, from: [], latestTs: row.ts, since, thread_ts: row.threadTs };
       const named = typeof row.name === 'string' ? row.name.replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, Inbox.maxNameChars) : '';
       const from = (typeof row.author === 'string' && prefix.test(row.author) ? row.author : undefined) ?? (named || sender);
-      const mine = row.to.includes(own) || row.to.includes(Message.room);
+      const mine = row.to.includes(own) || row.to.includes(Message.workspace);
       entry.addressed = entry.addressed || mine;
-      if (row.to.every((name) => name === Message.room) && !row.author && /^[UW]/.test(sender ?? '')) {
+      if (row.to.every((name) => name === Message.workspace) && !row.author && /^[UW]/.test(sender ?? '')) {
         entry.open = true;
       }
       entry.forYou += mine ? 1 : 0;
