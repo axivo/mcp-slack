@@ -7,6 +7,14 @@
  */
 
 /**
+ * The answer of the status page of Slack, as far as it is read
+ */
+export type FailureStatus = {
+  active_incidents?: { date_created?: unknown; title?: unknown }[];
+  status?: unknown;
+};
+
+/**
  * Says what a call to Slack that failed on the way, or in Slack, means
  *
  * @class Failure
@@ -70,7 +78,7 @@ export class Failure {
    * @returns {string} A sentence with its leading space, empty when the body is not a status
    */
   static getIncident(answer: unknown, time: (date: string) => string | undefined): string {
-    const { active_incidents: incidents, status } = (answer ?? {}) as { active_incidents?: { date_created?: unknown; title?: unknown }[]; status?: unknown };
+    const { active_incidents: incidents, status } = (answer ?? {}) as FailureStatus;
     if (status === 'ok') {
       return ' The status page of Slack shows no incident.';
     }
@@ -112,7 +120,8 @@ export class Failure {
     const { cause, name } = (error ?? {}) as { cause?: { code?: string }; name?: string };
     const code = cause?.code ?? (name === 'TimeoutError' ? 'timeout' : 'no answer');
     const unsent = Failure.unsent.includes(code);
-    return `Slack could not be reached for '${endpoint}' (${code}).${unsent ? `${writes ? ' Nothing was sent.' : ''} Try again in a minute.` : Failure.getAdvice(writes)}`;
+    const advice = unsent ? `${writes ? ' Nothing was sent.' : ''}${Failure.getAdvice(false)}` : Failure.getAdvice(writes);
+    return `Slack could not be reached for '${endpoint}' (${code}).${advice}`;
   }
 
   /**
