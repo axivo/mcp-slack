@@ -56,7 +56,7 @@ supabase start
 >
 > Set `SUPABASE_WORKDIR` in `.bashrc` to use the same Supabase configuration from any directory.
 
-For [search by meaning](#search-by-meaning), add the `embed` function, then restart Supabase. Run it in a clone of this repository, or in the `package` folder of `npm pack @axivo/mcp-slack` once extracted:
+For [search by meaning](#search-by-meaning), add the `embed` function, then restart Supabase. Run it in a clone of this repository, or in the `package` folder of `npm pack @axivo/mcp-slack` once extracted. The command below expects the `config.jsonc` of Supabase CLI 3.6 or later, with no `functions` entry yet:
 
 ```shell
 mkdir -p "$SUPABASE_WORKDIR/supabase/functions"
