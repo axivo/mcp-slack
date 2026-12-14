@@ -36,7 +36,7 @@ type ListenerOptions = {
   appToken: () => Promise<string>;
   channelIds?: string;
   getBotId?: () => Promise<string | undefined>;
-  getMissed?: (channelId: string, threadTs: string | undefined, oldest: string) => Promise<{ messages: SlackEvent[]; more: boolean; threads?: string[] }>;
+  getMissedMessages?: (channelId: string, threadTs: string | undefined, oldest: string) => Promise<{ messages: SlackEvent[]; more: boolean; threads?: string[] }>;
   getName?: (userId: string) => Promise<string | undefined>;
   getNamed?: (username?: string, botId?: string) => string | undefined;
   getUploadNames?: (fileIds: string[]) => Promise<Map<string, string>>;
@@ -98,7 +98,7 @@ export class Listener {
   private connecting = false;
   private cutKeys = new Set<string>();
   private getBotId: (() => Promise<string | undefined>) | undefined;
-  private getMissed: ((channelId: string, threadTs: string | undefined, oldest: string) => Promise<{ messages: SlackEvent[]; more: boolean; threads?: string[] }>) | undefined;
+  private getMissedMessages: ((channelId: string, threadTs: string | undefined, oldest: string) => Promise<{ messages: SlackEvent[]; more: boolean; threads?: string[] }>) | undefined;
   private getName: ((userId: string) => Promise<string | undefined>) | undefined;
   private getNamed: ((username?: string, botId?: string) => string | undefined) | undefined;
   private getUploadNames: ((fileIds: string[]) => Promise<Map<string, string>>) | undefined;
@@ -142,7 +142,7 @@ export class Listener {
     this.catchUpDelay = Listener.catchUpMs;
     this.channelIds = Listener.getList(options.channelIds);
     this.getBotId = options.getBotId;
-    this.getMissed = options.getMissed;
+    this.getMissedMessages = options.getMissedMessages;
     this.getName = options.getName;
     this.getNamed = options.getNamed;
     this.getUploadNames = options.getUploadNames;
@@ -239,7 +239,7 @@ export class Listener {
    * @returns {Promise<void>}
    */
   private async catchUp(): Promise<void> {
-    if (!this.getMissed || this.catching || this.stopped || !this.owner) {
+    if (!this.getMissedMessages || this.catching || this.stopped || !this.owner) {
       return;
     }
     this.catching = true;
@@ -257,7 +257,7 @@ export class Listener {
       for (const { channel, key, oldest, threadTs } of targets) {
         let missed: { messages: SlackEvent[]; more: boolean; threads?: string[] };
         try {
-          missed = await this.getMissed(channel, threadTs, oldest);
+          missed = await this.getMissedMessages(channel, threadTs, oldest);
         } catch (error) {
           const message = Failure.getReason(error);
           if (Failure.getCode(error) === 'rate_limited') {

@@ -4386,7 +4386,7 @@ export class Client {
    * @returns {Promise<MissedRecord>} Messages newer than `oldest`, whether Slack holds more of them, and for a channel the threads with a reply newer than `oldest`
    * @throws {Error} When Slack refuses the request
    */
-  async getMissed(
+  async getMissedMessages(
     channelId: string,
     threadTs: string | undefined,
     oldest: string,

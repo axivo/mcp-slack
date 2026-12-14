@@ -103,8 +103,8 @@ test('a catch-up whose write failed keeps its place, and the next one writes the
       written.push(record.ts);
     }
   };
-  const getMissed = async () => ({ messages: [{ text: 'hi', ts: '5.000100', type: 'message', user: 'U1' }], more: false });
-  const listener = Object.assign(new Listener({ appToken: async () => '', getMissed: getMissed as never, relay }), { owner: true });
+  const getMissedMessages = async () => ({ messages: [{ text: 'hi', ts: '5.000100', type: 'message', user: 'U1' }], more: false });
+  const listener = Object.assign(new Listener({ appToken: async () => '', getMissedMessages: getMissedMessages as never, relay }), { owner: true });
   const catchUp = (listener as unknown as { catchUp: () => Promise<void> }).catchUp.bind(listener);
   const error = console.error;
   console.error = () => undefined;

@@ -76,7 +76,7 @@ async function main(): Promise<void> {
       appToken: () => client.getAppToken(),
       channelIds: settings.SLACK_CHANNEL_IDS.value,
       getBotId: () => client.getBotUserId(),
-      getMissed: (channelId, threadTs, oldest) => client.getMissed(channelId, threadTs, oldest),
+      getMissedMessages: (channelId, threadTs, oldest) => client.getMissedMessages(channelId, threadTs, oldest),
       getName: (userId) => client.getUserName(userId),
       getNamed: (username, botId) => client.getNamed(username, botId),
       getUploadNames: (fileIds) => client.getUploadNames(fileIds),
