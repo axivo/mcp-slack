@@ -3848,7 +3848,7 @@ export class Client {
    * @returns {Promise<MemoryNear[]>} Subjects with how many standing memories each holds and the new name they are near, 3 for each at most
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
-  async getNearNames(fresh: string[], about: string[]): Promise<MemoryNear[]> {
+  async getNearNames(fresh: string[], about: string[]): Promise<(MemoryNear & { to: string })[]> {
     if (fresh.length === 0) {
       return [];
     }

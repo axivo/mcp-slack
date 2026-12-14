@@ -350,6 +350,7 @@ The server is built on the MCP TypeScript SDK v2.
 
 ### TypeScript Conventions
 
+- **Handlers are checked against their output schema.** `Mcp.register()` names both schemas in the type of the handler, since `registerTool` alone accepts any result. A missing or wrong field fails the build
 - **Inferred return types on `McpTool` methods.** A wide return-type alias collapses the inference of handler argument types
 - **Messages go out as `markdown_text`.** Slack formats the Markdown as written, so a list is a real Slack list. `Mcp.getMarkdown()` only escapes `<!` and fills the empty lines inside a quote with a zero-width space. A `#general` is written as a channel link when a channel has that exact name. `mentions` is returned by the tools whose text can notify, with the timezone of each member mentioned and `isBot`
 - **Messages come back as Markdown.** `RichText` builds each message from its Slack `blocks`, where Slack keeps what `text` loses: lists with their indent, code with its language, tables, headers and the footer an app adds. A message with any block it does not know is read whole from its `text`, since a message half converted looks complete and is not. Mentions stay `<@U…>`, and a read returns `names` for the ids in it

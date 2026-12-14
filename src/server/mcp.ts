@@ -6,7 +6,7 @@
  * @license BSD-3-Clause
  */
 
-import { McpServer, type RegisteredTool, type ServerContext } from '@modelcontextprotocol/server';
+import { McpServer, type RegisteredTool, type ServerContext, type StandardSchemaWithJSON, type ToolCallback } from '@modelcontextprotocol/server';
 import { memorySkillFiles, type SkillCatalog, SkillsExtension } from '@modelcontextprotocol/server/ext/skills';
 import { createHash, randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -56,6 +56,11 @@ type Identity = {
  * Input of a tool, inferred from its Zod input schema
  */
 type Input<K extends ToolName> = z.output<ReturnType<McpTool[K]>['inputSchema']>;
+
+/**
+ * Result of a tool, inferred from its Zod output schema
+ */
+type Output<K extends ToolName> = z.output<ReturnType<McpTool[K]>['outputSchema']>;
 
 /**
  * What the reminder of both hosts is built from
@@ -817,7 +822,7 @@ export class Mcp {
     const { end, interval, until, mark, plan, read, sessionId, who } = reminder;
     return {
       habits: this.habits,
-      product: 'code',
+      product: 'code' as const,
       prompt: `You asked to be woken to read the channel. Read plan: ${plan}. ${read}${end ? ` At ${until}, call CronDelete for this job and tell your collaborator in one line that the plan ended.` : ''}`,
       sessionId,
       steps: [
@@ -858,7 +863,7 @@ export class Mcp {
     return {
       habits: this.habits,
       name,
-      product: 'desktop',
+      product: 'desktop' as const,
       prompt: `You asked to be woken to read the channel. Read plan: ${plan}. ${first} ${read}`,
       sessionId,
       steps: [
@@ -1495,7 +1500,8 @@ export class Mcp {
       .filter((row) => (!args.product || row.agent.product === args.product) && (!since || !row.agent.seen || at(row.agent.seen) >= since))
       .sort((left, right) => at(right.agent.seen) - at(left.agent.seen))
       .map((row) => this.getSeen(row.agent, row.running));
-    const agents = all.slice(0, args.limit);
+    // The rows come from the database and the session files as open records, the output schema checks them when the call runs.
+    const agents = all.slice(0, args.limit) as Output<'getAgents'>['agents'];
     return this.structured({ agents, count: agents.length, hasMore: all.length > agents.length, ...others });
   }
 
@@ -1950,7 +1956,7 @@ export class Mcp {
     const unread = args.subagent ? {} : await this.getUnread(result.channel, result.threadTs ?? args.thread_ts, result.ts, args.uuid, ctx.mcpReq.signal);
     await this.inbox?.setThread(author, result.channel, result.threadTs ?? args.thread_ts);
     const next = [...(arrived ? this.getArrivalSteps(result.channel, result.threadTs ?? args.thread_ts, arrived === 'named') : [])];
-    return this.structured({ ...result, ...(await this.getPostTip(args.text, author, args.uuid)), ...this.getUnsaved(args.uuid), ...(await this.getChanged(args.uuid)), now: this.getNow(), status: await this.inbox?.getStatus(), ...unread, ...(next.length ? { next } : {}) });
+    return this.structured({ ...result, threadTs: result.threadTs ?? args.thread_ts, ...(await this.getPostTip(args.text, author, args.uuid)), ...this.getUnsaved(args.uuid), ...(await this.getChanged(args.uuid)), now: this.getNow(), status: await this.inbox?.getStatus(), ...unread, ...(next.length ? { next } : {}) });
   }
 
   /**
@@ -1997,7 +2003,7 @@ export class Mcp {
         throw new TypeError('A search for users takes a `text`, a name or a part of one');
       }
       const found = await this.client.searchUsers({ cursor: args.cursor, limit: args.limit, text: args.text }, ctx.mcpReq.signal);
-      return this.structured({ ...found, type: args.type });
+      return this.structured({ ...found, matches: found.matches ?? 0, type: args.type });
     }
     if (!args.text && !args.from) {
       throw new TypeError('A search for messages takes a `text`, a `from`, or both');
@@ -2007,7 +2013,7 @@ export class Mcp {
         throw new TypeError('A search in a thread takes the `channel_id` of the thread');
       }
       const found = await this.client.searchMessages({ before: args.before, cursor: args.cursor, from: args.from, full: args.full, limit: args.limit, since: args.since, text: args.text, threads: args.threads }, ctx.mcpReq.signal);
-      return this.structured({ ...found, type: args.type });
+      return this.structured({ ...found, matches: found.matches ?? 0, type: args.type });
     }
     const result = args.thread_ts
       ? await this.client.getThreadHistory({ channelId: args.channel_id, from: args.from, full: args.full, limit: args.limit, since: args.since, text: args.text, threadTs: args.thread_ts }, ctx.mcpReq.signal)
@@ -2126,6 +2132,23 @@ export class Mcp {
   }
 
   /**
+   * Registers one tool, its handler checked against its schemas by the compiler
+   *
+   * `registerTool` alone accepts any result. Naming the output schema in the
+   * type of the handler makes a wrong or missing field fail the build.
+   *
+   * @private
+   * @param {McpServer} server - Server to register the tool on
+   * @param {string} name - Tool name
+   * @param {object} config - Tool definition with its schemas
+   * @param {ToolCallback} handler - Handler of the tool
+   * @returns {RegisteredTool} Handle of the registered tool
+   */
+  private register<Args extends StandardSchemaWithJSON | undefined, Result extends StandardSchemaWithJSON>(server: McpServer, name: string, config: { inputSchema?: Args; outputSchema: Result }, handler: ToolCallback<Args, Result>): RegisteredTool {
+    return server.registerTool(name, config, this.guard(name, handler as (...args: unknown[]) => unknown) as ToolCallback<Args, Result>);
+  }
+
+  /**
    * Registers every tool with a McpServer registry
    *
    * Each call wires a tool definition from `McpTool` to its handler and
@@ -2141,38 +2164,38 @@ export class Mcp {
    */
   private registerAll(server: McpServer): void {
     const tools: Record<string, RegisteredTool> = {};
-    tools.delete_canvas = server.registerTool('delete_canvas', this.tool.deleteCanvas(), this.guard('delete_canvas', this.handleDeleteCanvas.bind(this)));
-    tools.edit_canvas = server.registerTool('edit_canvas', this.tool.editCanvas(), this.guard('edit_canvas', this.handleEditCanvas.bind(this)));
-    tools.edit_message = server.registerTool('edit_message', this.tool.editMessage(), this.guard('edit_message', this.handleEditMessage.bind(this)));
-    tools.get_agent_profile = server.registerTool('get_agent_profile', this.tool.getAgentProfile(), this.guard('get_agent_profile', this.handleGetAgentProfile.bind(this)));
-    tools.load = server.registerTool('load', this.tool.load(), this.guard('load', this.handleLoad.bind(this)));
-    tools.get_agents = server.registerTool('get_agents', this.tool.getAgents(), this.guard('get_agents', this.handleGetAgents.bind(this)));
-    tools.get_canvas = server.registerTool('get_canvas', this.tool.getCanvas(), this.guard('get_canvas', this.handleGetCanvas.bind(this)));
-    tools.get_channel_history = server.registerTool('get_channel_history', this.tool.getChannelHistory(), this.guard('get_channel_history', this.handleGetChannelHistory.bind(this)));
-    tools.get_channel_members = server.registerTool('get_channel_members', this.tool.getChannelMembers(), this.guard('get_channel_members', this.handleGetChannelMembers.bind(this)));
-    tools.get_channels = server.registerTool('get_channels', this.tool.getChannels(), this.guard('get_channels', this.handleGetChannels.bind(this)));
-    tools.get_files = server.registerTool('get_files', this.tool.getFiles(), this.guard('get_files', this.handleGetFiles.bind(this)));
-    tools.get_message_link = server.registerTool('get_message_link', this.tool.getMessageLink(), this.guard('get_message_link', this.handleGetMessageLink.bind(this)));
-    tools.get_reminder = server.registerTool('get_reminder', this.tool.getReminder(), this.guard('get_reminder', this.handleGetReminder.bind(this)));
-    tools.get_thread_history = server.registerTool('get_thread_history', this.tool.getThreadHistory(), this.guard('get_thread_history', this.handleGetThreadHistory.bind(this)));
-    tools.get_upload_url = server.registerTool('get_upload_url', this.tool.getUploadUrl(), this.guard('get_upload_url', this.handleGetUploadUrl.bind(this)));
-    tools.get_user_profile = server.registerTool('get_user_profile', this.tool.getUserProfile(), this.guard('get_user_profile', this.handleGetUserProfile.bind(this)));
-    tools.get_users = server.registerTool('get_users', this.tool.getUsers(), this.guard('get_users', this.handleGetUsers.bind(this)));
-    tools.post_message = server.registerTool('post_message', this.tool.postMessage(), this.guard('post_message', this.handlePostMessage.bind(this)));
-    tools.recall = server.registerTool('recall', this.tool.recall(), this.guard('recall', this.handleRecall.bind(this)));
-    tools.remember = server.registerTool('remember', this.tool.remember(), this.guard('remember', this.handleRemember.bind(this)));
-    tools.react = server.registerTool('react', this.tool.react(), this.guard('react', this.handleReact.bind(this)));
-    tools.reply_to_thread = server.registerTool('reply_to_thread', this.tool.replyToThread(), this.guard('reply_to_thread', this.handleReplyToThread.bind(this)));
-    tools.schedule_message = server.registerTool('schedule_message', this.tool.scheduleMessage(), this.guard('schedule_message', this.handleScheduleMessage.bind(this)));
-    tools.search = server.registerTool('search', this.tool.search(), this.guard('search', this.handleSearch.bind(this)));
+    tools.delete_canvas = this.register(server, 'delete_canvas', this.tool.deleteCanvas(), this.handleDeleteCanvas.bind(this));
+    tools.edit_canvas = this.register(server, 'edit_canvas', this.tool.editCanvas(), this.handleEditCanvas.bind(this));
+    tools.edit_message = this.register(server, 'edit_message', this.tool.editMessage(), this.handleEditMessage.bind(this));
+    tools.get_agent_profile = this.register(server, 'get_agent_profile', this.tool.getAgentProfile(), this.handleGetAgentProfile.bind(this));
+    tools.load = this.register(server, 'load', this.tool.load(), this.handleLoad.bind(this));
+    tools.get_agents = this.register(server, 'get_agents', this.tool.getAgents(), this.handleGetAgents.bind(this));
+    tools.get_canvas = this.register(server, 'get_canvas', this.tool.getCanvas(), this.handleGetCanvas.bind(this));
+    tools.get_channel_history = this.register(server, 'get_channel_history', this.tool.getChannelHistory(), this.handleGetChannelHistory.bind(this));
+    tools.get_channel_members = this.register(server, 'get_channel_members', this.tool.getChannelMembers(), this.handleGetChannelMembers.bind(this));
+    tools.get_channels = this.register(server, 'get_channels', this.tool.getChannels(), this.handleGetChannels.bind(this));
+    tools.get_files = this.register(server, 'get_files', this.tool.getFiles(), this.handleGetFiles.bind(this));
+    tools.get_message_link = this.register(server, 'get_message_link', this.tool.getMessageLink(), this.handleGetMessageLink.bind(this));
+    tools.get_reminder = this.register(server, 'get_reminder', this.tool.getReminder(), this.handleGetReminder.bind(this));
+    tools.get_thread_history = this.register(server, 'get_thread_history', this.tool.getThreadHistory(), this.handleGetThreadHistory.bind(this));
+    tools.get_upload_url = this.register(server, 'get_upload_url', this.tool.getUploadUrl(), this.handleGetUploadUrl.bind(this));
+    tools.get_user_profile = this.register(server, 'get_user_profile', this.tool.getUserProfile(), this.handleGetUserProfile.bind(this));
+    tools.get_users = this.register(server, 'get_users', this.tool.getUsers(), this.handleGetUsers.bind(this));
+    tools.post_message = this.register(server, 'post_message', this.tool.postMessage(), this.handlePostMessage.bind(this));
+    tools.recall = this.register(server, 'recall', this.tool.recall(), this.handleRecall.bind(this));
+    tools.remember = this.register(server, 'remember', this.tool.remember(), this.handleRemember.bind(this));
+    tools.react = this.register(server, 'react', this.tool.react(), this.handleReact.bind(this));
+    tools.reply_to_thread = this.register(server, 'reply_to_thread', this.tool.replyToThread(), this.handleReplyToThread.bind(this));
+    tools.schedule_message = this.register(server, 'schedule_message', this.tool.scheduleMessage(), this.handleScheduleMessage.bind(this));
+    tools.search = this.register(server, 'search', this.tool.search(), this.handleSearch.bind(this));
     tools.status = server.registerTool('status', this.tool.status(), this.guard('status', (args: Input<'status'>, ctx: ServerContext) => this.handleStatus(tools, args, ctx)));
-    tools.update = server.registerTool('update', this.tool.update(), this.guard('update', this.handleUpdate.bind(this)));
+    tools.update = this.register(server, 'update', this.tool.update(), this.handleUpdate.bind(this));
     if (this.inbox) {
-      tools.edit_calendar = server.registerTool('edit_calendar', this.tool.editCalendar(), this.guard('edit_calendar', this.handleEditCalendar.bind(this)));
-      tools.get_calendar = server.registerTool('get_calendar', this.tool.getCalendar(), this.guard('get_calendar', this.handleGetCalendar.bind(this)));
-      tools.get_notifications = server.registerTool('get_notifications', this.tool.getNotifications(), this.guard('get_notifications', this.handleGetNotifications.bind(this)));
-      tools.watch = server.registerTool('watch', this.tool.watch(), this.guard('watch', this.handleWatch.bind(this)));
-      tools.whisper = server.registerTool('whisper', this.tool.whisper(), this.guard('whisper', this.handleWhisper.bind(this)));
+      tools.edit_calendar = this.register(server, 'edit_calendar', this.tool.editCalendar(), this.handleEditCalendar.bind(this));
+      tools.get_calendar = this.register(server, 'get_calendar', this.tool.getCalendar(), this.handleGetCalendar.bind(this));
+      tools.get_notifications = this.register(server, 'get_notifications', this.tool.getNotifications(), this.handleGetNotifications.bind(this));
+      tools.watch = this.register(server, 'watch', this.tool.watch(), this.handleWatch.bind(this));
+      tools.whisper = this.register(server, 'whisper', this.tool.whisper(), this.handleWhisper.bind(this));
     }
     const usage: Record<string, string[]> = { first: this.tool.getFirstSteps() };
     for (const name of Object.keys(tools).sort()) {
