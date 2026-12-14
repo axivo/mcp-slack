@@ -23,7 +23,7 @@ import { type Reminder, Reminders } from '../lib/reminder.js';
 import { Skill } from '../lib/skill.js';
 import { Status } from '../lib/status.js';
 import { Time } from '../lib/time.js';
-import { type ContextUsage, type PlanUsage, Usage } from '../lib/usage.js';
+import { Usage, type UsageContext, type UsagePlan } from '../lib/usage.js';
 import type { Client, PostFile } from './client.js';
 import { Inbox } from './inbox.js';
 import { McpTool } from './tool.js';
@@ -1131,9 +1131,9 @@ export class Mcp {
    *
    * @private
    * @param {string} [uuid] - Session UUID of the caller, the session of the server by default
-   * @returns {Promise<{ context?: number; limit?: PlanUsage; tokens?: ContextUsage['tokens'] }>} Usage fields of a read
+   * @returns {Promise<{ context?: number; limit?: UsagePlan; tokens?: UsageContext['tokens'] }>} Usage fields of a read
    */
-  private async getUsage(uuid?: string): Promise<{ context?: number; limit?: PlanUsage; tokens?: ContextUsage['tokens'] }> {
+  private async getUsage(uuid?: string): Promise<{ context?: number; limit?: UsagePlan; tokens?: UsageContext['tokens'] }> {
     const sessionId = this.getSessionId(uuid);
     if (!sessionId) {
       return {};

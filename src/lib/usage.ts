@@ -13,19 +13,14 @@ import { join } from 'node:path';
 import { Time } from './time.js';
 
 /**
- * Plan usage limit, as the Claude Code cache holds it
+ * Plan usage as the Claude Code cache holds it, with the time it was fetched
  */
-interface CachedLimit {
-  kind: string;
-  percent: number;
-  resets_at: string;
-  scope?: { model?: { display_name?: string } } | null;
-}
+type UsageCache = { fetchedAtMs?: number; utilization?: { limits?: UsageLimit[] } };
 
 /**
  * Context usage of a session
  */
-export interface ContextUsage {
+export interface UsageContext {
   context: number;
   tokens: {
     total: number;
@@ -34,17 +29,27 @@ export interface ContextUsage {
 }
 
 /**
+ * Plan usage limit, as the Claude Code cache holds it
+ */
+interface UsageLimit {
+  kind: string;
+  percent: number;
+  resets_at: string;
+  scope?: { model?: { display_name?: string } } | null;
+}
+
+/**
  * Plan usage limits with the time Claude Code cached them
  */
-export interface PlanUsage {
+export interface UsagePlan {
   fetched: string;
-  windows: WindowUsage[];
+  windows: UsageWindow[];
 }
 
 /**
  * Plan usage window cached by Claude Code
  */
-export interface WindowUsage {
+export interface UsageWindow {
   kind: string;
   model?: string;
   percent: number;
@@ -67,6 +72,8 @@ export class Usage {
   private static readonly lockName = 'claude-usage.lock';
   private static missing = false;
   private static readonly refreshAgeMs = 300000;
+  private static readonly refreshArgs = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--strict-mcp-config', '--setting-sources', '', '--no-session-persistence'];
+  private static readonly refreshPollMs = 100;
   private static readonly refreshRequest = '{"type":"control_request","request_id":"usage","request":{"subtype":"get_usage","skip_behaviors":true}}';
   private static readonly refreshTimeoutMs = 15000;
   private static readonly refreshWaitMs = 1000;
@@ -78,9 +85,9 @@ export class Usage {
    *
    * @private
    * @static
-   * @returns {{ fetchedAtMs?: number; utilization?: { limits?: CachedLimit[] } } | undefined} Cache, `undefined` when the file or the key is missing
+   * @returns {{ fetchedAtMs?: number; utilization?: { limits?: UsageLimit[] } } | undefined} Cache, `undefined` when the file or the key is missing
    */
-  private static getCache(): { fetchedAtMs?: number; utilization?: { limits?: CachedLimit[] } } | undefined {
+  private static getCache(): UsageCache | undefined {
     try {
       return JSON.parse(readFileSync(join(homedir(), '.claude.json'), 'utf8')).cachedUsageUtilization ?? undefined;
     } catch {
@@ -109,7 +116,9 @@ export class Usage {
   private static startRefresh(): boolean {
     const lock = join(tmpdir(), Usage.lockName);
     const now = Date.now();
-    if (Usage.missing || now - Usage.tried < Usage.refreshAgeMs || now - (Usage.getCache()?.fetchedAtMs ?? 0) < Usage.refreshAgeMs) {
+    const triedLately = now - Usage.tried < Usage.refreshAgeMs;
+    const fresh = now - (Usage.getCache()?.fetchedAtMs ?? 0) < Usage.refreshAgeMs;
+    if (Usage.missing || triedLately || fresh) {
       return false;
     }
     Usage.tried = now;
@@ -118,7 +127,7 @@ export class Usage {
         rmSync(lock, { force: true });
       }
       writeFileSync(lock, String(process.pid), { flag: 'wx' });
-      const child = spawn('claude', ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--strict-mcp-config', '--setting-sources', '', '--no-session-persistence'], {
+      const child = spawn('claude', Usage.refreshArgs, {
         cwd: tmpdir(),
         killSignal: 'SIGKILL',
         stdio: ['pipe', 'ignore', 'ignore'],
@@ -157,9 +166,9 @@ export class Usage {
    * @static
    * @param {string | undefined} transcriptPath - Absolute path of the session transcript
    * @param {number} total - Context window size in tokens
-   * @returns {ContextUsage} Context usage with percentage and absolute token counts
+   * @returns {UsageContext} Context usage with percentage and absolute token counts
    */
-  static getContext(transcriptPath: string | undefined, total: number): ContextUsage {
+  static getContext(transcriptPath: string | undefined, total: number): UsageContext {
     const empty = { context: 0, tokens: { total, used: 0 } };
     if (!transcriptPath) {
       return empty;
@@ -201,9 +210,9 @@ export class Usage {
    *
    * @static
    * @param {string} timezone - IANA timezone the times are rendered in
-   * @returns {PlanUsage} Cache time and the cached windows
+   * @returns {UsagePlan} Cache time and the cached windows
    */
-  static getLimit(timezone: string): PlanUsage {
+  static getLimit(timezone: string): UsagePlan {
     const cache = Usage.getCache();
     if (!Array.isArray(cache?.utilization?.limits)) {
       return { fetched: '', windows: [] };
@@ -241,13 +250,13 @@ export class Usage {
         readSync(file, chunk, 0, size, position);
         const data = Buffer.concat([chunk, rest]);
         let end = data.length;
-        let start = data.lastIndexOf(10);
+        let start = data.lastIndexOf('\n');
         while (start !== -1) {
           if (end > start + 1) {
             yield data.toString('utf8', start + 1, end);
           }
           end = start;
-          start = end > 0 ? data.lastIndexOf(10, end - 1) : -1;
+          start = end > 0 ? data.lastIndexOf('\n', end - 1) : -1;
         }
         rest = data.subarray(0, end);
       }
@@ -311,7 +320,7 @@ export class Usage {
     }
     const end = Date.now() + Usage.refreshWaitMs;
     while (Date.now() < end) {
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await new Promise((resolve) => setTimeout(resolve, Usage.refreshPollMs));
       if ((Usage.getCache()?.fetchedAtMs ?? 0) > before) {
         return true;
       }
