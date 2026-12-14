@@ -33,6 +33,24 @@ import { Time } from '../lib/time.js';
 import type { Config } from './config.js';
 
 /**
+ * One row of the `agent` table, as the list of agents reads it
+ */
+type AgentRecord = {
+  end_at: Date | null;
+  hostname: string | null;
+  id: string;
+  left_step: string | null;
+  machine_id: string;
+  name: string | null;
+  owner: string | null;
+  product: 'code' | 'desktop';
+  seen_at: Date;
+  socket: string | null;
+  status: string | null;
+  version: string | null;
+};
+
+/**
  * One row of the `agent` table, as the tools read and write it
  */
 type AgentRow = {
@@ -66,6 +84,57 @@ type AgentState = {
   status?: string;
   until?: string;
   whisper?: false;
+};
+
+/**
+ * The row of one agent, with its follows and read marks gathered in
+ */
+type AgentStateRecord = {
+  created_at: Date;
+  end_at: Date | null;
+  follows: { channel_id: string; kind: 'followed' | 'watched'; thread_ts: string }[];
+  left_step: 'pending' | 'said' | null;
+  marks: Record<string, string>;
+  product: 'code' | 'desktop' | null;
+  push_interval_ms: number | null;
+  quiet_at: Date | null;
+  status: string | null;
+  whisper: boolean;
+};
+
+/**
+ * A memory that shares words with a new statement, and what replaced it
+ */
+type AlikeRecord = {
+  body: string;
+  id: string;
+  kind: MemoryKind;
+  replaced_by: string | null;
+  shared: string[];
+};
+
+/**
+ * Options of a calendar read
+ */
+type CalendarOptions = {
+  agent?: string;
+  id?: string;
+  limit: number;
+};
+
+/**
+ * One event of the calendar, with the agent that set it
+ */
+type CalendarRecord = {
+  agent: string;
+  due_at: Date;
+  every: number | null;
+  hostname: string | null;
+  id: string;
+  note: string;
+  turn: boolean;
+  unit: CalendarRow['unit'] | null;
+  zone: string;
 };
 
 /**
@@ -149,6 +218,16 @@ type ChannelsResult = {
   channels: ChannelRow[];
   count: number;
   nextCursor: string;
+};
+
+/**
+ * A chime just claimed, with how late it is in milliseconds
+ */
+type ChimeRecord = {
+  id: string;
+  late_ms: number;
+  note: string;
+  rings: number;
 };
 
 /**
@@ -797,6 +876,16 @@ type UsersResult = {
 };
 
 /**
+ * A whisper just claimed, with the short id of its writer
+ */
+type WhisperRecord = {
+  body: string;
+  from_short: string;
+  id: string;
+  waited_ms: number;
+};
+
+/**
  * A whisper claimed for delivery, with who wrote it
  */
 type WhisperRow = {
@@ -841,6 +930,7 @@ export class Client {
   private unheard: string | undefined;
   private unset: string | undefined;
   private version: string;
+  private static readonly agentPrefix = 'Claude@';
   private static readonly apiUrl = 'https://slack.com/api';
   private static readonly botName = 'the bot';
   private static readonly catchUpSeconds = 300;
@@ -2766,7 +2856,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async claimChimes(id: string, limit: number): Promise<ChimeRow[]> {
-    const rows = await this.getPool()<{ id: string; late_ms: number; note: string; rings: number }[]>`
+    const rows = await this.getPool()<ChimeRecord[]>`
       with claimed as (
         update chime set delivered_at = now()
         where id in (
@@ -2785,8 +2875,8 @@ export class Client {
    * One statement marks each row delivered and returns it, so two servers of
    * one session, a start and a notification that race for the same row get it
    * once between them: a row another statement holds is skipped. Delivery is
-   * at most once. A row claimed is not offered again, unless `releaseWhispers()`
-   * gives it back.
+   * at most once. A row claimed is not offered again, unless
+   * `releaseWhispers()` gives it back.
    *
    * @param {string} id - Session UUID of the agent
    * @param {number} limit - Whispers to claim at most
@@ -2794,7 +2884,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async claimWhispers(id: string, limit: number): Promise<WhisperRow[]> {
-    const rows = await this.getPool()<{ body: string; from_short: string; id: string; waited_ms: number }[]>`
+    const rows = await this.getPool()<WhisperRecord[]>`
       with claimed as (
         update whisper set delivered_at = now()
         where id in (
@@ -2926,7 +3016,12 @@ export class Client {
       { channel: channelId, markdown_text: sent.text, ts, unfurl_links: false, unfurl_media: false },
       signal
     );
-    return { channel: data.channel, ...(sent.linked ? { linked: sent.linked } : {}), text: RichText.getText(data.text ?? text), ts: data.ts };
+    return {
+      channel: data.channel,
+      ...(sent.linked ? { linked: sent.linked } : {}),
+      text: RichText.getText(data.text ?? text),
+      ts: data.ts
+    };
   }
 
   /**
@@ -2965,7 +3060,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached
    */
   async getAgentState(id: string): Promise<AgentState | undefined> {
-    const rows = await this.getPool()<{ created_at: Date; end_at: Date | null; follows: { channel_id: string; kind: 'followed' | 'watched'; thread_ts: string }[]; product: 'code' | 'desktop' | null; left_step: 'pending' | 'said' | null; marks: Record<string, string>; push_interval_ms: number | null; quiet_at: Date | null; status: string | null; whisper: boolean }[]>`
+    const rows = await this.getPool()<AgentStateRecord[]>`
       select
         a.created_at,
         a.end_at,
@@ -2984,13 +3079,15 @@ export class Client {
     if (!row) {
       return undefined;
     }
+    const getKey = (follow: AgentStateRecord['follows'][number]): string =>
+      follow.thread_ts ? `${follow.channel_id}:${follow.thread_ts}` : follow.channel_id;
     return {
       created: row.created_at.toISOString(),
-      follows: row.follows.map((follow) => ({ key: follow.thread_ts ? `${follow.channel_id}:${follow.thread_ts}` : follow.channel_id, kind: follow.kind })),
-      ...(row.product ? { product: row.product } : {}),
+      follows: row.follows.map((follow) => ({ key: getKey(follow), kind: follow.kind })),
       ...(row.push_interval_ms ? { interval: row.push_interval_ms } : {}),
       ...(row.left_step ? { left: row.left_step } : {}),
       marks: row.marks,
+      ...(row.product ? { product: row.product } : {}),
       ...(row.quiet_at ? { quiet: row.quiet_at.toISOString() } : {}),
       ...(row.status ? { status: row.status } : {}),
       ...(row.end_at ? { until: row.end_at.toISOString() } : {}),
@@ -3012,7 +3109,7 @@ export class Client {
   async getAgents(): Promise<AgentRow[]> {
     const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
     try {
-      const rows = await sql<{ product: 'code' | 'desktop'; id: string; seen_at: Date; left_step: string | null; hostname: string | null; machine_id: string; name: string | null; owner: string | null; socket: string | null; status: string | null; end_at: Date | null; version: string | null }[]>`
+      const rows = await sql<AgentRecord[]>`
         select product, id, seen_at, left_step, hostname, machine_id, name, owner, socket, status, end_at, version
         from agent
         where type = 'agent' and product is not null and machine_id is not null and seen_at > now() - make_interval(days => ${Client.maxAgentDays})
@@ -3020,13 +3117,13 @@ export class Client {
         limit ${Client.maxAgents}
       `;
       return rows.map((row) => ({
-        product: row.product,
+        hostname: row.hostname ?? '',
         id: row.id,
         ...(row.left_step ? { left: true } : {}),
-        hostname: row.hostname ?? '',
         machineId: row.machine_id,
         ...(row.name ? { name: row.name } : {}),
         owner: row.owner ?? '',
+        product: row.product,
         seen: row.seen_at.toISOString(),
         ...(row.socket ? { socket: row.socket } : {}),
         ...(row.status ? { status: row.status } : {}),
@@ -3057,7 +3154,7 @@ export class Client {
     if (!any) {
       return [];
     }
-    const rows = await this.getPool()<{ id: string; kind: MemoryKind; body: string; replaced_by: string | null; shared: string[] }[]>`
+    const rows = await this.getPool()<AlikeRecord[]>`
       with w as (
         select distinct lower(word) as word from regexp_split_to_table(${statement}, '[^[:alnum:]_]+') as word
         where word <> '' and numnode(plainto_tsquery('english', word)) > 0
@@ -3075,7 +3172,13 @@ export class Client {
       order by cardinality(shared) desc, created_at desc, id desc
       limit 3
     `;
-    return rows.map((row) => ({ id: Number(row.id), kind: row.kind, ...(row.replaced_by ? { replacedBy: Number(row.replaced_by) } : {}), shared: row.shared, summary: row.body }));
+    return rows.map((row) => ({
+      id: Number(row.id),
+      kind: row.kind,
+      ...(row.replaced_by ? { replacedBy: Number(row.replaced_by) } : {}),
+      shared: row.shared,
+      summary: row.body
+    }));
   }
 
   /**
@@ -3117,17 +3220,24 @@ export class Client {
    * @param {AbortSignal} [signal] - Cancellation signal
    * @returns {Promise<'named' | 'unnamed' | undefined>} Kind of first post, nothing for a later one
    */
-  async getArrival(channelId: string, author: string | undefined, ts: string, threadTs?: string, signal?: AbortSignal): Promise<'named' | 'unnamed' | undefined> {
+  async getArrival(
+    channelId: string,
+    author: string | undefined,
+    ts: string,
+    threadTs?: string,
+    signal?: AbortSignal
+  ): Promise<'named' | 'unnamed' | undefined> {
     if (!author) {
       return 'unnamed';
     }
-    if (!author.startsWith('Claude@')) {
+    if (!author.startsWith(Client.agentPrefix)) {
       return undefined;
     }
     if (!threadTs) {
       return 'named';
     }
-    const followed = await this.isFollowed(author.slice(7), channelId, threadTs).catch((error) => {
+    const short = author.slice(Client.agentPrefix.length);
+    const followed = await this.isFollowed(short, channelId, threadTs).catch((error) => {
       console.error('Follow not read, Slack is asked:', Failure.getReason(error));
       return false;
     });
@@ -3182,8 +3292,8 @@ export class Client {
    * @returns {Promise<CalendarRow[]>} Events, `agent` being the 8 characters of who set each
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
-  async getCalendar(options: { agent?: string; id?: string; limit: number }): Promise<CalendarRow[]> {
-    const rows = await this.getPool()<{ agent: string; due_at: Date; every: number | null; hostname: string | null; id: string; note: string; turn: boolean; unit: CalendarRow['unit'] | null; zone: string }[]>`
+  async getCalendar(options: CalendarOptions): Promise<CalendarRow[]> {
+    const rows = await this.getPool()<CalendarRecord[]>`
       select a.short as agent, c.due_at, c.every, a.hostname, c.id, c.note, c.turn, c.unit, c.zone
       from calendar c
       join agent a on a.id = c.agent
@@ -3212,9 +3322,9 @@ export class Client {
    * Markdown that `canvases.create` and `canvases.edit` accept. With a text
    * the answer is the ids of the sections that contain it, from
    * `canvases.sections.lookup`, the only way Slack gives them, and they are
-   * what an edit takes. A `channel_id` costs one more request, to find its canvas. The canvas of a channel
-   * is found from the channel, its own canvas first, then the first canvas
-   * among its tabs. A long canvas is cut at `maxTextChars`.
+   * what an edit takes. A `channel_id` costs one more request, to find its
+   * canvas: its own canvas first, then the first canvas among its tabs. A
+   * long canvas is cut at `maxTextChars`.
    *
    * @param {CanvasContentOptions} options - Canvas or channel id, and a text to look for
    * @param {AbortSignal} [signal] - Cancellation signal
@@ -3224,9 +3334,15 @@ export class Client {
   async getCanvas(options: CanvasContentOptions, signal?: AbortSignal): Promise<CanvasContentResult> {
     let canvasId = options.canvasId;
     if (!canvasId && options.channelId) {
-      const info = await this.request<SlackResponse & { channel?: SlackChannel }>('conversations.info', 'GET', { channel: options.channelId }, signal);
+      const info = await this.request<SlackResponse & { channel?: SlackChannel }>(
+        'conversations.info',
+        'GET',
+        { channel: options.channelId },
+        signal
+      );
       const properties = info.channel?.properties;
-      canvasId = properties?.canvas?.file_id ?? properties?.tabs?.find((tab) => tab.type === 'canvas' && tab.data?.file_id)?.data?.file_id;
+      const tab = properties?.tabs?.find((each) => each.type === 'canvas' && each.data?.file_id);
+      canvasId = properties?.canvas?.file_id ?? tab?.data?.file_id;
       if (!canvasId) {
         throw new TypeError(`Channel '${options.channelId}' has no canvas`);
       }
@@ -3238,12 +3354,16 @@ export class Client {
       const found = await this.request<SlackResponse & { sections?: { id: string }[] }>(
         'canvases.sections.lookup',
         'POST',
-        { canvas_id: canvasId, criteria: { ...(options.kind ? { section_types: [options.kind] } : {}), contains_text: options.text } },
+        {
+          canvas_id: canvasId,
+          criteria: { ...(options.kind ? { section_types: [options.kind] } : {}), contains_text: options.text }
+        },
         signal
       );
       return { canvasId, sectionIds: (found.sections ?? []).map((section) => section.id) };
     }
-    const data = await this.request<SlackResponse & { content?: string }>('canvases.getContent', 'POST', { canvas_id: canvasId, content_type: 'markdown' }, signal);
+    const read = { canvas_id: canvasId, content_type: 'markdown' };
+    const data = await this.request<SlackResponse & { content?: string }>('canvases.getContent', 'POST', read, signal);
     const content = data.content ?? '';
     const result: CanvasContentResult = { canvasId, content: Message.cut(content, Client.maxTextChars) };
     if (content.length > Client.maxTextChars) {
