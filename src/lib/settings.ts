@@ -52,6 +52,49 @@ export class Settings {
   private static readonly refusals = ['account_inactive', 'invalid_auth', 'not_authed', 'token_expired', 'token_revoked'];
 
   /**
+   * Gives the row of a setting from the environment alone
+   *
+   * @private
+   * @static
+   * @param {string} name - Setting name
+   * @param {string} [environment] - Value in the environment of this server
+   * @returns {SettingRow} The value, a warning when it is not understood, or nothing when it is not set
+   */
+  private static getLocal(name: string, environment?: string): SettingRow {
+    if (!environment) {
+      return {};
+    }
+    const invalid = Settings.getInvalid(name, environment);
+    if (invalid) {
+      return { warning: `${name} in the environment is not understood, ${invalid}, the default is used` };
+    }
+    return { source: 'environment', value: environment };
+  }
+
+  /**
+   * Tells what is wrong with the answer of the database for a setting
+   *
+   * @private
+   * @static
+   * @param {string} name - Setting name
+   * @param {SettingAnswer} answer - What the database answered
+   * @returns {string | undefined} The problem, `undefined` when the answer can be used or holds no value
+   */
+  private static getProblem(name: string, answer: SettingAnswer): string | undefined {
+    if ('failed' in answer) {
+      return `${name} could not be read from the database (${answer.failed})`;
+    }
+    if (!answer.value) {
+      return undefined;
+    }
+    if (Settings.isSecret(name) && !answer.value.startsWith(Settings.prefixes[name])) {
+      return `get_setting returned something that is not a token for ${name}`;
+    }
+    const invalid = Settings.getInvalid(name, answer.value);
+    return invalid ? `${name} in the database is ignored, ${invalid}` : undefined;
+  }
+
+  /**
    * Tells whether a value is a whole number of milliseconds a timer and
    * Postgres take
    *
@@ -232,26 +275,19 @@ export class Settings {
    * @returns {SettingRow} Value with its source, and a warning when one is due
    */
   static resolve(name: string, environment?: string, answer?: SettingAnswer, kept?: string): SettingRow {
-    const wrong = environment ? Settings.getInvalid(name, environment) : undefined;
-    const local: SettingRow = environment ? (wrong ? { warning: `${name} in the environment is not understood, ${wrong}, the default is used` } : { source: 'environment', value: environment }) : {};
+    const local = Settings.getLocal(name, environment);
     if (!answer || (environment && !Settings.isSecret(name))) {
       return local;
     }
-    let problem: string | undefined;
-    if ('failed' in answer) {
-      problem = `${name} could not be read from the database (${answer.failed})`;
-    } else if (!answer.value) {
-      return local;
-    } else if (Settings.isSecret(name) && !answer.value.startsWith(Settings.prefixes[name])) {
-      problem = `get_setting returned something that is not a token for ${name}`;
-    } else if (Settings.getInvalid(name, answer.value)) {
-      problem = `${name} in the database is ignored, ${Settings.getInvalid(name, answer.value)}`;
-    } else {
-      return { source: 'database', value: answer.value };
+    const problem = Settings.getProblem(name, answer);
+    if (!problem) {
+      const value = 'failed' in answer ? undefined : answer.value;
+      return value ? { source: 'database', value } : local;
     }
     if (kept) {
       return { source: 'kept', value: kept, warning: `${problem}, the value that last worked is used` };
     }
     return environment ? { ...local, warning: `${problem}, the one of the environment is used` } : { warning: problem };
   }
+
 }
