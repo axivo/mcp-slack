@@ -5439,7 +5439,11 @@ export class Client {
       const asked = !environment[name] || Settings.isSecret(name);
       const skipped = asked && unreachable !== undefined;
       const answer = asked ? (unreachable ?? (await this.getSetting(name))) : undefined;
-      if (answer && 'failed' in answer && (answer.failed === 'no connection' || Database.unreachable.includes(answer.failed))) {
+      const lost =
+        answer !== undefined &&
+        'failed' in answer &&
+        (answer.failed === 'no connection' || Database.unreachable.includes(answer.failed));
+      if (lost) {
         unreachable = answer;
       }
       rows[name] = Settings.resolve(name, environment[name], answer);
@@ -5448,9 +5452,15 @@ export class Client {
       }
     }
     this.appToken = rows.SLACK_APP_TOKEN.value;
-    this.appTokenWarning ??= !this.appToken && rows.SLACK_APP_TOKEN.warning ? 'Notifications are off: SLACK_APP_TOKEN could not be read at the start of the server, so `watch`, `whisper`, the calendar and `get_notifications` are absent. Restart once the database answers.' : '';
+    const unread = !this.appToken && rows.SLACK_APP_TOKEN.warning;
+    this.appTokenWarning ??= unread
+      ? 'Notifications are off: SLACK_APP_TOKEN could not be read at the start of the server, so `watch`, `whisper`, the calendar and `get_notifications` are absent. Restart once the database answers.'
+      : '';
     this.botToken = rows.SLACK_BOT_TOKEN.value ?? '';
-    this.channelIds = (rows.SLACK_CHANNEL_IDS.value ?? '').split(',').map((id) => id.trim()).filter((id) => id.length > 0);
+    this.channelIds = (rows.SLACK_CHANNEL_IDS.value ?? '')
+      .split(',')
+      .map((id) => id.trim())
+      .filter((id) => id.length > 0);
     this.embedKey = rows.SLACK_EMBED_KEY.value ?? '';
     this.embedUrl = rows.SLACK_EMBED_URL.value ?? '';
     this.headers = { ...this.headers, Authorization: `Bearer ${this.botToken}` };
@@ -5461,7 +5471,9 @@ export class Client {
       const opened = this.pool;
       this.statementMs = statement;
       this.pool = undefined;
-      await opened?.end({ timeout: Client.closeTimeoutSeconds }).catch((error) => console.error('The first pool did not close:', Failure.getReason(error)));
+      await opened
+        ?.end({ timeout: Client.closeTimeoutSeconds })
+        .catch((error) => console.error('The first pool did not close:', Failure.getReason(error)));
     }
     return rows;
   }
@@ -5479,7 +5491,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async peekChimes(id: string, limit: number): Promise<{ late: number }[]> {
-    const rows = await this.getPool()<{ late_ms: number }[]>`
+    const rows = await this.getPool()<Pick<ChimeRecord, 'late_ms'>[]>`
       select round(extract(epoch from (now() - due_at)) * 1000)::int as late_ms
       from chime
       where agent = ${id} and delivered_at is null
@@ -5493,7 +5505,8 @@ export class Client {
    * Looks at the whispers waiting for an agent, without taking any
    *
    * Nothing is marked delivered, so the whispers are still there for
-   * `claimWhispers()`. It gives who wrote each and how long it waited, never the text, since a look is not a read.
+   * `claimWhispers()`. It gives who wrote each and how long it waited,
+   * never the text, since a look is not a read.
    *
    * @param {string} id - Session UUID of the agent
    * @param {number} limit - Whispers to look at, at most
@@ -5501,8 +5514,10 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async peekWhispers(id: string, limit: number): Promise<Omit<WhisperRow, 'body' | 'id'>[]> {
-    const rows = await this.getPool()<{ from_short: string; waited_ms: number }[]>`
-      select a.short as from_short, round(extract(epoch from (now() - w.created_at)) * 1000)::int as waited_ms
+    const rows = await this.getPool()<Pick<WhisperRecord, 'from_short' | 'waited_ms'>[]>`
+      select
+        a.short as from_short,
+        round(extract(epoch from (now() - w.created_at)) * 1000)::int as waited_ms
       from whisper w
       join agent a on a.id = w.from_agent
       where w.to_agent = ${id} and w.delivered_at is null
@@ -5522,14 +5537,37 @@ export class Client {
    * @param {PostFile[]} [files] - Files to send with it
    * @returns {Promise<PostResult>} Posted message
    */
-  async postMessage(channelId: string, text: string, signal?: AbortSignal, author?: string, files?: PostFile[]): Promise<PostResult> {
+  async postMessage(
+    channelId: string,
+    text: string,
+    signal?: AbortSignal,
+    author?: string,
+    files?: PostFile[]
+  ): Promise<PostResult> {
     if (files?.length) {
       return this.postFiles(channelId, text, files, undefined, signal, author);
     }
     const sent = await this.getChannelLinks(this.getPost(text), signal);
-    const data = await this.sendPost({ channel: channelId, markdown_text: sent.text, unfurl_links: false, unfurl_media: false }, signal, author);
+    const data = await this.sendPost(
+      {
+        channel: channelId,
+        markdown_text: sent.text,
+        unfurl_links: false,
+        unfurl_media: false
+      },
+      signal,
+      author
+    );
     const link = await this.getLink(data.channel, data.ts, signal);
-    return { channel: data.channel, link, ...(sent.linked ? { linked: sent.linked } : {}), ...(await this.getMentions(sent.text, signal)), name: data.name ?? Client.botName, ts: data.ts };
+    const mentions = await this.getMentions(sent.text, signal);
+    return {
+      channel: data.channel,
+      link,
+      ...(sent.linked ? { linked: sent.linked } : {}),
+      ...mentions,
+      name: data.name ?? Client.botName,
+      ts: data.ts
+    };
   }
 
   /**
