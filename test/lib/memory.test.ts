@@ -142,7 +142,7 @@ describe('Memory', () => {
 test('two by meaning, the best by words that is not among them, each saying how it was found', () => {
   const at = (id: number) => ({ id }) as MemoryRow;
   const merged = Memory.getMerged([at(1), at(2), at(3)], [at(2), at(4)], new Set([2]));
-  assert.deepEqual(merged.map((row) => [row.id, row.found]), [[1, 'meaning'], [2, 'words'], [4, 'meaning']]);
+  assert.deepEqual(merged.map((row) => [row.id, row.found]), [[1, 'meaning'], [2, 'words'], [4, 'some words']]);
   assert.deepEqual(Memory.getMerged([at(1), at(2), at(3)], [], new Set()).map((row) => row.id), [1, 2, 3]);
 });
 

@@ -804,6 +804,7 @@ export class Client {
   private config: Config;
   private customize: Promise<boolean> | undefined;
   private embedKey: string = '';
+  private embedQuietUntil: number = 0;
   private embedUrl: string = '';
   private environment: Record<string, string> = {};
   private filesDir: string;
@@ -825,6 +826,7 @@ export class Client {
   private static readonly connectTimeoutSeconds = 5;
   private static readonly embedBatch = 4;
   private static readonly embedNearest = 1000;
+  private static readonly embedQuietMs = 300000;
   private static readonly eventChannel = 'slack_event';
   private static readonly fileHost = 'files.slack.com';
   private static readonly fileTimeoutMs = 60000;
@@ -1448,7 +1450,7 @@ export class Client {
   private async getEmbeddings(input: string[]): Promise<{ embeddings: number[][]; model: string } | undefined> {
     const database = this.config.getDatabase();
     const address = this.embedUrl || Memory.getFunctionAddress(database.host, database.user);
-    if (!address) {
+    if (!address || (!this.embedUrl && Date.now() < this.embedQuietUntil)) {
       return undefined;
     }
     const response = await fetch(address, {
@@ -1463,6 +1465,7 @@ export class Client {
       console.error('No embedding function, `recall` searches by words:', error instanceof Error ? error.message : error);
     });
     if (!response || (!this.embedUrl && (response.status === 404 || response.status === 503))) {
+      this.embedQuietUntil = Date.now() + Client.embedQuietMs;
       return undefined;
     }
     if (!response.ok) {

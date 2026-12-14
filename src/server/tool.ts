@@ -1353,7 +1353,7 @@ export class McpTool {
           about: z.array(z.string()).describe('Subjects it is about'),
           by: z.string().optional().describe('Who said the `quote`, absent without one'),
           days: z.number().describe('Days since it was saved'),
-          found: z.enum(['meaning', 'words']).optional().describe('How it was found, present when the workspace searches by meaning'),
+          found: z.enum(['meaning', 'some words', 'words']).optional().describe('How it was found, present when the workspace searches by meaning'),
           id: z.number().describe('Id of the memory'),
           kind: z.enum(['ask', 'dead_end', 'decision', 'reason']).describe('Kind of memory'),
           owner: z.string().optional().describe('Who has the ask, absent when nobody does'),

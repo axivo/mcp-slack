@@ -29,7 +29,7 @@ export type MemoryRow = {
   author: string;
   commit?: string;
   createdAt: Date;
-  found?: 'meaning' | 'words';
+  found?: 'meaning' | 'some words' | 'words';
   id: number;
   kind: MemoryKind;
   link?: string;
@@ -52,7 +52,7 @@ export type MemoryItem = {
   about: string[];
   by?: string;
   days: number;
-  found?: 'meaning' | 'words';
+  found?: 'meaning' | 'some words' | 'words';
   id: number;
   kind: MemoryKind;
   owner?: string;
@@ -345,9 +345,9 @@ export class Memory {
    * Merges what words found with what meaning found, three at most
    *
    * Two by meaning, then the best by words that is not among them, and the
-   * rest by meaning. Each says how it was found, `words` only for one that
-   * holds enough of them, since a memory sharing one word of many answers
-   * little.
+   * rest by meaning. Each says how it was found: `words` for one that holds
+   * enough of them, `some words` for one that shares a few and may answer
+   * little, `meaning` for one that shares none.
    *
    * @static
    * @param {MemoryRow[]} meaning - Memories closest in meaning, the closest first
@@ -364,7 +364,7 @@ export class Memory {
     }
     picked.push(...meaning.filter(fresh).slice(0, 3 - picked.length));
     picked.push(...words.filter(fresh).slice(0, 3 - picked.length));
-    return picked.map((row) => ({ ...row, found: strong.has(row.id) ? 'words' : 'meaning' }));
+    return picked.map((row) => ({ ...row, found: strong.has(row.id) ? 'words' : words.some((other) => other.id === row.id) ? 'some words' : 'meaning' }));
   }
 
   /**
