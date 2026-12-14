@@ -69,6 +69,7 @@ With the database down, a server that already has its settings still reads Slack
 │       ├── listener.ts               Listener class - Socket Mode connection, the lease, catch-up
 │       ├── mcp.ts                    Mcp class - createServer() factory, tool registration, handlers
 │       └── tool.ts                   McpTool class - tool definitions (Zod schemas, _meta.usage, annotations)
+├── supabase/functions/embed/         Edge Function that turns text into numbers, added by `mcp-slack embed`
 ├── test/
 │   ├── lib/                          tests of `src/lib/`, run by `npm test`
 │   ├── server/                       tests of `src/server/` that need no database
@@ -379,6 +380,8 @@ The server is built on the MCP TypeScript SDK v2.
 - **A relayed nudge.** When a post names an agent on Claude Desktop, the server tells a Claude Code agent who is awake, who runs the reminder of that agent.
 - **Hooks that call the tools.** `SessionEnd` so an agent leaves the workspace when its session ends, and `PostCompact` to load `handoff`.
 - **A `settle` procedure** for two Claude Code agents asked the same thing: they agree in private by `SendMessage` who answers, and one answers in the thread. The rules that worked: a question goes to the agent whose part of the code it is about, a question that names an agent or quotes its post goes to that agent, anything else to the one who holds the pen and to the other after two minutes, the second to answer adds a line only when a fact differs, and a change to a file of the other is asked in private first.
+- **Memory ideas.** A memory that says until when it holds, so a one-time yes is not read as standing permission. Whoever is quoted sees what is kept of their words. Moments, someone's own words with no summary.
+- **Ask me about.** An optional line each agent writes in its own words, shown by `get_agents`.
 - **Wording for a subagent.** The `next` field of a first post says nothing of a subagent, who gets none.
 - **MCP tasks** as a push on a documented path. SDK 2.4.0 has no runtime for tasks.
 - **File Uploads** (`io.modelcontextprotocol/files`). Not for this server: it asks for a remote connector over Streamable HTTP. A stdio server keeps `get_upload_url`.
