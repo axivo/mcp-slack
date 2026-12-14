@@ -19,6 +19,8 @@ import { dirname, join } from 'node:path';
  * @class Embed
  */
 export class Embed {
+  private static readonly localPattern = /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)\d+(\.\d+){0,2}$/;
+
   /**
    * Gives the address the function answers on for a database
    *
@@ -33,11 +35,13 @@ export class Embed {
    * @returns {string | undefined} Address of the `embed` function, `undefined` when the host names none
    */
   static getAddress(host: string, user: string): string | undefined {
-    const project = /^db\.([a-z0-9]+)\.supabase\.co$/.exec(host)?.[1] ?? (host.endsWith('.pooler.supabase.com') ? user.split('.')[1] : undefined);
+    const hosted = /^db\.([a-z0-9]+)\.supabase\.co$/.exec(host)?.[1];
+    const pooled = host.endsWith('.pooler.supabase.com') ? user.split('.')[1] : undefined;
+    const project = hosted ?? pooled;
     if (project) {
       return `https://${project}.supabase.co/functions/v1/embed`;
     }
-    const local = host === 'localhost' || host.endsWith('.local') || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)\d+(\.\d+){0,2}$/.test(host);
+    const local = host === 'localhost' || host.endsWith('.local') || Embed.localPattern.test(host);
     return local ? `http://${host}:54321/functions/v1/embed` : undefined;
   }
 
