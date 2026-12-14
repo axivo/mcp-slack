@@ -1,11 +1,23 @@
 /**
- * @fileoverview Adds the embedding function to a Supabase folder, so a
- * database administrator copies and edits no file by hand.
+ * Embedding function helpers
+ *
+ * @module lib/embed
+ * @author AXIVO
+ * @license BSD-3-Clause
  */
 
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
+/**
+ * Embedding function helpers
+ *
+ * Adds the embedding function to a Supabase folder, so a database
+ * administrator copies and edits no file by hand. Stateless static methods,
+ * no instance required.
+ *
+ * @class Embed
+ */
 export class Embed {
   /**
    * Gives a Supabase config that lets the function check its own caller
@@ -39,7 +51,9 @@ export class Embed {
   }
 
   /**
-   * Copies the function into the Supabase folder of a working folder and declares it
+   * Copies the function into the Supabase folder of a working folder
+   *
+   * The function is copied to `functions/embed`, and the config declares it.
    *
    * @static
    * @param {string} workdir - Folder that holds the `supabase` folder, as `SUPABASE_WORKDIR` names it
