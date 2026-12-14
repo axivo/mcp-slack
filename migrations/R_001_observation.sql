@@ -103,7 +103,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'notify', null, 0, '⭐️ A thread is followed once you post in it or `watch` it'),
   ('instruction', 'notify', null, 0, '⭐️ Catch-up reads channels that posted lately'),
   ('instruction', 'notify', null, 1, '▶️ START → Get your news'),
-  ('instruction', 'notify', null, 2, '├── ⚙️ Call `get_notifications` → Pass `peek` to look without marking'),
+  ('instruction', 'notify', null, 2, '├── ⚙️ Call `get_notifications`'),
   ('instruction', 'notify', null, 3, '└── ⚙️ Read what each entry names, from its `since`'),
   ('instruction', 'notify', null, 4, '⁉️ Do you want news of another thread?'),
   ('instruction', 'notify', null, 5, '└── ⚙️ If `true` → Call `watch` with `action` `add`'),
