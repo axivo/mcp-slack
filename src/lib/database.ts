@@ -27,15 +27,16 @@ export class Database {
   /**
    * Gets the message for an error of the database
    *
-   * A connection error counts only when it carries the port of the database,
-   * so a failed call to another service with the same code is left alone. A
-   * host name with several addresses fails with one error for each, with no
-   * message of its own. An error the
-   * database answered keeps its own words. A write that never connected saved
-   * nothing, one cut off may or may not have. The caller says in its own words
-   * what was to be done, and what still works without the database. The file is
-   * the same in each server that has one, those words are theirs.
+   * A connection error counts only when it carries the port of the database, so
+   * a failed call to another service with the same code is left alone. A host
+   * name with several addresses fails with one error for each, with no message
+   * of its own. An error the database answered keeps its own words. A write
+   * that never connected saved nothing, one cut off may or may not have. The
+   * caller says in its own words what was to be done, and what still works
+   * without the database. The file is the same in each server that has one,
+   * those words are theirs.
    *
+   * @static
    * @param {unknown} error - What was thrown
    * @param {DatabaseAddress} at - Host and port of the database
    * @param {string} [change] - What the call was to change, like `Your whisper was not sent`, left out for a read
