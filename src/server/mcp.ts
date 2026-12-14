@@ -1856,6 +1856,7 @@ export class Mcp {
     const missed = args.about ?? args.text;
     const near = memories.length === 0 && hello.length === 0 && missed ? await this.client.getNearNodes(missed) : [];
     const checked = check && args.state !== 'withdrawn' ? Memory.getChecked(memories.map((memory) => memory.id), check, args, hello.length ? hidden : undefined) : undefined;
+    const proposed = Memory.getProposed(memories);
     const page = args.about && !args.by && !args.kind && !args.state && !args.text && memories.length ? await this.client.getNodePage(args.about) : undefined;
     return this.structured({
       ...(await this.getChanged(args.uuid)),
@@ -1865,8 +1866,9 @@ export class Mcp {
       ...(hello.length ? { hello } : {}),
       memories,
       ...(near.length ? { near } : {}),
-      ...(page?.neighbors.length ? { neighbors: page.neighbors } : {}),
-      ...(!whole && memories.length && !checked ? { partial: 'No memory holds every word of `text`, these hold some, best first' } : {})
+      ...(!whole && memories.length && !checked ? { partial: 'No memory holds every word of `text`, these hold some, best first' } : {}),
+      ...(proposed ? { proposed } : {}),
+      ...(page?.related.length ? { related: page.related } : {})
     });
   }
 

@@ -513,9 +513,10 @@ Call `status` first at session start: it says what to do first and lists the too
     - With `text`: the memories that hold any of its words, those holding every word first, then by how many and how close together, the best three, and a code name like `checkRateLimit` reads as its words too; a withdrawn memory comes after every standing one
     - `checked` comes with an empty answer, and with a weak one when the best memory holds fewer than two thirds of the words of `text`: what was compared, by words not meaning, and the words missed. When `hello` answers, weak matches are left out for it and the line says `hello` stands in for them, and an empty answer says nothing was found among memories
     - With `id`: every memory of its chain of replacements, withdrawn and replaced ones too, oldest first, each with `replacedBy` and with `samePost`, the other memories saved from its post. `backing` says, for that memory, its own state, what its post holds, closed asks on its subjects as nearby and not proof, and how many memories of the workspace are quoted or done
-    - With `about` alone: `earlier` says how many replaced memories of the subject are left out, and `neighbors` lists the subjects that share standing memories with it
+    - With `about` alone: `earlier` says how many replaced memories of the subject are left out, and `related` lists the subjects that share standing memories with it
+    - `proposed` names, in one line, the memories shown that nobody has agreed to yet
     - `near` comes on a miss: up to 5 subjects whose name holds what was asked, or is spelled alike by `pg_trgm`, with their standing memories
-    - Returns: `{ backing, changed, checked, cut, earlier, hello, memories, near, neighbors, partial }`
+    - Returns: `{ backing, changed, checked, cut, earlier, hello, memories, near, partial, proposed, related }`
 
 24. `remember`
     - Save a decision, an ask, a reason or a dead end with its source, or take or close an ask

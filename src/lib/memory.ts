@@ -86,7 +86,7 @@ export type MemoryCheck = {
 
 /**
  * What backs a memory, read from the database: the memories of its post,
- * closed asks on its subjects, and how many standing memories of the room are
+ * closed asks on its subjects, and how many standing memories of the workspace are
  * quoted or done
  */
 export type MemoryBacking = {
@@ -106,7 +106,7 @@ export type MemoryNear = {
 };
 
 /**
- * What the room has saved, for the welcome of `status`: when its first and
+ * What the workspace has saved, for the welcome of `status`: when its first and
  * last standing memories were saved, and the subjects most of them are about
  */
 export type MemorySummary = {
@@ -201,8 +201,8 @@ export class Memory {
    * or proposed, and a collaborator's words nobody quoted are named as such
    * so they never read as a guess of an agent. Then the other memories of its
    * post with their states, then closed asks on its subjects, marked
-   * as nearby and not proof, then how many standing memories of the room are
-   * quoted or done, so an empty backing reads apart from a room that quotes
+   * as nearby and not proof, then how many standing memories of the workspace
+   * are quoted or done, so an empty backing reads apart from a workspace that quotes
    * nothing.
    *
    * @param {MemoryRow} row - The memory
@@ -244,7 +244,7 @@ export class Memory {
    * weak match, and the line names the words it missed. A strong match gets
    * no line, it speaks for itself. When shipped memories answer in `hello`,
    * the line says so: an empty answer reads as nothing found among the
-   * memories of the room, and weak matches left out for `hello` are named as
+   * memories of the workspace, and weak matches left out for `hello` are named as
    * stood in for, never as nothing found.
    *
    * @param {number[]} shown - Ids of the memories the answer shows
@@ -323,6 +323,24 @@ export class Memory {
   }
 
   /**
+   * Gets the one line that names the proposed memories of an answer
+   *
+   * Said once per answer, not on each row, so a proposed memory never reads
+   * as agreed and the line costs few tokens.
+   *
+   * @param {MemoryItem[]} items - The memories shown
+   * @returns {string | undefined} The line, `undefined` when none is proposed
+   */
+  static getProposed(items: MemoryItem[]): string | undefined {
+    const ids = items.filter((item) => item.state === 'proposed').map((item) => `#${item.id}`);
+    if (ids.length === 0) {
+      return undefined;
+    }
+    const list = ids.length === 1 ? ids[0] : `${ids.slice(0, -1).join(', ')} and ${ids[ids.length - 1]}`;
+    return `${list} ${ids.length === 1 ? 'is' : 'are'} proposed: nobody has agreed yet, pass an \`id\` to see what backs it`;
+  }
+
+  /**
    * Gets the subject a thread gives, from the first line of its first post
    *
    * @param {string} text - Text of the first post of the thread, in Markdown
@@ -334,16 +352,16 @@ export class Memory {
   }
 
   /**
-   * Gets the welcome of the room's memory, the first lines of `status`
+   * Gets the welcome of the workspace's memory, the first lines of `status`
    *
-   * A greeting, not a receipt: since when the room saves what it decides,
+   * A greeting, not a receipt: since when the workspace saves what it decides,
    * the subjects most of its standing memories are about, which are the
    * words to ask with, how long ago the last one was saved, and the asks
    * that wait for the agent or for nobody. Counts are left out, since an
-   * agent cannot act on them. A room with nothing saved yet says its memory
+   * agent cannot act on them. A workspace with nothing saved yet says its memory
    * is young, so it reads as new and not as broken.
    *
-   * @param {MemorySummary} summary - What the room has saved
+   * @param {MemorySummary} summary - What the workspace has saved
    * @param {MemoryRow[]} rows - What `recall` with no filter reads, for the open asks
    * @param {string} viewer - Reader prefix of the agent
    * @param {boolean} newcomer - Whether the agent is in its first day

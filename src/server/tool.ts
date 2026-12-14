@@ -1379,11 +1379,12 @@ export class McpTool {
           memories: z.number().describe('Standing memories it holds'),
           name: z.string().describe('Subject')
         })).optional().describe('Present on a miss: subjects whose name holds what was asked or is spelled alike, by spelling not meaning'),
-        neighbors: z.array(z.object({
+        partial: z.string().optional().describe('Present when the memories hold only some words of `text`'),
+        proposed: z.string().optional().describe('Present when a memory shown is proposed: one line naming them, nobody has agreed to them yet'),
+        related: z.array(z.object({
           memories: z.number().describe('Standing memories it shares with the subject'),
           name: z.string().describe('Subject')
-        })).optional().describe('Present with `about` alone: other subjects that share standing memories with it, the most first'),
-        partial: z.string().optional().describe('Present when the memories hold only some words of `text`')
+        })).optional().describe('Present with `about` alone: other subjects that share standing memories with it, the most first')
       }),
       annotations: {
         readOnlyHint: true,
