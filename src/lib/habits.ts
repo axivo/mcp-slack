@@ -7,6 +7,7 @@
  */
 
 import { createHash } from 'node:crypto';
+import { Message } from './message.js';
 
 /**
  * What changed between two marks
@@ -42,6 +43,19 @@ export type HabitsSnapshot = {
  */
 export class Habits {
   /**
+   * Gives the names of two records together, once each and sorted
+   *
+   * @private
+   * @static
+   * @param {Record<string, unknown>} before - First record
+   * @param {Record<string, unknown>} after - Second record
+   * @returns {string[]} Every name either has
+   */
+  private static getKeys(before: Record<string, unknown>, after: Record<string, unknown>): string[] {
+    return [...new Set([...Object.keys(before), ...Object.keys(after)])].sort();
+  }
+
+  /**
    * Says what changed between the snapshot of an old mark and the current one
    *
    * @static
@@ -51,7 +65,7 @@ export class Habits {
    */
   static getChanges(before: HabitsSnapshot, after: HabitsSnapshot): HabitsChanges {
     const tools: HabitsChanges['tools'] = {};
-    for (const name of [...new Set([...Object.keys(before.usage), ...Object.keys(after.usage)])].sort()) {
+    for (const name of Habits.getKeys(before.usage, after.usage)) {
       const was = before.usage[name] ?? [];
       const is = after.usage[name] ?? [];
       const added = is.filter((line) => !was.includes(line));
@@ -60,9 +74,7 @@ export class Habits {
         tools[name] = { added, removed };
       }
     }
-    const other = [...new Set([...Object.keys(before.hashes), ...Object.keys(after.hashes)])]
-      .filter((name) => name !== 'usage' && before.hashes[name] !== after.hashes[name])
-      .sort();
+    const other = Habits.getKeys(before.hashes, after.hashes).filter((name) => name !== 'usage' && before.hashes[name] !== after.hashes[name]);
     return { other, tools };
   }
 
@@ -74,7 +86,8 @@ export class Habits {
    * @returns {Record<string, string>} A short hash for each part
    */
   static getHashes(parts: Record<string, unknown>): Record<string, string> {
-    return Object.fromEntries(Object.entries(parts).map(([name, part]) => [name, createHash('sha256').update(JSON.stringify(part)).digest('hex').slice(0, 8)]));
+    const hash = (part: unknown): string => createHash('sha256').update(JSON.stringify(part)).digest('hex').slice(0, 8);
+    return Object.fromEntries(Object.entries(parts).map(([name, part]) => [name, hash(part)]));
   }
 
   /**
@@ -97,7 +110,6 @@ export class Habits {
     if (names.length === 0) {
       return undefined;
     }
-    const listed = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
-    return `${listed} ${names.length > 1 ? 'take' : 'takes'} other inputs now. \`status\` with \`tool\` shows them, and the server takes a new one even if your list lacks it`;
+    return `${Message.getList(names)} ${names.length > 1 ? 'take' : 'takes'} other inputs now. \`status\` with \`tool\` shows them, and the server takes a new one even if your list lacks it`;
   }
 }

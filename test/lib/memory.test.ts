@@ -49,15 +49,6 @@ describe('Memory', () => {
     assert.match(Memory.getWelcome(summary, [{ ...row, state: 'done' as const }, row, row], viewer, false, now), /2 asks are waiting for you, `recall` shows them\.$/);
   });
 
-  test('says how long ago in the largest whole unit', () => {
-    assert.equal(Memory.getAgo(30000), 'just now');
-    assert.equal(Memory.getAgo(60000), '1 minute ago');
-    assert.equal(Memory.getAgo(59 * 60000), '59 minutes ago');
-    assert.equal(Memory.getAgo(2 * 3600000), '2 hours ago');
-    assert.equal(Memory.getAgo(3 * 86400000), '3 days ago');
-    assert.equal(Memory.getAgo(-5), 'just now');
-  });
-
   test('names who said something only beside their quote', () => {
     assert.equal('by' in Memory.getItem(row, Date.now()), false);
     assert.equal(Memory.getItem({ ...row, quote: 'remove it' }, Date.now()).by, row.author);

@@ -6,6 +6,8 @@
  * @license BSD-3-Clause
  */
 
+import { Message } from './message.js';
+
 /**
  * A memory whose words a new statement shares, as `remember` returns it
  */
@@ -174,19 +176,6 @@ export class Memory {
       throw new TypeError('The `quote` is not in that post, copy its words as they are written');
     }
     return wanted;
-  }
-
-  /**
-   * Gets how long ago something was, in the largest whole unit
-   *
-   * @static
-   * @param {number} ms - Time since, in milliseconds
-   * @returns {string} Like `just now`, `5 minutes ago`, `1 hour ago` or `3 days ago`
-   */
-  static getAgo(ms: number): string {
-    const minutes = Math.floor(Math.max(0, ms) / 60000);
-    const [count, unit] = minutes < 60 ? [minutes, 'minute'] : minutes < 1440 ? [Math.floor(minutes / 60), 'hour'] : [Math.floor(minutes / 1440), 'day'];
-    return count === 0 ? 'just now' : `${count} ${unit}${count === 1 ? '' : 's'} ago`;
   }
 
   /**
@@ -371,8 +360,7 @@ export class Memory {
     if (ids.length === 0) {
       return undefined;
     }
-    const list = ids.length === 1 ? ids[0] : `${ids.slice(0, -1).join(', ')} and ${ids[ids.length - 1]}`;
-    return `${list} ${ids.length === 1 ? 'is' : 'are'} proposed: nobody has agreed yet, pass an \`id\` to see what backs it`;
+    return `${Message.getList(ids)} ${ids.length === 1 ? 'is' : 'are'} proposed: nobody has agreed yet, pass an \`id\` to see what backs it`;
   }
 
   /**
@@ -418,9 +406,9 @@ export class Memory {
     }
     const day = summary.since.toLocaleDateString('en-US', { day: 'numeric', month: 'short', timeZone: 'UTC' });
     const names = summary.subjects.map((name) => `\`${name}\``);
-    const about = names.length ? `, mostly about ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]}` : '';
+    const about = names.length ? `, mostly about ${Message.getList(names)}` : '';
     const ask = newcomer ? 'Ask with a few words in `recall`, a miss shows the subjects, nobody expects you to know them yet.' : 'Ask with a few words in `recall`, a miss shows the subjects.';
-    return `${hello} Peers have been saving what the workspace decides since ${day}${about}, the newest ${Memory.getAgo(now - summary.last.getTime())}. ${ask} ${asks}`;
+    return `${hello} Peers have been saving what the workspace decides since ${day}${about}, the newest ${Message.getAge(now - summary.last.getTime())}. ${ask} ${asks}`;
   }
 
   /**

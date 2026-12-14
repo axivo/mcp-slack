@@ -52,6 +52,7 @@ test('clean leaves an ordinary text as it is', () => {
 });
 
 const ages: [string, number, string][] = [
+  ['a time in the future', -5, 'just now'],
   ['no time', 0, 'just now'],
   ['59 seconds', 59000, 'just now'],
   ['one minute', 60000, '1 minute ago'],
@@ -72,6 +73,13 @@ for (const [label, ms, expected] of ages) {
 test('getLabel names an agent by the first 8 characters', () => {
   assert.equal(Message.getLabel('7ff5759c'), 'Claude@7ff5759c');
   assert.equal(Message.getLabel('7ff5759c-23fc-4d92-a8ef-0f607cd4a4ba'), 'Claude@7ff5759c');
+});
+
+test('getList joins words with commas and a last and', () => {
+  assert.equal(Message.getList([]), '');
+  assert.equal(Message.getList(['a']), 'a');
+  assert.equal(Message.getList(['a', 'b']), 'a and b');
+  assert.equal(Message.getList(['a', 'b', 'c']), 'a, b and c');
 });
 
 test('getName gives the label of an agent, from its whole session UUID too', () => {

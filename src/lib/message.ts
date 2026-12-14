@@ -189,6 +189,22 @@ export class Message {
   }
 
   /**
+   * Joins words as a sentence lists them, like `a, b and c`
+   *
+   * There is no comma before `and`, which `Intl.ListFormat` would add.
+   *
+   * @static
+   * @param {string[]} items - Words to join, in their order
+   * @returns {string} The list, empty when there is nothing to join
+   */
+  static getList(items: string[]): string {
+    if (items.length < 2) {
+      return items[0] ?? '';
+    }
+    return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+  }
+
+  /**
    * Gets the name a sender shows in the header of a frame
    *
    * The label of the agent, like `Claude@70fd2cb3`, its computer is a row of
