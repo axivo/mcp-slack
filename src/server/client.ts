@@ -3900,11 +3900,11 @@ export class Client {
       from unnest(${fresh}::text[]) as f(fresh)
       cross join lateral (
         select n.id, n.name from node n
-        where n.team_id = ${this.teamId} and lower(n.name) <> all(select lower(x) from unnest(${about}::text[]) as x) and node_near(n.name, f.fresh) >= 0.5
-        order by node_near(n.name, f.fresh) desc, n.name
+        where n.team_id = ${this.teamId} and lower(n.name) <> all(select lower(x) from unnest(${about}::text[]) as x) and node_similarity(n.name, f.fresh) >= 0.5
+        order by node_similarity(n.name, f.fresh) desc, n.name
         limit 3
       ) n
-      order by f.fresh, node_near(n.name, f.fresh) desc, n.name
+      order by f.fresh, node_similarity(n.name, f.fresh) desc, n.name
     `;
     return rows.map((row) => ({ memories: Number(row.memories), name: row.name, to: row.fresh }));
   }
@@ -3929,7 +3929,7 @@ export class Client {
       close as (
         select n.id, n.name,
           bool_or(node_key(a.part) <> '' and numnode(plainto_tsquery('english', a.part)) > 0 and position(node_key(a.part) in n.key) > 0) as holds,
-          max(node_near(n.name, a.part)) as alike
+          max(node_similarity(n.name, a.part)) as alike
         from node n cross join asked a
         where n.team_id = ${this.teamId}
         group by n.id, n.name

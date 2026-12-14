@@ -342,7 +342,7 @@ do $$
 declare
   trgm text := (select extnamespace::regnamespace::text from pg_extension where extname = 'pg_trgm');
 begin
-  execute format('create function %I.node_near(a text, b text) returns real language sql immutable parallel safe security definer set search_path = %I as $f$ select similarity(a, b) $f$', current_schema(), trgm);
+  execute format('create function %I.node_similarity(a text, b text) returns real language sql immutable parallel safe security definer set search_path = %I as $f$ select similarity(a, b) $f$', current_schema(), trgm);
 end
 $$;
 

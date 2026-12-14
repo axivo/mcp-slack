@@ -26,11 +26,11 @@ test('the initial schema closes every quoted string on its line', () => {
   assert.deepEqual(open, []);
 });
 
-test('the initial schema creates pg_trgm and asks it only through node_near', () => {
+test('the initial schema creates pg_trgm and asks it only through node_similarity', () => {
   assert.match(text, /create extension if not exists pg_trgm with schema %I', case when exists \(select 1 from pg_namespace where nspname = 'extensions'\) then 'extensions' else 'public' end\)/);
-  assert.match(text, /create function %I\.node_near\(a text, b text\).* set search_path = %I /);
+  assert.match(text, /create function %I\.node_similarity\(a text, b text\).* set search_path = %I /);
   assert.match(text, /key +text generated always as \(node_key\(name\)\) stored/);
-  assert.deepEqual(text.split('\n').filter((line) => /\bsimilarity\(/.test(line) && !line.includes('node_near')), []);
+  assert.deepEqual(text.split('\n').filter((line) => /\bsimilarity\(/.test(line) && !line.includes('node_similarity')), []);
 });
 
 test('every table is named in a grant of a role, or left out on purpose', () => {
