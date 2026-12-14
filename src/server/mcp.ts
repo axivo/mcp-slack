@@ -1039,7 +1039,7 @@ export class Mcp {
    * @returns {object[]} Array of tool definitions
    */
   private getToolDefinitions(tools: Record<string, RegisteredTool>): Record<string, unknown>[] {
-    const names = Object.keys(tools).sort((a, b) => Number(b === 'status') - Number(a === 'status') || a.localeCompare(b));
+    const names = Object.keys(tools).sort((a, b) => Number(b === 'status') - Number(a === 'status') || (a < b ? -1 : 1));
     return names.map((name) => {
       const tool = tools[name];
       const definition: Record<string, unknown> = { name, title: tool.title, description: tool.description };

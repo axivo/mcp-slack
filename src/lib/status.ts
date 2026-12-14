@@ -201,7 +201,7 @@ export class Status {
   static load(rows: StatusRow[]): number {
     const valid = rows.filter((row) => Status.isRow(row));
     if (valid.length > 0) {
-      Status.rows = valid.sort((left, right) => left.name.localeCompare(right.name));
+      Status.rows = valid.sort((left, right) => (left.name < right.name ? -1 : 1));
     }
     return Status.rows.length;
   }

@@ -20,7 +20,11 @@ export class Time {
    * One formatter for each time zone, since building one costs far more than
    * using it
    */
+  private static readonly dayMs = 86400000;
   private static readonly formatters = new Map<string, Intl.DateTimeFormat>();
+  private static readonly hourMs = 3600000;
+  private static readonly markPattern = /^[A-Z0-9]+(:\d+\.\d+)?$/;
+  private static readonly tsPattern = /^\d+\.\d+$/;
   private static readonly zonePattern = /^[A-Za-z][A-Za-z0-9_+\-/]*$/;
 
   /**
@@ -38,12 +42,13 @@ export class Time {
     const offset = (date: Date): string | undefined => Time.toLocal(date, timezone)?.slice(-6);
     const current = offset(now);
     for (let day = 1; day <= 366; day++) {
-      if (offset(new Date(now.getTime() + day * 86400000)) !== current) {
-        for (let hour = (day - 1) * 24 + 1; hour <= day * 24; hour++) {
-          const later = new Date(now.getTime() + hour * 3600000);
-          if (offset(later) !== current) {
-            return Time.toLocal(later, timezone)?.slice(0, 10);
-          }
+      if (offset(new Date(now.getTime() + day * Time.dayMs)) === current) {
+        continue;
+      }
+      for (let hour = (day - 1) * 24 + 1; hour <= day * 24; hour++) {
+        const later = new Date(now.getTime() + hour * Time.hourMs);
+        if (offset(later) !== current) {
+          return Time.toLocal(later, timezone)?.slice(0, 10);
         }
       }
     }
@@ -80,7 +85,8 @@ export class Time {
    * @returns {boolean} True for a mark of the right shape, not ahead of now by more than `aheadSeconds`
    */
   static isMark(key: string, ts: unknown, now: number, aheadSeconds: number): ts is string {
-    return /^[A-Z0-9]+(:\d+\.\d+)?$/.test(key) && typeof ts === 'string' && /^\d+\.\d+$/.test(ts) && Number(ts) <= now / 1000 + aheadSeconds;
+    const shaped = Time.markPattern.test(key) && typeof ts === 'string' && Time.tsPattern.test(ts);
+    return shaped && Number(ts) <= now / 1000 + aheadSeconds;
   }
 
   /**

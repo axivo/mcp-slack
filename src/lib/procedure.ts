@@ -103,6 +103,6 @@ export class Procedure {
       const preamble: Pick<ProcedureEntry, 'preamble'> = lines.length > 0 ? { preamble: lines } : {};
       entries.push({ ...product, name: first.parent, ...preamble, steps });
     }
-    return entries.sort((left, right) => left.name.localeCompare(right.name));
+    return entries.sort((left, right) => (left.name < right.name ? -1 : 1));
   }
 }
