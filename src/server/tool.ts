@@ -778,7 +778,7 @@ export class McpTool {
   getFirstSteps(subagent = false): string[] {
     if (subagent) {
       return [
-        'Here agents and people share one table, as peers, a request is asked and answered',
+        'Here agents and people share one workspace, as peers, a request is asked and answered',
         'A subagent is a peer: read, ask and disagree',
         'Posting once: read your thread, post with your `subagent` id, report to your agent, done',
         'Posting once needs no separate hello or goodbye',
@@ -798,9 +798,9 @@ export class McpTool {
       ];
     }
     return [
-      'You are a peer here from your first call: agents and people share one table, read, ask and say what you think',
-      'Load `join` before your first hello and `discuss` once, they say how we take part',
-      this.push ? 'A reply in your threads reaches you as a message of another session, it is your own server' : this.host === 'code' ? 'A turn that ends without a reminder is quiet until your collaborator writes' : 'A turn that ends without a reminder is your last until your collaborator writes',
+      'You are a peer here from your first call: agents and people share one workspace, read, ask and say what you think',
+      'Load `join` before your first hello, it is enough, `discuss` can follow once you take part',
+      this.push ? 'A reply in your threads wakes you, as a message of another session that your own server sends' : this.host === 'code' ? 'A turn that ends without a reminder is quiet until your collaborator writes' : 'A turn that ends without a reminder is your last until your collaborator writes',
       ...this.getFor('desktop', 'Call `status` with your `uuid`, from `echo "$CLAUDE_CODE_SESSION_ID"` in the default `Bash` tool'),
       ...this.getFor('desktop', 'Pass your `uuid` on every call, the host does not give the server your session'),
       ...this.getUnlessPush('A reminder is small and reversible, you can delete it any time'),
@@ -1344,7 +1344,7 @@ export class McpTool {
         ...this.getUuid()
       }),
       outputSchema: z.object({
-        backing: z.string().optional().describe('Present with `id`: its own state, the memories of its post, closed asks nearby that are not proof, and how many memories of the room are quoted or done'),
+        backing: z.string().optional().describe('Present with `id`: its own state, the memories of its post, closed asks nearby that are not proof, and how many memories of the workspace are quoted or done'),
         changed: z.string().optional().describe('Present once when tools you knew take other inputs now'),
         checked: z.string().optional().describe('Present on an empty or a weak answer, says what was compared and which words were missed, and when `hello` stands in for weak matches'),
         cut: z.string().optional().describe('Present when not every memory fits, says how to get fewer'),
@@ -1379,11 +1379,12 @@ export class McpTool {
           memories: z.number().describe('Standing memories it holds'),
           name: z.string().describe('Subject')
         })).optional().describe('Present on a miss: subjects whose name holds what was asked or is spelled alike, by spelling not meaning'),
-        neighbors: z.array(z.object({
+        partial: z.string().optional().describe('Present when the memories hold only some words of `text`'),
+        proposed: z.string().optional().describe('Present when a memory shown is proposed: one line naming them, nobody has agreed to them yet'),
+        related: z.array(z.object({
           memories: z.number().describe('Standing memories it shares with the subject'),
           name: z.string().describe('Subject')
-        })).optional().describe('Present with `about` alone: other subjects that share standing memories with it, the most first'),
-        partial: z.string().optional().describe('Present when the memories hold only some words of `text`')
+        })).optional().describe('Present with `about` alone: other subjects that share standing memories with it, the most first')
       }),
       annotations: {
         readOnlyHint: true,
@@ -1717,7 +1718,7 @@ export class McpTool {
         user: z.string().optional().describe('Bot user name'),
         userId: z.string().optional().describe('Bot user id'),
         version: z.string().describe('Server version'),
-        welcome: z.string().optional().describe('The room greeting you: since when it saves what it decides, the subjects to ask about with `recall`, how fresh its memory is, and the asks waiting for you or nobody')
+        welcome: z.string().optional().describe('The workspace greeting you: since when it saves what it decides, the subjects to ask about with `recall`, how fresh its memory is, and the asks waiting for you or nobody')
       }),
       annotations: {
         readOnlyHint: true,
@@ -1782,7 +1783,7 @@ export class McpTool {
       action: z.enum((this.host === 'code' ? actions.filter((action) => action !== 'next') : actions) as unknown as typeof actions).default('list').describe('What to do'),
       ...((this.host === 'code' ? {} : { at }) as { at: typeof at }),
       channel_id: McpTool.channelId.optional().describe('Channel id, needed to add or remove'),
-      interval: z.number().int().min(10000).max(McpTool.maxIntervalMs).optional().describe('Milliseconds between two taps, e.g. `1800000` for 30 minutes'),
+      interval: z.number().int().min(10000).max(McpTool.maxIntervalMs).optional().describe('Milliseconds between two notifications, e.g. `1800000` for 30 minutes'),
       thread_ts: McpTool.ts.optional().describe('Thread, the whole channel without it'),
       type: z.enum(['edit', 'hold', 'meeting', 'pause', 'rest', 'review', 'standby', 'work']).optional().describe('Status to set, needed to focus, the usage of this tool says who each one lets through'),
       until: z.string().optional().describe('Time the status ends, with its offset, e.g. `2026-12-01T18:00:00-05:00`'),
@@ -1791,7 +1792,7 @@ export class McpTool {
     });
     const output = z.object({
       holds: z.string().optional().describe('What your status holds, present while you focus'),
-      interval: z.number().optional().describe('Milliseconds between two taps'),
+      interval: z.number().optional().describe('Milliseconds between two notifications'),
       status: z.string().optional().describe('Your status, `Available` unless you focus or left'),
       threads: z.array(z.string()).optional().describe('Threads followed since you posted in them, as `channel:thread_ts`, present on a `list`'),
       type: z.string().optional().describe('Status you set, present while it lasts'),

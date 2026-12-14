@@ -3885,7 +3885,7 @@ export class Client {
       with asked as (select unnest(${parts}::text[]) as part),
       close as (
         select n.id, n.name,
-          bool_or(node_key(a.part) <> '' and position(node_key(a.part) in n.key) > 0) as holds,
+          bool_or(node_key(a.part) <> '' and numnode(plainto_tsquery('english', a.part)) > 0 and position(node_key(a.part) in n.key) > 0) as holds,
           max(node_near(n.name, a.part)) as alike
         from node n cross join asked a
         where n.team_id = ${this.teamId}
@@ -3909,10 +3909,10 @@ export class Client {
    * it, the most shared first.
    *
    * @param {string} about - Subject asked for
-   * @returns {Promise<{ earlier: number; neighbors: MemoryNear[] }>} How many replaced memories it holds, and 5 neighbors at most with how many memories each shares
+   * @returns {Promise<{ earlier: number; related: MemoryNear[] }>} How many replaced memories it holds, and 5 related at most with how many memories each shares
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
-  async getNodePage(about: string): Promise<{ earlier: number; neighbors: MemoryNear[] }> {
+  async getNodePage(about: string): Promise<{ earlier: number; related: MemoryNear[] }> {
     const sql = this.getPool();
     const [count] = await sql<{ earlier: string }[]>`
       select count(distinct m.id) as earlier
@@ -3922,7 +3922,7 @@ export class Client {
       where n.team_id = ${this.teamId} and (lower(n.name) = lower(${about}) or (n.key <> '' and n.key = node_key(${about})))
         and exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)
     `;
-    const neighbors = await sql<{ memories: string; name: string }[]>`
+    const related = await sql<{ memories: string; name: string }[]>`
       select o.name, count(distinct m.id) as memories
       from node n
       join memory_node mn on mn.node = n.id
@@ -3935,7 +3935,7 @@ export class Client {
       order by 2 desc, o.name
       limit 5
     `;
-    return { earlier: Number(count.earlier), neighbors: neighbors.map((row) => ({ memories: Number(row.memories), name: row.name })) };
+    return { earlier: Number(count.earlier), related: related.map((row) => ({ memories: Number(row.memories), name: row.name })) };
   }
 
   /**
@@ -4504,7 +4504,7 @@ export class Client {
    *
    * With no filter only the greeting comes, to an agent known for less than
    * `newcomerDays`, with `about` those of that
-   * subject, with `text` the three closest ones that hold any of its words,
+   * subject, with `text` the three closest ones that hold two thirds of its words,
    * those whose subjects hold one before those that only say it.
    * They have no kind, state or author, so a filter on one of those finds none.
    *
@@ -4526,6 +4526,10 @@ export class Client {
       where (not ${greeting} or (name = 'welcome' and not exists (select 1 from agent a where a.id = ${session} and a.created_at < now() - make_interval(days => ${Client.newcomerDays}))))
         and (${about}::text is null or lower(${about}) = any(about))
         and (${words}::text is null or to_tsvector('english', body || ' ' || array_to_string(about, ' ')) @@ websearch_to_tsquery('english', ${words ?? ''}))
+        and (${words}::text is null or (
+          select count(*) filter (where to_tsvector('english', body || ' ' || array_to_string(about, ' ')) @@ plainto_tsquery('english', word)) * 3 >= count(*) * 2
+          from (select distinct lower(word) as word from regexp_split_to_table(${filter.text ?? ''}, '[^[:alnum:]_]+') as word where word <> '' and numnode(plainto_tsquery('english', word)) > 0) asked
+        ))
       order by named desc, ts_rank(to_tsvector('english', array_to_string(about, ' ')), websearch_to_tsquery('english', ${words ?? ''})) desc, name
       limit 3
     `;
