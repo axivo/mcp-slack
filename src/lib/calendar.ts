@@ -34,6 +34,21 @@ export type CalendarInput = {
 };
 
 /**
+ * An event as the tools answer it
+ */
+export type CalendarShape = {
+  agent: string;
+  at: string;
+  hostname?: string;
+  id: string;
+  mine?: true;
+  note: string;
+  repeat: string;
+  turn?: true;
+  zone: string;
+};
+
+/**
  * A row of the calendar, as the database holds it
  */
 export type CalendarShapeRow = {
@@ -91,9 +106,11 @@ export class Calendar {
     if (!match) {
       return false;
     }
-    const [year, month, day, hour, minute, second] = [...match.slice(1, 6), match[6] ?? '0'].map(Number);
+    const parts = [...match.slice(1, 6), match[6] ?? '0'].map(Number);
+    const [year, month, day, hour, minute, second] = parts;
     const made = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
-    return made.getUTCFullYear() === year && made.getUTCMonth() === month - 1 && made.getUTCDate() === day && made.getUTCHours() === hour && made.getUTCMinutes() === minute && made.getUTCSeconds() === second;
+    const back = [made.getUTCFullYear(), made.getUTCMonth() + 1, made.getUTCDate(), made.getUTCHours(), made.getUTCMinutes(), made.getUTCSeconds()];
+    return parts.every((part, index) => part === back[index]);
   }
 
   /**
@@ -135,10 +152,11 @@ export class Calendar {
     if (note.length > Message.maxChars) {
       throw new TypeError(`A note is ${Message.maxChars} characters at most, this one has ${note.length}`);
     }
-    if (typeof input.at !== 'string' || !Calendar.atPattern.test(input.at) || Number.isNaN(Date.parse(input.at)) || !Calendar.isRealTime(input.at)) {
+    const text = typeof input.at === 'string' ? input.at : '';
+    const at = Calendar.atPattern.test(text) && Calendar.isRealTime(text) ? Date.parse(text) : NaN;
+    if (Number.isNaN(at)) {
       throw new TypeError('Pass `at` as a time with its offset, like `2026-12-05T05:00:00-05:00`, from `TZ=<zone> date`');
     }
-    const at = Date.parse(input.at);
     if (at < now - Calendar.lateMs) {
       throw new TypeError('Pass an `at` that is not past, an event rings at the first whole minute at or after its time');
     }
@@ -190,9 +208,9 @@ export class Calendar {
    * @param {string} mine - First 8 characters of the session UUID of the caller
    * @param {boolean} whole - True to keep each note whole, false to cut it
    * @param {number} listChars - Characters of a note kept when it is cut
-   * @returns {object[]} Events as the tools answer them
+   * @returns {CalendarShape[]} Events as the tools answer them
    */
-  static getShape(rows: CalendarShapeRow[], mine: string, whole: boolean, listChars: number) {
+  static getShape(rows: CalendarShapeRow[], mine: string, whole: boolean, listChars: number): CalendarShape[] {
     return rows.map((row) => ({
       agent: row.agent,
       at: row.at,
