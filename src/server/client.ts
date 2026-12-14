@@ -409,6 +409,15 @@ type MembersResult = {
 };
 
 /**
+ * A closed ask on the subject of a memory, from another post
+ */
+type MemoryAskRecord = {
+  about: string;
+  body: string;
+  id: string;
+};
+
+/**
  * A memory ready to be stored
  */
 type MemoryEntry = {
@@ -481,6 +490,18 @@ type MemorySource = {
   link?: string;
   repo?: string;
   ts?: string;
+};
+
+/**
+ * A memory saved from the same post as a memory of a chain
+ */
+type MemoryStepRecord = {
+  body: string;
+  id: string;
+  kind: MemoryKind;
+  of: string;
+  replaced_by: string | null;
+  state: MemoryState;
 };
 
 /**
@@ -3992,11 +4013,12 @@ export class Client {
   /**
    * Reads what backs the memories of a chain
    *
-   * The other memories saved from the post of each memory of the chain,
-   * any kind, since a reason tells the decision it explains and the other way
-   * round, the closed asks on the subjects of one memory from other posts, and
-   * how many standing memories of the workspace are quoted or done, of how many.
-   * Standing is neither withdrawn nor replaced, as `getMemoryCheck` counts.
+   * It reads three things. First, the other memories saved from the post of
+   * each memory of the chain, of any kind, since a reason tells the decision
+   * it explains and the other way round. Second, the closed asks on the
+   * subjects of one memory, from other posts. Third, how many standing
+   * memories of the workspace are quoted or done, of how many. Standing is
+   * neither withdrawn nor replaced, as `getMemoryCheck` counts.
    *
    * @param {number[]} chain - Ids of the memories of the chain
    * @param {number} id - Id of the memory asked about
@@ -4005,20 +4027,32 @@ export class Client {
    */
   async getMemoryBacking(chain: number[], id: number): Promise<MemoryBacking> {
     const sql = this.getPool();
-    const posts = await sql<{ body: string; id: string; kind: MemoryKind; of: string; replaced_by: string | null; state: MemoryState }[]>`
-      select p.id, p.kind, p.body, o.id as of,
+    const posts = await sql<MemoryStepRecord[]>`
+      select
+        p.id,
+        p.kind,
+        p.body,
+        o.id as of,
         (select x.id from memory x where x.replaces = p.id and x.withdrawn_at is null) as replaced_by,
-        case when p.withdrawn_at is not null then 'withdrawn' when p.proof is not null then 'done' when p.peer = 'collaborator' and p.quote is not null then 'quoted' else 'proposed' end as state
+        case
+          when p.withdrawn_at is not null then 'withdrawn'
+          when p.proof is not null then 'done'
+          when p.peer = 'collaborator' and p.quote is not null then 'quoted'
+          else 'proposed'
+        end as state
       from memory o
       join memory p on p.source = o.source and p.team_id = o.team_id and p.id <> all(${chain}::bigint[])
       where o.team_id = ${this.teamId} and o.id = any(${chain}::bigint[])
       order by o.id, p.created_at, p.id
     `;
-    const nearby = await sql<{ about: string; body: string; id: string }[]>`
+    const nearby = await sql<MemoryAskRecord[]>`
       select distinct on (a.id) a.id, a.body, n.name as about
       from memory_node mine
       join memory_node theirs on theirs.node = mine.node and theirs.memory <> mine.memory
-      join memory a on a.id = theirs.memory and a.kind = 'ask' and a.proof is not null and a.withdrawn_at is null
+      join memory a on a.id = theirs.memory
+        and a.kind = 'ask'
+        and a.proof is not null
+        and a.withdrawn_at is null
       join memory o on o.id = mine.memory and a.source <> o.source
       join node n on n.id = mine.node
       where mine.memory = ${id} and a.team_id = ${this.teamId} and a.id <> all(${chain}::bigint[])
@@ -4026,25 +4060,44 @@ export class Client {
       limit 3
     `;
     const [count] = await sql<{ backed: string; standing: string }[]>`
-      select count(*) as standing, count(*) filter (where m.proof is not null or (m.peer = 'collaborator' and m.quote is not null)) as backed
+      select
+        count(*) as standing,
+        count(*) filter (where m.proof is not null or (m.peer = 'collaborator' and m.quote is not null)) as backed
       from memory m
       where m.team_id = ${this.teamId} and m.withdrawn_at is null
         and not exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)
     `;
     const samePost = new Map<number, MemoryStep[]>();
     for (const row of posts) {
-      samePost.set(Number(row.of), [...(samePost.get(Number(row.of)) ?? []), { id: Number(row.id), kind: row.kind, ...(row.replaced_by ? { replacedBy: Number(row.replaced_by) } : {}), state: row.state, summary: row.body }]);
+      const of = Number(row.of);
+      const step: MemoryStep = {
+        id: Number(row.id),
+        kind: row.kind,
+        ...(row.replaced_by ? { replacedBy: Number(row.replaced_by) } : {}),
+        state: row.state,
+        summary: row.body
+      };
+      samePost.set(of, [...(samePost.get(of) ?? []), step]);
     }
     return {
       backed: Number(count.backed),
-      nearby: nearby.map((row) => ({ about: row.about, id: Number(row.id), kind: 'ask' as const, state: 'done' as const, summary: row.body })),
+      nearby: nearby.map((row) => ({
+        about: row.about,
+        id: Number(row.id),
+        kind: 'ask' as const,
+        state: 'done' as const,
+        summary: row.body
+      })),
       samePost,
       standing: Number(count.standing)
     };
   }
 
   /**
-   * Gets what a search compared: the standing memories, the words of the question and which each memory shown holds
+   * Gets what a search compared
+   *
+   * The standing memories, the words of the question, and which of them each
+   * memory shown holds.
    *
    * A word counts when the english stop words leave it in, matched as `recall`
    * matches, so `hour` is held by a memory that says `hours`.
@@ -4057,13 +4110,15 @@ export class Client {
   async getMemoryCheck(text: string | undefined, ids: number[]): Promise<MemoryCheck> {
     const sql = this.getPool();
     const [count] = await sql<{ standing: string }[]>`
-      select count(*) as standing from memory m
+      select count(*) as standing
+      from memory m
       where m.team_id = ${this.teamId} and m.withdrawn_at is null
         and not exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)
     `;
     const words = text
       ? (await sql<{ word: string }[]>`
-          select distinct lower(word) as word from regexp_split_to_table(${text}, '[^[:alnum:]_]+') as word
+          select distinct lower(word) as word
+          from regexp_split_to_table(${text}, '[^[:alnum:]_]+') as word
           where word <> '' and numnode(plainto_tsquery('english', word)) > 0
           order by 1
         `).map((row) => row.word)
@@ -4071,8 +4126,15 @@ export class Client {
     const held = new Map<number, string[]>();
     if (words.length && ids.length) {
       const rows = await sql<{ held: string[]; id: string }[]>`
-        select m.id, array(select w from unnest(${words}::text[]) as w where memory_words(m.body) @@ plainto_tsquery('english', w) order by w) as held
-        from memory m where m.team_id = ${this.teamId} and m.id = any(${ids}::bigint[])
+        select
+          m.id,
+          array(
+            select w from unnest(${words}::text[]) as w
+            where memory_words(m.body) @@ plainto_tsquery('english', w)
+            order by w
+          ) as held
+        from memory m
+        where m.team_id = ${this.teamId} and m.id = any(${ids}::bigint[])
       `;
       rows.forEach((row) => held.set(Number(row.id), row.held));
     }
@@ -4080,33 +4142,41 @@ export class Client {
   }
 
   /**
-   * Reads the post that is the source of a memory, with who wrote it and the title of its thread
+   * Reads the post that is the source of a memory
    *
-   * A post that an app sent from the account of a collaborator is not their own
-   * words, so its author counts as an agent.
+   * It comes with who wrote it and the title of its thread. A post that an
+   * app sent from the account of a collaborator is not their own words, so its
+   * author counts as an agent.
    *
-   * @param {string | { channelId: string; ts: string }} at - Link to the message, or its channel and timestamp
+   * @param {string | LinkTarget} at - Link to the message, or its channel and timestamp
    * @param {AbortSignal} [signal] - Cancellation signal
    * @returns {Promise<MemoryPost>} The post
    * @throws {TypeError} When the link is not one, no message is found, or Slack gives no link for it
    */
-  async getMemoryPost(at: string | { channelId: string; ts: string }, signal?: AbortSignal): Promise<MemoryPost> {
+  async getMemoryPost(at: string | LinkTarget, signal?: AbortSignal): Promise<MemoryPost> {
     const target = typeof at === 'string' ? this.getLinkTarget(at) : at;
+    const missing = 'No message is at that link';
     const read = async (ts: string): Promise<SlackMessage> => {
-      const data = await this.request<SlackResponse & { messages?: SlackMessage[] }>('conversations.replies', 'GET', { channel: target.channelId, limit: 1, ts }, signal)
-        .catch((error: unknown) => {
-          throw Failure.getCode(error) === 'thread_not_found' ? new TypeError('No message is at that link') : error;
-        });
+      const data = await this.request<SlackResponse & { messages?: SlackMessage[] }>(
+        'conversations.replies',
+        'GET',
+        { channel: target.channelId, limit: 1, ts },
+        signal
+      ).catch((error: unknown) => {
+        throw Failure.getCode(error) === 'thread_not_found' ? new TypeError(missing) : error;
+      });
       const found = data.messages?.find((message) => message.ts === ts);
       if (!found) {
-        throw new TypeError('No message is at that link');
+        throw new TypeError(missing);
       }
       return found;
     };
     const post = await read(target.ts);
     const row = this.getMessage(post);
-    const first = post.thread_ts && post.thread_ts !== post.ts ? this.getMessage(await read(post.thread_ts)) : row;
-    const link = (await this.getLink(target.channelId, target.ts, signal)) ?? (typeof at === 'string' ? at : undefined);
+    const threadTs = post.thread_ts;
+    const first = threadTs && threadTs !== post.ts ? this.getMessage(await read(threadTs)) : row;
+    const given = typeof at === 'string' ? at : undefined;
+    const link = (await this.getLink(target.channelId, target.ts, signal)) ?? given;
     if (!link) {
       throw new TypeError('Slack gave no link for that message, pass its `link`');
     }
