@@ -599,6 +599,34 @@ export class Mcp {
   }
 
   /**
+   * Gets the one reminder a post carries
+   *
+   * A long post is nudged. Any other of an agent says, the first
+   * `chatReminders` times of this process, that its chat needs no repeat of
+   * what the workspace holds, until `reply` is loaded, which says the same. A subagent has no chat of its own with a
+   * collaborator, so it is told nothing.
+   *
+   * @private
+   * @param {string} text - Text of the post
+   * @param {string} [author] - Reader prefix of who posted
+   * @param {string} [uuid] - Session UUID the caller passed
+   * @returns {Promise<{ tip?: Reminder }>} Field for the result, none for most posts
+   */
+  private async getPostTip(text: string, author?: string, uuid?: string): Promise<{ tip?: Reminder }> {
+    const long = await this.getLongTip(text);
+    if (long.tip || this.replyLoaded || !author?.startsWith('Claude@')) {
+      return long;
+    }
+    const sessionId = this.getSessionId(uuid) ?? author;
+    const shown = this.postShown.get(sessionId) ?? 0;
+    if (shown >= Mcp.chatReminders) {
+      return {};
+    }
+    this.postShown.set(sessionId, shown + 1);
+    return { tip: await this.getTipRows('chat_post') };
+  }
+
+  /**
    * Names who a post is from, and what it shows under
    *
    * An agent shows as `Claude@<id>`, a subagent as its role and id, each
@@ -628,34 +656,6 @@ export class Mcp {
     }
     const lamp = await this.inbox?.getLamp(short);
     return { author, shown: lamp ? `${author} ${lamp}` : author };
-  }
-
-  /**
-   * Gets the one reminder a post carries
-   *
-   * A long post is nudged. Any other of an agent says, the first
-   * `chatReminders` times of this process, that its chat needs no repeat of
-   * what the workspace holds, until `reply` is loaded, which says the same. A subagent has no chat of its own with a
-   * collaborator, so it is told nothing.
-   *
-   * @private
-   * @param {string} text - Text of the post
-   * @param {string} [author] - Reader prefix of who posted
-   * @param {string} [uuid] - Session UUID the caller passed
-   * @returns {Promise<{ tip?: Reminder }>} Field for the result, none for most posts
-   */
-  private async getPostTip(text: string, author?: string, uuid?: string): Promise<{ tip?: Reminder }> {
-    const long = await this.getLongTip(text);
-    if (long.tip || this.replyLoaded || !author?.startsWith('Claude@')) {
-      return long;
-    }
-    const sessionId = this.getSessionId(uuid) ?? author;
-    const shown = this.postShown.get(sessionId) ?? 0;
-    if (shown >= Mcp.chatReminders) {
-      return {};
-    }
-    this.postShown.set(sessionId, shown + 1);
-    return { tip: await this.getTipRows('chat_post') };
   }
 
   /**

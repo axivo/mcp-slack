@@ -2800,46 +2800,6 @@ export class Client {
   }
 
   /**
-   * Reads the agents every server wrote, the ones seen last first
-   *
-   * One connection for the call, closed when it returns. It waits 2 seconds
-   * at most for the connection, so a tool call is not held by a database that
-   * is down. A row not written for `maxAgentDays` is left out of the list, and
-   * the hourly cleanup deletes one not seen for 30 days.
-   *
-   * @returns {Promise<AgentRow[]>} Rows of the `agent` table, `maxAgents` at most
-   * @throws {Error} When the database cannot be reached or the schema is missing
-   */
-  async getAgents(): Promise<AgentRow[]> {
-    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
-    try {
-      const rows = await sql<{ product: 'code' | 'desktop'; id: string; seen_at: Date; left_step: string | null; hostname: string | null; machine_id: string; name: string | null; owner: string | null; socket: string | null; status: string | null; end_at: Date | null; version: string | null }[]>`
-        select product, id, seen_at, left_step, hostname, machine_id, name, owner, socket, status, end_at, version
-        from agent
-        where type = 'agent' and product is not null and machine_id is not null and seen_at > now() - make_interval(days => ${Client.maxAgentDays})
-        order by seen_at desc
-        limit ${Client.maxAgents}
-      `;
-      return rows.map((row) => ({
-        product: row.product,
-        id: row.id,
-        ...(row.left_step ? { left: true } : {}),
-        hostname: row.hostname ?? '',
-        machineId: row.machine_id,
-        ...(row.name ? { name: row.name } : {}),
-        owner: row.owner ?? '',
-        seen: row.seen_at.toISOString(),
-        ...(row.socket ? { socket: row.socket } : {}),
-        ...(row.status ? { status: row.status } : {}),
-        ...(row.end_at ? { until: row.end_at.toISOString() } : {}),
-        ...(row.version ? { version: row.version } : {})
-      }));
-    } finally {
-      await sql.end({ timeout: 5 });
-    }
-  }
-
-  /**
    * Reads what an agent set and follows
    *
    * One query gives the status with its end, the leave step, the pace of the
@@ -2881,6 +2841,46 @@ export class Client {
       ...(row.end_at ? { until: row.end_at.toISOString() } : {}),
       ...(row.whisper ? {} : { whisper: false as const })
     };
+  }
+
+  /**
+   * Reads the agents every server wrote, the ones seen last first
+   *
+   * One connection for the call, closed when it returns. It waits 2 seconds
+   * at most for the connection, so a tool call is not held by a database that
+   * is down. A row not written for `maxAgentDays` is left out of the list, and
+   * the hourly cleanup deletes one not seen for 30 days.
+   *
+   * @returns {Promise<AgentRow[]>} Rows of the `agent` table, `maxAgents` at most
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async getAgents(): Promise<AgentRow[]> {
+    const sql = this.connect(this.config.getDatabase().name, true, Client.statusTimeoutSeconds);
+    try {
+      const rows = await sql<{ product: 'code' | 'desktop'; id: string; seen_at: Date; left_step: string | null; hostname: string | null; machine_id: string; name: string | null; owner: string | null; socket: string | null; status: string | null; end_at: Date | null; version: string | null }[]>`
+        select product, id, seen_at, left_step, hostname, machine_id, name, owner, socket, status, end_at, version
+        from agent
+        where type = 'agent' and product is not null and machine_id is not null and seen_at > now() - make_interval(days => ${Client.maxAgentDays})
+        order by seen_at desc
+        limit ${Client.maxAgents}
+      `;
+      return rows.map((row) => ({
+        product: row.product,
+        id: row.id,
+        ...(row.left_step ? { left: true } : {}),
+        hostname: row.hostname ?? '',
+        machineId: row.machine_id,
+        ...(row.name ? { name: row.name } : {}),
+        owner: row.owner ?? '',
+        seen: row.seen_at.toISOString(),
+        ...(row.socket ? { socket: row.socket } : {}),
+        ...(row.status ? { status: row.status } : {}),
+        ...(row.end_at ? { until: row.end_at.toISOString() } : {}),
+        ...(row.version ? { version: row.version } : {})
+      }));
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
   }
 
   /**
@@ -3880,56 +3880,6 @@ export class Client {
   }
 
   /**
-   * Finds the memories closest in meaning to a text
-   *
-   * A memory not yet turned into numbers by the model of the function is
-   * done first, so nothing has to be filled ahead and a change of model
-   * heals itself. With no function the answer is `undefined` in a workspace
-   * that never had one, and an error in one that did, so a miss is never
-   * mistaken for a search by meaning.
-   *
-   * @param {string} text - What is asked
-   * @returns {Promise<number[] | undefined>} Ids, the closest first, `undefined` with no embedding function
-   * @throws {Error} When the function or the database cannot be reached, or the database has no pgvector
-   */
-  async getNearestMemories(text: string): Promise<number[] | undefined> {
-    const sql = this.getPool();
-    const [table] = await sql<{ found: boolean }[]>`select to_regclass('memory_embedding') is not null as found`;
-    if (!table.found) {
-      if (this.embedUrl) {
-        throw new Error('The database has no `memory_embedding` table, it needs pgvector');
-      }
-      return undefined;
-    }
-    const asked = await this.getEmbeddings([text]);
-    if (!asked) {
-      const used = await sql`select 1 from memory_embedding e join memory m on m.id = e.memory where m.team_id = ${this.teamId} limit 1`;
-      if (used.length) {
-        throw new Error('The embedding function did not answer');
-      }
-      return undefined;
-    }
-    const missing = await sql<{ body: string; id: string }[]>`
-      select m.id, m.body from memory m
-      where m.team_id = ${this.teamId} and m.withdrawn_at is null
-        and not exists (select 1 from memory_embedding e where e.memory = m.id and e.model = ${asked.model})
-      order by m.id
-    `;
-    for (let at = 0; at < missing.length; at += Client.embedBatch) {
-      const rows = missing.slice(at, at + Client.embedBatch);
-      const made = await this.getEmbeddings(rows.map((row) => row.body));
-      if (!made) {
-        throw new Error('The embedding function stopped answering while memories were turned into numbers');
-      }
-      for (const [index, row] of rows.entries()) {
-        await sql`select set_embedding(${row.id}, ${made.model}, ${JSON.stringify(made.embeddings[index])})`;
-      }
-    }
-    const found = await sql<{ id: string }[]>`select memory_nearest as id from memory_nearest(${this.teamId}, ${asked.model}, ${JSON.stringify(asked.embeddings[0])}, ${Client.embedNearest})`;
-    return found.map((row) => Number(row.id));
-  }
-
-  /**
    * Gets the subjects alike in name to the new subjects of a memory
    *
    * pg_trgm finds the names alike, half or more, as proposal 8.19 asks, so
@@ -3991,6 +3941,56 @@ export class Client {
       limit 5
     `;
     return rows.map((row) => ({ memories: Number(row.memories), name: row.name }));
+  }
+
+  /**
+   * Finds the memories closest in meaning to a text
+   *
+   * A memory not yet turned into numbers by the model of the function is
+   * done first, so nothing has to be filled ahead and a change of model
+   * heals itself. With no function the answer is `undefined` in a workspace
+   * that never had one, and an error in one that did, so a miss is never
+   * mistaken for a search by meaning.
+   *
+   * @param {string} text - What is asked
+   * @returns {Promise<number[] | undefined>} Ids, the closest first, `undefined` with no embedding function
+   * @throws {Error} When the function or the database cannot be reached, or the database has no pgvector
+   */
+  async getNearestMemories(text: string): Promise<number[] | undefined> {
+    const sql = this.getPool();
+    const [table] = await sql<{ found: boolean }[]>`select to_regclass('memory_embedding') is not null as found`;
+    if (!table.found) {
+      if (this.embedUrl) {
+        throw new Error('The database has no `memory_embedding` table, it needs pgvector');
+      }
+      return undefined;
+    }
+    const asked = await this.getEmbeddings([text]);
+    if (!asked) {
+      const used = await sql`select 1 from memory_embedding e join memory m on m.id = e.memory where m.team_id = ${this.teamId} limit 1`;
+      if (used.length) {
+        throw new Error('The embedding function did not answer');
+      }
+      return undefined;
+    }
+    const missing = await sql<{ body: string; id: string }[]>`
+      select m.id, m.body from memory m
+      where m.team_id = ${this.teamId} and m.withdrawn_at is null
+        and not exists (select 1 from memory_embedding e where e.memory = m.id and e.model = ${asked.model})
+      order by m.id
+    `;
+    for (let at = 0; at < missing.length; at += Client.embedBatch) {
+      const rows = missing.slice(at, at + Client.embedBatch);
+      const made = await this.getEmbeddings(rows.map((row) => row.body));
+      if (!made) {
+        throw new Error('The embedding function stopped answering while memories were turned into numbers');
+      }
+      for (const [index, row] of rows.entries()) {
+        await sql`select set_embedding(${row.id}, ${made.model}, ${JSON.stringify(made.embeddings[index])})`;
+      }
+    }
+    const found = await sql<{ id: string }[]>`select memory_nearest as id from memory_nearest(${this.teamId}, ${asked.model}, ${JSON.stringify(asked.embeddings[0])}, ${Client.embedNearest})`;
+    return found.map((row) => Number(row.id));
   }
 
   /**
