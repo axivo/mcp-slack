@@ -1768,7 +1768,7 @@ export class Mcp {
       const templates = await this.client.getTemplates();
       const rows = args.name === undefined ? templates : templates.filter((template) => template.id === args.name);
       if (args.name !== undefined && rows.length === 0) {
-        throw new TypeError(`No template is named \`${args.name}\`, call \`load\` with \`type\` \`template\` and no \`parent\` to list them`);
+        throw new TypeError(`No template is named \`${args.name}\`, call \`load\` with \`type\` \`template\` and no \`name\` to list them`);
       }
       return this.structured({ template: { rows } });
     }
@@ -1788,7 +1788,7 @@ export class Mcp {
       this.inbox?.setReplyLoaded();
     }
     if (args.name !== undefined && rows.length === 0) {
-      throw new TypeError(`No procedure is named \`${args.name}\` for your host, call \`load\` without \`parent\` to list them`);
+      throw new TypeError(`No procedure is named \`${args.name}\` for your host, call \`load\` without \`name\` to list them`);
     }
     return this.structured({ instruction: { rows } });
   }
