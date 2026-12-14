@@ -1061,6 +1061,7 @@ type WhisperRow = {
  */
 export class Client {
   private appToken: string | undefined;
+  private appTokenWarning: string | undefined;
   private botId: string | undefined;
   private botIdAsked = false;
   private botToken: string;
@@ -1081,7 +1082,6 @@ export class Client {
   private settingMissing = false;
   private statementMs: number;
   private teamId: string;
-  private unheard: string | undefined;
   private unset: string | undefined;
   private version: string;
   private static readonly agentPrefix = 'Claude@';
@@ -3379,6 +3379,19 @@ export class Client {
   }
 
   /**
+   * Gets the warning that the app token could not be read at the start
+   *
+   * Without the app token no Slack event is heard, so notifications are off
+   * for the whole run. The warning is kept from the start of the server,
+   * since the tools for notifications are chosen then.
+   *
+   * @returns {string | undefined} Warning, `undefined` when there is nothing to say
+   */
+  getAppTokenWarning(): string | undefined {
+    return this.appTokenWarning || undefined;
+  }
+
+  /**
    * Tells whether a post is the first one of its agent in a thread
    *
    * A new thread is a first post by itself. A post with no known author has
@@ -5182,24 +5195,14 @@ export class Client {
    * Writes a time in the zone of this machine, with its offset
    *
    * The workspace reads times in the zone of its collaborator, and the machine
-   * where the server runs is theirs: `2026-12-01T20:07:08-05:00`, no milliseconds.
+   * where the server runs is theirs: `2026-12-01T20:07:08-05:00`, no
+   * milliseconds.
    *
    * @param {number} ms - Unix time in milliseconds
    * @returns {string} Local time with its offset
    */
   getTime(ms: number): string {
     return Time.toLocal(new Date(ms), Time.getServerZone()) ?? '';
-  }
-
-  /**
-   * Says why this server has no notifications, when a failed read is the reason
-   *
-   * Kept from the start of the server, since the tools for them are chosen then.
-   *
-   * @returns {string | undefined} Message, `undefined` when there is nothing to say
-   */
-  getUnheard(): string | undefined {
-    return this.unheard || undefined;
   }
 
   /**
@@ -5210,7 +5213,11 @@ export class Client {
    */
   async getUploadNames(fileIds: string[]): Promise<Map<string, string>> {
     try {
-      const rows = await this.getPool()<{ file_id: string; name: string }[]>`select file_id, name from upload where file_id = any(${fileIds}::text[])`;
+      const rows = await this.getPool()<{ file_id: string; name: string }[]>`
+        select file_id, name
+        from upload
+        where file_id = any(${fileIds}::text[])
+      `;
       return new Map(rows.map((row) => [row.file_id, row.name]));
     } catch (error) {
       console.error('Names of file posts not read:', Failure.getReason(error));
@@ -5229,6 +5236,7 @@ export class Client {
    * @param {number} size - File size in bytes
    * @param {AbortSignal} [signal] - Cancellation signal
    * @returns {Promise<UploadUrlResult>} File id, the size announced and the URL to post the bytes to
+   * @throws {Error} When Slack refuses the request, or gives a URL off the Slack file host
    */
   async getUploadUrl(name: string, size: number, signal?: AbortSignal): Promise<UploadUrlResult> {
     const data = await this.request<SlackResponse & { file_id: string; upload_url: string }>(
@@ -5262,8 +5270,9 @@ export class Client {
    * One request gives who the user is, whether they post through a bot, their
    * status and their timezone. Further ones give the custom fields of the
    * workspace with their labels, the pronouns, the start date, until when the
-   * notifications are held and whether the user is at a device. The end of the status is
-   * written in the user's own timezone, so the reader does not convert it.
+   * notifications are held and whether the user is at a device. The end of the
+   * status is written in the user's own timezone, so the reader does not
+   * convert it.
    *
    * @param {string} userId - User id
    * @param {AbortSignal} [signal] - Cancellation signal
@@ -5276,10 +5285,12 @@ export class Client {
     const profile = await this.getProfileFields(userId, signal);
     const quiet = await this.getQuietEnd(userId, signal);
     const presence = await this.getPresence(userId, signal);
+    const zone = Client.getZone(user.timezone);
+    const toLocal = (seconds: number): string => Time.toLocal(new Date(seconds * 1000), zone) ?? '';
     return {
       deleted: user.deleted,
       displayName: user.displayName,
-      ...(quiet ? { doNotDisturbUntil: Time.toLocal(new Date(quiet * 1000), Client.getZone(user.timezone)) ?? '' } : {}),
+      ...(quiet ? { doNotDisturbUntil: toLocal(quiet) } : {}),
       fields: profile.fields,
       imageOriginal: info.profile?.image_original ?? '',
       imageUrl: info.profile?.image_512 ?? '',
@@ -5291,7 +5302,7 @@ export class Client {
       realName: user.realName,
       startDate: profile.startDate,
       statusEmoji: info.profile?.status_emoji ?? '',
-      statusExpiration: expiration > 0 ? Time.toLocal(new Date(expiration * 1000), Client.getZone(user.timezone)) ?? '' : '',
+      statusExpiration: expiration > 0 ? toLocal(expiration) : '',
       statusText: info.profile?.status_text ?? '',
       timezone: user.timezone,
       title: info.profile?.title ?? '',
@@ -5425,7 +5436,7 @@ export class Client {
       }
     }
     this.appToken = rows.SLACK_APP_TOKEN.value;
-    this.unheard ??= !this.appToken && rows.SLACK_APP_TOKEN.warning ? 'Notifications are off: SLACK_APP_TOKEN could not be read at the start of the server, so `watch`, `whisper`, the calendar and `get_notifications` are absent. Restart once the database answers.' : '';
+    this.appTokenWarning ??= !this.appToken && rows.SLACK_APP_TOKEN.warning ? 'Notifications are off: SLACK_APP_TOKEN could not be read at the start of the server, so `watch`, `whisper`, the calendar and `get_notifications` are absent. Restart once the database answers.' : '';
     this.botToken = rows.SLACK_BOT_TOKEN.value ?? '';
     this.channelIds = (rows.SLACK_CHANNEL_IDS.value ?? '').split(',').map((id) => id.trim()).filter((id) => id.length > 0);
     this.embedKey = rows.SLACK_EMBED_KEY.value ?? '';

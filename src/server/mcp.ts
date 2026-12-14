@@ -2089,9 +2089,9 @@ export class Mcp {
       ? this.getIdentity(sessionId, args.subagent, args.role ?? role)
       : { steps: this.getIdentitySteps('status') };
     const database = { database: await this.client.getDatabase() };
-    const unheard = this.client.getUnheard();
+    const appTokenWarning = this.client.getAppTokenWarning();
     const welcome = args.subagent === undefined ? await this.getWelcome(sessionId) : undefined;
-    return this.structured({ ...(unheard ? { setup: unheard } : {}), ...database, first: this.tool.getFirstSteps(args.subagent !== undefined), habits: this.habits, hostname: this.client.getComputer().name, ...identity, product: this.host, ...status, tools: this.getListed(tools, args.tool), ...(welcome ? { welcome } : {}) }, true);
+    return this.structured({ ...(appTokenWarning ? { setup: appTokenWarning } : {}), ...database, first: this.tool.getFirstSteps(args.subagent !== undefined), habits: this.habits, hostname: this.client.getComputer().name, ...identity, product: this.host, ...status, tools: this.getListed(tools, args.tool), ...(welcome ? { welcome } : {}) }, true);
   }
 
   /**
