@@ -5120,6 +5120,7 @@ export class Client {
    */
   async getThreadHistory(options: ThreadOptions, signal?: AbortSignal): Promise<MessagesResult> {
     const since = options.since;
+    const searching = Boolean(options.text || options.from);
     const rows: MessageRow[] = [];
     let cursor: string | undefined;
     let unread = 0;
@@ -5134,19 +5135,21 @@ export class Client {
       rows.push(...page);
       unread += since ? page.filter((message) => Number(message.ts) > Number(since)).length : 0;
       cursor = data.response_metadata?.next_cursor || undefined;
-    } while (cursor && rows.length < Client.maxHistory && (Boolean(options.text || options.from) || unread <= options.limit));
+    } while (cursor && rows.length < Client.maxHistory && (searching || unread <= options.limit));
     const slackHasMore = Boolean(cursor);
-    const ordered = [...new Map(rows.map((message) => [message.ts, message])).values()].sort((a, b) => Number(a.ts) - Number(b.ts));
-    if (options.text || options.from) {
+    const unique = [...new Map(rows.map((message) => [message.ts, message])).values()];
+    const ordered = unique.sort((a, b) => Number(a.ts) - Number(b.ts));
+    if (searching) {
       const match = options.text ? Search.getMatch(options.text) : () => 0;
       const sender = this.getSender(options.from);
-      const found = ordered.filter((message) => (!since || Number(message.ts) > Number(since)) && sender(message) && match(message.text) >= 0);
+      const isNew = (message: MessageRow): boolean => !since || Number(message.ts) > Number(since);
+      const found = ordered.filter((message) => isNew(message) && sender(message) && match(message.text) >= 0);
       const matched = await this.getUserNames(found.slice(0, options.limit), signal);
       return {
         channel: options.channelId,
         count: matched.length,
         hasMore: found.length > matched.length || slackHasMore,
-        latestTs: ordered.length > 0 ? ordered[ordered.length - 1].ts : since ?? '',
+        latestTs: ordered.at(-1)?.ts ?? since ?? '',
         matches: found.length,
         messages: options.full ? matched : matched.map((message) => Search.getSnippet(message, match(message.text)))
       };
@@ -5158,16 +5161,21 @@ export class Client {
       const fresh = ordered.filter((message) => Number(message.ts) > Number(since));
       messages = fresh.slice(0, options.limit);
       trimmed = fresh.length > messages.length;
-      const read = trimmed ? messages : fresh;
-      latestTs = read.length > 0 ? read[read.length - 1].ts : since;
+      latestTs = messages.at(-1)?.ts ?? since;
     } else {
       const replies = ordered.slice(1);
       messages = [...ordered.slice(0, 1), ...replies.slice(-options.limit)];
       trimmed = replies.length > options.limit;
-      latestTs = messages.length > 0 ? messages[messages.length - 1].ts : '';
+      latestTs = messages.at(-1)?.ts ?? '';
     }
     messages = await this.getUserNames(messages, signal);
-    return { channel: options.channelId, count: messages.length, hasMore: trimmed || slackHasMore, latestTs, messages };
+    return {
+      channel: options.channelId,
+      count: messages.length,
+      hasMore: trimmed || slackHasMore,
+      latestTs,
+      messages
+    };
   }
 
   /**
