@@ -826,7 +826,9 @@ export class Client {
   private static readonly apiUrl = 'https://slack.com/api';
   private static readonly botName = 'the bot';
   private static readonly catchUpSeconds = 300;
+  private static readonly channelPattern = /(^|[\s(*_~])#([\p{Ll}\p{Lo}\p{N}][\p{Ll}\p{Lo}\p{N}_-]{0,79})(?![\p{L}\p{N}_-])/gmu;
   private static readonly closeTimeoutSeconds = 5;
+  private static readonly codePattern = /(```[\s\S]*?```|`[^`\n]*`)/;
   private static readonly connectTimeoutSeconds = 5;
   private static readonly embedBatch = 1;
   private static readonly embedNearest = 1000;
@@ -1116,6 +1118,19 @@ export class Client {
   }
 
   /**
+   * Gives when a message was last active: its latest reply, or the message
+   * itself when it has none
+   *
+   * @private
+   * @static
+   * @param {MessageRow} message - Message to read
+   * @returns {number} Timestamp of its last activity, in seconds
+   */
+  private static getActive(message: MessageRow): number {
+    return Number(message.latestReply ?? message.ts);
+  }
+
+  /**
    * Tells what to write to reach the author of a message
    *
    * An agent is told by the name its post shows under, which only this app
@@ -1172,14 +1187,13 @@ export class Client {
    * Writes the channels named in a text as channel references
    *
    * Slack links `<#C048PK5TYF4>` and leaves `#general` a plain word, so a
-   * writer who names a channel the natural way posts no link. A `#name`
-   * that is the exact name of a channel is replaced by its reference,
-   * outside code, at the start of a word or of a style: a heading, a link
-   * target and `#123` with no channel of that name stay as written. The channels are
-   * listed only for a text that holds such a word, and a list that fails
-   * leaves the text as written, the post matters more than the link.
-   * The names linked are returned, so a writer is told when the text
-   * stored is not the text typed.
+   * writer who names a channel the natural way posts no link. A `#name` that is
+   * the exact name of a channel is replaced by its reference, outside code, at
+   * the start of a word or of a style: a heading, a link target and `#123` with
+   * no channel of that name stay as written. The channels are listed only for a
+   * text that holds such a word, and a list that fails leaves the text as
+   * written, the post matters more than the link. The names linked are
+   * returned, so a writer is told when the text stored is not the text typed.
    *
    * @private
    * @param {string} text - Message text
@@ -1187,9 +1201,8 @@ export class Client {
    * @returns {Promise<object>} Text with its channel references, and the `linked` names when there are any
    */
   private async getChannelLinks(text: string, signal?: AbortSignal): Promise<{ linked?: string[]; text: string }> {
-    const pattern = /(^|[\s(*_~])#([\p{Ll}\p{Lo}\p{N}][\p{Ll}\p{Lo}\p{N}_-]{0,79})(?![\p{L}\p{N}_-])/gmu;
-    const parts = text.split(/(```[\s\S]*?```|`[^`\n]*`)/);
-    if (!parts.some((part, index) => index % 2 === 0 && part.search(pattern) >= 0)) {
+    const parts = text.split(Client.codePattern);
+    if (!parts.some((part, index) => index % 2 === 0 && part.search(Client.channelPattern) >= 0)) {
       return { text };
     }
     const ids = new Map<string, string>();
@@ -1205,20 +1218,15 @@ export class Client {
       return { text };
     }
     const linked = new Set<string>();
-    const sent = parts
-      .map((part, index) =>
-        index % 2 === 0
-          ? part.replace(pattern, (found: string, before: string, name: string) => {
-              const id = ids.get(name);
-              if (!id) {
-                return found;
-              }
-              linked.add(name);
-              return `${before}<#${id}>`;
-            })
-          : part
-      )
-      .join('');
+    const link = (found: string, before: string, name: string): string => {
+      const id = ids.get(name);
+      if (!id) {
+        return found;
+      }
+      linked.add(name);
+      return `${before}<#${id}>`;
+    };
+    const sent = parts.map((part, index) => (index % 2 === 0 ? part.replace(Client.channelPattern, link) : part)).join('');
     return linked.size > 0 ? { linked: [...linked].sort(), text: sent } : { text };
   }
 
@@ -1261,22 +1269,21 @@ export class Client {
     const since = Number(options.since);
     const unread = new Set(rows.filter((message) => Number(message.ts) > since).map((message) => message.ts));
     const news = rows.filter((message) => unread.has(message.ts) || (message.latestReply !== undefined && Number(message.latestReply) > since));
-    const oldest = rows.length > 0 ? Number(rows[rows.length - 1].ts) : 0;
-    const active = (message: MessageRow): number => Number(message.latestReply ?? message.ts);
-    const ordered = [...news].sort((left, right) => active(right) - active(left));
+    const oldest = Number(rows.at(-1)?.ts ?? 0);
+    const ordered = [...news].sort((left, right) => Client.getActive(right) - Client.getActive(left));
     const page = await this.getUserNames(ordered.slice(Math.max(0, ordered.length - options.limit)), signal);
     const fresh: MessageRow[] = [];
     const read: MessageRow[] = [];
     for (const message of [...page].reverse()) {
       if (message.latestReply !== undefined && Number(message.latestReply) > since) {
-        let thread: Awaited<ReturnType<Client['getThreadHistory']>>;
+        let thread: MessagesResult;
         try {
           thread = await this.getThreadHistory(
             { channelId: options.channelId, limit: Client.maxThreadNews, since: options.since, threadTs: message.ts },
             signal
           );
         } catch (error) {
-          if (signal?.aborted || (error as { code?: string }).code !== 'rate_limited') {
+          if (signal?.aborted || !Client.isRateLimited(error)) {
             throw error;
           }
           break;
@@ -1302,7 +1309,7 @@ export class Client {
     return {
       channel: options.channelId,
       count: fresh.length,
-      hasMore: cut || ((more ?? false) && oldest > since),
+      hasMore: cut || (more && oldest > since),
       latestTs: cut ? reached : latestTs,
       messages: fresh
     };
@@ -1327,9 +1334,10 @@ export class Client {
     const match = options.text ? Search.getMatch(options.text) : () => 0;
     const sender = this.getSender(options.from);
     const since = Number(options.since ?? 0);
-    const parents = rows.filter((message) => (message.replyCount ?? 0) > 0 && Number(message.latestReply ?? message.ts) > since);
+    const parents = rows.filter((message) => (message.replyCount ?? 0) > 0 && Client.getActive(message) > since);
     const threads = options.threads ?? Client.maxSearchThreads;
-    const moved = options.cursor ? [] : [...parents].sort((a, b) => Number(b.latestReply ?? b.ts) - Number(a.latestReply ?? a.ts)).slice(0, Math.floor(threads / 2));
+    const recent = (): MessageRow[] => [...parents].sort((left, right) => Client.getActive(right) - Client.getActive(left));
+    const moved = options.cursor ? [] : recent().slice(0, Math.floor(threads / 2));
     const walked = parents.filter((parent) => !moved.includes(parent)).slice(0, threads - moved.length);
     const opened = [...moved, ...walked];
     const replies: MessageRow[] = [];
@@ -1344,7 +1352,7 @@ export class Client {
         replies.push(...thread.messages.filter((reply) => reply.ts !== parent.ts));
         last = walked.includes(parent) ? parent : last;
       } catch (error) {
-        if (signal?.aborted || (error as { code?: string }).code !== 'rate_limited') {
+        if (signal?.aborted || !Client.isRateLimited(error)) {
           throw error;
         }
         limited = true;
@@ -1352,7 +1360,12 @@ export class Client {
       }
     }
     const top = rows.length > 0 ? `${Math.floor(Number(rows[0].ts)) + 1}.000000` : '';
-    const cut = limited ? last?.ts ?? options.cursor ?? top : parents.length > opened.length ? walked[walked.length - 1].ts : '';
+    let cut = '';
+    if (limited) {
+      cut = last?.ts ?? options.cursor ?? top;
+    } else if (parents.length > opened.length) {
+      cut = walked[walked.length - 1].ts;
+    }
     const floor = cut ? Number(cut) : 0;
     const posted = new Set(rows.map((message) => message.ts));
     const found = rows.filter((message) => {
@@ -1360,11 +1373,13 @@ export class Client {
       return !shown && Number(message.ts) > since && Number(message.ts) >= floor && sender(message) && match(message.text) >= 0;
     });
     found.push(...replies);
-    const unique = [...new Map(found.map((message) => [message.ts, message])).values()].sort((a, b) => Number(b.ts) - Number(a.ts));
+    const unique = [...new Map(found.map((message) => [message.ts, message])).values()];
+    unique.sort((left, right) => Number(right.ts) - Number(left.ts));
     const kept = unique.slice(0, options.limit);
     const matched = await this.getUserNames(kept, signal);
     const oldest = unique.length > kept.length ? kept[kept.length - 1]?.ts ?? '' : '';
-    const nextCursor = oldest && (!cut || Number(oldest) > Number(cut)) ? oldest : cut || (more && rows.length > 0 ? rows[rows.length - 1].ts : '');
+    const rest = more ? rows.at(-1)?.ts ?? '' : '';
+    const nextCursor = oldest && (!cut || Number(oldest) > Number(cut)) ? oldest : cut || rest;
     return {
       channel: options.channelId,
       count: matched.length,
@@ -2306,6 +2321,19 @@ export class Client {
       limit 1
     `;
     return rows.length > 0;
+  }
+
+  /**
+   * Tells whether an error is Slack's rate limit, which a scan stops on and
+   * reports instead of failing
+   *
+   * @private
+   * @static
+   * @param {unknown} error - Error to check
+   * @returns {boolean} True for an error with the code `rate_limited`
+   */
+  private static isRateLimited(error: unknown): boolean {
+    return (error as { code?: string }).code === 'rate_limited';
   }
 
   /**
@@ -4969,7 +4997,7 @@ export class Client {
           signal
         );
       } catch (error) {
-        if (signal?.aborted || (error as { code?: string }).code !== 'rate_limited' || channelId === channels[0]) {
+        if (signal?.aborted || !Client.isRateLimited(error) || channelId === channels[0]) {
           throw error;
         }
         limited = true;
