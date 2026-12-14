@@ -723,6 +723,25 @@ type Repeatable = {
 };
 
 /**
+ * A place with an event lately, with the newest one and where its scan got to
+ */
+type ScanRecord = {
+  channel_id: string;
+  newest_ts: string;
+  scanned_ts: string | null;
+  thread_ts: string;
+};
+
+/**
+ * A channel or thread to scan, and the timestamp to read after
+ */
+type ScanTarget = {
+  channel: string;
+  oldest: string;
+  threadTs?: string;
+};
+
+/**
  * Options of a scheduled message
  */
 type ScheduleOptions = {
@@ -1126,6 +1145,7 @@ export class Client {
   private static readonly namedPattern = /^([A-Z][A-Za-z ]*@[0-9a-f]{8})(?: \S{1,8})?$/u;
   private static readonly newcomerDays = 1;
   private static readonly noDatabaseCode = '3D000';
+  private static readonly noFunctionCode = '42883';
   private static readonly noTableCode = '42P01';
   private static readonly poolIdleSeconds = 60;
   private static readonly poolStatementMs = 10000;
@@ -1137,7 +1157,7 @@ export class Client {
   private static readonly requestTimeoutMs = 10000;
   private static readonly settingProblems: Record<string, string> = {
     '42501': 'it needs the database administrator',
-    '42883': 'the database has no setting functions, its schema is older than this package'
+    [Client.noFunctionCode]: 'the database has no setting functions, its schema is older than this package'
   };
   private static readonly settingTimeoutMs = 5000;
   private static readonly shareAttempts = 5;
@@ -4836,7 +4856,12 @@ export class Client {
    * @returns {Promise<string | undefined>} Role, `undefined` when no such subagent is known
    */
   async getRole(sessionId: string, subagent: string): Promise<string | undefined> {
-    const rows = await this.getPool()<{ role: string | null }[]>`select role from agent where short = ${subagent} and parent = ${sessionId}::uuid and type = 'subagent' limit 1`;
+    const rows = await this.getPool()<{ role: string | null }[]>`
+      select role
+      from agent
+      where short = ${subagent} and parent = ${sessionId}::uuid and type = 'subagent'
+      limit 1
+    `;
     return rows[0]?.role ?? undefined;
   }
 
@@ -4844,38 +4869,44 @@ export class Client {
    * Takes the turn of catch-up when it is due, and lists what to scan
    *
    * One statement takes the turn: the row moves its due time only when that
-   * time has passed, by the clock of the database, so two computers that
-   * ask at once cannot both win, a round that ends early starts no other,
-   * and a holder that dies costs one interval. The scan goes by what the
-   * workspace did, not by who follows: each channel and thread with an event in
-   * the last `maxEventDays`, the least recently tried first and then the
-   * most alive, `maxScans` a turn, from the place the last read got to. A
-   * post of the last `maxParentDays` counts as a thread too, since a thread
-   * whose every reply was missed has no row but its parent, and a thread
-   * never read before is read from its parent on, not from the first reply
-   * some computer heard. A channel counts
-   * for any event in it, a reply too, and for good once it was scanned, so
-   * a channel gone quiet for longer than the window is still read.
+   * time has passed, by the clock of the database, so two computers that ask at
+   * once cannot both win, a round that ends early starts no other, and a holder
+   * that dies costs one interval.
+   *
+   * The scan goes by what the workspace did, not by who follows: each channel
+   * and thread with an event in the last `maxEventDays`, the least recently
+   * tried first and then the most alive, `maxScans` a turn, from the place the
+   * last read got to.
+   *
+   * A post of the last `maxParentDays` counts as a thread too, since a thread
+   * whose every reply was missed has no row but its parent, and a thread never
+   * read before is read from its parent on, not from the first reply some
+   * computer heard. A channel counts for any event in it, a reply too, and for
+   * good once it was scanned, so a channel gone quiet for longer than the
+   * window is still read.
    *
    * @param {string} teamId - Workspace of the app
    * @param {string} holder - Id of the process that asks
-   * @returns {Promise<{ channel: string; oldest: string; threadTs?: string }[] | undefined>} What to scan, `undefined` when the turn is not due
+   * @returns {Promise<ScanTarget[] | undefined>} What to scan, `undefined` when the turn is not due
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
-  async getScans(teamId: string, holder: string): Promise<{ channel: string; oldest: string; threadTs?: string }[] | undefined> {
+  async getScans(teamId: string, holder: string): Promise<ScanTarget[] | undefined> {
     const sql = this.getQuickConnection();
     try {
       const won = await sql<{ holder: string }[]>`
         insert into lease (team_id, name, holder, next_at)
         values (${teamId}, 'catch_up', ${holder}, now() + make_interval(secs => ${Client.catchUpSeconds}))
-        on conflict (team_id, name) do update set holder = excluded.holder, next_at = excluded.next_at, updated_at = now()
+        on conflict (team_id, name) do update set
+          holder = excluded.holder,
+          next_at = excluded.next_at,
+          updated_at = now()
         where lease.next_at <= now()
         returning holder
       `;
       if (!won[0]) {
         return undefined;
       }
-      const rows = await sql<{ channel_id: string; newest_ts: string; scanned_ts: string | null; thread_ts: string }[]>`
+      const rows = await sql<ScanRecord[]>`
         select e.channel_id, e.newest_ts, s.scanned_ts, e.thread_ts
         from (
           select channel_id, thread_ts, max(ts) as newest_ts
@@ -4899,7 +4930,11 @@ export class Client {
         order by s.scanned_at asc nulls first, e.newest_ts desc
         limit ${Client.maxScans}
       `;
-      return rows.map((row) => ({ channel: row.channel_id, oldest: row.scanned_ts ?? (row.thread_ts || row.newest_ts), ...(row.thread_ts ? { threadTs: row.thread_ts } : {}) }));
+      return rows.map((row) => ({
+        channel: row.channel_id,
+        oldest: row.scanned_ts ?? (row.thread_ts || row.newest_ts),
+        ...(row.thread_ts ? { threadTs: row.thread_ts } : {})
+      }));
     } finally {
       await sql.end({ timeout: Client.closeTimeoutSeconds });
     }
@@ -4929,7 +4964,7 @@ export class Client {
       if (code === Client.noDatabaseCode) {
         return { value: null };
       }
-      if (code === '42883') {
+      if (code === Client.noFunctionCode) {
         if (!this.settingMissing) {
           this.settingMissing = true;
           console.error('The database has no get_setting function, so no setting is read from it');
