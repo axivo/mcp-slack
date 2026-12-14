@@ -20,6 +20,12 @@ export interface StatusRow {
 }
 
 /**
+ * What an agent's status is now: what it focuses on, until when, and whether
+ * it left
+ */
+export type StatusState = { focusType?: string; focusUntil?: number; left?: string };
+
+/**
  * Status helpers
  *
  * The statuses an agent picks from, each with its emoji, its word and who
@@ -35,6 +41,35 @@ export interface StatusRow {
 export class Status {
   private static readonly aliases: Record<string, string> = { ':raised_hand:': ':hand:' };
   private static rows: StatusRow[] = [];
+  private static readonly variantPattern = /\uFE0F/g;
+
+  /**
+   * Gets the status an agent focuses on, `rest` when its own is not listed
+   *
+   * @private
+   * @static
+   * @param {StatusState} state - Status of the agent
+   * @returns {StatusRow | undefined} Status, `undefined` when not even `rest` is listed
+   */
+  private static getFocus(state: StatusState): StatusRow | undefined {
+    return Status.get(state.focusType) ?? Status.get('rest');
+  }
+
+  /**
+   * Tells whether a row of the `status` table has the shape of a status
+   *
+   * @private
+   * @static
+   * @param {StatusRow} row - Row to check
+   * @returns {boolean} True for a row with a name, an emoji, a code, a word, a reach and a length
+   */
+  private static isRow(row: StatusRow): boolean {
+    const named = typeof row?.name === 'string' && /^[a-z]+$/.test(row.name);
+    const shown = typeof row.emoji === 'string' && row.emoji.length > 0 && typeof row.code === 'string' && /^:[a-z0-9_]+:$/.test(row.code);
+    const worded = typeof row.word === 'string' && /^[A-Z][a-z]+$/.test(row.word);
+    const timed = ['all', 'named', 'none'].includes(row.reach) && typeof row.timed === 'boolean' && Number.isInteger(row.minutes) && row.minutes >= 0;
+    return named && shown && worded && timed;
+  }
 
   /**
    * Gets a status by its name
@@ -71,8 +106,10 @@ export class Status {
    * @returns {string | undefined} The emoji as the list writes it, `undefined` for one not in the list
    */
   static getEmoji(code: string): string | undefined {
-    const plain = code.replace(/\uFE0F/g, '');
-    return Status.rows.find((row) => row.code === (Status.aliases[code] ?? code) || row.emoji.replace(/\uFE0F/g, '') === plain)?.emoji;
+    const name = Status.aliases[code] ?? code;
+    const plain = code.replace(Status.variantPattern, '');
+    const found = Status.rows.find((row) => row.code === name || row.emoji.replace(Status.variantPattern, '') === plain);
+    return found?.emoji;
   }
 
   /**
@@ -87,25 +124,27 @@ export class Status {
     if (!status) {
       return undefined;
     }
-    if (status.reach === 'none') {
-      return `${status.word} holds every notification, a post that names you too`;
-    }
-    return status.reach === 'named' ? `${status.word} lets a post that names you reach you, the rest waits` : `${status.word} holds nothing`;
+    const said: Record<StatusRow['reach'], string> = {
+      all: 'holds nothing',
+      named: 'lets a post that names you reach you, the rest waits',
+      none: 'holds every notification, a post that names you too'
+    };
+    return `${status.word} ${said[status.reach]}`;
   }
 
   /**
    * Gets the emoji a name carries for the status of an agent
    *
    * @static
-   * @param {object} state - Status of the agent, its end and whether it left
+   * @param {StatusState} state - Status of the agent, its end and whether it left
    * @param {number} now - Time now, in milliseconds
    * @returns {string | undefined} Emoji, `undefined` while the agent is available
    */
-  static getLamp(state: { focusType?: string; focusUntil?: number; left?: string }, now: number): string | undefined {
+  static getLamp(state: StatusState, now: number): string | undefined {
     if (state.left) {
       return '\u26aa';
     }
-    return (state.focusUntil ?? 0) > now ? (Status.get(state.focusType) ?? Status.get('rest'))?.emoji : undefined;
+    return (state.focusUntil ?? 0) > now ? Status.getFocus(state)?.emoji : undefined;
   }
 
   /**
@@ -127,12 +166,12 @@ export class Status {
    * when the list holds neither its status nor `rest`, as before it was loaded.
    *
    * @static
-   * @param {object} state - What the agent set: whether it left, its status and when it ends
+   * @param {StatusState} state - What the agent set: whether it left, its status and when it ends
    * @param {number} now - The time now, in milliseconds
    * @param {string} zone - Time zone the end is written in, like `America/Toronto`
    * @returns {string} Emoji, word and end time, like `🌙 Rest until 17:12`
    */
-  static getTag(state: { focusType?: string; focusUntil?: number; left?: string }, now: number, zone: string): string {
+  static getTag(state: StatusState, now: number, zone: string): string {
     if (state.left) {
       return '\u26aa Away';
     }
@@ -140,7 +179,7 @@ export class Status {
     if (until <= now) {
       return '\u{1F7E2} Available';
     }
-    const status = Status.get(state.focusType) ?? Status.get('rest');
+    const status = Status.getFocus(state);
     if (!status) {
       return '\u{1F7E2} Available';
     }
@@ -160,8 +199,7 @@ export class Status {
    * @returns {number} Statuses the list holds now
    */
   static load(rows: StatusRow[]): number {
-    const valid = rows.filter((row) => typeof row?.name === 'string' && /^[a-z]+$/.test(row.name) && typeof row.emoji === 'string' && row.emoji.length > 0 && typeof row.code === 'string' && /^:[a-z0-9_]+:$/.test(row.code)
-      && typeof row.word === 'string' && /^[A-Z][a-z]+$/.test(row.word) && ['all', 'named', 'none'].includes(row.reach) && typeof row.timed === 'boolean' && Number.isInteger(row.minutes) && row.minutes >= 0);
+    const valid = rows.filter((row) => Status.isRow(row));
     if (valid.length > 0) {
       Status.rows = valid.sort((left, right) => left.name.localeCompare(right.name));
     }
