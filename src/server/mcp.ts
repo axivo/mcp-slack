@@ -596,7 +596,7 @@ export class Mcp {
    * @returns {string} Like `2026-12-01T18:00:00-05:00`
    */
   private getNow(): string {
-    return Time.toLocal(new Date(), Time.getServerZone()) ?? new Date().toISOString();
+    return Time.toServerLocal(new Date()) ?? new Date().toISOString();
   }
 
   /**

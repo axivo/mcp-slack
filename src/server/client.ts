@@ -1177,6 +1177,7 @@ export class Client {
   private static readonly memoryOwnerDays = 7;
   private static readonly memoryRows = 100;
   private static readonly mentionPattern = /<@([UW][A-Z0-9]+)(?:\|[^>]*)?>/g;
+  private static readonly messagePathPattern = /^\/archives\/([A-Z0-9]+)\/p(\d+)(\d{6})\/?$/;
   private static readonly migrationPattern = /^(\d+)_(.+)\.sql$/;
   private static readonly nameRefusals = [
     'invalid_arguments',
@@ -2143,7 +2144,7 @@ export class Client {
   private async getIncident(): Promise<string> {
     try {
       const response = await fetch(Client.statusPage, { signal: AbortSignal.timeout(Client.statusPageMs) });
-      const toLocal = (date: string): string | undefined => Time.toLocal(new Date(date), Time.getServerZone()) ?? undefined;
+      const toLocal = (date: string): string | undefined => Time.toServerLocal(date);
       return response.ok ? Failure.getIncident(await response.json(), toLocal) : '';
     } catch (error) {
       console.error('Slack status page not read:', Failure.getReason(error));
@@ -2165,7 +2166,12 @@ export class Client {
    */
   private async getLink(channelId: string, ts: string, signal?: AbortSignal): Promise<string | undefined> {
     try {
-      const data = await this.request<SlackResponse & { permalink: string }>('chat.getPermalink', 'GET', { channel: channelId, message_ts: ts }, signal);
+      const data = await this.request<SlackResponse & { permalink: string }>(
+        'chat.getPermalink',
+        'GET',
+        { channel: channelId, message_ts: ts },
+        signal
+      );
       return data.permalink;
     } catch (error) {
       console.error('Message link not read, left out:', Failure.getReason(error));
@@ -2186,11 +2192,15 @@ export class Client {
    */
   private getLinkTarget(link: string): LinkTarget {
     const url = URL.canParse(link) ? new URL(link) : undefined;
-    const path = url?.pathname.match(/^\/archives\/([A-Z0-9]+)\/p(\d+)(\d{6})\/?$/);
+    const path = url?.pathname.match(Client.messagePathPattern);
     if (!url || !url.hostname.endsWith('.slack.com') || !path) {
       throw new TypeError(`Not a link to a Slack message: '${link}', it looks like https://<workspace>.slack.com/archives/<channel>/p<digits>`);
     }
-    return { channelId: path[1], threadTs: url.searchParams.get('thread_ts') ?? undefined, ts: `${path[2]}.${path[3]}` };
+    return {
+      channelId: path[1],
+      threadTs: url.searchParams.get('thread_ts') ?? undefined,
+      ts: `${path[2]}.${path[3]}`
+    };
   }
 
   /**
@@ -4919,7 +4929,7 @@ export class Client {
     if (!due) {
       return undefined;
     }
-    return Time.toLocal(due, Time.getServerZone()) ?? undefined;
+    return Time.toServerLocal(due);
   }
 
   /**
@@ -5376,7 +5386,7 @@ export class Client {
    * @returns {string} Local time with its offset
    */
   getTime(ms: number): string {
-    return Time.toLocal(new Date(ms), Time.getServerZone()) ?? '';
+    return Time.toServerLocal(new Date(ms)) ?? '';
   }
 
   /**

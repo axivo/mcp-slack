@@ -167,4 +167,18 @@ export class Time {
     const offset = get('timeZoneName').replace('GMT', '') || '+00:00';
     return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}:${get('second')}${offset}`;
   }
+
+  /**
+   * Converts a UTC timestamp to ISO 8601 on the clock of this computer
+   *
+   * The same as `toLocal()` in the zone of the server, for the times the
+   * server writes about itself: a push line, a due chime, its own now.
+   *
+   * @static
+   * @param {Date | string} utc - UTC timestamp (Date object or ISO string)
+   * @returns {string | undefined} ISO 8601 string with the offset of the server, `undefined` when the time is invalid
+   */
+  static toServerLocal(utc: Date | string): string | undefined {
+    return Time.toLocal(utc, Time.getServerZone()) ?? undefined;
+  }
 }

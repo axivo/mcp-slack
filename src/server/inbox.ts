@@ -271,7 +271,7 @@ export class Inbox {
     const writers = entry.from.slice(0, Inbox.maxPushWriters).join(', ');
     const others = entry.from.length - Inbox.maxPushWriters;
     const from = writers ? ` from ${writers}${others > 0 ? ` and ${others} more` : ''}` : '';
-    const at = Time.toLocal(new Date(Number(entry.latestTs) * 1000), Time.getServerZone());
+    const at = Time.toServerLocal(new Date(Number(entry.latestTs) * 1000));
     const parts = [
       `${at ? `${at} ` : ''}Slack: ${entry.count} new in ${entry.channel_id}${from}`,
       ...(entry.forYou ? [`${entry.forYou} for you`] : []),
@@ -396,7 +396,7 @@ export class Inbox {
    * @returns {string | undefined} Time in the zone of this computer
    */
   private getWritten(waitedMs: number): string | undefined {
-    return Time.toLocal(new Date(Date.now() - waitedMs), Time.getServerZone()) ?? undefined;
+    return Time.toServerLocal(new Date(Date.now() - waitedMs));
   }
 
   /**

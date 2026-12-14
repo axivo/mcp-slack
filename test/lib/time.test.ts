@@ -84,3 +84,10 @@ test('a zone name the runtime formats is taken, an offset or an unknown name is 
     assert.equal(Time.isZone(name), false, name);
   }
 });
+
+test('a time on the clock of the server is the time in its zone, none when invalid', () => {
+  const at = '2026-12-03T18:00:00Z';
+  assert.equal(Time.toServerLocal(at), Time.toLocal(at, Time.getServerZone()));
+  assert.equal(Time.toServerLocal(new Date(at)), Time.toLocal(at, Time.getServerZone()));
+  assert.equal(Time.toServerLocal('not a time'), undefined);
+});
