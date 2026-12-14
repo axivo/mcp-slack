@@ -1216,6 +1216,7 @@ export class Client {
   private static readonly userIdPattern = /^[UW][A-Z0-9]+$/;
   private static readonly userMentionPattern = /<@([UW][A-Z0-9]+)>/g;
   private static readonly uuidPattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+  private static readonly whitespacePattern = /\s/;
   private static readonly wordSplitPattern = /[^\p{L}\p{N}]+/u;
 
   /**
@@ -2246,7 +2247,8 @@ export class Client {
    * @returns {MessageRow} Message row, optional fields left out when Slack sends none
    */
   private getMessage(message: SlackMessage): MessageRow {
-    const row: MessageRow = { text: RichText.getRich(message.blocks) || RichText.getText(message.text ?? ''), ts: message.ts };
+    const text = RichText.getRich(message.blocks) || RichText.getText(message.text ?? '');
+    const row: MessageRow = { text, ts: message.ts };
     if (message.bot_id) {
       row.botId = message.bot_id;
     }
@@ -2280,13 +2282,18 @@ export class Client {
     if (from) {
       row.from = from;
     }
-    const suffix = from && message.username?.startsWith(`${from} `) ? message.username.slice(from.length + 1) : undefined;
-    const oneWord = suffix !== undefined && !/\s/.test(suffix);
+    const suffixed = from !== undefined && message.username?.startsWith(`${from} `);
+    const suffix = suffixed ? message.username?.slice(from.length + 1) : undefined;
+    const oneWord = suffix !== undefined && !Client.whitespacePattern.test(suffix);
     if (message.bot_id && message.username && message.username !== from && !oneWord) {
       row.name = message.username;
     }
-    const plain = from !== undefined && message.username === from && this.getNamed(message.username, message.bot_id) === from;
-    const shown = (suffix !== undefined ? Status.getByEmoji(suffix) : undefined) ?? (plain ? Status.get('available') : undefined);
+    const plain =
+      from !== undefined &&
+      message.username === from &&
+      this.getNamed(message.username, message.bot_id) === from;
+    const byEmoji = suffix !== undefined ? Status.getByEmoji(suffix) : undefined;
+    const shown = byEmoji ?? (plain ? Status.get('available') : undefined);
     if (shown) {
       row.status = `${shown.emoji} ${shown.word}`;
     }

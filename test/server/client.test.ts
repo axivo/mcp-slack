@@ -8,6 +8,7 @@
 
 import assert from 'node:assert/strict';
 import { mock, test } from 'node:test';
+import { Status } from '../../dist/lib/status.js';
 import { Client } from '../../dist/server/client.js';
 
 test('the text of a post with files is sent as a Markdown block, with no comment beside it', async () => {
@@ -289,5 +290,40 @@ test('an image read inline comes as its png thumbnail when the thumbnail is a pn
   assert.equal(files[0]?.mimetype, 'image/png');
   assert.equal(files[0]?.delivered, 'image');
   assert.equal(files[0]?.resolution, '1024px');
+  mock.restoreAll();
+});
+
+test('a post of this app shows the agent, its status, or the name it was sent under', async () => {
+  const bot = { bot_id: 'B1', type: 'message' };
+  const messages = [
+    { ...bot, text: 'with an emoji', ts: '3.000100', username: 'Claude@0a1b2c3d ✋' },
+    { ...bot, text: 'plain', ts: '2.000100', username: 'Claude@0a1b2c3d' },
+    { ...bot, text: 'another name', ts: '1.000100', username: 'Release notes' }
+  ];
+  mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({ has_more: false, messages, ok: true })));
+  type Stubbed = 'checkSettings' | 'getBotId' | 'getUserNames' | 'setNames';
+  const stubs = Client.prototype as unknown as Record<Stubbed, (...args: unknown[]) => unknown>;
+  mock.method(stubs, 'checkSettings', async () => undefined);
+  mock.method(stubs, 'getBotId', () => 'B1');
+  mock.method(stubs, 'getUserNames', async (rows: unknown) => rows);
+  mock.method(stubs, 'setNames', async () => undefined);
+  const available = {
+    code: ':large_green_circle:',
+    emoji: '\u{1F7E2}',
+    minutes: 0,
+    name: 'available',
+    reach: 'all' as const
+  };
+  const hold = { code: ':hand:', emoji: '✋', minutes: 240, name: 'hold', reach: 'named' as const };
+  Status.load([
+    { ...available, timed: false, word: 'Available' },
+    { ...hold, timed: false, word: 'Hold' }
+  ]);
+  const client = new Client('xoxb-test', 'T1', {} as never);
+  const result = await client.getChannelHistory({ channelId: 'C1', limit: 10 } as never);
+  const [emoji, plain, named] = result.messages;
+  assert.deepEqual([emoji?.from, emoji?.status, emoji?.name], ['Claude@0a1b2c3d', '✋ Hold', undefined]);
+  assert.deepEqual([plain?.from, plain?.status, plain?.name], ['Claude@0a1b2c3d', '\u{1F7E2} Available', undefined]);
+  assert.deepEqual([named?.from, named?.status, named?.name], [undefined, undefined, 'Release notes']);
   mock.restoreAll();
 });
