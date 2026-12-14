@@ -125,9 +125,9 @@ export class Message {
    * Builds the body of a whisper, the words of the sender as they wrote them
    *
    * The words start with the time they were written, with its offset, and
-   * `Whisper:`, as a line of a push starts with its time and `Slack:`. A whisper that waited `lateMs` or more says how long
-   * ago too, so a late one is not read as new. Nothing else is added: the
-   * sender is in the header.
+   * `Whisper:`, as a line of a push starts with its time and `Slack:`. A
+   * whisper that waited `lateMs` or more says how long ago too, so a late one
+   * is not read as new. Nothing else is added: the sender is in the header.
    *
    * @static
    * @param {string} text - What the sender said
@@ -215,16 +215,17 @@ export class Message {
   /**
    * Gets whom a post names
    *
-   * Any 8 character id in a post names its agent, however it is written:
-   * plain, bold, in backticks, in a quoted line or as a mention. A writer who
-   * slips on the form still reaches the reader. An id that is nobody's, like
-   * a commit, matches no agent and does nothing. A fenced code block is the
-   * one place that names nobody: it holds what is pasted, like a push shown
-   * to others. A part of a whole session
-   * UUID or of a longer word is not taken. No word calls
-   * everybody, a mention of the bot of the workspace does that. A subagent by its role is read from the prefix
-   * of a part, plain at the start of a line or bold.
+   * Any 8 character id in a post names its agent, however it is written: plain,
+   * bold, in backticks, in a quoted line or as a mention. A writer who slips on
+   * the form still reaches the reader. An id that is nobody's, like a commit,
+   * matches no agent and does nothing. A fenced code block is the one place
+   * that names nobody: it holds what is pasted, like a push shown to others. A
+   * part of a whole session UUID or of a longer word is not taken. No word
+   * calls everybody, a mention of the bot of the workspace does that. A
+   * subagent by its role is read from the prefix of a part, plain at the start
+   * of a line or bold.
    *
+   * @static
    * @param {string} text - Text of the post
    * @returns {string[]} Reader prefixes, `maxReaders` at most, each once
    */
@@ -268,7 +269,7 @@ export class Message {
   }
 
   /**
-   * Says whether a post mentions the bot of the workspace, which calls every agent
+   * Says whether a post mentions the bot, which calls every agent
    *
    * Only a real mention counts, the one Slack writes as `<@id>` when the bot
    * is picked from its list. One inside code or a quoted line is there to be
