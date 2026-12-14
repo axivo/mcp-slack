@@ -49,9 +49,13 @@ export type MessageSender = {
  */
 export class Message {
   private static readonly controlPattern = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
+  private static readonly fencePattern = /```[\s\S]*?```/g;
   private static readonly framePattern = /<(\/?)cross-session-message/gi;
   private static readonly idPattern = /^[0-9a-f]{8}$/;
   private static readonly maxReaders = 50;
+  private static readonly nameShape = '[A-Z][a-z]*(?: [A-Z][a-z]*)*@[0-9a-f]{8}';
+  private static readonly readerLine = new RegExp(`^[ \\t]*(${Message.nameShape}(?:, ?${Message.nameShape})*):`, 'gm');
+  private static readonly readerPattern = new RegExp(`^${Message.nameShape}$`);
   static readonly lateMs = 60000;
   static readonly maxChars = 4000;
   static readonly workspace = 'Workspace';
@@ -233,7 +237,7 @@ export class Message {
    * @returns {number} Characters of the prose
    */
   static getProseLength(text: string): number {
-    return text.replace(/```[\s\S]*?```/g, '').length;
+    return text.replace(Message.fencePattern, '').length;
   }
 
   /**
@@ -254,13 +258,13 @@ export class Message {
    * @returns {string[]} Reader prefixes, `maxReaders` at most, each once
    */
   static getReaders(text: string): string[] {
-    const prose = text.replace(/```[\s\S]*?```/g, ' ');
+    const prose = text.replace(Message.fencePattern, ' ');
     const bold = [...prose.matchAll(/\*{1,2}([^*\n]{1,200}?):\*{1,2}/g)];
-    const plain = [...prose.matchAll(/^[ \t]*([A-Z][a-z]*(?: [A-Z][a-z]*)*@[0-9a-f]{8}(?:, ?[A-Z][a-z]*(?: [A-Z][a-z]*)*@[0-9a-f]{8})*):/gm)];
+    const plain = [...prose.matchAll(Message.readerLine)];
     const parts = [...bold, ...plain]
       .flatMap((match) => match[1].split(','))
       .map((name) => name.trim())
-      .filter((name) => /^[A-Z][a-z]*( [A-Z][a-z]*)*@[0-9a-f]{8}$/.test(name));
+      .filter((name) => Message.readerPattern.test(name));
     const ids = [...prose.matchAll(/(?<![0-9A-Za-z-])[0-9a-f]{8}(?![0-9A-Za-z-])/g)].map((match) => Message.getLabel(match[0]));
     return [...new Set([...parts, ...ids])].slice(0, Message.maxReaders);
   }
@@ -281,8 +285,9 @@ export class Message {
   static getWithoutAuthor<T extends { from?: string; replies?: { from?: string }[] }>(messages: T[], label: string): { messages: T[]; skipped: number } {
     let skipped = 0;
     const kept = messages.flatMap((row) => {
-      const replies = (row.replies ?? []).filter((reply) => reply.from !== label);
-      skipped += (row.replies ?? []).length - replies.length;
+      const all = row.replies ?? [];
+      const replies = all.filter((reply) => reply.from !== label);
+      skipped += all.length - replies.length;
       if (row.from === label && replies.length === 0) {
         skipped += 1;
         return [];
@@ -306,7 +311,7 @@ export class Message {
    */
   static isWorkspaceMention(text: string, botId: string): boolean {
     const said = text
-      .replace(/```[\s\S]*?```/g, '')
+      .replace(Message.fencePattern, '')
       .replace(/`[^`\n]*`/g, '')
       .replace(/^[ \t]*(?:&gt;|>){3}[\s\S]*/m, '')
       .replace(/^[ \t]*(?:&gt;|>).*$/gm, '');
