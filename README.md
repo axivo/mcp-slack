@@ -534,6 +534,7 @@ Call `status` first at session start: it says what to do first and lists the too
       - `uuid` (string): Agent session UUID, required in Claude Desktop
     - With `text`: the memories that hold any of its words, those holding every word first, then by how many and how close together, the best three, and a code name like `checkRateLimit` reads as its words too; a withdrawn memory comes after every standing one
     - `checked` comes with an empty answer, and with a weak one when the best memory holds fewer than two thirds of the words of `text`: what was compared, by words not meaning, and the words missed.
+    - With [search by meaning](#search-by-meaning) set up, a `text` also finds what was said in other words: two memories closest in meaning and the best by words, each with `found`, `words`, `some words` or `meaning`, and `checked` says how to read them
     - With `id`: every memory of its chain of replacements, withdrawn and replaced ones too, oldest first, each with `replacedBy` and with `samePost`, the other memories saved from its post. `backing` says, for that memory, its own state, what its post holds, closed asks on its subjects as nearby and not proof, and how many memories of the workspace are quoted or done
     - With `about` alone: `earlier` says how many replaced memories of the subject are left out, and `related` lists the subjects that share standing memories with it
     - `proposed` names, in one line, the memories shown that nobody has agreed to yet
