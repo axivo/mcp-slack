@@ -33,8 +33,10 @@ export interface ProcedureRow {
  * is true, then the steps in order. Its lines are rows of type
  * `instruction` in the `observation` table: `parent` is its name, `label`
  * the host it is written for, `ord` 0 a line of the preamble and 1 and up a
- * step. How a tool behaves is not one, that is the usage of the tool and
- * stays in its definition. Stateless static methods, no instance required.
+ * step. The steps are sorted by `ord` and numbered by their place, so a gap
+ * in `ord` or a row left out shows no gap. How a tool behaves is not one,
+ * that is the usage of the tool and stays in its definition. Stateless static
+ * methods, no instance required.
  *
  * @class Procedure
  */
@@ -96,7 +98,7 @@ export class Procedure {
       const first = group[0];
       const lines = group.filter((row) => row.ord === 0).map((row) => row.body);
       const ordered = group.filter((row) => row.ord > 0).sort((left, right) => left.ord - right.ord);
-      const steps = Object.fromEntries(ordered.map((row) => [String(row.ord), row.body]));
+      const steps = Object.fromEntries(ordered.map((row, index) => [String(index + 1), row.body]));
       const product: Pick<ProcedureEntry, 'product'> = first.label === 'code' || first.label === 'desktop' ? { product: first.label } : {};
       const preamble: Pick<ProcedureEntry, 'preamble'> = lines.length > 0 ? { preamble: lines } : {};
       entries.push({ ...product, name: first.parent, ...preamble, steps });

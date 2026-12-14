@@ -34,6 +34,15 @@ test('a host gets no procedure written for the other one', () => {
   assert.deepEqual(Procedure.get('desktop', rows).map((entry) => entry.name), ['handoff', 'inspect']);
 });
 
+test('steps are numbered by their place, whatever their order', () => {
+  const gaps = [
+    { body: 'Last', ord: 10, parent: 'gaps' },
+    { body: 'First', ord: 1, parent: 'gaps' },
+    { body: 'Middle', ord: 3, parent: 'gaps' }
+  ];
+  assert.deepEqual(Procedure.get('code', gaps)[0].steps, { '1': 'First', '2': 'Middle', '3': 'Last' });
+});
+
 test('a name that no procedure has gives nothing', () => {
   assert.deepEqual(Procedure.get('code', rows, 'nope'), []);
   assert.deepEqual(Procedure.get('code', []), []);

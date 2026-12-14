@@ -32,8 +32,9 @@ export class Reminders {
    *
    * A row with `ord` 0 is a line of the preamble, any other is a step. A
    * `{{metric.name}}` is filled from the metrics, which are returned with the
-   * reminder, and a row that names a metric not given is left out. The shape
-   * is the one of a reminder of `mcp-ccp`.
+   * reminder, and a row that names a metric not given is left out. The steps
+   * are sorted by `ord` and numbered by their place, so a step left out
+   * leaves no gap. The shape is the one of a reminder of `mcp-ccp`.
    *
    * @static
    * @param {Array<{ body: string; ord: number }>} rows - Rows of the label, in order
@@ -41,16 +42,16 @@ export class Reminders {
    * @returns {Reminder | undefined} Reminder, `undefined` when there are no rows
    */
   static build(rows: { body: string; ord: number }[], metrics: Record<string, string> = {}): Reminder | undefined {
-    const filled = rows
-      .map((row) => ({ body: row.body.replace(/\{\{metric\.(\w+)\}\}/g, (whole, name) => (Object.hasOwn(metrics, name) ? metrics[name] : whole)), ord: row.ord }))
-      .filter((row) => !/\{\{[\w.]+\}\}/.test(row.body));
+    const fill = (body: string): string => body.replace(/\{\{metric\.(\w+)\}\}/g, (whole, name) => (Object.hasOwn(metrics, name) ? metrics[name] : whole));
+    const filled = rows.map((row) => ({ body: fill(row.body), ord: row.ord })).filter((row) => !/\{\{[\w.]+\}\}/.test(row.body));
     if (filled.length === 0) {
       return undefined;
     }
+    const ordered = filled.filter((row) => row.ord > 0).sort((left, right) => left.ord - right.ord);
     return {
       metrics,
       preamble: filled.filter((row) => row.ord === 0).map((row) => row.body),
-      steps: Object.fromEntries(filled.filter((row) => row.ord > 0).map((row) => [String(row.ord), row.body]))
+      steps: Object.fromEntries(ordered.map((row, index) => [String(index + 1), row.body]))
     };
   }
 
@@ -73,6 +74,7 @@ export class Reminders {
    * @returns {string} The preamble lines, then the numbered steps
    */
   static getText(reminder: Reminder): string {
-    return [...reminder.preamble, ...Object.entries(reminder.steps).map(([ord, body]) => `${ord}. ${body}`)].join('\n');
+    const steps = Object.entries(reminder.steps).map(([number, body]) => `${number}. ${body}`);
+    return [...reminder.preamble, ...steps].join('\n');
   }
 }
