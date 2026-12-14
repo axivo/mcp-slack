@@ -7,19 +7,76 @@
  */
 
 /**
+ * A memory whose words a new statement shares, as `remember` returns it
+ */
+export type MemoryAlike = {
+  id: number;
+  kind: MemoryKind;
+  replacedBy?: number;
+  shared: string[];
+  summary: string;
+};
+
+/**
+ * What backs a memory, read from the database: the memories of its post,
+ * closed asks on its subjects, and how many standing memories of the workspace are
+ * quoted or done
+ */
+export type MemoryBacking = {
+  backed: number;
+  nearby: (MemoryStep & { about: string })[];
+  samePost: Map<number, MemoryStep[]>;
+  standing: number;
+};
+
+/**
+ * What a search compared, read from the database
+ */
+export type MemoryCheck = {
+  held: Map<number, string[]>;
+  standing: number;
+  words: string[];
+};
+
+/**
+ * A memory as `recall` returns it
+ */
+export type MemoryItem = {
+  about: string[];
+  by?: string;
+  days: number;
+  found?: 'meaning' | 'some words' | 'words';
+  id: number;
+  kind: MemoryKind;
+  owner?: string;
+  quote?: string;
+  replacedBy?: number;
+  replaces?: number;
+  samePost?: MemoryStep[];
+  savedBy: string;
+  source: string;
+  state: MemoryState;
+  summary: string;
+};
+
+/**
  * What a memory is about
  */
 export type MemoryKind = 'ask' | 'dead_end' | 'decision' | 'reason';
 
 /**
+ * A subject close to a name that found nothing or was new, with how many standing memories it holds, and for a new name, that name in `to`
+ */
+export type MemoryNear = {
+  memories: number;
+  name: string;
+  to?: string;
+};
+
+/**
  * Who wrote the source of a memory: an agent, or the collaborator it works with
  */
 export type MemoryPeer = 'agent' | 'collaborator';
-
-/**
- * Where a memory stands, computed from its row and never stored
- */
-export type MemoryState = 'done' | 'proposed' | 'quoted' | 'withdrawn';
 
 /**
  * A memory as it is read from the database
@@ -46,76 +103,9 @@ export type MemoryRow = {
 };
 
 /**
- * A memory as `recall` returns it
+ * Where a memory stands, computed from its row and never stored
  */
-export type MemoryItem = {
-  about: string[];
-  by?: string;
-  days: number;
-  found?: 'meaning' | 'some words' | 'words';
-  id: number;
-  kind: MemoryKind;
-  owner?: string;
-  quote?: string;
-  replacedBy?: number;
-  replaces?: number;
-  samePost?: MemoryStep[];
-  savedBy: string;
-  source: string;
-  state: MemoryState;
-  summary: string;
-};
-
-/**
- * A memory whose words a new statement shares, as `remember` returns it
- */
-export type MemoryAlike = {
-  id: number;
-  kind: MemoryKind;
-  replacedBy?: number;
-  shared: string[];
-  summary: string;
-};
-
-/**
- * What a search compared, read from the database
- */
-export type MemoryCheck = {
-  held: Map<number, string[]>;
-  standing: number;
-  words: string[];
-};
-
-/**
- * What backs a memory, read from the database: the memories of its post,
- * closed asks on its subjects, and how many standing memories of the workspace are
- * quoted or done
- */
-export type MemoryBacking = {
-  backed: number;
-  nearby: (MemoryStep & { about: string })[];
-  samePost: Map<number, MemoryStep[]>;
-  standing: number;
-};
-
-/**
- * A subject close to a name that found nothing or was new, with how many standing memories it holds, and for a new name, that name in `to`
- */
-export type MemoryNear = {
-  memories: number;
-  name: string;
-  to?: string;
-};
-
-/**
- * What the workspace has saved, for the welcome of `status`: when its first and
- * last standing memories were saved, and the subjects most of them are about
- */
-export type MemorySummary = {
-  last?: Date;
-  since?: Date;
-  subjects: string[];
-};
+export type MemoryState = 'done' | 'proposed' | 'quoted' | 'withdrawn';
 
 /**
  * A memory in short, as the history of another one lists it
@@ -126,6 +116,16 @@ export type MemoryStep = {
   replacedBy?: number;
   state: MemoryState;
   summary: string;
+};
+
+/**
+ * What the workspace has saved, for the welcome of `status`: when its first and
+ * last standing memories were saved, and the subjects most of them are about
+ */
+export type MemorySummary = {
+  last?: Date;
+  since?: Date;
+  subjects: string[];
 };
 
 /**
