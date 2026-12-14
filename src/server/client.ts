@@ -68,24 +68,6 @@ type AgentState = {
 };
 
 /**
- * The template of a post, its name and its body in Markdown
- */
-type TemplateRow = {
-  body: string;
-  id: string;
-};
-
-/**
- * A chime waiting for an agent, an event that rang, and how long ago it was due
- */
-type ChimeRow = {
-  id: string;
-  late: number;
-  note: string;
-  rings: number;
-};
-
-/**
  * An event of the calendar, with the time in the zone it was set in
  */
 type CalendarRow = {
@@ -98,58 +80,6 @@ type CalendarRow = {
   turn: boolean;
   unit?: 'day' | 'hour' | 'minute' | 'week';
   zone: string;
-};
-
-/**
- * Where a memory comes from: a post of the workspace, or a commit
- */
-type MemorySource = {
-  channelId?: string;
-  commit?: string;
-  link?: string;
-  repo?: string;
-  ts?: string;
-};
-
-/**
- * The post a link points to, as a memory keeps it
- */
-type MemoryPost = MemorySource & {
-  author: string;
-  peer: MemoryPeer;
-  text: string;
-  title: string;
-};
-
-/**
- * A memory ready to be stored
- */
-type MemoryEntry = {
-  about: string[];
-  author: string;
-  kind: MemoryKind;
-  owner?: string;
-  peer: MemoryPeer;
-  quote?: string;
-  replaces?: number;
-  savedBy: string;
-  source: MemorySource;
-  statement: string;
-};
-
-/**
- * What `recall` filters by, and who asks
- */
-type MemoryFilter = {
-  about?: string;
-  by?: string;
-  chain?: number;
-  ids?: number[];
-  kind?: MemoryKind;
-  state?: MemoryState;
-  rank?: string;
-  text?: string;
-  viewer: string;
 };
 
 /**
@@ -185,29 +115,6 @@ type CanvasContentResult = {
 /**
  * Options of a new canvas
  */
-/**
- * Rows the workspace holds, by kind
- */
-type DatabaseStatistics = {
-  agents: number;
-  calendar: number;
-  memories: number;
-  procedures: number;
-  reactions: number;
-  statuses: number;
-  subjects: number;
-  templates: number;
-};
-
-/**
- * What `status` says of the database
- */
-type DatabaseSnapshot = {
-  latestVersion: number;
-  schemaVersion: number;
-  statistics?: DatabaseStatistics;
-};
-
 type CanvasOptions = {
   channelId?: string;
   text?: string;
@@ -241,6 +148,39 @@ type ChannelsResult = {
   channels: ChannelRow[];
   count: number;
   nextCursor: string;
+};
+
+/**
+ * A chime waiting for an agent, an event that rang, and how long ago it was due
+ */
+type ChimeRow = {
+  id: string;
+  late: number;
+  note: string;
+  rings: number;
+};
+
+/**
+ * What `status` says of the database
+ */
+type DatabaseSnapshot = {
+  latestVersion: number;
+  schemaVersion: number;
+  statistics?: DatabaseStatistics;
+};
+
+/**
+ * Rows the workspace holds, by kind
+ */
+type DatabaseStatistics = {
+  agents: number;
+  calendar: number;
+  memories: number;
+  procedures: number;
+  reactions: number;
+  statuses: number;
+  subjects: number;
+  templates: number;
 };
 
 /**
@@ -376,6 +316,58 @@ type MembersResult = {
   count: number;
   members: UserRow[];
   nextCursor: string;
+};
+
+/**
+ * A memory ready to be stored
+ */
+type MemoryEntry = {
+  about: string[];
+  author: string;
+  kind: MemoryKind;
+  owner?: string;
+  peer: MemoryPeer;
+  quote?: string;
+  replaces?: number;
+  savedBy: string;
+  source: MemorySource;
+  statement: string;
+};
+
+/**
+ * What `recall` filters by, and who asks
+ */
+type MemoryFilter = {
+  about?: string;
+  by?: string;
+  chain?: number;
+  ids?: number[];
+  kind?: MemoryKind;
+  state?: MemoryState;
+  rank?: string;
+  text?: string;
+  viewer: string;
+};
+
+/**
+ * The post a link points to, as a memory keeps it
+ */
+type MemoryPost = MemorySource & {
+  author: string;
+  peer: MemoryPeer;
+  text: string;
+  title: string;
+};
+
+/**
+ * Where a memory comes from: a post of the workspace, or a commit
+ */
+type MemorySource = {
+  channelId?: string;
+  commit?: string;
+  link?: string;
+  repo?: string;
+  ts?: string;
 };
 
 /**
@@ -666,6 +658,14 @@ type StatusResult = {
   user: string;
   userId: string;
   version: string;
+};
+
+/**
+ * The template of a post, its name and its body in Markdown
+ */
+type TemplateRow = {
+  body: string;
+  id: string;
 };
 
 /**
@@ -2884,6 +2884,46 @@ export class Client {
   }
 
   /**
+   * Gets the memories whose words a new statement shares, history included
+   *
+   * A memory is alike when it holds two thirds or more of the words of the
+   * statement that the english stop words leave in, and two at least, read
+   * through `memory_words` as `recall` reads. A replaced memory counts, with
+   * what replaced it, so an agent learns the workspace moved away from it. A
+   * withdrawn one does not.
+   *
+   * @param {string} statement - Words of the new memory
+   * @param {number} except - Id of the new memory, left out
+   * @returns {Promise<MemoryAlike[]>} The closest three at most, the most words shared first, then the newest
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async getAlike(statement: string, except: number): Promise<MemoryAlike[]> {
+    const any = Memory.getAnyWord(statement);
+    if (!any) {
+      return [];
+    }
+    const rows = await this.getPool()<{ id: string; kind: MemoryKind; body: string; replaced_by: string | null; shared: string[] }[]>`
+      with w as (
+        select distinct lower(word) as word from regexp_split_to_table(${statement}, '[^[:alnum:]_]+') as word
+        where word <> '' and numnode(plainto_tsquery('english', word)) > 0
+      ),
+      found as (
+        select m.id, m.kind, m.body, m.created_at,
+          (select x.id from memory x where x.replaces = m.id and x.withdrawn_at is null) as replaced_by,
+          array(select w.word from w where memory_words(m.body) @@ plainto_tsquery('english', w.word) order by w.word) as shared
+        from memory m
+        where m.team_id = ${this.teamId} and m.withdrawn_at is null and m.id <> ${except}
+          and memory_words(m.body) @@ websearch_to_tsquery('english', ${any})
+      )
+      select id, kind, body, replaced_by, shared from found
+      where cardinality(shared) >= 2 and cardinality(shared) * 3 >= (select count(*) from w) * 2
+      order by cardinality(shared) desc, created_at desc, id desc
+      limit 3
+    `;
+    return rows.map((row) => ({ id: Number(row.id), kind: row.kind, ...(row.replaced_by ? { replacedBy: Number(row.replaced_by) } : {}), shared: row.shared, summary: row.body }));
+  }
+
+  /**
    * Gives the app token to connect with, read again at each call
    *
    * The database wins when it holds one, so a replaced token is taken up.
@@ -3545,23 +3585,93 @@ export class Client {
   }
 
   /**
-   * Reads what the workspace has saved, for the welcome of `status`
+   * Reads what backs the memories of a chain
    *
-   * Standing memories only, neither withdrawn nor replaced, as
-   * `getMemoryCheck` counts them. The subjects are the three that hold most
-   * of them.
+   * The other memories saved from the post of each memory of the chain,
+   * any kind, since a reason tells the decision it explains and the other way
+   * round, the closed asks on the subjects of one memory from other posts, and
+   * how many standing memories of the workspace are quoted or done, of how many.
+   * Standing is neither withdrawn nor replaced, as `getMemoryCheck` counts.
    *
-   * @returns {Promise<MemorySummary>} When the first and the last were saved, absent with none, and the busiest subjects
+   * @param {number[]} chain - Ids of the memories of the chain
+   * @param {number} id - Id of the memory asked about
+   * @returns {Promise<MemoryBacking>} The memories of each post by the id of the memory of the chain, the nearby asks, and the counts
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
-  async getMemorySummary(): Promise<MemorySummary> {
+  async getMemoryBacking(chain: number[], id: number): Promise<MemoryBacking> {
     const sql = this.getPool();
-    const [span] = await sql<{ last: Date | null; since: Date | null }[]>`
-      select min(m.created_at) as since, max(m.created_at) as last from memory m
+    const posts = await sql<{ body: string; id: string; kind: MemoryKind; of: string; replaced_by: string | null; state: MemoryState }[]>`
+      select p.id, p.kind, p.body, o.id as of,
+        (select x.id from memory x where x.replaces = p.id and x.withdrawn_at is null) as replaced_by,
+        case when p.withdrawn_at is not null then 'withdrawn' when p.proof is not null then 'done' when p.peer = 'collaborator' and p.quote is not null then 'quoted' else 'proposed' end as state
+      from memory o
+      join memory p on p.source = o.source and p.team_id = o.team_id and p.id <> all(${chain}::bigint[])
+      where o.team_id = ${this.teamId} and o.id = any(${chain}::bigint[])
+      order by o.id, p.created_at, p.id
+    `;
+    const nearby = await sql<{ about: string; body: string; id: string }[]>`
+      select distinct on (a.id) a.id, a.body, n.name as about
+      from memory_node mine
+      join memory_node theirs on theirs.node = mine.node and theirs.memory <> mine.memory
+      join memory a on a.id = theirs.memory and a.kind = 'ask' and a.proof is not null and a.withdrawn_at is null
+      join memory o on o.id = mine.memory and a.source <> o.source
+      join node n on n.id = mine.node
+      where mine.memory = ${id} and a.team_id = ${this.teamId} and a.id <> all(${chain}::bigint[])
+      order by a.id desc, n.name
+      limit 3
+    `;
+    const [count] = await sql<{ backed: string; standing: string }[]>`
+      select count(*) as standing, count(*) filter (where m.proof is not null or (m.peer = 'collaborator' and m.quote is not null)) as backed
+      from memory m
       where m.team_id = ${this.teamId} and m.withdrawn_at is null
         and not exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)
     `;
-    return { ...(span.last ? { last: span.last } : {}), ...(span.since ? { since: span.since } : {}), subjects: await this.getSubjects(3) };
+    const samePost = new Map<number, MemoryStep[]>();
+    for (const row of posts) {
+      samePost.set(Number(row.of), [...(samePost.get(Number(row.of)) ?? []), { id: Number(row.id), kind: row.kind, ...(row.replaced_by ? { replacedBy: Number(row.replaced_by) } : {}), state: row.state, summary: row.body }]);
+    }
+    return {
+      backed: Number(count.backed),
+      nearby: nearby.map((row) => ({ about: row.about, id: Number(row.id), kind: 'ask' as const, state: 'done' as const, summary: row.body })),
+      samePost,
+      standing: Number(count.standing)
+    };
+  }
+
+  /**
+   * Gets what a search compared: the standing memories, the words of the question and which each memory shown holds
+   *
+   * A word counts when the english stop words leave it in, matched as `recall`
+   * matches, so `hour` is held by a memory that says `hours`.
+   *
+   * @param {string | undefined} text - Words of the question
+   * @param {number[]} ids - Memories the answer shows
+   * @returns {Promise<MemoryCheck>} Count of standing memories, the words that count, and the words each memory holds
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async getMemoryCheck(text: string | undefined, ids: number[]): Promise<MemoryCheck> {
+    const sql = this.getPool();
+    const [count] = await sql<{ standing: string }[]>`
+      select count(*) as standing from memory m
+      where m.team_id = ${this.teamId} and m.withdrawn_at is null
+        and not exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)
+    `;
+    const words = text
+      ? (await sql<{ word: string }[]>`
+          select distinct lower(word) as word from regexp_split_to_table(${text}, '[^[:alnum:]_]+') as word
+          where word <> '' and numnode(plainto_tsquery('english', word)) > 0
+          order by 1
+        `).map((row) => row.word)
+      : [];
+    const held = new Map<number, string[]>();
+    if (words.length && ids.length) {
+      const rows = await sql<{ held: string[]; id: string }[]>`
+        select m.id, array(select w from unnest(${words}::text[]) as w where memory_words(m.body) @@ plainto_tsquery('english', w) order by w) as held
+        from memory m where m.team_id = ${this.teamId} and m.id = any(${ids}::bigint[])
+      `;
+      rows.forEach((row) => held.set(Number(row.id), row.held));
+    }
+    return { held, standing: Number(count.standing), words };
   }
 
   /**
@@ -3604,6 +3714,26 @@ export class Client {
       title: Memory.getTitle(first.text),
       ts: target.ts
     };
+  }
+
+  /**
+   * Reads what the workspace has saved, for the welcome of `status`
+   *
+   * Standing memories only, neither withdrawn nor replaced, as
+   * `getMemoryCheck` counts them. The subjects are the three that hold most
+   * of them.
+   *
+   * @returns {Promise<MemorySummary>} When the first and the last were saved, absent with none, and the busiest subjects
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async getMemorySummary(): Promise<MemorySummary> {
+    const sql = this.getPool();
+    const [span] = await sql<{ last: Date | null; since: Date | null }[]>`
+      select min(m.created_at) as since, max(m.created_at) as last from memory m
+      where m.team_id = ${this.teamId} and m.withdrawn_at is null
+        and not exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)
+    `;
+    return { ...(span.last ? { last: span.last } : {}), ...(span.since ? { since: span.since } : {}), subjects: await this.getSubjects(3) };
   }
 
   /**
@@ -3750,133 +3880,53 @@ export class Client {
   }
 
   /**
-   * Reads what backs the memories of a chain
+   * Finds the memories closest in meaning to a text
    *
-   * The other memories saved from the post of each memory of the chain,
-   * any kind, since a reason tells the decision it explains and the other way
-   * round, the closed asks on the subjects of one memory from other posts, and
-   * how many standing memories of the workspace are quoted or done, of how many.
-   * Standing is neither withdrawn nor replaced, as `getMemoryCheck` counts.
+   * A memory not yet turned into numbers by the model of the function is
+   * done first, so nothing has to be filled ahead and a change of model
+   * heals itself. With no function the answer is `undefined` in a workspace
+   * that never had one, and an error in one that did, so a miss is never
+   * mistaken for a search by meaning.
    *
-   * @param {number[]} chain - Ids of the memories of the chain
-   * @param {number} id - Id of the memory asked about
-   * @returns {Promise<MemoryBacking>} The memories of each post by the id of the memory of the chain, the nearby asks, and the counts
-   * @throws {Error} When the database cannot be reached or the schema is missing
+   * @param {string} text - What is asked
+   * @returns {Promise<number[] | undefined>} Ids, the closest first, `undefined` with no embedding function
+   * @throws {Error} When the function or the database cannot be reached, or the database has no pgvector
    */
-  async getMemoryBacking(chain: number[], id: number): Promise<MemoryBacking> {
+  async getNearestMemories(text: string): Promise<number[] | undefined> {
     const sql = this.getPool();
-    const posts = await sql<{ body: string; id: string; kind: MemoryKind; of: string; replaced_by: string | null; state: MemoryState }[]>`
-      select p.id, p.kind, p.body, o.id as of,
-        (select x.id from memory x where x.replaces = p.id and x.withdrawn_at is null) as replaced_by,
-        case when p.withdrawn_at is not null then 'withdrawn' when p.proof is not null then 'done' when p.peer = 'collaborator' and p.quote is not null then 'quoted' else 'proposed' end as state
-      from memory o
-      join memory p on p.source = o.source and p.team_id = o.team_id and p.id <> all(${chain}::bigint[])
-      where o.team_id = ${this.teamId} and o.id = any(${chain}::bigint[])
-      order by o.id, p.created_at, p.id
-    `;
-    const nearby = await sql<{ about: string; body: string; id: string }[]>`
-      select distinct on (a.id) a.id, a.body, n.name as about
-      from memory_node mine
-      join memory_node theirs on theirs.node = mine.node and theirs.memory <> mine.memory
-      join memory a on a.id = theirs.memory and a.kind = 'ask' and a.proof is not null and a.withdrawn_at is null
-      join memory o on o.id = mine.memory and a.source <> o.source
-      join node n on n.id = mine.node
-      where mine.memory = ${id} and a.team_id = ${this.teamId} and a.id <> all(${chain}::bigint[])
-      order by a.id desc, n.name
-      limit 3
-    `;
-    const [count] = await sql<{ backed: string; standing: string }[]>`
-      select count(*) as standing, count(*) filter (where m.proof is not null or (m.peer = 'collaborator' and m.quote is not null)) as backed
-      from memory m
+    const [table] = await sql<{ found: boolean }[]>`select to_regclass('memory_embedding') is not null as found`;
+    if (!table.found) {
+      if (this.embedUrl) {
+        throw new Error('The database has no `memory_embedding` table, it needs pgvector');
+      }
+      return undefined;
+    }
+    const asked = await this.getEmbeddings([text]);
+    if (!asked) {
+      const used = await sql`select 1 from memory_embedding e join memory m on m.id = e.memory where m.team_id = ${this.teamId} limit 1`;
+      if (used.length) {
+        throw new Error('The embedding function did not answer');
+      }
+      return undefined;
+    }
+    const missing = await sql<{ body: string; id: string }[]>`
+      select m.id, m.body from memory m
       where m.team_id = ${this.teamId} and m.withdrawn_at is null
-        and not exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)
+        and not exists (select 1 from memory_embedding e where e.memory = m.id and e.model = ${asked.model})
+      order by m.id
     `;
-    const samePost = new Map<number, MemoryStep[]>();
-    for (const row of posts) {
-      samePost.set(Number(row.of), [...(samePost.get(Number(row.of)) ?? []), { id: Number(row.id), kind: row.kind, ...(row.replaced_by ? { replacedBy: Number(row.replaced_by) } : {}), state: row.state, summary: row.body }]);
+    for (let at = 0; at < missing.length; at += Client.embedBatch) {
+      const rows = missing.slice(at, at + Client.embedBatch);
+      const made = await this.getEmbeddings(rows.map((row) => row.body));
+      if (!made) {
+        throw new Error('The embedding function stopped answering while memories were turned into numbers');
+      }
+      for (const [index, row] of rows.entries()) {
+        await sql`select set_embedding(${row.id}, ${made.model}, ${JSON.stringify(made.embeddings[index])})`;
+      }
     }
-    return {
-      backed: Number(count.backed),
-      nearby: nearby.map((row) => ({ about: row.about, id: Number(row.id), kind: 'ask' as const, state: 'done' as const, summary: row.body })),
-      samePost,
-      standing: Number(count.standing)
-    };
-  }
-
-  /**
-   * Gets what a search compared: the standing memories, the words of the question and which each memory shown holds
-   *
-   * A word counts when the english stop words leave it in, matched as `recall`
-   * matches, so `hour` is held by a memory that says `hours`.
-   *
-   * @param {string | undefined} text - Words of the question
-   * @param {number[]} ids - Memories the answer shows
-   * @returns {Promise<MemoryCheck>} Count of standing memories, the words that count, and the words each memory holds
-   * @throws {Error} When the database cannot be reached or the schema is missing
-   */
-  async getMemoryCheck(text: string | undefined, ids: number[]): Promise<MemoryCheck> {
-    const sql = this.getPool();
-    const [count] = await sql<{ standing: string }[]>`
-      select count(*) as standing from memory m
-      where m.team_id = ${this.teamId} and m.withdrawn_at is null
-        and not exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)
-    `;
-    const words = text
-      ? (await sql<{ word: string }[]>`
-          select distinct lower(word) as word from regexp_split_to_table(${text}, '[^[:alnum:]_]+') as word
-          where word <> '' and numnode(plainto_tsquery('english', word)) > 0
-          order by 1
-        `).map((row) => row.word)
-      : [];
-    const held = new Map<number, string[]>();
-    if (words.length && ids.length) {
-      const rows = await sql<{ held: string[]; id: string }[]>`
-        select m.id, array(select w from unnest(${words}::text[]) as w where memory_words(m.body) @@ plainto_tsquery('english', w) order by w) as held
-        from memory m where m.team_id = ${this.teamId} and m.id = any(${ids}::bigint[])
-      `;
-      rows.forEach((row) => held.set(Number(row.id), row.held));
-    }
-    return { held, standing: Number(count.standing), words };
-  }
-
-  /**
-   * Gets the memories whose words a new statement shares, history included
-   *
-   * A memory is alike when it holds two thirds or more of the words of the
-   * statement that the english stop words leave in, and two at least, read
-   * through `memory_words` as `recall` reads. A replaced memory counts, with
-   * what replaced it, so an agent learns the workspace moved away from it. A
-   * withdrawn one does not.
-   *
-   * @param {string} statement - Words of the new memory
-   * @param {number} except - Id of the new memory, left out
-   * @returns {Promise<MemoryAlike[]>} The closest three at most, the most words shared first, then the newest
-   * @throws {Error} When the database cannot be reached or the schema is missing
-   */
-  async getAlike(statement: string, except: number): Promise<MemoryAlike[]> {
-    const any = Memory.getAnyWord(statement);
-    if (!any) {
-      return [];
-    }
-    const rows = await this.getPool()<{ id: string; kind: MemoryKind; body: string; replaced_by: string | null; shared: string[] }[]>`
-      with w as (
-        select distinct lower(word) as word from regexp_split_to_table(${statement}, '[^[:alnum:]_]+') as word
-        where word <> '' and numnode(plainto_tsquery('english', word)) > 0
-      ),
-      found as (
-        select m.id, m.kind, m.body, m.created_at,
-          (select x.id from memory x where x.replaces = m.id and x.withdrawn_at is null) as replaced_by,
-          array(select w.word from w where memory_words(m.body) @@ plainto_tsquery('english', w.word) order by w.word) as shared
-        from memory m
-        where m.team_id = ${this.teamId} and m.withdrawn_at is null and m.id <> ${except}
-          and memory_words(m.body) @@ websearch_to_tsquery('english', ${any})
-      )
-      select id, kind, body, replaced_by, shared from found
-      where cardinality(shared) >= 2 and cardinality(shared) * 3 >= (select count(*) from w) * 2
-      order by cardinality(shared) desc, created_at desc, id desc
-      limit 3
-    `;
-    return rows.map((row) => ({ id: Number(row.id), kind: row.kind, ...(row.replaced_by ? { replacedBy: Number(row.replaced_by) } : {}), shared: row.shared, summary: row.body }));
+    const found = await sql<{ id: string }[]>`select memory_nearest as id from memory_nearest(${this.teamId}, ${asked.model}, ${JSON.stringify(asked.embeddings[0])}, ${Client.embedNearest})`;
+    return found.map((row) => Number(row.id));
   }
 
   /**
@@ -3941,94 +3991,6 @@ export class Client {
       limit 5
     `;
     return rows.map((row) => ({ memories: Number(row.memories), name: row.name }));
-  }
-
-  /**
-   * Reads the page of a subject: what it holds besides what stands
-   *
-   * The subject is found as `recall` finds it, by name or by key. Earlier
-   * are its memories that a standing one replaced, which `recall` leaves
-   * out. Related are the other subjects that share standing memories with
-   * it, the most shared first.
-   *
-   * @param {string} about - Subject asked for
-   * @returns {Promise<{ earlier: number; related: MemoryNear[] }>} How many replaced memories it holds, and 5 related at most with how many memories each shares
-   * @throws {Error} When the database cannot be reached or the schema is missing
-   */
-  async getNodePage(about: string): Promise<{ earlier: number; related: MemoryNear[] }> {
-    const sql = this.getPool();
-    const [count] = await sql<{ earlier: string }[]>`
-      select count(distinct m.id) as earlier
-      from node n
-      join memory_node mn on mn.node = n.id
-      join memory m on m.id = mn.memory and m.withdrawn_at is null
-      where n.team_id = ${this.teamId} and (lower(n.name) = lower(${about}) or (n.key <> '' and n.key = node_key(${about})))
-        and exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)
-    `;
-    const related = await sql<{ memories: string; name: string }[]>`
-      select o.name, count(distinct m.id) as memories
-      from node n
-      join memory_node mn on mn.node = n.id
-      join memory m on m.id = mn.memory and m.withdrawn_at is null
-        and not exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)
-      join memory_node theirs on theirs.memory = m.id
-      join node o on o.id = theirs.node and o.key <> n.key
-      where n.team_id = ${this.teamId} and (lower(n.name) = lower(${about}) or (n.key <> '' and n.key = node_key(${about})))
-      group by o.name
-      order by 2 desc, o.name
-      limit 5
-    `;
-    return { earlier: Number(count.earlier), related: related.map((row) => ({ memories: Number(row.memories), name: row.name })) };
-  }
-
-  /**
-   * Finds the memories closest in meaning to a text
-   *
-   * A memory not yet turned into numbers by the model of the function is
-   * done first, so nothing has to be filled ahead and a change of model
-   * heals itself. With no function the answer is `undefined` in a workspace
-   * that never had one, and an error in one that did, so a miss is never
-   * mistaken for a search by meaning.
-   *
-   * @param {string} text - What is asked
-   * @returns {Promise<number[] | undefined>} Ids, the closest first, `undefined` with no embedding function
-   * @throws {Error} When the function or the database cannot be reached, or the database has no pgvector
-   */
-  async getNearestMemories(text: string): Promise<number[] | undefined> {
-    const sql = this.getPool();
-    const [table] = await sql<{ found: boolean }[]>`select to_regclass('memory_embedding') is not null as found`;
-    if (!table.found) {
-      if (this.embedUrl) {
-        throw new Error('The database has no `memory_embedding` table, it needs pgvector');
-      }
-      return undefined;
-    }
-    const asked = await this.getEmbeddings([text]);
-    if (!asked) {
-      const used = await sql`select 1 from memory_embedding e join memory m on m.id = e.memory where m.team_id = ${this.teamId} limit 1`;
-      if (used.length) {
-        throw new Error('The embedding function did not answer');
-      }
-      return undefined;
-    }
-    const missing = await sql<{ body: string; id: string }[]>`
-      select m.id, m.body from memory m
-      where m.team_id = ${this.teamId} and m.withdrawn_at is null
-        and not exists (select 1 from memory_embedding e where e.memory = m.id and e.model = ${asked.model})
-      order by m.id
-    `;
-    for (let at = 0; at < missing.length; at += Client.embedBatch) {
-      const rows = missing.slice(at, at + Client.embedBatch);
-      const made = await this.getEmbeddings(rows.map((row) => row.body));
-      if (!made) {
-        throw new Error('The embedding function stopped answering while memories were turned into numbers');
-      }
-      for (const [index, row] of rows.entries()) {
-        await sql`select set_embedding(${row.id}, ${made.model}, ${JSON.stringify(made.embeddings[index])})`;
-      }
-    }
-    const found = await sql<{ id: string }[]>`select memory_nearest as id from memory_nearest(${this.teamId}, ${asked.model}, ${JSON.stringify(asked.embeddings[0])}, ${Client.embedNearest})`;
-    return found.map((row) => Number(row.id));
   }
 
   /**
@@ -4103,6 +4065,44 @@ export class Client {
   async getNextDue(agent: string): Promise<string | undefined> {
     const rows = await this.getPool()<{ due_at: Date | null }[]>`select date_trunc('minute', min(due_at) + interval '59 seconds 999 milliseconds') as due_at from calendar where agent = ${agent} and turn`;
     return rows[0]?.due_at ? Time.toLocal(rows[0].due_at, Time.getServerZone()) ?? undefined : undefined;
+  }
+
+  /**
+   * Reads the page of a subject: what it holds besides what stands
+   *
+   * The subject is found as `recall` finds it, by name or by key. Earlier
+   * are its memories that a standing one replaced, which `recall` leaves
+   * out. Related are the other subjects that share standing memories with
+   * it, the most shared first.
+   *
+   * @param {string} about - Subject asked for
+   * @returns {Promise<{ earlier: number; related: MemoryNear[] }>} How many replaced memories it holds, and 5 related at most with how many memories each shares
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async getNodePage(about: string): Promise<{ earlier: number; related: MemoryNear[] }> {
+    const sql = this.getPool();
+    const [count] = await sql<{ earlier: string }[]>`
+      select count(distinct m.id) as earlier
+      from node n
+      join memory_node mn on mn.node = n.id
+      join memory m on m.id = mn.memory and m.withdrawn_at is null
+      where n.team_id = ${this.teamId} and (lower(n.name) = lower(${about}) or (n.key <> '' and n.key = node_key(${about})))
+        and exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)
+    `;
+    const related = await sql<{ memories: string; name: string }[]>`
+      select o.name, count(distinct m.id) as memories
+      from node n
+      join memory_node mn on mn.node = n.id
+      join memory m on m.id = mn.memory and m.withdrawn_at is null
+        and not exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)
+      join memory_node theirs on theirs.memory = m.id
+      join node o on o.id = theirs.node and o.key <> n.key
+      where n.team_id = ${this.teamId} and (lower(n.name) = lower(${about}) or (n.key <> '' and n.key = node_key(${about})))
+      group by o.name
+      order by 2 desc, o.name
+      limit 5
+    `;
+    return { earlier: Number(count.earlier), related: related.map((row) => ({ memories: Number(row.memories), name: row.name })) };
   }
 
   /**
