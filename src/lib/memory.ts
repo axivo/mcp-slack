@@ -207,19 +207,16 @@ export class Memory {
    * @returns {string} One line
    */
   static getBacking(row: MemoryRow, backing: MemoryBacking): string {
-    const own = row.state === 'done'
-      ? `#${row.id} is done, closed with proof`
-      : row.state === 'quoted'
-        ? `#${row.id} is quoted: "${row.quote}"`
-        : row.state === 'withdrawn'
-          ? `#${row.id} is withdrawn`
-          : row.peer === 'collaborator'
-            ? `#${row.id} is proposed: a collaborator said it, nobody saved their words with \`quote\``
-            : `#${row.id} is proposed, only an agent backs it`;
-    const post = backing.samePost.get(row.id) ?? [];
-    const same = post.length ? ` From the same post: ${post.map((step) => `${step.kind.replace('_', ' ')} #${step.id}, ${step.replacedBy ? `replaced by #${step.replacedBy}` : step.state}`).join('; ')}.` : '';
+    const said: Record<MemoryState, string> = {
+      done: 'is done, closed with proof',
+      proposed: row.peer === 'collaborator' ? 'is proposed: a collaborator said it, nobody saved their words with `quote`' : 'is proposed, only an agent backs it',
+      quoted: `is quoted: "${row.quote}"`,
+      withdrawn: 'is withdrawn'
+    };
+    const steps = (backing.samePost.get(row.id) ?? []).map((step) => `${step.kind.replace('_', ' ')} #${step.id}, ${step.replacedBy ? `replaced by #${step.replacedBy}` : step.state}`);
+    const same = steps.length ? ` From the same post: ${steps.join('; ')}.` : '';
     const nearby = backing.nearby.length ? ` Nearby, not proof: ${backing.nearby.map((step) => `ask #${step.id} on ${step.about}, done`).join('; ')}.` : '';
-    return `${own}.${same}${nearby} In this workspace ${backing.backed} of ${backing.standing} standing memories are quoted or done.`;
+    return `#${row.id} ${said[row.state]}.${same}${nearby} In this workspace ${backing.backed} of ${backing.standing} standing memories are quoted or done.`;
   }
 
   /**
@@ -342,7 +339,13 @@ export class Memory {
     }
     picked.push(...meaning.filter(fresh).slice(0, 3 - picked.length));
     picked.push(...words.filter(fresh).slice(0, 3 - picked.length));
-    return picked.map((row) => ({ ...row, found: strong.has(row.id) ? 'words' : words.some((other) => other.id === row.id) ? 'some words' : 'meaning' }));
+    const found = (row: MemoryRow): MemoryRow['found'] => {
+      if (strong.has(row.id)) {
+        return 'words';
+      }
+      return words.some((other) => other.id === row.id) ? 'some words' : 'meaning';
+    };
+    return picked.map((row) => ({ ...row, found: found(row) }));
   }
 
   /**
@@ -371,7 +374,8 @@ export class Memory {
    * @returns {string} Title with no Markdown marks, cut at `maxName`, empty when the post has no words
    */
   static getTitle(text: string): string {
-    const line = text.split('\n').map((part) => part.replace(/^\s*(#{1,6}|>|[-•])\s+/, '').replace(/[*_`]/g, '').trim()).find((part) => /[\p{L}\p{N}]/u.test(part)) ?? '';
+    const lines = text.split('\n').map((part) => part.replace(/^\s*(#{1,6}|>|[-•])\s+/, '').replace(/[*_`]/g, '').trim());
+    const line = lines.find((part) => /[\p{L}\p{N}]/u.test(part)) ?? '';
     return line.slice(0, Memory.maxName).trim();
   }
 
@@ -407,7 +411,7 @@ export class Memory {
     const day = summary.since.toLocaleDateString('en-US', { day: 'numeric', month: 'short', timeZone: 'UTC' });
     const names = summary.subjects.map((name) => `\`${name}\``);
     const about = names.length ? `, mostly about ${Message.getList(names)}` : '';
-    const ask = newcomer ? 'Ask with a few words in `recall`, a miss shows the subjects, nobody expects you to know them yet.' : 'Ask with a few words in `recall`, a miss shows the subjects.';
+    const ask = `Ask with a few words in \`recall\`, a miss shows the subjects${newcomer ? ', nobody expects you to know them yet' : ''}.`;
     return `${hello} Peers have been saving what the workspace decides since ${day}${about}, the newest ${Message.getAge(now - summary.last.getTime())}. ${ask} ${asks}`;
   }
 
