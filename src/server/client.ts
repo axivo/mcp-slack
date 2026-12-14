@@ -782,6 +782,17 @@ type SearchOptions = {
 type SearchResult = Omit<MessagesResult, 'channel'> & { channels: string[] };
 
 /**
+ * The answer of `auth.test`: who the bot is, and in which workspace
+ */
+type SlackAuth = SlackResponse & {
+  bot_id?: string;
+  team?: string;
+  team_id?: string;
+  user?: string;
+  user_id?: string;
+};
+
+/**
  * Channel as sent by Slack
  */
 type SlackChannel = {
@@ -4995,7 +5006,7 @@ export class Client {
    * @throws {Error} When the token is missing a scope, revoked or invalid
    */
   async getStatus(signal?: AbortSignal): Promise<StatusResult> {
-    const data = await this.request<SlackResponse & { bot_id?: string; team?: string; team_id?: string; user?: string; user_id?: string }>(
+    const data = await this.request<SlackAuth>(
       'auth.test',
       'POST',
       {},
@@ -5021,7 +5032,12 @@ export class Client {
   async getStatuses(): Promise<StatusRow[]> {
     const sql = this.getQuickConnection();
     try {
-      return [...await sql<StatusRow[]>`select code, emoji, minutes, name, reach, timed, word from status where is_active order by name`];
+      return [...await sql<StatusRow[]>`
+        select code, emoji, minutes, name, reach, timed, word
+        from status
+        where is_active
+        order by name
+      `];
     } finally {
       await sql.end({ timeout: Client.closeTimeoutSeconds });
     }
@@ -5039,11 +5055,14 @@ export class Client {
    */
   async getSubjects(limit: number): Promise<string[]> {
     const rows = await this.getPool()<{ name: string }[]>`
-      select n.name from node n
+      select n.name
+      from node n
       join memory_node mn on mn.node = n.id
       join memory m on m.id = mn.memory and m.withdrawn_at is null
         and not exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)
-      where n.team_id = ${this.teamId} and position('<' in n.name) = 0 and length(n.name) <= ${Client.maxWelcomeSubject}
+      where n.team_id = ${this.teamId}
+        and position('<' in n.name) = 0
+        and length(n.name) <= ${Client.maxWelcomeSubject}
       group by n.name
       order by count(*) desc, n.name
       limit ${limit}
@@ -5064,7 +5083,11 @@ export class Client {
     const sql = this.getQuickConnection();
     try {
       const rows = await sql<{ body: string; id: string }[]>`
-        select id, body from template where is_active order by id limit ${Client.maxObservations}
+        select id, body
+        from template
+        where is_active
+        order by id
+        limit ${Client.maxObservations}
       `;
       if (rows.length >= Client.maxObservations) {
         console.error(`The templates reach ${Client.maxObservations}, the ones after it are not read`);
