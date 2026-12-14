@@ -198,3 +198,45 @@ test('a scan after a mark keeps the new messages and the parents with a new repl
   assert.equal(result.hasMore, false);
   mock.restoreAll();
 });
+
+test('a search opens the threads that moved and shows a broadcast reply once', async () => {
+  const parent = {
+    latest_reply: '300.000100',
+    reply_count: 2,
+    text: 'parent',
+    thread_ts: '100.000100',
+    ts: '100.000100',
+    type: 'message',
+    user: 'U1'
+  };
+  const broadcast = {
+    subtype: 'thread_broadcast',
+    text: 'hit shared',
+    thread_ts: '100.000100',
+    ts: '250.000100',
+    type: 'message',
+    user: 'U2'
+  };
+  const reply = { text: 'hit inside', thread_ts: '100.000100', ts: '300.000100', type: 'message', user: 'U2' };
+  const opened: string[] = [];
+  mock.method(globalThis, 'fetch', async (url: string | URL) => {
+    const address = new URL(String(url));
+    if (address.pathname.endsWith('conversations.replies')) {
+      opened.push(address.searchParams.get('ts') ?? '');
+      return new Response(JSON.stringify({ has_more: false, messages: [parent, broadcast, reply], ok: true }));
+    }
+    const top = { text: 'hit on top', ts: '400.000100', type: 'message', user: 'U1' };
+    return new Response(JSON.stringify({ has_more: false, messages: [top, broadcast, parent], ok: true }));
+  });
+  type Stubbed = 'checkSettings' | 'getUserNames' | 'setNames';
+  const stubs = Client.prototype as unknown as Record<Stubbed, (...args: unknown[]) => unknown>;
+  mock.method(stubs, 'checkSettings', async () => undefined);
+  mock.method(stubs, 'getUserNames', async (rows: unknown) => rows);
+  mock.method(stubs, 'setNames', async () => undefined);
+  const client = new Client('xoxb-test', 'T1', {} as never);
+  const options = { channelId: 'C1', full: true, limit: 10, text: 'hit', threads: 20 };
+  const result = await client.getChannelHistory(options as never);
+  assert.deepEqual(opened, ['100.000100']);
+  assert.deepEqual(result.messages.map((message) => message.ts), ['400.000100', '300.000100', '250.000100']);
+  mock.restoreAll();
+});

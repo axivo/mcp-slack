@@ -1728,8 +1728,8 @@ export class Client {
     const floor = cut ? Number(cut) : 0;
     const posted = new Set(rows.map((message) => message.ts));
     const found = rows.filter((message) => {
-      const reply = message.threadTs !== undefined && message.threadTs !== message.ts;
-      const inThread = reply && posted.has(message.threadTs as string);
+      const inThread =
+        message.threadTs !== undefined && message.threadTs !== message.ts && posted.has(message.threadTs);
       const afterMark = Number(message.ts) > since && Number(message.ts) >= floor;
       const matches = sender(message) && match(message.text) >= 0;
       return !inThread && afterMark && matches;
