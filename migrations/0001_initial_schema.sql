@@ -131,9 +131,9 @@ create table agent (
   end_at            timestamptz,
   left_step         leave_step,
   push_interval_ms  int check (push_interval_ms is null or push_interval_ms >= 10000),
+  created_at        timestamptz not null default now(),
   quiet_at          timestamptz,
   seen_at           timestamptz not null default now(),
-  created_at        timestamptz not null default now(),
   updated_at        timestamptz not null default now()
 );
 
@@ -376,11 +376,11 @@ create table memory (
   owner         text,
   source        bigint not null references source (id),
   proof         bigint references source (id),
-  closed_by     text,
   closed_at     timestamptz,
+  closed_by     text,
   replaces      bigint references memory (id),
-  withdrawn_by  text,
   withdrawn_at  timestamptz,
+  withdrawn_by  text,
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now(),
   check (proof is null or kind = 'ask'),
