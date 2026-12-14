@@ -48,8 +48,8 @@ export class Search {
    * @returns {Function} Test that gives where a text contains it, counted in the text as it is written, or -1
    */
   static getMatch(text: string): (candidate: string) => number {
-    const escaped = Search.getFolded(text).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const needle = escaped.replace(/\s+/g, '\\s+');
+    const words = Search.getFolded(text).trim().split(/\s+/);
+    const needle = words.map((word) => RegExp.escape(word)).join('\\s+');
     const pattern = new RegExp(`(?<![\\p{L}\\p{N}])${needle}(?![\\p{L}\\p{N}])`, 'u');
     return (candidate) => {
       let folded = '';

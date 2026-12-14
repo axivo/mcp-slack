@@ -1,7 +1,7 @@
 {
   "compilerOptions": {
     "allowImportingTsExtensions": true,
-    "lib": ["ES2022"],
+    "lib": ["ES2022", "ES2025.RegExp"],
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "noEmit": true,

@@ -82,3 +82,10 @@ test('a phrase matches across a line break and a run of spaces', () => {
   assert.equal(match('say hello   world now'), 4);
   assert.equal(match('say helloworld now'), -1);
 });
+
+test('signs in the text are matched as they are written, and a phrase across any spaces', () => {
+  const match = Search.getMatch('v1.5 (beta)');
+  assert.equal(match('ship v1.5   (beta) today'), 5);
+  assert.equal(match('ship v1x5 (beta) today'), -1);
+  assert.equal(Search.getMatch('a+b')('is a+b here'), 3);
+});
