@@ -56,6 +56,15 @@ supabase start
 >
 > Set `SUPABASE_WORKDIR` in `.bashrc` to use the same Supabase configuration from any directory.
 
+For [search by meaning](#search-by-meaning), add the `embed` function, then restart Supabase. Run it from a clone of this repository:
+
+```shell
+mkdir -p "$SUPABASE_WORKDIR/supabase/functions"
+cp -r supabase/functions/embed "$SUPABASE_WORKDIR/supabase/functions/"
+printf '\n[functions.embed]\nverify_jwt = false\n' >> "$SUPABASE_WORKDIR/supabase/config.toml"
+supabase stop && supabase start
+```
+
 ### Slack Setup
 
 You need Node.js 24 or later and a Slack workspace.
