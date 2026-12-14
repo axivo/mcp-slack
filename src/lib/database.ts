@@ -15,6 +15,17 @@ export type DatabaseAddress = {
 };
 
 /**
+ * What a thrown error of the database driver may carry
+ */
+export type DatabaseFailure = {
+  code?: string;
+  errors?: { port?: number }[];
+  message?: string;
+  name?: string;
+  port?: number;
+};
+
+/**
  * Says what a database error means to who called a tool
  *
  * @class Database
@@ -44,7 +55,7 @@ export class Database {
    * @returns {string | undefined} Message with what happened and what to do, `undefined` for an error that is not of the database
    */
   static getProblem(error: unknown, at: DatabaseAddress, change?: string, still?: string): string | undefined {
-    const { code, errors, message, name, port } = (error ?? {}) as { code?: string; errors?: { port?: number }[]; message?: string; name?: string; port?: number };
+    const { code, errors, message, name, port } = (error ?? {}) as DatabaseFailure;
     if (!code) {
       return undefined;
     }
@@ -54,7 +65,8 @@ export class Database {
     if (!Database.unreachable.includes(code) || (port ?? errors?.[0]?.port) !== at.port) {
       return undefined;
     }
-    const lost = Database.refused.includes(code) ? ` ${change}.` : ' The connection was cut, so read before you try again.';
-    return `The database at ${at.host}:${at.port} is not reachable (${code}), start it or check the settings file.${change ? lost : ''}${still ? ` ${still}.` : ''}`;
+    const advice = !change ? '' : Database.refused.includes(code) ? ` ${change}.` : ' The connection was cut, so read before you try again.';
+    const after = still ? ` ${still}.` : '';
+    return `The database at ${at.host}:${at.port} is not reachable (${code}), start it or check the settings file.${advice}${after}`;
   }
 }
