@@ -38,7 +38,7 @@ describe('Memory', () => {
     assert.throws(() => Memory.checkQuote('  ', 'Sure'), TypeError);
   });
 
-  test('welcomes an agent with the room, the subjects to ask about and the asks that wait', () => {
+  test('welcomes an agent with the workspace, the subjects to ask about and the asks that wait', () => {
     const viewer = 'Claude@1a2b3c4d';
     const other = { ...row, owner: 'Claude@5e6f7a8b' };
     const now = new Date('2026-12-13T12:00:00Z').getTime();

@@ -1150,7 +1150,7 @@ export class Mcp {
   }
 
   /**
-   * Gets the welcome of the room's memory, for `status`
+   * Gets the welcome of the workspace's memory, for `status`
    *
    * Memory that cannot be read gives no welcome, `status` answers all the same.
    *
