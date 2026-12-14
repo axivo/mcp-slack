@@ -3492,7 +3492,7 @@ export class Client {
   }
 
   /**
-   * Reads what the room has saved, for the welcome of `status`
+   * Reads what the workspace has saved, for the welcome of `status`
    *
    * Standing memories only, neither withdrawn nor replaced, as
    * `getMemoryCheck` counts them. The subjects are the three that hold most
@@ -3712,7 +3712,7 @@ export class Client {
    * The other memories saved from the post of each memory of the chain,
    * any kind, since a reason tells the decision it explains and the other way
    * round, the closed asks on the subjects of one memory from other posts, and
-   * how many standing memories of the room are quoted or done, of how many.
+   * how many standing memories of the workspace are quoted or done, of how many.
    * Standing is neither withdrawn nor replaced, as `getMemoryCheck` counts.
    *
    * @param {number[]} chain - Ids of the memories of the chain
@@ -3802,7 +3802,7 @@ export class Client {
    * A memory is alike when it holds two thirds or more of the words of the
    * statement that the english stop words leave in, and two at least, read
    * through `memory_words` as `recall` reads. A replaced memory counts, with
-   * what replaced it, so a sibling learns the room moved away from it. A
+   * what replaced it, so an agent learns the workspace moved away from it. A
    * withdrawn one does not.
    *
    * @param {string} statement - Words of the new memory
@@ -3853,7 +3853,7 @@ export class Client {
       return [];
     }
     const rows = await this.getPool()<{ fresh: string; memories: string; name: string }[]>`
-      select f.fresh, n.name, (select count(*) from memory_node mn join memory m on m.id = mn.memory where mn.node = n.id and m.withdrawn_at is null) as memories
+      select f.fresh, n.name, (select count(*) from memory_node mn join memory m on m.id = mn.memory where mn.node = n.id and m.withdrawn_at is null and not exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)) as memories
       from unnest(${fresh}::text[]) as f(fresh)
       cross join lateral (
         select n.id, n.name from node n
@@ -3891,7 +3891,7 @@ export class Client {
         where n.team_id = ${this.teamId}
         group by n.id, n.name
       )
-      select c.name, (select count(*) from memory_node mn join memory m on m.id = mn.memory where mn.node = c.id and m.withdrawn_at is null) as memories
+      select c.name, (select count(*) from memory_node mn join memory m on m.id = mn.memory where mn.node = c.id and m.withdrawn_at is null and not exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)) as memories
       from close c
       where c.holds or c.alike >= 0.3
       order by c.holds desc, c.alike desc, 2 desc, c.name
@@ -3905,7 +3905,7 @@ export class Client {
    *
    * The subject is found as `recall` finds it, by name or by key. Earlier
    * are its memories that a standing one replaced, which `recall` leaves
-   * out. Neighbors are the other subjects that share standing memories with
+   * out. Related are the other subjects that share standing memories with
    * it, the most shared first.
    *
    * @param {string} about - Subject asked for
