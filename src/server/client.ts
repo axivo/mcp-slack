@@ -3974,7 +3974,9 @@ export class Client {
    *
    * A memory not yet turned into numbers by the model of the function is
    * done first, so nothing has to be filled ahead and a change of model
-   * heals itself.
+   * heals itself. With no function the answer is `undefined` in a workspace
+   * that never had one, and an error in one that did, so a miss is never
+   * mistaken for a search by meaning.
    *
    * @param {string} text - What is asked
    * @returns {Promise<number[] | undefined>} Ids, the closest first, `undefined` with no embedding function
@@ -3982,10 +3984,15 @@ export class Client {
    */
   async getNearestMemories(text: string): Promise<number[] | undefined> {
     const asked = await this.getEmbeddings([text]);
+    const sql = this.getPool();
     if (!asked) {
+      const [table] = await sql<{ found: boolean }[]>`select to_regclass('embedding') is not null as found`;
+      const used = table.found && (await sql`select 1 from embedding e join memory m on m.id = e.memory where m.team_id = ${this.teamId} limit 1`).length > 0;
+      if (used) {
+        throw new Error('The embedding function did not answer');
+      }
       return undefined;
     }
-    const sql = this.getPool();
     const missing = await sql<{ body: string; id: string }[]>`
       select m.id, m.body from memory m
       where m.team_id = ${this.teamId} and m.withdrawn_at is null
