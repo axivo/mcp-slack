@@ -29,6 +29,7 @@ export type MemoryRow = {
   author: string;
   commit?: string;
   createdAt: Date;
+  found?: 'meaning' | 'words';
   id: number;
   kind: MemoryKind;
   link?: string;
@@ -51,6 +52,7 @@ export type MemoryItem = {
   about: string[];
   by?: string;
   days: number;
+  found?: 'meaning' | 'words';
   id: number;
   kind: MemoryKind;
   owner?: string;
@@ -288,6 +290,23 @@ export class Memory {
   }
 
   /**
+   * Gives the address of the embedding function that goes with a database
+   *
+   * A Supabase project names it in the host of its database, or in the user
+   * of its pooler. Any other host is taken for a local stack, whose
+   * functions answer on port 54321.
+   *
+   * @static
+   * @param {string} host - Database host
+   * @param {string} user - Database user
+   * @returns {string} Address of the `embed` function
+   */
+  static getFunctionAddress(host: string, user: string): string {
+    const project = /^db\.([a-z0-9]+)\.supabase\.co$/.exec(host)?.[1] ?? (host.endsWith('.pooler.supabase.com') ? user.split('.')[1] : undefined);
+    return project ? `https://${project}.supabase.co/functions/v1/embed` : `http://${host}:54321/functions/v1/embed`;
+  }
+
+  /**
    * Shapes a row into what `recall` returns
    *
    * The `owner` of an ask that has left is not shown, so the ask reads as one
@@ -303,6 +322,7 @@ export class Memory {
       about: row.about,
       ...(row.quote ? { by: row.author } : {}),
       days: Math.max(0, Math.floor((now - row.createdAt.getTime()) / 86400000)),
+      ...(row.found ? { found: row.found } : {}),
       id: row.id,
       kind: row.kind,
       ...(row.owner && !row.ownerLeft ? { owner: row.owner } : {}),
@@ -314,6 +334,30 @@ export class Memory {
       state: row.state,
       summary: row.summary
     };
+  }
+
+  /**
+   * Merges what words found with what meaning found, three at most
+   *
+   * Two by meaning, then the best by words that is not among them, and the
+   * rest by meaning. Each says how it was found, `words` whenever it shares
+   * them, since that is the surer of the two.
+   *
+   * @static
+   * @param {MemoryRow[]} meaning - Memories closest in meaning, the closest first
+   * @param {MemoryRow[]} words - Memories sharing words, the best first
+   * @returns {MemoryRow[]} The merged ones, each with `found`
+   */
+  static getMerged(meaning: MemoryRow[], words: MemoryRow[]): MemoryRow[] {
+    const picked = meaning.slice(0, 2);
+    const fresh = (row: MemoryRow): boolean => !picked.some((other) => other.id === row.id);
+    const word = words.find(fresh);
+    if (word) {
+      picked.push(word);
+    }
+    picked.push(...meaning.filter(fresh).slice(0, 3 - picked.length));
+    picked.push(...words.filter(fresh).slice(0, 3 - picked.length));
+    return picked.map((row) => ({ ...row, found: words.some((other) => other.id === row.id) ? 'words' : 'meaning' }));
   }
 
   /**

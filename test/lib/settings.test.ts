@@ -47,8 +47,8 @@ test('a database value that is not a token is refused and never printed', () => 
   assert.equal(Settings.resolve('SLACK_BOT_TOKEN', undefined, { value: 'junk' }, 'xoxb-kept').value, 'xoxb-kept');
 });
 
-test('only the two tokens are secrets, and the list holds the shared names', () => {
-  assert.deepEqual(Settings.getNames().filter((name) => Settings.isSecret(name)), ['SLACK_APP_TOKEN', 'SLACK_BOT_TOKEN']);
+test('the tokens and the embedding key are secrets, and the list holds the shared names', () => {
+  assert.deepEqual(Settings.getNames().filter((name) => Settings.isSecret(name)), ['SLACK_APP_TOKEN', 'SLACK_BOT_TOKEN', 'SLACK_EMBED_KEY']);
   assert.equal(Settings.getNames().includes('SLACK_PUSH_NOTIFICATIONS'), true);
   assert.equal(Settings.getNames().includes('SLACK_CONFIG_PATH'), false);
   assert.equal(Settings.getNames().includes('SLACK_FILES_DIR'), false);

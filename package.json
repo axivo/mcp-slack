@@ -16,7 +16,8 @@
     "dist/**/*",
     "LICENSE",
     "migrations/**/*",
-    "README.md"
+    "README.md",
+    "supabase/**/*"
   ],
   "bin": {
     "mcp-slack": "dist/index.js"

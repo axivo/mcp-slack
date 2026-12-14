@@ -1346,13 +1346,14 @@ export class McpTool {
       outputSchema: z.object({
         backing: z.string().optional().describe('Present with `id`: its own state, the memories of its post, closed asks nearby that are not proof, and how many memories of the workspace are quoted or done'),
         changed: z.string().optional().describe('Present once when tools you knew take other inputs now'),
-        checked: z.string().optional().describe('Present on an empty or a weak answer, says what was compared and which words were missed'),
+        checked: z.string().optional().describe('Present on an empty or weak answer, or a search by meaning, says what was compared and how to read it'),
         cut: z.string().optional().describe('Present when not every memory fits, says how to get fewer'),
         earlier: z.string().optional().describe('Present with `about` alone when replaced memories of the subject are left out, says how to see them'),
         memories: z.array(z.object({
           about: z.array(z.string()).describe('Subjects it is about'),
           by: z.string().optional().describe('Who said the `quote`, absent without one'),
           days: z.number().describe('Days since it was saved'),
+          found: z.enum(['meaning', 'words']).optional().describe('How it was found, present when the workspace searches by meaning'),
           id: z.number().describe('Id of the memory'),
           kind: z.enum(['ask', 'dead_end', 'decision', 'reason']).describe('Kind of memory'),
           owner: z.string().optional().describe('Who has the ask, absent when nobody does'),
@@ -1394,7 +1395,8 @@ export class McpTool {
           'Load `memory` before first use',
           'Open the `source` when exact words matter',
           'Pass `id` to see how a memory got here and what backs it',
-          'Pass `text` to ask with a few words, a miss shows the subjects in use'
+          'Pass `text` to ask with a few words, a miss shows the subjects in use',
+          'Read a memory before trusting it, one close in meaning may answer another question'
         ].sort()
       }
     };

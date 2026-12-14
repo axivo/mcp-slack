@@ -21,6 +21,8 @@ export class Settings {
     'SLACK_APP_TOKEN',
     'SLACK_BOT_TOKEN',
     'SLACK_CHANNEL_IDS',
+    'SLACK_EMBED_KEY',
+    'SLACK_EMBED_URL',
     'SLACK_NOTIFY_FROM',
     'SLACK_POOL_STATEMENT_TIMEOUT',
     'SLACK_POST_NUDGE',
@@ -28,7 +30,7 @@ export class Settings {
     'SLACK_PUSH_NOTIFICATIONS_INTERVAL',
     'SLACK_TEAM_ID'
   ];
-  private static readonly prefixes: Record<string, string> = { SLACK_APP_TOKEN: 'xapp-', SLACK_BOT_TOKEN: 'xoxb-' };
+  private static readonly prefixes: Record<string, string> = { SLACK_APP_TOKEN: 'xapp-', SLACK_BOT_TOKEN: 'xoxb-', SLACK_EMBED_KEY: '' };
   private static readonly refusals = ['account_inactive', 'invalid_auth', 'not_authed', 'token_expired', 'token_revoked'];
 
   /**
@@ -109,6 +111,9 @@ export class Settings {
    * @returns {string | undefined} What it has to be, `undefined` when it is fine
    */
   static getInvalid(name: string, value: string): string | undefined {
+    if (name === 'SLACK_EMBED_URL' && !/^https?:\/\/\S+$/.test(value)) {
+      return 'it has to be an `http` or `https` address';
+    }
     if (name === 'SLACK_POST_NUDGE' && !/^[1-9]\d*$/.test(value)) {
       return 'it has to be a number of characters above 0';
     }

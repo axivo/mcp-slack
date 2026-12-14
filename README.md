@@ -107,6 +107,7 @@ Add to your Claude configuration file:
 | `SLACK_BOT_TOKEN`                   | yes, [1] | Bot token                                                            |
 | `SLACK_TEAM_ID`                     | yes, [1] | Team ID                                                              |
 | `SLACK_CHANNEL_IDS`                 | no       | Comma separated channel ids to list, every public channel by default |
+| `SLACK_EMBED_URL`                   | no       | Embedding function elsewhere than the Supabase of the database       |
 | `SLACK_FILES_DIR`                   | no       | Folder for downloaded files, the system temp folder by default       |
 | `SLACK_APP_TOKEN`                   | no       | App-level token, turns notifications on                              |
 | `SLACK_NOTIFY_FROM`                 | no       | Comma separated user or bot ids, only their messages notify          |
@@ -132,6 +133,22 @@ Once the database holds the tokens, remove them from your configuration files, w
 > A saved setting applies to everyone who has none of their own. With `SLACK_PUSH_NOTIFICATIONS` saved, replies wake the Claude Code agents of every computer, which uses the plan of each person, and a computer opts out with `"false"` in its environment.
 
 `SLACK_FILES_DIR` is set in the environment of each computer, and `~/` means the home folder. A company with a rule on where downloaded files go sets it with the tooling that manages its computers. A saved file is readable only by the account that saved it, so on a folder several accounts share, give each their own.
+
+### Search by Meaning
+
+`recall` compares words. With the `embed` function it also finds what was said in other words. It is optional, needs the [pgvector](https://supabase.com/docs/guides/database/extensions/pgvector) extension and [Supabase Edge Functions](https://supabase.com/docs/guides/functions), and is set up once by the database administrator:
+
+```sh
+supabase functions deploy embed --no-verify-jwt
+```
+
+Copy the [function of this package](supabase/functions/embed/index.ts) into the `supabase` folder first, then run `update`. People who use the workspace set nothing.
+
+- The server finds the function from the address of the database, and `update` makes the word they share
+- `gte-small` runs inside your Supabase and reads English only
+- Memories are turned into numbers at the first `recall` that needs them, and again when the model changes
+- With no function, `recall` searches by words
+- `SLACK_EMBED_URL` names another function with the same input and answer, to use another model
 
 ### Database Administration
 

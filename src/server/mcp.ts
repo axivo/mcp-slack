@@ -1849,9 +1849,23 @@ export class Mcp {
     }
     const filter = { about: args.about, by: args.by, kind: args.kind, state: args.state, text: args.text, viewer };
     const rows = await this.client.getMemories({ ...filter, rank: args.text, text: (args.text && Memory.getAnyWord(args.text)) ?? args.text });
-    const best = args.text ? rows.slice(0, Mcp.recallBest) : rows;
+    let meaning: typeof rows = [];
+    let fallback = '';
+    if (args.text && args.state !== 'withdrawn') {
+      try {
+        const ids = await this.client.getNearestMemories(args.text);
+        if (ids?.length) {
+          const found = await this.client.getMemories({ about: args.about, by: args.by, ids, kind: args.kind, state: args.state, viewer });
+          meaning = found.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+        }
+      } catch (error) {
+        console.error('Search by meaning failed:', error instanceof Error ? error.message : error);
+        fallback = `Search by meaning failed, words only: ${Database.getProblem(error, this.client.getAddress()) ?? (error instanceof Error ? error.message : String(error))}`;
+      }
+    }
+    const best = meaning.length ? Memory.getMerged(meaning, rows) : args.text ? rows.slice(0, Mcp.recallBest) : rows;
     const filtered = Boolean(args.about || args.by || args.kind || args.state || args.text);
-    const check = filtered && args.state !== 'withdrawn' && (best.length === 0 || args.text) ? await this.client.getMemoryCheck(args.text, best.map((row) => row.id)) : undefined;
+    const check = !meaning.length && filtered && args.state !== 'withdrawn' && (best.length === 0 || args.text) ? await this.client.getMemoryCheck(args.text, best.map((row) => row.id)) : undefined;
     const whole = !args.text || best.length === 0 || (check?.held.get(best[0].id)?.length ?? 0) === check?.words.length;
     const strong = args.text && check ? best.filter((row) => !Memory.isWeak([row.id], check)) : best;
     const items = (strong.length ? strong : best.slice(0, 1)).map((row) => Memory.getItem(row, Date.now()));
@@ -1859,15 +1873,16 @@ export class Mcp {
     const more = rows.length - memories.length;
     const missed = args.about ?? args.text;
     const near = memories.length === 0 && missed ? await this.client.getNearNodes(missed) : [];
-    const weak = memories.length === 0 || Boolean(args.text) && strong.length === 0;
+    const weak = !meaning.length && (memories.length === 0 || Boolean(args.text) && strong.length === 0);
     const subjects = weak && missed ? await this.client.getSubjects(Mcp.recallSubjects) : [];
-    const checked = check && args.state !== 'withdrawn' ? Memory.getChecked(memories.map((memory) => memory.id), check, args) : undefined;
+    const compared = meaning.length && !rows.length ? 'No memory shares your words, these are only close in meaning, not proof' : meaning.length ? '`found` says how each was found, close in meaning is not proof' : undefined;
+    const checked = [fallback, compared ?? (check && args.state !== 'withdrawn' ? Memory.getChecked(memories.map((memory) => memory.id), check, args) : undefined)].filter(Boolean).join('. ') || undefined;
     const proposed = Memory.getProposed(memories);
     const page = args.about && !args.by && !args.kind && !args.state && !args.text && memories.length ? await this.client.getNodePage(args.about) : undefined;
     return this.structured({
       ...(await this.getChanged(args.uuid)),
       ...(checked ? { checked } : {}),
-      ...(memories.length && more > 0 ? { cut: args.text ? `Showing the best ${memories.length} of ${rows.length}, pass \`about\` or \`kind\` to narrow` : `Showing ${memories.length} of ${items.length}, pass \`about\`, \`kind\` or \`text\` to get fewer` } : {}),
+      ...(memories.length && more > 0 && !meaning.length ? { cut: args.text ? `Showing the best ${memories.length} of ${rows.length}, pass \`about\` or \`kind\` to narrow` : `Showing ${memories.length} of ${items.length}, pass \`about\`, \`kind\` or \`text\` to get fewer` } : {}),
       ...(page?.earlier ? { earlier: `${page.earlier} earlier ${page.earlier === 1 ? 'memory' : 'memories'} on this subject ${page.earlier === 1 ? 'was' : 'were'} replaced, pass the \`id\` of a memory to see how it got here` } : {}),
       memories,
       ...(near.length ? { near } : {}),

@@ -144,6 +144,7 @@ type MemoryFilter = {
   about?: string;
   by?: string;
   chain?: number;
+  ids?: number[];
   kind?: MemoryKind;
   state?: MemoryState;
   rank?: string;
@@ -802,6 +803,8 @@ export class Client {
   private channelIds: string[];
   private config: Config;
   private customize: Promise<boolean> | undefined;
+  private embedKey: string = '';
+  private embedUrl: string = '';
   private environment: Record<string, string> = {};
   private filesDir: string;
   private headers: Record<string, string>;
@@ -820,6 +823,8 @@ export class Client {
   private static readonly botName = 'the bot';
   private static readonly catchUpSeconds = 300;
   private static readonly connectTimeoutSeconds = 5;
+  private static readonly embedBatch = 4;
+  private static readonly embedNearest = 20;
   private static readonly eventChannel = 'slack_event';
   private static readonly fileHost = 'files.slack.com';
   private static readonly fileTimeoutMs = 60000;
@@ -1430,6 +1435,41 @@ export class Client {
       }
     })();
     return this.customize;
+  }
+
+  /**
+   * Turns texts into numbers with the embedding function of the workspace
+   *
+   * @private
+   * @param {string[]} input - Texts
+   * @returns {Promise<{ embeddings: number[][]; model: string } | undefined>} One list of numbers for each text, and the model that made them, `undefined` when no function was set and none answers at the address of the database
+   * @throws {Error} When the function does not answer, refuses, or gives something else
+   */
+  private async getEmbeddings(input: string[]): Promise<{ embeddings: number[][]; model: string } | undefined> {
+    const database = this.config.getDatabase();
+    const response = await fetch(this.embedUrl || Memory.getFunctionAddress(database.host, database.user), {
+      body: JSON.stringify({ input, schema: database.schema }),
+      headers: { 'Content-Type': 'application/json', ...(this.embedKey ? { Authorization: `Bearer ${this.embedKey}` } : {}) },
+      method: 'POST',
+      signal: AbortSignal.timeout(Client.requestTimeoutMs)
+    }).catch((error: unknown) => {
+      if (this.embedUrl) {
+        throw error;
+      }
+      console.error('No embedding function, `recall` searches by words:', error instanceof Error ? error.message : error);
+    });
+    if (!response || (!this.embedUrl && (response.status === 404 || response.status === 503))) {
+      return undefined;
+    }
+    if (!response.ok) {
+      throw new Error(`The embedding function answered ${response.status}`);
+    }
+    const data = (await response.json()) as { embeddings?: unknown; model?: unknown };
+    const lists = data.embeddings;
+    if (typeof data.model !== 'string' || !Array.isArray(lists) || lists.length !== input.length || !lists.every((list) => Array.isArray(list) && list.length > 0 && list.every((value) => Number.isFinite(value)))) {
+      throw new Error('The embedding function did not answer with a `model` and one list of numbers for each text');
+    }
+    return { embeddings: lists as number[][], model: data.model };
   }
 
   /**
@@ -3391,13 +3431,13 @@ export class Client {
    * standing one replaced it. An
    * owner agent not seen for `memoryOwnerDays` has left.
    *
-   * @param {MemoryFilter} filter - Subject, kind, state or words, the words to rank by, and the reader prefix of who asks
+   * @param {MemoryFilter} filter - Subject, kind, state, ids or words, the words to rank by, and the reader prefix of who asks
    * @returns {Promise<MemoryRow[]>} Memories, `memoryRows` at most
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getMemories(filter: MemoryFilter): Promise<MemoryRow[]> {
     const sql = this.getPool();
-    const bare = !filter.about && !filter.by && !filter.chain && !filter.kind && !filter.state && !filter.text;
+    const bare = !filter.about && !filter.by && !filter.chain && !filter.ids && !filter.kind && !filter.state && !filter.text;
     const rows = await sql<{ about: string[]; author: string; commit_hash: string | null; created_at: Date; id: string; kind: MemoryKind; link: string | null; owner: string | null; owner_left: boolean; peer: MemoryPeer; quote: string | null; replaced_by: string | null; replaces: string | null; repo: string | null; saved_by: string; state: MemoryState; body: string }[]>`
       with recursive later (root, id) as (
         select replaces, id from memory where team_id = ${this.teamId} and replaces is not null
@@ -3453,6 +3493,7 @@ export class Client {
         )
         and (not ${bare} or (s.state <> 'withdrawn' and ((s.kind = 'ask' and s.state <> 'done') or s.state = 'quoted' or s.kind = 'dead_end')))
         and (${filter.about ?? null}::text is null or exists (select 1 from memory_node mn join node n on n.id = mn.node where mn.memory = s.id and (lower(n.name) = lower(${filter.about ?? null}) or (n.key <> '' and n.key = node_key(${filter.about ?? null})))))
+        and (${filter.ids ?? null}::bigint[] is null or s.id = any(${filter.ids ?? null}::bigint[]))
         and (${filter.by ?? null}::text is null or s.author = ${filter.by ?? null})
         and (${filter.kind ?? null}::text is null or s.kind::text = ${filter.kind ?? null})
         and (${filter.state ?? null}::text is null or s.state = ${filter.state ?? null})
@@ -3926,6 +3967,43 @@ export class Client {
       limit 5
     `;
     return { earlier: Number(count.earlier), related: related.map((row) => ({ memories: Number(row.memories), name: row.name })) };
+  }
+
+  /**
+   * Finds the memories closest in meaning to a text
+   *
+   * A memory not yet turned into numbers by the model of the function is
+   * done first, so nothing has to be filled ahead and a change of model
+   * heals itself.
+   *
+   * @param {string} text - What is asked
+   * @returns {Promise<number[] | undefined>} Ids, the closest first, `undefined` with no embedding function
+   * @throws {Error} When the function or the database cannot be reached, or the database has no pgvector
+   */
+  async getNearestMemories(text: string): Promise<number[] | undefined> {
+    const asked = await this.getEmbeddings([text]);
+    if (!asked) {
+      return undefined;
+    }
+    const sql = this.getPool();
+    const missing = await sql<{ body: string; id: string }[]>`
+      select m.id, m.body from memory m
+      where m.team_id = ${this.teamId} and m.withdrawn_at is null
+        and not exists (select 1 from embedding e where e.memory = m.id and e.model = ${asked.model})
+      order by m.id
+    `;
+    for (let at = 0; at < missing.length; at += Client.embedBatch) {
+      const rows = missing.slice(at, at + Client.embedBatch);
+      const made = await this.getEmbeddings(rows.map((row) => row.body));
+      if (!made) {
+        throw new Error('The embedding function stopped answering while memories were turned into numbers');
+      }
+      for (const [index, row] of rows.entries()) {
+        await sql`select set_embedding(${row.id}, ${made.model}, ${JSON.stringify(made.embeddings[index])})`;
+      }
+    }
+    const found = await sql<{ id: string }[]>`select memory_nearest as id from memory_nearest(${this.teamId}, ${asked.model}, ${JSON.stringify(asked.embeddings[0])}, ${Client.embedNearest})`;
+    return found.map((row) => Number(row.id));
   }
 
   /**
@@ -4606,6 +4684,8 @@ export class Client {
     this.unheard ??= !this.appToken && rows.SLACK_APP_TOKEN.warning ? 'Notifications are off: SLACK_APP_TOKEN could not be read at the start of the server, so `watch`, `whisper`, the calendar and `get_notifications` are absent. Restart once the database answers.' : '';
     this.botToken = rows.SLACK_BOT_TOKEN.value ?? '';
     this.channelIds = (rows.SLACK_CHANNEL_IDS.value ?? '').split(',').map((id) => id.trim()).filter((id) => id.length > 0);
+    this.embedKey = rows.SLACK_EMBED_KEY.value ?? '';
+    this.embedUrl = rows.SLACK_EMBED_URL.value ?? '';
     this.headers = { ...this.headers, Authorization: `Bearer ${this.botToken}` };
     this.teamId = rows.SLACK_TEAM_ID.value ?? '';
     this.unset = Settings.getUnset(rows);

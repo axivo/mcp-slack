@@ -8,7 +8,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { Memory } from '../../dist/lib/memory.js';
+import { Memory, type MemoryRow } from '../../dist/lib/memory.js';
 
 const row = {
   about: ['signature line'],
@@ -137,4 +137,17 @@ describe('Memory', () => {
     assert.equal(Memory.getProposed([item(1, 'quoted'), item(130, 'proposed')]), '#130 is proposed: nobody has agreed yet, pass an `id` to see what backs it');
     assert.equal(Memory.getProposed([item(130, 'proposed'), item(131, 'proposed'), item(2, 'done'), item(132, 'proposed')]), '#130, #131 and #132 are proposed: nobody has agreed yet, pass an `id` to see what backs it');
   });
+});
+
+test('two by meaning, the best by words that is not among them, each saying how it was found', () => {
+  const at = (id: number) => ({ id }) as MemoryRow;
+  const merged = Memory.getMerged([at(1), at(2), at(3)], [at(2), at(4)]);
+  assert.deepEqual(merged.map((row) => [row.id, row.found]), [[1, 'meaning'], [2, 'words'], [4, 'words']]);
+  assert.deepEqual(Memory.getMerged([at(1), at(2), at(3)], []).map((row) => row.id), [1, 2, 3]);
+});
+
+test('the embedding function is found from the database', () => {
+  assert.equal(Memory.getFunctionAddress('db.abc123.supabase.co', 'postgres'), 'https://abc123.supabase.co/functions/v1/embed');
+  assert.equal(Memory.getFunctionAddress('aws-0-us-east-1.pooler.supabase.com', 'postgres.abc123'), 'https://abc123.supabase.co/functions/v1/embed');
+  assert.equal(Memory.getFunctionAddress('127.0.0.1', 'postgres'), 'http://127.0.0.1:54321/functions/v1/embed');
 });
