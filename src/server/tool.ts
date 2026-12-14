@@ -1176,8 +1176,8 @@ export class McpTool {
     return {
       title: 'Load',
       description: 'Load a procedure, the emojis of the workspace, or the template of a post, read-only',
-      inputSchema: z.object({
-        parent: z.string().regex(/^[a-z][a-z_]{0,39}$/).optional().describe('Name of one procedure or template, e.g. `handoff` or `thread`, every one without it'),
+      inputSchema: z.strictObject({
+        name: z.string().regex(/^[a-z][a-z_]{0,39}$/).optional().describe('Name of one procedure or template, e.g. `handoff` or `thread`, every one without it'),
         type: z.enum(['instruction', 'reaction', 'template']).default('instruction').describe('Kind of data to load, `reaction` for the emojis, `template` for the shape of a post'),
         ...this.getUuid()
       }),
@@ -1213,7 +1213,7 @@ export class McpTool {
         usage: [
           'Load `attachment` before you open a file',
           'Load `handoff` after a compaction',
-          'Pass `parent` for one procedure, every one is long',
+          'Pass `name` for one procedure, every one is long',
           'Pass `reaction` as `type` for the emojis and their meanings',
           'Pass `template` as `type` with `thread` or `state` as `parent`',
           'Read the preamble, then walk the steps in order',

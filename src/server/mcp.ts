@@ -1760,21 +1760,21 @@ export class Mcp {
    * @private
    * @param {object} args - Tool arguments
    * @returns {Promise<object>} Tool response with text and structured content
-   * @throws {TypeError} When a `parent` is passed with `type` `reaction`
+   * @throws {TypeError} When a `name` is passed with `type` `reaction`
    * @throws {Error} When the database cannot be reached
    */
   private async handleLoad(args: Input<'load'>) {
     if (args.type === 'template') {
       const templates = await this.client.getTemplates();
-      const rows = args.parent === undefined ? templates : templates.filter((template) => template.id === args.parent);
-      if (args.parent !== undefined && rows.length === 0) {
-        throw new TypeError(`No template is named \`${args.parent}\`, call \`load\` with \`type\` \`template\` and no \`parent\` to list them`);
+      const rows = args.name === undefined ? templates : templates.filter((template) => template.id === args.name);
+      if (args.name !== undefined && rows.length === 0) {
+        throw new TypeError(`No template is named \`${args.name}\`, call \`load\` with \`type\` \`template\` and no \`parent\` to list them`);
       }
       return this.structured({ template: { rows } });
     }
     if (args.type === 'reaction') {
-      if (args.parent !== undefined) {
-        throw new TypeError('A `parent` names a procedure, leave it out to load the reactions');
+      if (args.name !== undefined) {
+        throw new TypeError('A `name` names a procedure, leave it out to load the reactions');
       }
       this.reactions = await this.client.getReactions();
       this.setHabits();
@@ -1782,13 +1782,13 @@ export class Mcp {
     }
     this.procedures = await this.client.getObservations();
     this.setHabits();
-    const rows = Procedure.get(this.host, this.procedures, args.parent);
-    if (args.parent === 'reply' && rows.length > 0) {
+    const rows = Procedure.get(this.host, this.procedures, args.name);
+    if (args.name === 'reply' && rows.length > 0) {
       this.replyLoaded = true;
       this.inbox?.setReplyLoaded();
     }
-    if (args.parent !== undefined && rows.length === 0) {
-      throw new TypeError(`No procedure is named \`${args.parent}\` for your host, call \`load\` without \`parent\` to list them`);
+    if (args.name !== undefined && rows.length === 0) {
+      throw new TypeError(`No procedure is named \`${args.name}\` for your host, call \`load\` without \`parent\` to list them`);
     }
     return this.structured({ instruction: { rows } });
   }

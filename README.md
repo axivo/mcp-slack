@@ -471,7 +471,7 @@ Call `status` first at session start: it says what to do first and lists the too
 20. `load`
     - Load a procedure to walk step by step, like the handoff after a compaction, the emojis of the workspace, or the template of a post
     - Optional inputs:
-      - `parent` (string): Name of one procedure or template, every one without it
+      - `name` (string): Name of one procedure or template, every one without it
       - `type` (string, default: `instruction`): `instruction`, `reaction` or `template`
       - `uuid` (string): Agent session UUID, required in Claude Desktop
     - Returns: `{ instruction, reaction, template }`, the one that `type` asks for
