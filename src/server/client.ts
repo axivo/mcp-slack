@@ -2687,7 +2687,9 @@ export class Client {
     const target = await realpath(path).catch(() => undefined);
     const info = target ? await stat(target) : undefined;
     if (!target || !info?.isFile()) {
-      const relative = isAbsolute(path) ? '' : `, a path that does not start at the root is read from the folder the server started in, '${process.cwd()}', so pass the full path`;
+      const relative = isAbsolute(path)
+        ? ''
+        : `, a path that does not start at the root is read from the folder the server started in, '${process.cwd()}', so pass the full path`;
       throw new TypeError(`No file at '${path}' on the machine where the server runs${relative}, or send it from your own shell with \`get_upload_url\``);
     }
     const routes = [resolve(path), target];
@@ -2854,8 +2856,14 @@ export class Client {
    */
   private async isFollowed(short: string, channelId: string, threadTs: string): Promise<boolean> {
     const rows = await this.getPool()<{ found: number }[]>`
-      select 1 as found from follow f join agent a on a.id = f.agent_id
-      where a.short = ${short} and a.type = 'agent' and f.channel_id = ${channelId} and f.thread_ts = ${threadTs} and f.kind = 'followed'
+      select 1 as found
+      from follow f
+      join agent a on a.id = f.agent_id
+      where a.short = ${short}
+        and a.type = 'agent'
+        and f.channel_id = ${channelId}
+        and f.thread_ts = ${threadTs}
+        and f.kind = 'followed'
       limit 1
     `;
     return rows.length > 0;
@@ -3180,12 +3188,31 @@ export class Client {
   private async setSource(tx: TransactionSql, source: MemorySource): Promise<string> {
     await tx`
       insert into source (team_id, channel_id, ts, link, repo, commit_hash)
-      values (${this.teamId}, ${source.channelId ?? null}, ${source.ts ?? null}, ${source.link ?? null}, ${source.repo ?? null}, ${source.commit ?? null})
+      values (
+        ${this.teamId},
+        ${source.channelId ?? null},
+        ${source.ts ?? null},
+        ${source.link ?? null},
+        ${source.repo ?? null},
+        ${source.commit ?? null}
+      )
       on conflict do nothing
     `;
     const rows = source.commit
-      ? await tx<{ id: string }[]>`select id from source where team_id = ${this.teamId} and repo = ${source.repo ?? null} and commit_hash = ${source.commit}`
-      : await tx<{ id: string }[]>`select id from source where team_id = ${this.teamId} and channel_id = ${source.channelId ?? null} and ts = ${source.ts ?? null}`;
+      ? await tx<{ id: string }[]>`
+        select id
+        from source
+        where team_id = ${this.teamId}
+          and repo = ${source.repo ?? null}
+          and commit_hash = ${source.commit}
+      `
+      : await tx<{ id: string }[]>`
+        select id
+        from source
+        where team_id = ${this.teamId}
+          and channel_id = ${source.channelId ?? null}
+          and ts = ${source.ts ?? null}
+      `;
     return rows[0].id;
   }
 
@@ -3251,7 +3278,13 @@ export class Client {
       with claimed as (
         update chime set delivered_at = now()
         where id in (
-          select id from chime where agent = ${id} and delivered_at is null order by due_at limit ${limit} for update skip locked
+          select id
+          from chime
+          where agent = ${id}
+            and delivered_at is null
+          order by due_at
+          limit ${limit}
+          for update skip locked
         )
         returning id, note, rings, due_at, round(extract(epoch from (now() - due_at)) * 1000)::int as late_ms
       )
@@ -3279,11 +3312,21 @@ export class Client {
       with claimed as (
         update whisper set delivered_at = now()
         where id in (
-          select id from whisper where to_agent = ${id} and delivered_at is null order by created_at limit ${limit} for update skip locked
+          select id
+          from whisper
+          where to_agent = ${id}
+            and delivered_at is null
+          order by created_at
+          limit ${limit}
+          for update skip locked
         )
         returning id, from_agent, body, created_at
       )
-      select c.id, c.body, a.short as from_short, round(extract(epoch from (now() - c.created_at)) * 1000)::int as waited_ms
+      select
+        c.id,
+        c.body,
+        a.short as from_short,
+        round(extract(epoch from (now() - c.created_at)) * 1000)::int as waited_ms
       from claimed c
       join agent a on a.id = c.from_agent
       order by c.created_at
@@ -3328,7 +3371,12 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async deleteCalendar(agent: string, id: string): Promise<boolean> {
-    const removed = await this.getPool()<{ id: string }[]>`delete from calendar where id = ${id} and agent = ${agent} returning id`;
+    const removed = await this.getPool()<{ id: string }[]>`
+      delete from calendar
+      where id = ${id}
+        and agent = ${agent}
+      returning id
+    `;
     return removed.length > 0;
   }
 
@@ -3436,7 +3484,14 @@ export class Client {
    * @throws {Error} When the database cannot be reached
    */
   async getAgentId(short: string): Promise<string | undefined> {
-    const rows = await this.getPool()<{ id: string }[]>`select id from agent where short = ${short} and type = 'agent' order by seen_at desc limit 1`;
+    const rows = await this.getPool()<{ id: string }[]>`
+      select id
+      from agent
+      where short = ${short}
+        and type = 'agent'
+      order by seen_at desc
+      limit 1
+    `;
     return rows[0]?.id;
   }
 
@@ -3461,8 +3516,19 @@ export class Client {
         a.quiet_at,
         a.status,
         a.whisper,
-        coalesce((select jsonb_agg(jsonb_build_object('channel_id', f.channel_id, 'kind', f.kind, 'thread_ts', f.thread_ts)) from follow f where f.agent_id = a.id), '[]'::jsonb) as follows,
-        coalesce((select jsonb_object_agg(case when m.thread_ts = '' then m.channel_id else m.channel_id || ':' || m.thread_ts end, m.ts) from mark m where m.agent_id = a.id), '{}'::jsonb) as marks
+        coalesce((
+          select jsonb_agg(jsonb_build_object('channel_id', f.channel_id, 'kind', f.kind, 'thread_ts', f.thread_ts))
+          from follow f
+          where f.agent_id = a.id
+        ), '[]'::jsonb) as follows,
+        coalesce((
+          select jsonb_object_agg(
+            case when m.thread_ts = '' then m.channel_id else m.channel_id || ':' || m.thread_ts end,
+            m.ts
+          )
+          from mark m
+          where m.agent_id = a.id
+        ), '{}'::jsonb) as marks
       from agent a
       where a.id = ${id}
     `;
@@ -3491,8 +3557,9 @@ export class Client {
    *
    * One connection for the call, closed when it returns. It waits
    * `statusTimeoutSeconds` at most for the connection, so a tool call is not
-   * held by a database that is down. A row not written for `maxAgentDays` is left out of the list, and
-   * the hourly cleanup deletes one not seen for 30 days.
+   * held by a database that is down. A row not written for `maxAgentDays` is
+   * left out of the list, and the hourly cleanup deletes one not seen for 30
+   * days.
    *
    * @returns {Promise<AgentRow[]>} Rows of the `agent` table, `maxAgents` at most
    * @throws {Error} When the database cannot be reached or the schema is missing
@@ -3503,7 +3570,10 @@ export class Client {
       const rows = await sql<AgentRecord[]>`
         select product, id, seen_at, left_step, hostname, machine_id, name, owner, socket, status, end_at, version
         from agent
-        where type = 'agent' and product is not null and machine_id is not null and seen_at > now() - make_interval(days => ${Client.maxAgentDays})
+        where type = 'agent'
+          and product is not null
+          and machine_id is not null
+          and seen_at > now() - make_interval(days => ${Client.maxAgentDays})
         order by seen_at desc
         limit ${Client.maxAgents}
       `;
@@ -3553,7 +3623,12 @@ export class Client {
       found as (
         select m.id, m.kind, m.body, m.created_at,
           (select x.id from memory x where x.replaces = m.id and x.withdrawn_at is null) as replaced_by,
-          array(select w.word from w where memory_words(m.body) @@ plainto_tsquery('english', w.word) order by w.word) as shared
+          array(
+            select w.word
+            from w
+            where memory_words(m.body) @@ plainto_tsquery('english', w.word)
+            order by w.word
+          ) as shared
         from memory m
         where m.team_id = ${this.teamId} and m.withdrawn_at is null and m.id <> ${except}
           and memory_words(m.body) @@ websearch_to_tsquery('english', ${any})
