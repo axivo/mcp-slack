@@ -61,8 +61,7 @@ For [search by meaning](#search-by-meaning), add the `embed` function, then rest
 ```shell
 mkdir -p "$SUPABASE_WORKDIR/supabase/functions"
 cp -r supabase/functions/embed "$SUPABASE_WORKDIR/supabase/functions/"
-grep -q 'functions.embed' "$SUPABASE_WORKDIR/supabase/config.toml" ||
-  printf '\n[functions.embed]\nverify_jwt = false\n' >> "$SUPABASE_WORKDIR/supabase/config.toml"
+node -e 'const fs = require("fs"), p = process.env.SUPABASE_WORKDIR + "/supabase/config.jsonc", s = fs.readFileSync(p, "utf8"); if (!s.includes("\"embed\"")) fs.writeFileSync(p, s.replace(/"project_id"[^\n]*/, "$&\n  \"functions\": { \"embed\": { \"verify_jwt\": false } },"))'
 supabase stop && supabase start
 ```
 
