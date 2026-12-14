@@ -154,6 +154,26 @@ export class Message {
   }
 
   /**
+   * Splits a comma separated list into its entries
+   *
+   * Each entry is trimmed, and an empty one is left out, so `a, ,b` gives
+   * `a` and `b`.
+   *
+   * @static
+   * @param {string} [value] - The list, as written
+   * @returns {string[]} The entries in their order, none when unset
+   */
+  static getEntries(value?: string): string[] {
+    if (!value) {
+      return [];
+    }
+    return value
+      .split(',')
+      .map((entry) => entry.trim())
+      .filter((entry) => entry.length > 0);
+  }
+
+  /**
    * Builds the message a session takes at its inbox socket
    *
    * The frame is the one Claude Code writes for a message of another

@@ -225,8 +225,8 @@ export class Mcp {
     if (!/^[A-Z0-9]+$/.test(args.channel_id)) {
       throw new TypeError('Pass the id of the channel as `channel_id`, like `C048PK5TYF4`, `get_channels` lists them');
     }
-    const threads = [...new Set((args.thread_ts ?? '').split(',').map((thread) => thread.trim()).filter((thread) => thread !== ''))];
-    const marks = (args.since ?? '').split(',').map((mark) => mark.trim()).filter((mark) => mark !== '');
+    const threads = [...new Set(Message.getEntries(args.thread_ts))];
+    const marks = Message.getEntries(args.since);
     for (const [key, value] of [...marks.map((mark) => ['since', mark]), ...threads.map((thread) => ['thread_ts', thread])]) {
       if (!/^\d+\.\d+$/.test(value)) {
         throw new TypeError(`Pass a message timestamp as \`${key}\`, like \`1794950668.616269\``);

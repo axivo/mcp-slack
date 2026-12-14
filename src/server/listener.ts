@@ -140,13 +140,13 @@ export class Listener {
   constructor(options: ListenerOptions) {
     this.appToken = options.appToken;
     this.catchUpDelay = Listener.catchUpMs;
-    this.channelIds = Listener.getList(options.channelIds);
+    this.channelIds = Message.getEntries(options.channelIds);
     this.getBotId = options.getBotId;
     this.getMissedMessages = options.getMissedMessages;
     this.getName = options.getName;
     this.getNamed = options.getNamed;
     this.getUploadNames = options.getUploadNames;
-    this.notifyFrom = Listener.getList(options.notifyFrom);
+    this.notifyFrom = Message.getEntries(options.notifyFrom);
     this.relay = options.relay;
   }
 
@@ -331,18 +331,6 @@ export class Listener {
     } finally {
       this.connecting = false;
     }
-  }
-
-  /**
-   * Splits a comma separated setting
-   *
-   * @private
-   * @static
-   * @param {string} [value] - Setting
-   * @returns {string[]} Entries, none when unset
-   */
-  private static getList(value?: string): string[] {
-    return value ? value.split(',').map((entry) => entry.trim()).filter((entry) => entry.length > 0) : [];
   }
 
   /**

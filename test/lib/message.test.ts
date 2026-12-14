@@ -288,3 +288,11 @@ test('a cut never leaves half of an emoji', () => {
   assert.equal(Message.cut('\u{1F468}\u200d\u{1F469}', 4), '\u{1F468}');
   assert.equal(Message.cut('abcdef', 3), 'abc');
 });
+
+test('a comma separated list gives its trimmed entries, none when blank or unset', () => {
+  assert.deepEqual(Message.getEntries(' C1, ,C2 ,'), ['C1', 'C2']);
+  assert.deepEqual(Message.getEntries('C1'), ['C1']);
+  assert.deepEqual(Message.getEntries(' , '), []);
+  assert.deepEqual(Message.getEntries(''), []);
+  assert.deepEqual(Message.getEntries(undefined), []);
+});

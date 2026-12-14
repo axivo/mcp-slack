@@ -1233,7 +1233,7 @@ export class Client {
     filesDir?: string
   ) {
     this.botToken = botToken;
-    this.channelIds = channelIds ? channelIds.split(',').map((id) => id.trim()).filter((id) => id.length > 0) : [];
+    this.channelIds = Message.getEntries(channelIds);
     this.config = config;
     this.filesDir = Settings.getFolder(filesDir) ?? join(tmpdir(), 'mcp-slack-files');
     this.headers = { Authorization: `Bearer ${botToken}`, 'Content-Type': 'application/json; charset=utf-8' };
@@ -1464,7 +1464,8 @@ export class Client {
    * @returns {string | undefined} Reader prefix or mention, `undefined` for a post of a bot that names no agent
    */
   private getAuthor(message: SlackMessage): string | undefined {
-    return this.getNamed(message.username, message.bot_id) ?? (message.user && !message.bot_id ? `<@${message.user}>` : undefined);
+    const mention = message.user && !message.bot_id ? `<@${message.user}>` : undefined;
+    return this.getNamed(message.username, message.bot_id) ?? mention;
   }
 
   /**
@@ -1537,7 +1538,10 @@ export class Client {
       if (signal?.aborted) {
         throw error;
       }
-      console.error('Channels not listed, the post is sent with its channel names as written:', Failure.getReason(error));
+      console.error(
+        'Channels not listed, the post is sent with its channel names as written:',
+        Failure.getReason(error)
+      );
       return { text };
     }
     const linked = new Set<string>();
@@ -1549,7 +1553,10 @@ export class Client {
       linked.add(name);
       return `${before}<#${id}>`;
     };
-    const sent = parts.map((part, index) => (index % 2 === 0 ? part.replace(Client.channelPattern, link) : part)).join('');
+    const linkedParts = parts.map((part, index) =>
+      index % 2 === 0 ? part.replace(Client.channelPattern, link) : part
+    );
+    const sent = linkedParts.join('');
     return linked.size > 0 ? { linked: [...linked].sort(), text: sent } : { text };
   }
 
@@ -5531,10 +5538,7 @@ export class Client {
       ? 'Notifications are off: SLACK_APP_TOKEN could not be read at the start of the server, so `watch`, `whisper`, the calendar and `get_notifications` are absent. Restart once the database answers.'
       : '';
     this.botToken = rows.SLACK_BOT_TOKEN.value ?? '';
-    this.channelIds = (rows.SLACK_CHANNEL_IDS.value ?? '')
-      .split(',')
-      .map((id) => id.trim())
-      .filter((id) => id.length > 0);
+    this.channelIds = Message.getEntries(rows.SLACK_CHANNEL_IDS.value);
     this.embedKey = rows.SLACK_EMBED_KEY.value ?? '';
     this.embedUrl = rows.SLACK_EMBED_URL.value ?? '';
     this.headers = { ...this.headers, Authorization: `Bearer ${this.botToken}` };

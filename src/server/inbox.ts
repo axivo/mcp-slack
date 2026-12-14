@@ -135,7 +135,7 @@ export class Inbox {
    */
   constructor(store: Store, notifyFrom?: string, sessionId?: string, socketPath?: string, intervalMs = 60000) {
     this.intervalMs = intervalMs;
-    this.notifyFrom = notifyFrom ? notifyFrom.split(',').map((id) => id.trim()).filter((id) => id.length > 0) : [];
+    this.notifyFrom = Message.getEntries(notifyFrom);
     this.sessionId = sessionId;
     this.socketPath = socketPath;
     this.store = store;
