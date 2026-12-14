@@ -36,21 +36,6 @@ type AgentState = {
 };
 
 /**
- * News of one thread or channel
- */
-type Notification = {
-  addressed: boolean;
-  channel_id: string;
-  count: number;
-  forYou: number;
-  from: string[];
-  latestTs: string;
-  open?: boolean;
-  since: string;
-  thread_ts?: string;
-};
-
-/**
  * A chime held for an agent that takes no push, an event of the calendar that rang
  *
  * A read gives the `text`, the note with a line on how late it is when it
@@ -73,6 +58,21 @@ export type HeldWhisper = {
   from: string;
   text?: string;
   waited?: string;
+};
+
+/**
+ * News of one thread or channel
+ */
+type Notification = {
+  addressed: boolean;
+  channel_id: string;
+  count: number;
+  forYou: number;
+  from: string[];
+  latestTs: string;
+  open?: boolean;
+  since: string;
+  thread_ts?: string;
 };
 
 /**
