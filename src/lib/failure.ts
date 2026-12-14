@@ -1,5 +1,5 @@
 /**
- * Slack failure helpers
+ * Slack failure helpers, and the text of any thrown value
  *
  * @module lib/failure
  * @author AXIVO
@@ -89,6 +89,20 @@ export class Failure {
     const title = first.title.replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, Failure.maxTitle);
     const since = typeof first.date_created === 'string' ? time(first.date_created) : undefined;
     return ` Slack reports an incident${since ? ` since ${since}` : ''}: ${title}.`;
+  }
+
+  /**
+   * Gets the text of anything a `catch` holds
+   *
+   * A thrown value is not always an `Error`, so its `message` is read when
+   * it has one, and anything else is turned into text.
+   *
+   * @static
+   * @param {unknown} error - What was thrown
+   * @returns {string} Message of the error, or the value as text
+   */
+  static getReason(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
   }
 
   /**

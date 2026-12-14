@@ -13,6 +13,7 @@
  * @license BSD-3-Clause
  */
 
+import { Failure } from '../lib/failure.js';
 import { Message } from '../lib/message.js';
 
 /**
@@ -205,7 +206,7 @@ export class Listener {
         this.lastCatchUp = 0;
       }
       if (Date.now() - this.lastCatchUp >= this.catchUpDelay) {
-        this.catchUp().catch((error) => console.error('Listener catch-up failed:', error instanceof Error ? error.message : error));
+        this.catchUp().catch((error) => console.error('Listener catch-up failed:', Failure.getReason(error)));
       }
     } catch (error) {
       this.setRelayState(true, error);
@@ -258,13 +259,13 @@ export class Listener {
         try {
           missed = await this.getMissed(channel, threadTs, oldest);
         } catch (error) {
-          const message = error instanceof Error ? error.message : String(error);
+          const message = Failure.getReason(error);
           if ((error as { code?: string }).code === 'rate_limited') {
             throw error;
           }
           failed++;
           console.error(`Listener catch-up skipped ${key}:`, message);
-          this.relay?.scanned(channel, threadTs).catch((error) => console.error(`Listener scan place of ${key} not saved:`, error instanceof Error ? error.message : error));
+          this.relay?.scanned(channel, threadTs).catch((error) => console.error(`Listener scan place of ${key} not saved:`, Failure.getReason(error)));
           continue;
         }
         if (this.stopped || !this.owner) {
@@ -299,7 +300,7 @@ export class Listener {
           console.error(`Listener catch-up of ${key} keeps its place, a post was not written`);
         }
         const place = !kept ? undefined : more && threadTs ? newest : start;
-        this.relay?.scanned(channel, threadTs, place).catch((error) => console.error(`Listener scan place of ${key} not saved:`, error instanceof Error ? error.message : error));
+        this.relay?.scanned(channel, threadTs, place).catch((error) => console.error(`Listener scan place of ${key} not saved:`, Failure.getReason(error)));
       }
       if (targets.length > 0 && failed >= targets.length) {
         throw new Error('every thread failed');
@@ -484,7 +485,7 @@ export class Listener {
         void this.write(record);
       }
     } catch (error) {
-      console.error('Listener event skipped:', error instanceof Error ? error.message : error);
+      console.error('Listener event skipped:', Failure.getReason(error));
     }
   }
 
@@ -501,7 +502,7 @@ export class Listener {
     this.botId ??= await this.getBotId?.().catch((error) => {
       if (!this.botIdWarned) {
         this.botIdWarned = true;
-        console.error('Listener bot id not read, a mention of the bot reads as an ordinary post:', error instanceof Error ? error.message : error);
+        console.error('Listener bot id not read, a mention of the bot reads as an ordinary post:', Failure.getReason(error));
       }
       return undefined;
     });
@@ -579,7 +580,7 @@ export class Listener {
    */
   private retry(error?: unknown): void {
     if (error) {
-      console.error('Listener connection failed:', error instanceof Error ? error.message : error);
+      console.error('Listener connection failed:', Failure.getReason(error));
     }
     if (this.stopped || !this.owner) {
       return;
@@ -600,7 +601,7 @@ export class Listener {
       return;
     }
     this.relayDown = down;
-    console.error(down ? `Listener relay is off until the database answers: ${error instanceof Error ? error.message : error}` : 'Listener relay works again');
+    console.error(down ? `Listener relay is off until the database answers: ${Failure.getReason(error)}` : 'Listener relay works again');
   }
 
   /**
@@ -687,7 +688,7 @@ export class Listener {
     this.socket = undefined;
     if (this.owner) {
       this.owner = false;
-      await this.relay?.release().catch((error) => console.error('Listener lease not given back:', error instanceof Error ? error.message : error));
+      await this.relay?.release().catch((error) => console.error('Listener lease not given back:', Failure.getReason(error)));
     }
   }
 }

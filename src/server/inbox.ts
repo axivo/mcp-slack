@@ -13,6 +13,7 @@
 import { randomUUID } from 'node:crypto';
 import { createConnection } from 'node:net';
 import { Calendar } from '../lib/calendar.js';
+import { Failure } from '../lib/failure.js';
 import { Message, type MessageEnvelope } from '../lib/message.js';
 import { Reminders } from '../lib/reminder.js';
 import { Status } from '../lib/status.js';
@@ -161,7 +162,7 @@ export class Inbox {
       const reminder = Reminders.build(rows);
       return reminder ? `${Reminders.getText(reminder)}\n` : '';
     } catch (error) {
-      console.error('Reminder not read:', error instanceof Error ? error.message : error);
+      console.error('Reminder not read:', Failure.getReason(error));
       return '';
     }
   }
@@ -516,7 +517,7 @@ export class Inbox {
     } catch (error) {
       if (!this.whisperFailed) {
         this.whisperFailed = true;
-        console.error('Whispers and chimes skipped, the news goes on:', error instanceof Error ? error.message : error);
+        console.error('Whispers and chimes skipped, the news goes on:', Failure.getReason(error));
       }
     }
   }
@@ -577,7 +578,7 @@ export class Inbox {
         return;
       }
       this.failures.set(key, failures);
-      release().catch((failure) => console.error(`${label} not given back:`, failure instanceof Error ? failure.message : failure));
+      release().catch((failure) => console.error(`${label} not given back:`, Failure.getReason(failure)));
     });
     socket.unref();
   }
@@ -621,7 +622,7 @@ export class Inbox {
       const state = await this.getState(agent);
       return Status.getLamp(state.left === 'said' ? { ...state, left: undefined } : state, Date.now());
     } catch (error) {
-      console.error('Lamp skipped:', error instanceof Error ? error.message : error);
+      console.error('Lamp skipped:', Failure.getReason(error));
       return undefined;
     }
   }
@@ -678,7 +679,7 @@ export class Inbox {
       const news = await this.getNews(agent, await this.getState(agent));
       return news.find((entry) => entry.channel_id === channelId && entry.thread_ts === threadTs)?.since;
     } catch (error) {
-      console.error('Unread posts not looked for:', error instanceof Error ? error.message : error);
+      console.error('Unread posts not looked for:', Failure.getReason(error));
       return undefined;
     }
   }
@@ -701,7 +702,7 @@ export class Inbox {
       const state = await this.getState(agent);
       return state.left || (state.focusUntil ?? 0) > Date.now() ? this.getLine(state) : undefined;
     } catch (error) {
-      console.error('Status skipped:', error instanceof Error ? error.message : error);
+      console.error('Status skipped:', Failure.getReason(error));
       return undefined;
     }
   }
@@ -771,7 +772,7 @@ export class Inbox {
         await this.store.setAgentLeave(id);
       }
     } catch (error) {
-      console.error('Leave step not saved:', error instanceof Error ? error.message : error);
+      console.error('Leave step not saved:', Failure.getReason(error));
     }
   }
 
@@ -806,7 +807,7 @@ export class Inbox {
       this.wake();
     } catch (error) {
       this.unsaved.set(agent, error);
-      console.error('Read mark not saved:', error instanceof Error ? error.message : error);
+      console.error('Read mark not saved:', Failure.getReason(error));
     }
   }
 
@@ -860,7 +861,7 @@ export class Inbox {
       }
     } catch (error) {
       this.unsaved.set(agent, error);
-      console.error('Read mark not saved:', error instanceof Error ? error.message : error);
+      console.error('Read mark not saved:', Failure.getReason(error));
     }
     return undefined;
   }
@@ -896,7 +897,7 @@ export class Inbox {
       }
     } catch (error) {
       this.unsaved.set(agent, error);
-      console.error('Thread not followed:', error instanceof Error ? error.message : error);
+      console.error('Thread not followed:', Failure.getReason(error));
     }
   }
 
@@ -940,7 +941,7 @@ export class Inbox {
       this.wake();
     } catch (error) {
       this.unsaved.set(agent, error);
-      console.error('Read marks not saved:', error instanceof Error ? error.message : error);
+      console.error('Read marks not saved:', Failure.getReason(error));
     }
   }
 
@@ -1026,7 +1027,7 @@ export class Inbox {
           this.listening = false;
           if (!this.listenFailed) {
             this.listenFailed = true;
-            console.error('Push not listening, news waits for the scan of each minute:', error instanceof Error ? error.message : error);
+            console.error('Push not listening, news waits for the scan of each minute:', Failure.getReason(error));
           }
         });
       }
@@ -1094,7 +1095,7 @@ export class Inbox {
       }
       this.pushing = true;
       this.push()
-        .catch((error) => console.error('Push skipped:', error instanceof Error ? error.message : error))
+        .catch((error) => console.error('Push skipped:', Failure.getReason(error)))
         .finally(() => {
           this.pushing = false;
         });

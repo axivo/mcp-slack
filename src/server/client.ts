@@ -1161,7 +1161,7 @@ export class Client {
       this.botIdAsked = true;
       this.getStatus().catch((error) => {
         this.botIdAsked = false;
-        console.error('Bot id not read, the posts of this app are not told apart yet:', error instanceof Error ? error.message : error);
+        console.error('Bot id not read, the posts of this app are not told apart yet:', Failure.getReason(error));
       });
     }
     return this.botId;
@@ -1217,7 +1217,7 @@ export class Client {
       if (signal?.aborted) {
         throw error;
       }
-      console.error('Channels not listed, the post is sent with its channel names as written:', error instanceof Error ? error.message : error);
+      console.error('Channels not listed, the post is sent with its channel names as written:', Failure.getReason(error));
       return { text };
     }
     const linked = new Set<string>();
@@ -1464,7 +1464,7 @@ export class Client {
         return (response.headers.get('x-oauth-scopes') ?? '').split(',').some((scope) => scope.trim() === 'chat:write.customize');
       } catch (error) {
         this.customize = undefined;
-        console.error('Posting without the agent name, auth.test failed:', error instanceof Error ? error.message : error);
+        console.error('Posting without the agent name, auth.test failed:', Failure.getReason(error));
         return false;
       }
     })();
@@ -1494,7 +1494,7 @@ export class Client {
       if (this.embedUrl) {
         throw error;
       }
-      console.error('No embedding function, `recall` searches by words:', error instanceof Error ? error.message : error);
+      console.error('No embedding function, `recall` searches by words:', Failure.getReason(error));
     });
     let response = await ask();
     if (!response || Client.embedRetried.includes(response.status)) {
@@ -1633,7 +1633,7 @@ export class Client {
       if (signal?.aborted) {
         throw error;
       }
-      return refused(error instanceof Error ? error.message : String(error));
+      return refused(Failure.getReason(error));
     }
     if (!file) {
       return refused(`Slack 'files.info' returned no file`);
@@ -1721,7 +1721,7 @@ export class Client {
       const toLocal = (date: string): string | undefined => Time.toLocal(new Date(date), Time.getServerZone()) ?? undefined;
       return response.ok ? Failure.getIncident(await response.json(), toLocal) : '';
     } catch (error) {
-      console.error('Slack status page not read:', error instanceof Error ? error.message : error);
+      console.error('Slack status page not read:', Failure.getReason(error));
       return '';
     }
   }
@@ -1743,7 +1743,7 @@ export class Client {
       const data = await this.request<SlackResponse & { permalink: string }>('chat.getPermalink', 'GET', { channel: channelId, message_ts: ts }, signal);
       return data.permalink;
     } catch (error) {
-      console.error('Message link not read, left out:', error instanceof Error ? error.message : error);
+      console.error('Message link not read, left out:', Failure.getReason(error));
       return undefined;
     }
   }
@@ -1796,7 +1796,7 @@ export class Client {
           mentions.push({ id, isBot: false, name, ...(user.timezone ? { timezone: user.timezone } : {}) });
         }
       } catch (error) {
-        console.error('Mentioned member not read, left out:', error instanceof Error ? error.message : error);
+        console.error('Mentioned member not read, left out:', Failure.getReason(error));
       }
     }
     return mentions.length > 0 ? { mentions } : {};
@@ -1952,7 +1952,7 @@ export class Client {
       const data = await this.request<SlackResponse & { presence?: string }>('users.getPresence', 'GET', { user: userId }, signal);
       return data.presence === 'active' || data.presence === 'away' ? data.presence : undefined;
     } catch (error) {
-      console.error('Presence not read:', error instanceof Error ? error.message : error);
+      console.error('Presence not read:', Failure.getReason(error));
       return undefined;
     }
   }
@@ -1982,7 +1982,7 @@ export class Client {
           if (signal?.aborted) {
             throw error;
           }
-          console.error('Profile field labels not read, ids stand for them:', error instanceof Error ? error.message : error);
+          console.error('Profile field labels not read, ids stand for them:', Failure.getReason(error));
         }
         for (const [id, field] of Object.entries(custom)) {
           if (field.value) {
@@ -1995,7 +1995,7 @@ export class Client {
       if (signal?.aborted) {
         throw error;
       }
-      console.error('Profile fields not read:', error instanceof Error ? error.message : error);
+      console.error('Profile fields not read:', Failure.getReason(error));
       return { fields: [], pronouns: '', startDate: '' };
     }
   }
@@ -2020,7 +2020,7 @@ export class Client {
       }
       return data.dnd_enabled && (data.next_dnd_start_ts ?? 0) <= now && (data.next_dnd_end_ts ?? 0) > now ? data.next_dnd_end_ts : undefined;
     } catch (error) {
-      console.error('Do Not Disturb not read:', error instanceof Error ? error.message : error);
+      console.error('Do Not Disturb not read:', Failure.getReason(error));
       return undefined;
     }
   }
@@ -2153,7 +2153,7 @@ export class Client {
       return undefined;
     } catch (error) {
       if (!signal?.aborted) {
-        console.error('File share not found, the link is left out:', error instanceof Error ? error.message : error);
+        console.error('File share not found, the link is left out:', Failure.getReason(error));
       }
       return undefined;
     }
@@ -2276,7 +2276,7 @@ export class Client {
         if (signal?.aborted) {
           throw error;
         }
-        console.error('User name not read, left out:', error instanceof Error ? error.message : error);
+        console.error('User name not read, left out:', Failure.getReason(error));
       }
     }
     const footer = (message: MessageRow): string | undefined => (message.via ? /<@([UW][A-Z0-9]+)>/.exec(message.text.trimEnd().split('\n').pop() ?? '')?.[1] : undefined);
@@ -2289,7 +2289,7 @@ export class Client {
         if (signal?.aborted) {
           throw error;
         }
-        console.error('App name not read, left out:', error instanceof Error ? error.message : error);
+        console.error('App name not read, left out:', Failure.getReason(error));
       }
     }
     return messages.map((message) => {
@@ -2640,7 +2640,7 @@ export class Client {
         on conflict (file_id) do nothing
       `;
     } catch (error) {
-      console.error('Name of a file post not saved:', error instanceof Error ? error.message : error);
+      console.error('Name of a file post not saved:', Failure.getReason(error));
     }
   }
 
@@ -3041,7 +3041,7 @@ export class Client {
       return 'named';
     }
     const followed = await this.isFollowed(author.slice(7), channelId, threadTs).catch((error) => {
-      console.error('Follow not read, Slack is asked:', error instanceof Error ? error.message : error);
+      console.error('Follow not read, Slack is asked:', Failure.getReason(error));
       return false;
     });
     if (followed) {
@@ -3066,7 +3066,7 @@ export class Client {
       } while (cursor && read < Client.maxHistory);
     } catch (error) {
       if (!signal?.aborted) {
-        console.error('Thread not read, the first post is not told apart:', error instanceof Error ? error.message : error);
+        console.error('Thread not read, the first post is not told apart:', Failure.getReason(error));
       }
       return undefined;
     }
@@ -3249,7 +3249,7 @@ export class Client {
         if (signal?.aborted) {
           throw error;
         }
-        console.error('Channel member not read, listed by id only:', error instanceof Error ? error.message : error);
+        console.error('Channel member not read, listed by id only:', Failure.getReason(error));
         members.push(this.getUser({ id }));
       }
     }
@@ -3825,7 +3825,7 @@ export class Client {
         if (signal?.aborted) {
           throw error;
         }
-        links.push({ error: error instanceof Error ? error.message : String(error), ts });
+        links.push({ error: Failure.getReason(error), ts });
       }
     }
     return { channel: channelId, links };
@@ -3924,7 +3924,7 @@ export class Client {
         if (signal?.aborted) {
           throw error;
         }
-        console.error('User name not read, left out:', error instanceof Error ? error.message : error);
+        console.error('User name not read, left out:', Failure.getReason(error));
       }
     }
     const channels = new Set(rows.flatMap((row) => [...row.text.matchAll(/<#([CG][A-Z0-9]+)(?:\|[^>]*)?>/g)].map((reference) => reference[1])));
@@ -3941,7 +3941,7 @@ export class Client {
         if (signal?.aborted) {
           throw error;
         }
-        console.error('Channel names not read, left out:', error instanceof Error ? error.message : error);
+        console.error('Channel names not read, left out:', Failure.getReason(error));
       }
     }
     return names;
@@ -4562,7 +4562,7 @@ export class Client {
       const rows = await this.getPool()<{ file_id: string; name: string }[]>`select file_id, name from upload where file_id = any(${fileIds}::text[])`;
       return new Map(rows.map((row) => [row.file_id, row.name]));
     } catch (error) {
-      console.error('Names of file posts not read:', error instanceof Error ? error.message : error);
+      console.error('Names of file posts not read:', Failure.getReason(error));
       return new Map();
     }
   }
@@ -4787,7 +4787,7 @@ export class Client {
       const opened = this.pool;
       this.statementMs = statement;
       this.pool = undefined;
-      await opened?.end({ timeout: Client.closeTimeoutSeconds }).catch((error) => console.error('The first pool did not close:', error instanceof Error ? error.message : error));
+      await opened?.end({ timeout: Client.closeTimeoutSeconds }).catch((error) => console.error('The first pool did not close:', Failure.getReason(error)));
     }
     return rows;
   }
@@ -5621,7 +5621,7 @@ export class Client {
         }
         return { applied, currentVersion: await this.getCurrentVersion(sql), latestVersion };
       } finally {
-        await sql`select pg_advisory_unlock(${Client.lockKey})`.catch((error) => console.error('Migration lock not released, it goes with the connection:', error instanceof Error ? error.message : error));
+        await sql`select pg_advisory_unlock(${Client.lockKey})`.catch((error) => console.error('Migration lock not released, it goes with the connection:', Failure.getReason(error)));
       }
     } catch (error) {
       const code = (error as { code?: string }).code;

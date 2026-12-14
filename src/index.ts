@@ -14,6 +14,7 @@ import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { Embed } from './lib/embed.js';
+import { Failure } from './lib/failure.js';
 import { Settings } from './lib/settings.js';
 import { Status } from './lib/status.js';
 import { Client } from './server/client.js';
@@ -62,7 +63,7 @@ async function main(): Promise<void> {
   try {
     Status.load(await client.getStatuses());
   } catch (error) {
-    console.error('Statuses not loaded, a post shows no status until the database answers:', error instanceof Error ? error.message : error);
+    console.error('Statuses not loaded, a post shows no status until the database answers:', Failure.getReason(error));
   }
   const holder = randomUUID();
   const sessionId = client.detectSessionId() || undefined;
@@ -91,7 +92,7 @@ async function main(): Promise<void> {
     const push = settings.SLACK_PUSH_NOTIFICATIONS.value === 'true' ? process.env.CLAUDE_CODE_MESSAGING_SOCKET : undefined;
     const interval = Number(settings.SLACK_PUSH_NOTIFICATIONS_INTERVAL.value || 60000);
     client.getStatus().catch((error) => {
-      console.error('Status not read:', error instanceof Error ? error.message : error);
+      console.error('Status not read:', Failure.getReason(error));
     });
     try {
       listener.start();
@@ -102,16 +103,16 @@ async function main(): Promise<void> {
         inbox?.stop();
         listener.stop()
           .then(() => client.stop())
-          .catch((error) => console.error('Server did not stop cleanly:', error instanceof Error ? error.message : error))
+          .catch((error) => console.error('Server did not stop cleanly:', Failure.getReason(error)))
           .finally(() => process.exit(0));
       };
       process.stdin.on('close', stop);
       process.on('SIGINT', stop);
       process.on('SIGTERM', stop);
     } catch (error) {
-      listener.stop().catch((error) => console.error('Listener did not stop:', error instanceof Error ? error.message : error));
+      listener.stop().catch((error) => console.error('Listener did not stop:', Failure.getReason(error)));
       inbox = undefined;
-      console.error('Notifications are off:', error instanceof Error ? error.message : error);
+      console.error('Notifications are off:', Failure.getReason(error));
     }
   }
   const mcp = new Mcp(client, process.env.CLAUDECODE ? 'code' : 'desktop', sessionId, inbox, pushed, undefined, settings.SLACK_POST_NUDGE.value);

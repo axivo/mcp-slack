@@ -13,6 +13,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
+import { Failure } from '../lib/failure.js';
 
 /**
  * What this computer shows to the agents of other computers beside its hostname
@@ -153,7 +154,7 @@ export class Config {
     try {
       raw = JSON.parse(readFileSync(file, 'utf8'));
     } catch (error) {
-      throw new Error(`Settings file '${file}' is not valid JSON: ${error instanceof Error ? error.message : error}`);
+      throw new Error(`Settings file '${file}' is not valid JSON: ${Failure.getReason(error)}`);
     }
     return Config.validate(raw);
   }

@@ -13,6 +13,12 @@ import { Failure } from '../../dist/lib/failure.js';
 const failed = (code: string) => Object.assign(new TypeError('fetch failed'), { cause: { code } });
 
 describe('Failure', () => {
+  test('reads the message of an error, and any other thrown value as text', () => {
+    assert.equal(Failure.getReason(new Error('gone')), 'gone');
+    assert.equal(Failure.getReason('plain'), 'plain');
+    assert.equal(Failure.getReason(undefined), 'undefined');
+  });
+
   test('says nothing was sent only when no connection was made', () => {
     assert.match(Failure.getUnanswered('chat.postMessage', failed('ENOTFOUND'), true), /could not be reached.*\(ENOTFOUND\)\. Nothing was sent\./);
     assert.match(Failure.getUnanswered('chat.postMessage', failed('ECONNRESET'), true), /may have gone through, read before/);

@@ -15,6 +15,7 @@ import { isAbsolute, join } from 'node:path';
 import { z } from 'zod';
 import { Calendar } from '../lib/calendar.js';
 import { Database } from '../lib/database.js';
+import { Failure } from '../lib/failure.js';
 import { Habits, type HabitsSnapshot } from '../lib/habits.js';
 import { Memory } from '../lib/memory.js';
 import { Message } from '../lib/message.js';
@@ -179,7 +180,7 @@ export class Mcp {
         Promise.allSettled([client.getObservations(), client.getReactions()]).then(([procedures, reactions]) => {
           for (const [name, result] of [['Procedures', procedures], ['Reactions', reactions]] as const) {
             if (result.status === 'rejected') {
-              console.error(`${name} not read:`, result.reason instanceof Error ? result.reason.message : result.reason);
+              console.error(`${name} not read:`, Failure.getReason(result.reason));
             }
           }
           for (const target of this.shadow ? [this, this.shadow] : [this]) {
@@ -196,7 +197,7 @@ export class Mcp {
           }
         });
         client.getStatuses().then((rows) => Status.load(rows)).catch((error) => {
-          console.error('Statuses not read:', error instanceof Error ? error.message : error);
+          console.error('Statuses not read:', Failure.getReason(error));
         });
         this.setUuidReminder();
       };
@@ -286,7 +287,7 @@ export class Mcp {
       }
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-        console.error('Sessions skipped:', error instanceof Error ? error.message : error);
+        console.error('Sessions skipped:', Failure.getReason(error));
       }
     }
     return sessions.sort((left, right) => left.started - right.started);
@@ -378,7 +379,7 @@ export class Mcp {
       const changed = snapshot && this.snapshot ? Habits.getNotice(snapshot, this.snapshot) : undefined;
       return changed ? { changed } : {};
     } catch (error) {
-      console.error('Changed tools not read:', error instanceof Error ? error.message : error);
+      console.error('Changed tools not read:', Failure.getReason(error));
       return {};
     }
   }
@@ -408,7 +409,7 @@ export class Mcp {
       this.chatShown.set(sessionId, shown + 1);
       return { tip: await this.getTipRows('chat_line', {}) };
     } catch (error) {
-      console.error('Newcomer not read:', error instanceof Error ? error.message : error);
+      console.error('Newcomer not read:', Failure.getReason(error));
       return {};
     }
   }
@@ -954,7 +955,7 @@ export class Mcp {
     try {
       this.reactions = await this.client.getReactions();
     } catch (error) {
-      console.error('Reactions not read:', error instanceof Error ? error.message : error);
+      console.error('Reactions not read:', Failure.getReason(error));
     }
     return this.getTipRows(this.reactions.some((row) => row.name === name && row.lock) ? 'lock_taken' : 'already_reacted');
   }
@@ -992,7 +993,7 @@ export class Mcp {
    */
   private async getSubagentRole(sessionId: string, subagent: string): Promise<string | undefined> {
     return this.client.getRole(sessionId.toLowerCase(), subagent).catch((error) => {
-      console.error('Role of a subagent not read:', error instanceof Error ? error.message : error);
+      console.error('Role of a subagent not read:', Failure.getReason(error));
       return 'Subagent';
     });
   }
@@ -1017,7 +1018,7 @@ export class Mcp {
         return built;
       }
     } catch (error) {
-      console.error('Reminder not read:', error instanceof Error ? error.message : error);
+      console.error('Reminder not read:', Failure.getReason(error));
     }
     const settled = ['already_reacted', 'lock_taken', 'mic_taken', 'no_reaction'].includes(label);
     return { metrics: values ?? {}, preamble: [settled ? 'Already as asked' : 'The tip of this answer was not read, the database did not answer'], steps: {} };
@@ -1096,7 +1097,7 @@ export class Mcp {
       }
       return unread.length > 0 ? { ...(read.hasMore ? { moreUnread: true } : {}), names, unread } : {};
     } catch (error) {
-      console.error('Unread posts not read:', error instanceof Error ? error.message : error);
+      console.error('Unread posts not read:', Failure.getReason(error));
       return {};
     }
   }
@@ -1116,7 +1117,7 @@ export class Mcp {
     if (!failed) {
       return {};
     }
-    const problem = Database.getProblem(failed, this.client.getAddress()) ?? (failed instanceof Error ? failed.message : String(failed));
+    const problem = Database.getProblem(failed, this.client.getAddress()) ?? Failure.getReason(failed);
     return { unsaved: `Done in Slack, but your read mark or followed thread was not saved. ${problem}` };
   }
 
@@ -1161,7 +1162,7 @@ export class Mcp {
     try {
       return userInfo().username;
     } catch (error) {
-      console.error('Username not read, the machine id is made from the hostname alone:', error instanceof Error ? error.message : error);
+      console.error('Username not read, the machine id is made from the hostname alone:', Failure.getReason(error));
       return null;
     }
   }
@@ -1184,7 +1185,7 @@ export class Mcp {
       const [summary, rows, newcomer] = await Promise.all([this.client.getMemorySummary(), this.client.getMemories({ viewer }), this.client.isNewcomer(sessionId)]);
       return Memory.getWelcome(summary, rows, viewer, newcomer, Date.now());
     } catch (error) {
-      console.error('Memory welcome not read:', error instanceof Error ? error.message : error);
+      console.error('Memory welcome not read:', Failure.getReason(error));
       return undefined;
     }
   }
@@ -1426,7 +1427,7 @@ export class Mcp {
       const computer = this.client.getComputer();
       this.client
         .setAgent({ hostname: computer.name, id: made, machineId: this.machineId, owner: computer.owner, parent: sessionId.toLowerCase(), product: this.host, role: args.role, status: 'available', version: this.client.getVersion() })
-        .catch((error) => console.error('Subagent row not written:', error instanceof Error ? error.message : error));
+        .catch((error) => console.error('Subagent row not written:', Failure.getReason(error)));
     }
     const role = args.subagent === undefined ? args.role : await this.getSubagentRole(sessionId, args.subagent);
     if (args.subagent !== undefined && !role) {
@@ -1504,7 +1505,7 @@ export class Mcp {
         });
       }
     } catch (error) {
-      console.error('Agents not read from the database:', error instanceof Error ? error.message : error);
+      console.error('Agents not read from the database:', Failure.getReason(error));
       others = { others: 'unknown' };
     }
     for (const session of sessions.values()) {
@@ -1681,7 +1682,7 @@ export class Mcp {
       return this.structured(reminder);
     }
     const before = args.full || !args.habits ? undefined : await this.client.getHabits(this.host, args.habits).catch((error) => {
-      console.error('Habits of the old mark not read, the whole usage is sent:', error instanceof Error ? error.message : error);
+      console.error('Habits of the old mark not read, the whole usage is sent:', Failure.getReason(error));
       return undefined;
     });
     return this.structured({ ...reminder, ...(before ? { changes: Habits.getChanges(before, this.snapshot) } : { usage: this.usage }) });
@@ -1713,7 +1714,7 @@ export class Mcp {
     }
     const shown = this.getWithoutOwn(result, args.skip_own ?? args.since !== undefined, args.uuid);
     const readBy = await this.client.getReadBy(result.channel, args.thread_ts, result.latestTs, this.getSessionId(args.uuid)?.slice(0, 8)).catch((error) => {
-      console.error('Readers not read:', error instanceof Error ? error.message : error);
+      console.error('Readers not read:', Failure.getReason(error));
       return [];
     });
     return this.getReadResult({ ...shown, ...(readBy.length > 0 ? { readBy } : {}), ...(await this.getReadTip(left, shown.messages.length, args.since, args.uuid)), ...this.getUnsaved(args.uuid), ...(await this.getChanged(args.uuid)), now: this.getNow(), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
@@ -1875,8 +1876,8 @@ export class Mcp {
           meaning = found.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
         }
       } catch (error) {
-        console.error('Search by meaning failed:', error instanceof Error ? error.message : error);
-        fallback = `Search by meaning failed, words only: ${Database.getProblem(error, this.client.getAddress()) ?? (error instanceof Error ? error.message : String(error))}`;
+        console.error('Search by meaning failed:', Failure.getReason(error));
+        fallback = `Search by meaning failed, words only: ${Database.getProblem(error, this.client.getAddress()) ?? Failure.getReason(error)}`;
       }
     }
     const shared = meaning.length ? await this.client.getMemoryCheck(args.text, rows.map((row) => row.id)) : undefined;
@@ -2286,7 +2287,7 @@ export class Mcp {
       this.kept = this.habits;
       this.client.setHabits(this.host, this.habits, this.snapshot).catch((error) => {
         this.kept = '';
-        console.error('Habits not kept:', error instanceof Error ? error.message : error);
+        console.error('Habits not kept:', Failure.getReason(error));
       });
     }
   }
@@ -2345,7 +2346,7 @@ export class Mcp {
       .catch((error) => {
         if (!this.rowFailed) {
           this.rowFailed = true;
-          console.error('Agent rows are not written until the database answers:', error instanceof Error ? error.message : error);
+          console.error('Agent rows are not written until the database answers:', Failure.getReason(error));
         }
       });
   }
@@ -2370,7 +2371,7 @@ export class Mcp {
         this.tool.setUuidReminder(Reminders.getText(built));
       }
     } catch (error) {
-      console.error('Reminder not read:', error instanceof Error ? error.message : error);
+      console.error('Reminder not read:', Failure.getReason(error));
     }
   }
 
@@ -2444,7 +2445,7 @@ export class Mcp {
         this.skills = await SkillsExtension.load(memorySkillFiles(files));
       }
     } catch (error) {
-      console.error('Skills not loaded:', error instanceof Error ? error.message : error);
+      console.error('Skills not loaded:', Failure.getReason(error));
     }
   }
 }
