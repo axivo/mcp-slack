@@ -138,4 +138,11 @@ describe('Memory', () => {
     assert.deepEqual(Memory.getFitting(items, 1).map((item) => item.id), [1]);
     assert.equal(Memory.getFitting(items, size * 10).length, 3);
   });
+  test('names the proposed memories of an answer in one line', () => {
+    const item = (id: number, state: 'done' | 'proposed' | 'quoted') => ({ ...Memory.getItem({ ...row, id }, Date.now()), state });
+    assert.equal(Memory.getProposed([item(1, 'quoted'), item(2, 'done')]), undefined);
+    assert.equal(Memory.getProposed([]), undefined);
+    assert.equal(Memory.getProposed([item(1, 'quoted'), item(130, 'proposed')]), '#130 is proposed: nobody has agreed yet, pass an `id` to see what backs it');
+    assert.equal(Memory.getProposed([item(130, 'proposed'), item(131, 'proposed'), item(2, 'done'), item(132, 'proposed')]), '#130, #131 and #132 are proposed: nobody has agreed yet, pass an `id` to see what backs it');
+  });
 });

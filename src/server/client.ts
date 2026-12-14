@@ -3909,10 +3909,10 @@ export class Client {
    * it, the most shared first.
    *
    * @param {string} about - Subject asked for
-   * @returns {Promise<{ earlier: number; neighbors: MemoryNear[] }>} How many replaced memories it holds, and 5 neighbors at most with how many memories each shares
+   * @returns {Promise<{ earlier: number; related: MemoryNear[] }>} How many replaced memories it holds, and 5 related at most with how many memories each shares
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
-  async getNodePage(about: string): Promise<{ earlier: number; neighbors: MemoryNear[] }> {
+  async getNodePage(about: string): Promise<{ earlier: number; related: MemoryNear[] }> {
     const sql = this.getPool();
     const [count] = await sql<{ earlier: string }[]>`
       select count(distinct m.id) as earlier
@@ -3922,7 +3922,7 @@ export class Client {
       where n.team_id = ${this.teamId} and (lower(n.name) = lower(${about}) or (n.key <> '' and n.key = node_key(${about})))
         and exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)
     `;
-    const neighbors = await sql<{ memories: string; name: string }[]>`
+    const related = await sql<{ memories: string; name: string }[]>`
       select o.name, count(distinct m.id) as memories
       from node n
       join memory_node mn on mn.node = n.id
@@ -3935,7 +3935,7 @@ export class Client {
       order by 2 desc, o.name
       limit 5
     `;
-    return { earlier: Number(count.earlier), neighbors: neighbors.map((row) => ({ memories: Number(row.memories), name: row.name })) };
+    return { earlier: Number(count.earlier), related: related.map((row) => ({ memories: Number(row.memories), name: row.name })) };
   }
 
   /**
