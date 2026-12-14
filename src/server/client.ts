@@ -23,7 +23,19 @@ import { Database, type DatabaseAddress } from '../lib/database.js';
 import { Embed } from '../lib/embed.js';
 import { Failure } from '../lib/failure.js';
 import type { HabitsSnapshot } from '../lib/habits.js';
-import { Memory, type MemoryAlike, type MemoryBacking, type MemoryCheck, type MemoryKind, type MemoryNear, type MemoryPeer, type MemoryRow, type MemoryState, type MemoryStep, type MemorySummary } from '../lib/memory.js';
+import {
+  Memory,
+  type MemoryAlike,
+  type MemoryBacking,
+  type MemoryCheck,
+  type MemoryKind,
+  type MemoryNear,
+  type MemoryPeer,
+  type MemoryRow,
+  type MemoryState,
+  type MemoryStep,
+  type MemorySummary
+} from '../lib/memory.js';
 import { Message } from '../lib/message.js';
 import { RichText, type SlackBlock } from '../lib/richText.js';
 import { Search } from '../lib/search.js';
@@ -677,7 +689,16 @@ type PostResult = {
 /**
  * Answer of Slack to a posted message
  */
-type PostedResponse = SlackResponse & { channel: string; message?: { bot_profile?: { name?: string }; thread_ts?: string; username?: string }; name?: string; ts: string };
+type PostedResponse = SlackResponse & {
+  channel: string;
+  message?: {
+    bot_profile?: { name?: string };
+    thread_ts?: string;
+    username?: string;
+  };
+  name?: string;
+  ts: string;
+};
 
 /**
  * A custom profile field as returned to the agent
@@ -897,7 +918,17 @@ type SlackUser = {
   id: string;
   is_bot?: boolean;
   name?: string;
-  profile?: { api_app_id?: string; display_name?: string; image_512?: string; image_original?: string; real_name?: string; status_emoji?: string; status_expiration?: number; status_text?: string; title?: string };
+  profile?: {
+    api_app_id?: string;
+    display_name?: string;
+    image_512?: string;
+    image_original?: string;
+    real_name?: string;
+    status_emoji?: string;
+    status_expiration?: number;
+    status_text?: string;
+    title?: string;
+  };
   real_name?: string;
   tz?: string;
 };
@@ -1104,20 +1135,13 @@ export class Client {
   private static readonly fileIdPattern = /^F[A-Z0-9]+$/;
   private static readonly fileTimeoutMs = 60000;
   private static readonly footerPattern = /<@([UW][A-Z0-9]+)>/;
-  private static readonly hints: Record<string, string> = {
-    cant_update_message: 'Only the author of a post can edit it',
-    channel_not_found: 'No channel the bot can see has this id: a channel is passed by its id, not its name, `get_channels` lists them, and a private channel needs the bot invited',
-    file_not_found: 'No file with this id, an id comes from the `files` of a message or from `get_upload_url`',
-    free_teams_cannot_create_standalone_canvases: 'A free Slack plan cannot use canvases, a paid plan can restrict who may create one',
-    message_not_found: 'No message with this `ts` in this channel, copy a `ts` from a read',
-    not_in_channel: 'The bot is not in this channel, ask your collaborator to invite it',
-    not_supported_free_team: 'A free Slack plan cannot use canvases, a paid plan can restrict who may create one',
-    restricted_action: 'Slack does not allow this here, for a canvas a free Slack plan cannot create one and a paid plan can restrict it',
-    team_tier_cannot_create_channel_canvases: 'A free Slack plan cannot use canvases, a paid plan can restrict who may create one',
-    thread_not_found: 'No message with this `ts` in this channel, copy a `ts` from a read',
-    user_not_found: 'No user with this id, `get_users` lists them'
-  };
-  private static readonly inputCodes = ['channel_not_found', 'file_not_found', 'message_not_found', 'thread_not_found', 'user_not_found'];
+  private static readonly inputCodes = [
+    'channel_not_found',
+    'file_not_found',
+    'message_not_found',
+    'thread_not_found',
+    'user_not_found'
+  ];
   private static readonly lockKey = 0x534c4b20;
   private static readonly maxAgentDays = 7;
   private static readonly maxAgents = 1000;
@@ -1152,7 +1176,12 @@ export class Client {
   private static readonly memoryRows = 100;
   private static readonly mentionPattern = /<@([UW][A-Z0-9]+)(?:\|[^>]*)?>/g;
   private static readonly migrationPattern = /^(\d+)_(.+)\.sql$/;
-  private static readonly nameRefusals = ['invalid_arguments', 'invalid_username', 'missing_scope', 'not_allowed_token_type'];
+  private static readonly nameRefusals = [
+    'invalid_arguments',
+    'invalid_username',
+    'missing_scope',
+    'not_allowed_token_type'
+  ];
   private static readonly namedPattern = /^([A-Z][A-Za-z ]*@[0-9a-f]{8})(?: \S{1,8})?$/u;
   private static readonly newcomerDays = 1;
   private static readonly noDatabaseCode = '3D000';
@@ -1195,7 +1224,14 @@ export class Client {
    * @param {string} [channelIds] - Comma separated channel ids listed instead of every public channel
    * @param {string} [filesDir] - Folder where downloaded files are saved, a folder in the system temp directory by default
    */
-  constructor(botToken: string, teamId: string, config: Config, options?: string, channelIds?: string, filesDir?: string) {
+  constructor(
+    botToken: string,
+    teamId: string,
+    config: Config,
+    options?: string,
+    channelIds?: string,
+    filesDir?: string
+  ) {
     this.botToken = botToken;
     this.channelIds = channelIds ? channelIds.split(',').map((id) => id.trim()).filter((id) => id.length > 0) : [];
     this.config = config;
@@ -1987,6 +2023,43 @@ export class Client {
    */
   private getFileRow(file: SlackFile): FileRow {
     return { id: file.id, mimetype: file.mimetype ?? '', name: file.name ?? '', size: file.size ?? 0 };
+  }
+
+  /**
+   * Gives what the agent can do about a Slack error code
+   *
+   * Codes that mean the same to the agent share one text. A code with no
+   * hint here goes to the hints of `Failure`, for what a collaborator fixes.
+   *
+   * @private
+   * @static
+   * @param {string} code - Error code Slack returned
+   * @returns {string | undefined} The hint, `undefined` when the code has none
+   */
+  private static getHint(code: string): string | undefined {
+    switch (code) {
+      case 'cant_update_message':
+        return 'Only the author of a post can edit it';
+      case 'channel_not_found':
+        return 'No channel the bot can see has this id: a channel is passed by its id, not its name, `get_channels` lists them, and a private channel needs the bot invited';
+      case 'file_not_found':
+        return 'No file with this id, an id comes from the `files` of a message or from `get_upload_url`';
+      case 'free_teams_cannot_create_standalone_canvases':
+      case 'not_supported_free_team':
+      case 'team_tier_cannot_create_channel_canvases':
+        return 'A free Slack plan cannot use canvases, a paid plan can restrict who may create one';
+      case 'message_not_found':
+      case 'thread_not_found':
+        return 'No message with this `ts` in this channel, copy a `ts` from a read';
+      case 'not_in_channel':
+        return 'The bot is not in this channel, ask your collaborator to invite it';
+      case 'restricted_action':
+        return 'Slack does not allow this here, for a canvas a free Slack plan cannot create one and a paid plan can restrict it';
+      case 'user_not_found':
+        return 'No user with this id, `get_users` lists them';
+      default:
+        return undefined;
+    }
   }
 
   /**
@@ -2872,13 +2945,14 @@ export class Client {
       if (Settings.isRefused(code) && (await this.renewToken(used))) {
         return this.request<T>(endpoint, method, params, signal);
       }
-      if (!Object.hasOwn(Client.hints, code)) {
+      const hint = Client.getHint(code);
+      if (!hint) {
         const needed = (data as { needed?: string }).needed;
         const failed = `Slack '${endpoint}' failed: ${code}${writes ? ', nothing was done' : ''}`;
         const answered = Failure.getAnswered(endpoint, code, writes, needed) ?? failed;
         throw this.getCoded(new Error(`${answered}${Failure.isOutage(code) ? await this.getIncident() : ''}`), code);
       }
-      const message = `${Client.hints[code]} (Slack '${endpoint}': ${code}${writes ? ', nothing was done' : ''})`;
+      const message = `${hint} (Slack '${endpoint}': ${code}${writes ? ', nothing was done' : ''})`;
       throw this.getCoded(Client.inputCodes.includes(code) ? new TypeError(message) : new Error(message), code);
     }
     if (endpoint === 'conversations.history' || endpoint === 'conversations.replies') {

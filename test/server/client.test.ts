@@ -131,3 +131,22 @@ test('a configured channel that cannot be read names its id', async () => {
   await assert.rejects(client.getChannels({ limit: 10 }), (error: Error & { code?: string }) => error.message.startsWith("Channel 'C2' of SLACK_CHANNEL_IDS not read") && error.code === 'channel_not_found');
   mock.restoreAll();
 });
+
+test('codes that mean the same to the agent share one hint', async () => {
+  mock.method(globalThis, 'fetch', async (url: string | URL, init?: RequestInit) => {
+    const code = String(init?.body ?? '').includes('C9') ? 'not_supported_free_team' : 'thread_not_found';
+    return new Response(JSON.stringify({ error: code, ok: false }));
+  });
+  const settings = Client.prototype as unknown as Record<'checkSettings', () => unknown>;
+  mock.method(settings, 'checkSettings', async () => undefined);
+  const client = new Client('xoxb-test', 'T1', {} as never);
+  await assert.rejects(client.removeReaction('C1', '1.1', 'tada'), (error: Error & { code?: string }) => {
+    const hinted = error.message.startsWith('No message with this `ts` in this channel');
+    return error instanceof TypeError && hinted && error.code === 'thread_not_found';
+  });
+  await assert.rejects(client.removeReaction('C9', '1.1', 'tada'), (error: Error & { code?: string }) => {
+    const hinted = error.message.startsWith('A free Slack plan cannot use canvases');
+    return !(error instanceof TypeError) && hinted && error.code === 'not_supported_free_team';
+  });
+  mock.restoreAll();
+});
