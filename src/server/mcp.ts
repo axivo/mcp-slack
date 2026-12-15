@@ -1804,7 +1804,7 @@ export class Mcp {
     const subagent = args.subagent ?? made?.slice(0, 8);
     if (made && this.machineId && Mcp.uuidPattern.test(sessionId)) {
       const computer = this.client.getComputer();
-      this.client
+      await this.client
         .setAgent({
           hostname: computer.name,
           id: made,
@@ -1816,7 +1816,9 @@ export class Mcp {
           status: 'available',
           version: this.client.getVersion()
         })
-        .catch((error) => console.error('Subagent row not written:', Failure.getReason(error)));
+        .catch((error) => {
+          throw new Error(`The id of the subagent was not saved, ask again: ${Failure.getReason(error)}`, { cause: error });
+        });
     }
     const role = args.subagent === undefined ? args.role : await this.getSubagentRole(sessionId, args.subagent);
     if (args.subagent !== undefined && !role) {

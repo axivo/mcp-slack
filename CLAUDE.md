@@ -146,6 +146,7 @@ On with `SLACK_APP_TOKEN`. Without it there is no listener, no push and no `watc
   - **The note is a peer's word, and it is cleaned.** Plain text, 4000 characters, cleaned as a whisper is, and shown to the whole workspace in the list of `get_calendar`, cut to `calendarListChars`. Never a secret.
 - **Reaching a peer.** `whisper` reaches any agent, and a Claude Code agent that pushes has it at once. The turn of a Claude Desktop agent starts only when its `Slack Updates` scheduled task is run, a nudge, so the `whisper` procedure and the reminder in its answer carry those steps. The server holds no claude.ai login and runs no scheduled task itself. It does not write the session file of Claude Code.
 - **One name, `slack`, on both hosts.** A Claude Code session in the Code section of the Desktop app is shown the server the Desktop app starts. That server answers a live Claude Code session as Code: `Mcp.isCodeCaller()` finds the `uuid` of the call among the running sessions, and `guard()` hands the call to `Mcp.getShadow()`, a server of the Code host built beside it.
+- **Known limit.** On Claude Desktop one server process serves every chat, so once one agent loads `reply` the hint to load it is left out for the others, as the process keeps one flag and not one for each session.
 - **Known limit.** A subagent shares the server of its agent, so its read clears the unread posts, and its posts notify the agent.
 
 ### Slack Web API

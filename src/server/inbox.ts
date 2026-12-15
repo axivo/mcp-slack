@@ -797,7 +797,7 @@ export class Inbox {
    * state read once: nothing in it changes while an agent waits.
    *
    * @param {string} agent - First 8 characters of the session UUID
-   * @param {number} waitSeconds - How long to wait when there is no unread posts
+   * @param {number} waitSeconds - How long to wait when there is no unread post
    * @param {AbortSignal} signal - Cancellation signal of the tool call
    * @returns {Promise<Notification[]>} One entry per thread or channel
    * @throws {Error} When the database cannot be reached
@@ -1070,7 +1070,7 @@ export class Inbox {
    *
    * Only a thread with a mark or with unread posts moves, only forward, and only when
    * the read started at or before it, so a reply the read jumped over stays
-   * unread posts. A thread left where it was is not pushed again for this.
+   * unread. A thread left where it was is not pushed again for this.
    *
    * @param {string} channelId - Channel id
    * @param {ThreadRead[]} threads - Parent and newest reply of each thread returned whole
