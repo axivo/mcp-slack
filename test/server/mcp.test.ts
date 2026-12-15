@@ -300,3 +300,88 @@ test('a result is written with a line for each key and for each item of a list',
   const expected = '{\n"a":1,\n"b":[\n1,\n{"x":2}\n],\n"d":[\n\n]\n}';
   assert.equal(getLines({ a: 1, b: [1, { x: 2 }], c: undefined, d: [] }), expected);
 });
+
+test('a tip drops the line to load `reply` once it is loaded, and falls back when the read fails', async () => {
+  const rows = [
+    { body: 'Keep it short', label: 'long_post', parent: 'tip' },
+    { body: 'Load `reply` once', label: 'long_post', parent: 'tip' },
+    { body: 'Other', label: 'chat_post', parent: 'tip' },
+    { body: 'Not a tip', label: 'long_post', parent: 'step' }
+  ];
+  const seen: object[][] = [];
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    client: { getObservations: async () => rows },
+    replyLoaded: true
+  }) as { getTipRows: (label: string, values?: object) => Promise<object>; replyLoaded: boolean };
+  const { Reminders } = await import('../../dist/lib/reminder.js');
+  const build = Reminders.build;
+  Reminders.build = ((picked: object[]) => {
+    seen.push(picked);
+    return { metrics: {}, preamble: [], steps: {} };
+  }) as typeof Reminders.build;
+  try {
+    await mcp.getTipRows('long_post');
+    mcp.replyLoaded = false;
+    await mcp.getTipRows('long_post');
+  } finally {
+    Reminders.build = build;
+  }
+  assert.deepEqual(seen.map((picked) => picked.map((row) => (row as { body: string }).body)), [
+    ['Keep it short'],
+    ['Keep it short', 'Load `reply` once']
+  ]);
+  const failing = Object.assign(Object.create(Mcp.prototype), {
+    client: { getObservations: async () => { throw new Error('down'); } }
+  }) as { getTipRows: (label: string, values?: object) => Promise<{ preamble: string[] }> };
+  const error = console.error;
+  console.error = () => {};
+  try {
+    assert.deepEqual((await failing.getTipRows('lock_taken')).preamble, ['Already as asked']);
+    assert.match((await failing.getTipRows('long_post')).preamble[0], /was not read/);
+  } finally {
+    console.error = error;
+  }
+});
+
+test('a read repeats the usage only when it moved', async () => {
+  const { Usage } = await import('../../dist/lib/usage.js');
+  const saved = {
+    getContext: Usage.getContext,
+    getLimit: Usage.getLimit,
+    getTranscript: Usage.getTranscript,
+    refresh: Usage.refresh
+  };
+  let context = 40;
+  let windows: object[] = [{ name: 'week', used: 10 }];
+  Object.assign(Usage, {
+    getContext: () => ({ context, tokens: { used: context } }),
+    getLimit: () => ({ windows }),
+    getTranscript: () => '/tmp/transcript.jsonl',
+    refresh: async () => {}
+  });
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    client: { getContextWindow: () => 200000 },
+    sentUsage: new Map()
+  }) as { getUsage: (uuid?: string) => Promise<Record<string, unknown>> };
+  try {
+    assert.deepEqual(Object.keys(await mcp.getUsage(uuid)), ['context', 'limit', 'tokens']);
+    assert.deepEqual(await mcp.getUsage(uuid), {});
+    context = 44;
+    assert.deepEqual(await mcp.getUsage(uuid), {});
+    context = 46;
+    assert.deepEqual(Object.keys(await mcp.getUsage(uuid)), ['context', 'tokens']);
+    context = 51;
+    assert.deepEqual(Object.keys(await mcp.getUsage(uuid)), ['context', 'tokens']);
+    windows = [{ name: 'week', used: 20 }];
+    assert.deepEqual(Object.keys(await mcp.getUsage(uuid)), ['limit']);
+    context = 81;
+    assert.deepEqual(Object.keys(await mcp.getUsage(uuid)), ['context', 'tokens']);
+    assert.deepEqual(Object.keys(await mcp.getUsage(uuid)), ['context', 'tokens']);
+    windows = [];
+    context = 30;
+    assert.deepEqual(Object.keys(await mcp.getUsage(uuid)), ['context', 'tokens']);
+    assert.deepEqual(await mcp.getUsage(undefined), {});
+  } finally {
+    Object.assign(Usage, saved);
+  }
+});

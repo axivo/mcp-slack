@@ -114,6 +114,11 @@ type ReminderPlan = {
 type ToolName = Exclude<keyof McpTool, 'getFirstSteps' | 'getInstructions' | 'setUuidReminder' | 'update'>;
 
 /**
+ * Usage fields a read carries, each only when it changed
+ */
+type UsageFields = { context?: number; limit?: UsagePlan; tokens?: UsageContext['tokens'] };
+
+/**
  * Slack MCP Server implementation bridging Slack with Model Context Protocol
  *
  * Provides Slack access through MCP tools, managing request routing and
@@ -1126,7 +1131,8 @@ export class Mcp {
     } catch (error) {
       console.error('Reactions not read:', Failure.getReason(error));
     }
-    return this.getTipRows(this.reactions.some((row) => row.name === name && row.lock) ? 'lock_taken' : 'already_reacted');
+    const locked = this.reactions.some((row) => row.name === name && row.lock);
+    return this.getTipRows(locked ? 'lock_taken' : 'already_reacted');
   }
 
   /**
@@ -1182,7 +1188,11 @@ export class Mcp {
    */
   private async getTipRows(label: string, values?: Record<string, string>): Promise<Reminder> {
     try {
-      const rows = (await this.client.getObservations('payload')).filter((row) => row.parent === 'tip' && row.label === label && !(this.replyLoaded && row.body.includes('Load `reply`')));
+      const isTip = (row: { body: string; label?: string; parent: string }) =>
+        row.parent === 'tip' &&
+        row.label === label &&
+        !(this.replyLoaded && row.body.includes('Load `reply`'));
+      const rows = (await this.client.getObservations('payload')).filter(isTip);
       const built = Reminders.build(rows, values);
       if (built) {
         return built;
@@ -1191,7 +1201,8 @@ export class Mcp {
       console.error('Reminder not read:', Failure.getReason(error));
     }
     const settled = ['already_reacted', 'lock_taken', 'mic_taken', 'no_reaction'].includes(label);
-    return { metrics: values ?? {}, preamble: [settled ? 'Already as asked' : 'The tip of this answer was not read, the database did not answer'], steps: {} };
+    const preamble = settled ? 'Already as asked' : 'The tip of this answer was not read, the database did not answer';
+    return { metrics: values ?? {}, preamble: [preamble], steps: {} };
   }
 
   /**
@@ -1210,7 +1221,8 @@ export class Mcp {
    * @returns {object[]} Array of tool definitions
    */
   private getToolDefinitions(tools: Record<string, RegisteredTool>): Record<string, unknown>[] {
-    const names = Object.keys(tools).sort((a, b) => Number(b === 'status') - Number(a === 'status') || (a < b ? -1 : 1));
+    const statusFirst = (a: string, b: string) => Number(b === 'status') - Number(a === 'status') || (a < b ? -1 : 1);
+    const names = Object.keys(tools).sort(statusFirst);
     return names.map((name) => {
       const tool = tools[name];
       const definition: Record<string, unknown> = { name, title: tool.title, description: tool.description };
@@ -1252,7 +1264,13 @@ export class Mcp {
    * @param {AbortSignal} signal - Cancellation signal
    * @returns {Promise<object>} `unread` with its `names`, empty without any
    */
-  private async getUnread(channelId: string, threadTs: string, ownTs: string | undefined, uuid: string | undefined, signal: AbortSignal) {
+  private async getUnread(
+    channelId: string,
+    threadTs: string,
+    ownTs: string | undefined,
+    uuid: string | undefined,
+    signal: AbortSignal
+  ) {
     const agent = this.getSessionId(uuid)?.slice(0, 8);
     const since = agent ? await this.inbox?.getStart(agent, channelId, threadTs) : undefined;
     if (!since) {
@@ -1297,14 +1315,15 @@ export class Mcp {
    * Both come from files Claude Code writes, found by the session UUID, which
    * an agent of either host has. The context usage is left out when the
    * transcript of the session is not found, the limits when none are cached.
-   * A read repeats neither: the limits come again only when they changed, and the
-   * context when it moved 5 points since the last time, or from 80 on.
+   * A read repeats neither: the limits come again only when they changed,
+   * and the context when it moved 5 points since the last time, or from 80
+   * on.
    *
    * @private
    * @param {string} [uuid] - Session UUID of the caller, the session of the server by default
-   * @returns {Promise<{ context?: number; limit?: UsagePlan; tokens?: UsageContext['tokens'] }>} Usage fields of a read
+   * @returns {Promise<UsageFields>} Usage fields of a read
    */
-  private async getUsage(uuid?: string): Promise<{ context?: number; limit?: UsagePlan; tokens?: UsageContext['tokens'] }> {
+  private async getUsage(uuid?: string): Promise<UsageFields> {
     const sessionId = this.getSessionId(uuid);
     if (!sessionId) {
       return {};
@@ -1316,9 +1335,20 @@ export class Mcp {
     const last = this.sentUsage.get(sessionId);
     const windows = JSON.stringify(limit.windows);
     const showLimit = limit.windows.length > 0 && windows !== last?.limit;
-    const showContext = usage !== undefined && (!last || Math.abs(usage.context - last.context) >= Mcp.usageStep || usage.context >= Mcp.usageAlert);
-    this.sentUsage.set(sessionId, { context: showContext && usage ? usage.context : last?.context ?? 0, limit: showLimit ? windows : last?.limit ?? '' });
-    return { ...(showContext && usage ? { context: usage.context } : {}), ...(showLimit ? { limit } : {}), ...(showContext && usage ? { tokens: usage.tokens } : {}) };
+    const moved = (context: number) =>
+      !last ||
+      Math.abs(context - last.context) >= Mcp.usageStep ||
+      context >= Mcp.usageAlert;
+    const shown = usage !== undefined && moved(usage.context) ? usage : undefined;
+    this.sentUsage.set(sessionId, {
+      context: shown ? shown.context : last?.context ?? 0,
+      limit: showLimit ? windows : last?.limit ?? ''
+    });
+    return {
+      ...(shown ? { context: shown.context } : {}),
+      ...(showLimit ? { limit } : {}),
+      ...(shown ? { tokens: shown.tokens } : {})
+    };
   }
 
   /**
@@ -1344,7 +1374,7 @@ export class Mcp {
    *
    * @private
    * @param {string} [sessionId] - Session UUID of the caller
-   * @returns {Promise<string | undefined>} The welcome, `undefined` with no session or no memory to read
+   * @returns {Promise<string | undefined>} The welcome, none without a session or memory
    */
   private async getWelcome(sessionId?: string): Promise<string | undefined> {
     if (!sessionId) {
@@ -1352,7 +1382,11 @@ export class Mcp {
     }
     const viewer = `Claude@${sessionId.slice(0, 8)}`;
     try {
-      const [summary, rows, newcomer] = await Promise.all([this.client.getMemorySummary(), this.client.getMemories({ viewer }), this.client.isNewcomer(sessionId)]);
+      const [summary, rows, newcomer] = await Promise.all([
+        this.client.getMemorySummary(),
+        this.client.getMemories({ viewer }),
+        this.client.isNewcomer(sessionId)
+      ]);
       return Memory.getWelcome(summary, rows, viewer, newcomer, Date.now());
     } catch (error) {
       console.error('Memory welcome not read:', Failure.getReason(error));
@@ -1382,11 +1416,12 @@ export class Mcp {
    *
    * A read of news, one with a `since`, leaves them out unless `skip_own` is
    * `false`. A read with no `since` keeps them unless it is `true`, since
-   * after a compaction they are how an agent remembers what it said. `latestTs` is not touched, so the mark moves
-   * as it did. A message that opens a thread others replied to is kept, with
-   * those replies and without the replies of the caller. `count` is what is
-   * returned, and `skippedOwn` how many were left out. The caller is its
-   * agent, `Claude@<8>`: a read does not say whether a subagent asks.
+   * after a compaction they are how an agent remembers what it said.
+   * `latestTs` is not touched, so the mark moves as it did. A message that
+   * opens a thread others replied to is kept, with those replies and without
+   * the replies of the caller. `count` is what is returned, and `skippedOwn`
+   * how many were left out. The caller is its agent, `Claude@<8>`: a read
+   * does not say whether a subagent asks.
    *
    * @private
    * @param {object} result - Messages read
@@ -1394,7 +1429,11 @@ export class Mcp {
    * @param {string} [uuid] - Session UUID of the caller
    * @returns {object} The read, without the messages of the caller when asked
    */
-  private getWithoutOwn<T extends { count: number; messages: Parameters<Client['getNames']>[0] }>(result: T, skipOwn: boolean | undefined, uuid?: string): T & { skippedOwn?: number } {
+  private getWithoutOwn<T extends ReadMessages & { count: number }>(
+    result: T,
+    skipOwn: boolean | undefined,
+    uuid?: string
+  ): T & { skippedOwn?: number } {
     const sessionId = this.getSessionId(uuid);
     if (skipOwn !== true || !sessionId) {
       return result;
@@ -1419,7 +1458,10 @@ export class Mcp {
    * @param {Function} handler - Tool handler
    * @returns {Function} Handler with the same arguments and result
    */
-  private guard<A extends unknown[], R>(name: string, handler: (...args: A) => R | Promise<R>): (...args: A) => Promise<R> {
+  private guard<A extends unknown[], R>(
+    name: string,
+    handler: (...args: A) => R | Promise<R>
+  ): (...args: A) => Promise<R> {
     const guarded = async (...args: A): Promise<R> => {
       if (this.isCodeCaller(args[0])) {
         const run = this.getShadow().handlers.get(name);
@@ -1432,7 +1474,8 @@ export class Mcp {
       try {
         return await handler(...args);
       } catch (error) {
-        const problem = Database.getProblem(error, this.client.getAddress(), Mcp.changes[name], name === 'status' ? `${Mcp.withoutDatabase}. ${Mcp.beforePosting}` : Mcp.withoutDatabase);
+        const advice = name === 'status' ? `${Mcp.withoutDatabase}. ${Mcp.beforePosting}` : Mcp.withoutDatabase;
+        const problem = Database.getProblem(error, this.client.getAddress(), Mcp.changes[name], advice);
         if (problem) {
           throw new Error(problem, { cause: error });
         }
