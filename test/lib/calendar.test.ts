@@ -18,7 +18,9 @@ const refused: [string, object, RegExp][] = [
   ['a note of spaces', { at: base.at, note: '   ' }, /Pass the `note`/],
   ['a note over the limit', { at: base.at, note: 'x'.repeat(4001) }, /4000 characters at most/],
   ['no time', { note: base.note }, /Pass `at`/],
-  ['a time with no offset', { at: '2026-12-05T05:00:00', note: base.note }, /Pass `at`/],
+  ['a time with a space for the T', { at: '2026-12-05 05:00', note: base.note }, /Pass `at`/],
+  ['a local day that does not exist', { at: '2027-02-29T09:00', note: base.note }, /Pass `at`/],
+  ['a local time in a zone that is not one', { at: '2026-12-05T05:00', note: 'n', zone: 'No/Such' }, /zone name/],
   ['a time that is not a time', { at: '2026-13-45T25:00:00-05:00', note: base.note }, /Pass `at`/],
   ['a day that does not exist', { at: '2026-02-31T10:00:00-05:00', note: base.note }, /Pass `at`/],
   ['the hour 24', { at: '2026-12-31T24:00:00-05:00', note: base.note }, /Pass `at`/],
@@ -62,6 +64,32 @@ test('a repeat keeps its number and its unit, and the zone the agent named wins'
 test('a time a few seconds past is taken, since the job rings at the first whole minute at or after it', () => {
   const event = Calendar.getEvent({ at: '2026-12-04T14:59:30-05:00', note: 'now' }, 'UTC', now);
   assert.equal(event.at, '2026-12-04T19:59:30.000Z');
+});
+
+test('a local time rings at that clock time in the zone of the event, the server one by default', () => {
+  const later = Date.parse('2027-01-01T00:00:00Z');
+  const local = { at: '2027-04-02T09:00', note: 'standup' };
+  assert.equal(Calendar.getEvent(local, 'America/Toronto', later).at, '2027-04-02T13:00:00.000Z');
+  assert.equal(Calendar.getEvent(local, 'Asia/Kolkata', later).at, '2027-04-02T03:30:00.000Z');
+  const named = Calendar.getEvent({ ...local, zone: 'Asia/Kolkata' }, 'America/Toronto', later);
+  assert.equal(named.at, '2027-04-02T03:30:00.000Z');
+  assert.equal(Calendar.getEvent({ ...local, at: '2027-04-02T09:00:15' }, 'UTC', later).at, '2027-04-02T09:00:15.000Z');
+});
+
+test('a local time across the 2027 changes of Toronto is refused in the gap and the earlier in the overlap', () => {
+  const later = Date.parse('2027-01-01T00:00:00Z');
+  const event = (at: string) => Calendar.getEvent({ at, note: 'n' }, 'America/Toronto', later).at;
+  assert.equal(event('2027-03-14T01:59'), '2027-03-14T06:59:00.000Z');
+  assert.equal(event('2027-03-14T03:00'), '2027-03-14T07:00:00.000Z');
+  assert.throws(() => event('2027-03-14T02:30'), /does not exist in America\/Toronto/);
+  assert.equal(event('2027-11-07T01:30'), '2027-11-07T05:30:00.000Z');
+  assert.equal(event('2027-11-07T02:00'), '2027-11-07T07:00:00.000Z');
+});
+
+test('a time with its offset is read as it is, whatever the zone of the event', () => {
+  const later = Date.parse('2027-01-01T00:00:00Z');
+  const event = Calendar.getEvent({ at: '2027-03-14T02:30:00-05:00', note: 'n', zone: 'Asia/Kolkata' }, 'UTC', later);
+  assert.equal(event.at, '2027-03-14T07:30:00.000Z');
 });
 
 test('UTC is a zone', () => {

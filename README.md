@@ -305,14 +305,14 @@ Call `status` first at session start: it says what to do first and lists the too
    - Required inputs:
      - `action` (string): `remove` or `set`
    - Optional inputs:
-     - `at` (string): When a new event rings, a time with its offset, like `2026-12-05T05:00:00-05:00`
+     - `at` (string): Local time a new event rings, like `2027-04-02T09:00`, an offset is also taken
      - `every` (number, min: 1, max: 10000): Repeat every this many `unit`
      - `id` (string): Id of the event to remove
      - `note` (string, max: 4000): What a new event is for, plain text
      - `unit` (string): `day`, `hour`, `minute` or `week`
      - `uuid` (string): Agent session UUID, required in Claude Desktop
      - `turn` (boolean): True lets a new event bring the agent's next turn to its time, not shown to a Claude Code agent with push
-     - `zone` (string): Time zone a day or a week counts in, like `America/Toronto`
+     - `zone` (string): Time zone of a local `at` and of a day or a week, like `America/Toronto`
    - Returns: `{ events, nextDueAt, removed }`
 
 3. `edit_canvas`

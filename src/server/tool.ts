@@ -386,7 +386,7 @@ export class McpTool {
       inputSchema: z.object({
         action: z.enum(['remove', 'set']).describe('Set a new event or remove one'),
         at: z.string().optional().describe(
-          'When a new event rings, a time with its offset, like `2026-12-05T05:00:00-05:00`'
+          'Local time a new event rings, e.g. `2027-04-02T09:00`, an offset is also taken'
         ),
         every: z.number().int().min(1).max(Calendar.maxEvery).optional().describe('Repeat every this many `unit`'),
         id: z.string().uuid().optional().describe('Id of the event to remove'),
@@ -395,7 +395,7 @@ export class McpTool {
         unit: z.enum(['day', 'hour', 'minute', 'week']).optional().describe('Unit of `every`'),
         ...this.getUuid(),
         zone: z.string().optional().describe(
-          'Time zone a day or a week counts in, like `America/Toronto`, the one of the server computer by default'
+          'Zone of a local `at` and of a day or a week, like `America/Toronto`, by default the one of the server'
         )
       }),
       outputSchema: z.object({
@@ -415,7 +415,7 @@ export class McpTool {
         usage: [
           'Hold at most 50 events',
           'Load `calendar` before first use',
-          'Pass `at` with its offset, the calendar takes no cron',
+          'Pass `at` as a local time, the calendar takes no cron',
           'Pass `every` with `unit` to repeat',
           'Pass `id` with `remove`, `get_calendar` shows yours with `mine`',
           ...(this.push ? [] : [

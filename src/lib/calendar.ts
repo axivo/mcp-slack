@@ -72,11 +72,12 @@ export type CalendarUnit = 'day' | 'hour' | 'minute' | 'week';
  * What an event is, and how it reaches an agent
  *
  * An event is for the agent that sets it: to reach another agent, whisper.
- * The time is one finished moment with its offset, since an agent whose turn
- * starts on a reminder sets its next turn from it and should never read a
- * cron. A repeat is plain, a number of minutes, hours, days or weeks, and a
- * day or a week counts in the clock of a zone, so 9:00 stays 9:00 when the
- * hour changes. The note is the words of an agent, cleaned as a whisper is.
+ * The time is one finished moment, written as a local clock time in the
+ * zone of the event or with its offset, since an agent whose turn starts on
+ * a reminder sets its next turn from it and should never read a cron. A
+ * repeat is plain, a number of minutes, hours, days or weeks, and a day or a
+ * week counts in the clock of a zone, so 9:00 stays 9:00 when the hour
+ * changes. The note is the words of an agent, cleaned as a whisper is.
  * This class holds what has no database in it.
  *
  * @class Calendar
@@ -113,7 +114,7 @@ export class Calendar {
    *
    * @static
    * @param {CalendarInput} input - What the agent passed
-   * @param {string} zone - Zone to use when a day or a week has none
+   * @param {string} zone - Zone of a local `at` and of a day or a week, when the input names none
    * @param {number} [now] - The time now, in milliseconds
    * @returns {CalendarEvent} The event, with the time as an ISO instant
    * @throws {TypeError} When a field is missing or is not what its name says
@@ -127,11 +128,14 @@ export class Calendar {
       throw new TypeError(`A note is ${Message.maxChars} characters at most, this one has ${note.length}`);
     }
     const text = typeof input.at === 'string' ? input.at : '';
-    const at = Time.parseOffsetTime(text);
+    const named = input.zone ?? zone;
+    const known = Time.isZone(named);
+    const at = Time.parseOffsetTime((known ? Time.parseLocalTime(text, named) : text) ?? '');
+    if (Number.isNaN(at) && !known) {
+      throw new TypeError('Pass `zone` as a time zone name, like `America/Toronto`');
+    }
     if (Number.isNaN(at)) {
-      throw new TypeError(
-        'Pass `at` as a time with its offset, like `2026-12-05T05:00:00-05:00`, from `TZ=<zone> date`'
-      );
+      throw new TypeError('Pass `at` as a local time like `2027-04-02T09:00`, or with its offset');
     }
     if (at < now - Calendar.lateMs) {
       throw new TypeError(
@@ -150,8 +154,7 @@ export class Calendar {
     if (input.unit !== undefined && !Calendar.units.includes(input.unit)) {
       throw new TypeError(`Pass \`unit\` as one of ${Calendar.units.map((unit) => `\`${unit}\``).join(', ')}`);
     }
-    const named = input.zone ?? zone;
-    if (!Time.isZone(named)) {
+    if (!known) {
       throw new TypeError('Pass `zone` as a time zone name, like `America/Toronto`');
     }
     return {
