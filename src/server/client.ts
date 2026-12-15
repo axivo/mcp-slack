@@ -3072,17 +3072,18 @@ export class Client {
       await this.setUploadNames(fileIds, author);
     }
     let name = (await this.getCustomize()) ? author : undefined;
+    let done: SlackResponse | undefined;
     if (name) {
       try {
         const named = { ...params, username: name };
-        await this.request<SlackResponse>('files.completeUploadExternal', 'POST', named, signal);
+        done = await this.request<SlackResponse>('files.completeUploadExternal', 'POST', named, signal);
       } catch (error) {
         this.checkRefused(error);
         name = undefined;
       }
     }
     if (!name) {
-      await this.request<SlackResponse>('files.completeUploadExternal', 'POST', params, signal);
+      done = await this.request<SlackResponse>('files.completeUploadExternal', 'POST', params, signal);
     }
     const ts = await this.getShareTs(fileIds[0], channelId, after, signal);
     const link = ts ? await this.getLink(channelId, ts, signal) : undefined;
@@ -3095,7 +3096,8 @@ export class Client {
       ...mentions,
       name: name ?? Client.botName,
       ...(threadTs ? { threadTs } : {}),
-      ...(ts ? { ts } : {})
+      ...(ts ? { ts } : {}),
+      ...(done ? Client.getWarned(done) : {})
     };
   }
 
@@ -3306,7 +3308,7 @@ export class Client {
    *
    * A subject whose key is the key of a known one is the known one, the one
    * with the same name first. A subject another save made in between is read
-   * again, since the unique index on the name keeps one row of each name. A
+   * again, since the unique indexes on the name and on the key keep one row of each. A
    * subject neither found nor made throws, so the save rolls back and names
    * it, where an empty id would fail later with no cause.
    *
