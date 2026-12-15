@@ -207,3 +207,22 @@ test('the statuses watch can focus on are the ones R_002 inserts, apart from ava
   assert.equal(inserted.length, 8);
   assert.deepEqual([...tool.watch().inputSchema.shape.type.unwrap().options].sort(), inserted.sort());
 });
+
+test('every tool that carries a tip gives it the same shape', () => {
+  const tool = new McpTool('code', false, false) as unknown as Record<string, () => { outputSchema: unknown }>;
+  const shapes = ['getChannelHistory', 'postMessage', 'replyToThread', 'search', 'whisper'].flatMap((name) => {
+    const schema = tool[name]().outputSchema as { shape: { tip?: { unwrap: () => { shape: object } } } };
+    return schema.shape.tip ? [[name, Object.keys(schema.shape.tip.unwrap().shape)]] : [];
+  });
+  assert.ok(shapes.length >= 3);
+  for (const [, keys] of shapes) {
+    assert.deepEqual(keys, ['metrics', 'preamble', 'steps']);
+  }
+});
+
+test('a session UUID input takes either case and is handed on in lowercase', () => {
+  const tool = new McpTool('desktop') as unknown as Record<string, () => { inputSchema: { shape: { uuid: unknown } } }>;
+  const uuid = tool.whisper().inputSchema.shape.uuid as { safeParse: (value: unknown) => { data?: string; success: boolean } };
+  assert.equal(uuid.safeParse('ABCDEF12-1234-4234-8234-1234567890AB').data, 'abcdef12-1234-4234-8234-1234567890ab');
+  assert.equal(uuid.safeParse('abcdef12-1234').success, false);
+});
