@@ -44,7 +44,7 @@ The helpers of `src/lib/`, which need no database and no Slack:
 | `skill.test.ts`       | A skill row becomes a `SKILL.md` file with its front matter                               |
 | `status.test.ts`      | The statuses are loaded and found by name and emoji                                       |
 | `statusEmpty.test.ts` | Before the statuses are loaded, the lamp is still Available                               |
-| `time.test.ts`        | A UTC time is written with the offset of a timezone                                       |
+| `time.test.ts`        | A UTC time is written with the offset of a timezone, a local time given its offset        |
 | `usage.test.ts`       | The context usage and the plan usage limits are read from their files                     |
 
 `database.test.ts`, `skill.test.ts` and `usage.test.ts` are the same files as in `mcp-ccp`, as the source files they test are.

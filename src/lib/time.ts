@@ -23,11 +23,32 @@ export class Time {
   private static readonly dayMs = 86400000;
   private static readonly formatters = new Map<string, Intl.DateTimeFormat>();
   private static readonly hourMs = 3600000;
+  private static readonly localTimePattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/;
+  private static readonly minuteMs = 60000;
   private static readonly markPattern = /^[A-Z0-9]+(:\d+\.\d+)?$/;
   private static readonly offsetTimePattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
   private static readonly partsPattern = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/;
   private static readonly tsPattern = /^\d+\.\d+$/;
+  private static readonly zoneOffsetPattern = /([+-])(\d{2}):(\d{2})$/;
   private static readonly zonePattern = /^[A-Za-z][A-Za-z0-9_+\-/]*$/;
+
+  /**
+   * Gets the offset of a zone at one moment
+   *
+   * @private
+   * @static
+   * @param {number} instant - Milliseconds since the epoch
+   * @param {string} timezone - IANA timezone (e.g., 'America/Toronto')
+   * @returns {number} Milliseconds the clock of the zone is ahead of UTC, negative west of it
+   */
+  private static getOffset(instant: number, timezone: string): number {
+    const match = Time.zoneOffsetPattern.exec(Time.toLocal(new Date(instant), timezone) ?? '');
+    if (!match) {
+      return Number.NaN;
+    }
+    const sign = match[1] === '-' ? -1 : 1;
+    return sign * (Number(match[2]) * Time.hourMs + Number(match[3]) * Time.minuteMs);
+  }
 
   /**
    * Says whether the day and the time of a text exist
@@ -39,7 +60,7 @@ export class Time {
    *
    * @private
    * @static
-   * @param {string} text - Time with its offset, in the shape of `offsetTimePattern`
+   * @param {string} text - Time in the shape of `offsetTimePattern` or `localTimePattern`
    * @returns {boolean} True when every part is a real one
    */
   private static isRealTime(text: string): boolean {
@@ -158,6 +179,44 @@ export class Time {
     } catch {
       return false;
     }
+  }
+
+  /**
+   * Gives a local clock time with the offset of a zone
+   *
+   * An agent writes the time it means, like `2027-04-02T09:00`, and never
+   * works out an offset. The clock time is tried with the offset of the zone
+   * a day before and a day after, which holds both sides of a change, and an
+   * instant counts when the zone shows that same clock time. A time the
+   * clocks skip when they move forward has none and is refused. A time they
+   * show twice when they move back takes the earlier instant, as the
+   * `compatible` rule of Temporal does. A text that already carries its
+   * offset passes through the strict check of `parseOffsetTime()` unchanged.
+   *
+   * @static
+   * @param {string} text - `YYYY-MM-DDTHH:MM`, with `:SS` or not, or a time with its offset
+   * @param {string} timezone - IANA timezone (e.g., 'America/Toronto')
+   * @returns {string | undefined} ISO 8601 string with the offset of the zone, `undefined` for a text that is not a time
+   * @throws {TypeError} When the clock time does not exist in the zone that day
+   */
+  static parseLocalTime(text: string, timezone: string): string | undefined {
+    if (Time.offsetTimePattern.test(text)) {
+      return Number.isNaN(Time.parseOffsetTime(text)) ? undefined : text;
+    }
+    if (!Time.localTimePattern.test(text) || !Time.isRealTime(text)) {
+      return undefined;
+    }
+    const clock = text.length === 16 ? `${text}:00` : text;
+    const wall = Date.parse(`${clock}Z`);
+    const offsets = [wall - Time.dayMs, wall + Time.dayMs].map((around) => Time.getOffset(around, timezone));
+    const instants = offsets
+      .map((offset) => wall - offset)
+      .filter((instant) => Time.toLocal(new Date(instant), timezone)?.slice(0, 19) === clock)
+      .sort((left, right) => left - right);
+    if (instants.length === 0) {
+      throw new TypeError(`'${text}' does not exist in ${timezone}, the clocks skip it that day`);
+    }
+    return Time.toLocal(new Date(instants[0]), timezone) ?? undefined;
   }
 
   /**

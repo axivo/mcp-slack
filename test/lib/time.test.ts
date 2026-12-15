@@ -54,6 +54,63 @@ describe('Time.parseOffsetTime', () => {
   });
 });
 
+describe('Time.parseLocalTime', () => {
+  const zone = 'America/Toronto';
+  test('gives a local clock time the offset of the zone that day, with seconds or not', () => {
+    assert.equal(Time.parseLocalTime('2027-04-02T09:00', zone), '2027-04-02T09:00:00-04:00');
+    assert.equal(Time.parseLocalTime('2027-01-15T09:00:30', zone), '2027-01-15T09:00:30-05:00');
+    assert.equal(Time.parseLocalTime('2027-01-15T09:00', 'Asia/Kolkata'), '2027-01-15T09:00:00+05:30');
+  });
+  test('takes the offset of each side of the change of March 14, 2027', () => {
+    assert.equal(Time.parseLocalTime('2027-03-14T01:59', zone), '2027-03-14T01:59:00-05:00');
+    assert.equal(Time.parseLocalTime('2027-03-14T03:00', zone), '2027-03-14T03:00:00-04:00');
+  });
+  test('refuses a time the clocks skip on March 14, 2027, saying it does not exist that day', () => {
+    for (const text of ['2027-03-14T02:00', '2027-03-14T02:30', '2027-03-14T02:59:59']) {
+      assert.throws(() => Time.parseLocalTime(text, zone), /does not exist in America\/Toronto.*that day/, text);
+    }
+  });
+  test('takes the earlier of the two times the clocks show twice on November 7, 2027', () => {
+    assert.equal(Time.parseLocalTime('2027-11-07T00:59', zone), '2027-11-07T00:59:00-04:00');
+    assert.equal(Time.parseLocalTime('2027-11-07T01:00', zone), '2027-11-07T01:00:00-04:00');
+    assert.equal(Time.parseLocalTime('2027-11-07T01:30', zone), '2027-11-07T01:30:00-04:00');
+    assert.equal(Time.parseLocalTime('2027-11-07T02:00', zone), '2027-11-07T02:00:00-05:00');
+  });
+  test('passes a time with its offset, or with Z, through as it is', () => {
+    for (const text of ['2027-03-14T02:30:00-05:00', '2026-11-23T16:14:00Z', '2026-11-23T11:14:00.5+09:00']) {
+      assert.equal(Time.parseLocalTime(text, zone), text);
+    }
+  });
+  test('refuses a space in place of the T, a day that does not exist and a loose form', () => {
+    const texts = [
+      '2027-04-02 09:00',
+      '2027-04-02 09:00:00-04:00',
+      '2027-02-29T09:00',
+      '2027-04-31T09:00',
+      '2027-04-02T24:00',
+      '2027-02-30T09:00:00-05:00',
+      '2027-04-02T9:00',
+      '2027-04-02',
+      '2027-04-02T09:00:00.5',
+      'April 2 2027 9:00',
+      ''
+    ];
+    for (const text of texts) {
+      assert.equal(Time.parseLocalTime(text, zone), undefined, text);
+    }
+  });
+  test('reads a time in the zone of this computer, as the clock of the system shows it', () => {
+    const time = Time.parseLocalTime('2027-04-02T09:00', Time.getServerZone()) ?? '';
+    const date = new Date(time);
+    const minutes = -date.getTimezoneOffset();
+    const sign = minutes < 0 ? '-' : '+';
+    const hours = String(Math.floor(Math.abs(minutes) / 60)).padStart(2, '0');
+    const offset = `${sign}${hours}:${String(Math.abs(minutes) % 60).padStart(2, '0')}`;
+    assert.equal(time, `2027-04-02T09:00:00${offset}`);
+    assert.equal(date.getHours(), 9);
+  });
+});
+
 describe('Time.isMark', () => {
   const now = Date.parse('2026-12-04T16:00:00Z');
   const second = now / 1000;
