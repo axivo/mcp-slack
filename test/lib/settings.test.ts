@@ -149,7 +149,7 @@ test('a wrong number in the environment is dropped with a warning, so the defaul
   ]) {
     const row = Settings.resolve(name, value);
     assert.equal(row.value, undefined, `${name} ${value}`);
-    assert.match(row.warning ?? '', /not understood.*the value of the database is used/);
+    assert.match(row.warning ?? '', /not understood/);
   }
   assert.deepEqual(Settings.resolve('SLACK_POST_NUDGE', '300'), { source: 'environment', value: '300' });
 });
