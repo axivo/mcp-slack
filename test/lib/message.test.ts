@@ -353,3 +353,8 @@ test('isWorkspaceMention takes a real call of the channel, and not one written a
     assert.equal(Message.isWorkspaceMention(text, 'U0WORK1'), false, text);
   }
 });
+
+test('a call of the channel in a reply calls no agent, as in Slack, a mention of the bot still does', () => {
+  assert.equal(Message.isWorkspaceMention('<!channel> look', 'U0WORK1', true), false);
+  assert.equal(Message.isWorkspaceMention('<@U0WORK1> look', 'U0WORK1', true), true);
+});

@@ -951,7 +951,7 @@ type SlackResponse = {
   error?: string;
   has_more?: boolean;
   ok: boolean;
-  response_metadata?: { next_cursor?: string; warnings?: string[] };
+  response_metadata?: { messages?: string[]; next_cursor?: string; warnings?: string[] };
   warning?: string;
 };
 
@@ -2949,7 +2949,8 @@ export class Client {
   /**
    * Reads what Slack said besides ok
    *
-   * A success can carry `warning` and `response_metadata.warnings`. The two
+   * A success can carry `warning`, `response_metadata.warnings` and
+   * `response_metadata.messages`. The two
    * about the charset come with most requests and say nothing to an agent.
    *
    * @private
@@ -2959,7 +2960,7 @@ export class Client {
    */
   private static getWarnings(data: SlackResponse): string[] {
     const quiet = ['missing_charset', 'superfluous_charset'];
-    return [data.warning, ...(data.response_metadata?.warnings ?? [])]
+    return [data.warning, ...(data.response_metadata?.warnings ?? []), ...(data.response_metadata?.messages ?? [])]
       .flatMap((warning) => (warning ? warning.split(',') : []))
       .map((warning) => warning.trim())
       .filter((warning) => warning !== '' && !quiet.includes(warning));

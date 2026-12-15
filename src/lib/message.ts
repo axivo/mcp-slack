@@ -332,21 +332,23 @@ export class Message {
    * Says whether a post calls every agent
    *
    * A mention of the bot does, and so does a call of the channel, `<!channel>`,
-   * `<!here>` or `<!everyone>`. Only a real one counts, the one Slack writes
+   * `<!here>` or `<!everyone>`, except in a reply, where Slack calls no one. Only a real one counts, the one Slack writes
    * when it is picked from its list. One inside code or a quoted line is there
    * to be read, not to call anyone. A `>>>` quotes all that follows it.
    *
    * @static
    * @param {string} text - Text of the post, as Slack sends it
    * @param {string} botId - User id of the bot the server posts as
+   * @param {boolean} [threaded] - Whether the post is a reply, where Slack calls the channel for no one
    * @returns {boolean} True when the post calls the workspace
    */
-  static isWorkspaceMention(text: string, botId: string): boolean {
+  static isWorkspaceMention(text: string, botId: string, threaded = false): boolean {
     const said = text
       .replace(Message.fencePattern, '')
       .replace(/`[^`\n]*`/g, '')
       .replace(/^[ \t]*(?:&gt;|>){3}[\s\S]*/m, '')
       .replace(/^[ \t]*(?:&gt;|>).*$/gm, '');
-    return new RegExp(`<@${botId}(?:\\|[^>]*)?>|<!(?:channel|here|everyone)(?:\\|[^>]*)?>`).test(said);
+    const call = threaded ? '' : '|<!(?:channel|here|everyone)(?:\\|[^>]*)?>';
+    return new RegExp(`<@${botId}(?:\\|[^>]*)?>${call}`).test(said);
   }
 }
