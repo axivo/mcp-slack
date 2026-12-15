@@ -1343,8 +1343,12 @@ export class Client {
       await tx.unsafe(body);
       if (checksum !== undefined) {
         await tx`
-          insert into platform_repeatable (name, checksum) values (${file.name}, ${checksum})
-          on conflict (name) do update set checksum = excluded.checksum, applied_at = now()
+          insert into platform_repeatable (name, checksum)
+          values (${file.name}, ${checksum})
+          on conflict (name) do update
+          set
+            checksum = excluded.checksum,
+            applied_at = now()
         `;
       }
     });
@@ -3351,7 +3355,9 @@ export class Client {
   private async setUploadNames(fileIds: string[], name: string): Promise<void> {
     try {
       await this.getPool()`
-        insert into upload (file_id, name) select id, ${name} from unnest(${fileIds}::text[]) as id
+        insert into upload (file_id, name)
+        select id, ${name}
+        from unnest(${fileIds}::text[]) as id
         on conflict (file_id) do nothing
       `;
     } catch (error) {
@@ -3396,7 +3402,8 @@ export class Client {
   async claimChimes(id: string, limit: number): Promise<ChimeRow[]> {
     const rows = await this.getPool()<ChimeRecord[]>`
       with claimed as (
-        update chime set delivered_at = now()
+        update chime
+        set delivered_at = now()
         where id in (
           select id
           from chime
@@ -3408,7 +3415,9 @@ export class Client {
         )
         returning id, note, rings, due_at, round(extract(epoch from (now() - due_at)) * 1000)::int as late_ms
       )
-      select id, note, rings, late_ms from claimed order by due_at
+      select id, note, rings, late_ms
+      from claimed
+      order by due_at
     `;
     return rows.map((row) => ({ id: row.id, late: row.late_ms, note: row.note, rings: row.rings }));
   }
@@ -3430,7 +3439,8 @@ export class Client {
   async claimWhispers(id: string, limit: number): Promise<WhisperRow[]> {
     const rows = await this.getPool()<WhisperRecord[]>`
       with claimed as (
-        update whisper set delivered_at = now()
+        update whisper
+        set delivered_at = now()
         where id in (
           select id
           from whisper
@@ -3737,12 +3747,23 @@ export class Client {
     }
     const rows = await this.getPool()<AlikeRecord[]>`
       with w as (
-        select distinct lower(word) as word from regexp_split_to_table(${statement}, '[^[:alnum:]_]+') as word
-        where word <> '' and numnode(plainto_tsquery('english', word)) > 0
+        select distinct lower(word) as word
+        from regexp_split_to_table(${statement}, '[^[:alnum:]_]+') as word
+        where word <> ''
+          and numnode(plainto_tsquery('english', word)) > 0
       ),
       found as (
-        select m.id, m.kind, m.body, m.created_at,
-          (select x.id from memory x where x.replaces = m.id and x.withdrawn_at is null) as replaced_by,
+        select
+          m.id,
+          m.kind,
+          m.body,
+          m.created_at,
+          (
+            select x.id
+            from memory x
+            where x.replaces = m.id
+              and x.withdrawn_at is null
+          ) as replaced_by,
           array(
             select w.word
             from w
@@ -3750,11 +3771,15 @@ export class Client {
             order by w.word
           ) as shared
         from memory m
-        where m.team_id = ${this.teamId} and m.withdrawn_at is null and m.id <> ${except}
+        where m.team_id = ${this.teamId}
+          and m.withdrawn_at is null
+          and m.id <> ${except}
           and memory_words(m.body) @@ websearch_to_tsquery('english', ${any})
       )
-      select id, kind, body, replaced_by, shared from found
-      where cardinality(shared) >= 2 and cardinality(shared) * 3 >= (select count(*) from w) * 2
+      select id, kind, body, replaced_by, shared
+      from found
+      where cardinality(shared) >= 2
+        and cardinality(shared) * 3 >= (select count(*) from w) * 2
       order by cardinality(shared) desc, created_at desc, id desc
       limit 3
     `;
@@ -4562,7 +4587,12 @@ export class Client {
         p.kind,
         p.body,
         o.id as of,
-        (select x.id from memory x where x.replaces = p.id and x.withdrawn_at is null) as replaced_by,
+        (
+          select x.id
+          from memory x
+          where x.replaces = p.id
+            and x.withdrawn_at is null
+        ) as replaced_by,
         case
           when p.withdrawn_at is not null then 'withdrawn'
           when p.proof is not null then 'done'
@@ -4658,12 +4688,14 @@ export class Client {
         select
           m.id,
           array(
-            select w from unnest(${words}::text[]) as w
+            select w
+            from unnest(${words}::text[]) as w
             where memory_words(m.body) @@ plainto_tsquery('english', w)
             order by w
           ) as held
         from memory m
-        where m.team_id = ${this.teamId} and m.id = any(${ids}::bigint[])
+        where m.team_id = ${this.teamId}
+          and m.id = any(${ids}::bigint[])
       `;
       rows.forEach((row) => held.set(Number(row.id), row.held));
     }
@@ -4931,14 +4963,22 @@ export class Client {
         f.fresh,
         n.name,
         (
-          select count(*) from memory_node mn join memory m on m.id = mn.memory
+          select count(*)
+          from memory_node mn
+          join memory m on m.id = mn.memory
           where mn.node = n.id
             and m.withdrawn_at is null
-            and not exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)
+            and not exists (
+              select 1
+              from memory x
+              where x.replaces = m.id
+                and x.withdrawn_at is null
+            )
         ) as memories
       from unnest(${fresh}::text[]) as f(fresh)
       cross join lateral (
-        select n.id, n.name from node n
+        select n.id, n.name
+        from node n
         where n.team_id = ${this.teamId}
           and lower(n.name) <> all(select lower(x) from unnest(${about}::text[]) as x)
           and node_similarity(n.name, f.fresh) >= 0.5
@@ -4985,10 +5025,17 @@ export class Client {
       select
         c.name,
         (
-          select count(*) from memory_node mn join memory m on m.id = mn.memory
+          select count(*)
+          from memory_node mn
+          join memory m on m.id = mn.memory
           where mn.node = c.id
             and m.withdrawn_at is null
-            and not exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null)
+            and not exists (
+              select 1
+              from memory x
+              where x.replaces = m.id
+                and x.withdrawn_at is null
+            )
         ) as memories
       from close c
       where c.holds or c.alike >= 0.3
@@ -5080,42 +5127,46 @@ export class Client {
    */
   async getNews(id: string, own: string): Promise<EventRow[]> {
     const rows = await this.getPool()<NewsRecord[]>`
-      select * from (
-      select
-        min(e.ts::numeric) over (partition by e.channel_id, coalesce(e.thread_ts, ''))::text as first_ts,
-        e.channel_id,
-        e.created_at,
-        e.sender,
-        e.sender_name,
-        e.author,
-        e.thread_ts,
-        e.to_names,
-        e.ts
-      from event e
-      join agent a on a.id = ${id}
-      where e.team_id = ${this.teamId}
-        and e.created_at > a.created_at
-        and e.author is distinct from ${own}
-        and (cardinality(${this.channelIds}::text[]) = 0 or e.channel_id = any(${this.channelIds}::text[]))
-        and (
-          ${own} = any(e.to_names)
-          or ${Message.workspace} = any(e.to_names)
-          or exists (
-            select 1 from follow f
-            where f.agent_id = a.id
-              and f.channel_id = e.channel_id
-              and (f.thread_ts = coalesce(e.thread_ts, '') or (f.kind = 'watched' and f.thread_ts = ''))
+      select *
+      from (
+        select
+          min(e.ts::numeric) over (partition by e.channel_id, coalesce(e.thread_ts, ''))::text as first_ts,
+          e.channel_id,
+          e.created_at,
+          e.sender,
+          e.sender_name,
+          e.author,
+          e.thread_ts,
+          e.to_names,
+          e.ts
+        from event e
+        join agent a on a.id = ${id}
+        where e.team_id = ${this.teamId}
+          and e.created_at > a.created_at
+          and e.author is distinct from ${own}
+          and (cardinality(${this.channelIds}::text[]) = 0 or e.channel_id = any(${this.channelIds}::text[]))
+          and (
+            ${own} = any(e.to_names)
+            or ${Message.workspace} = any(e.to_names)
+            or exists (
+              select 1
+              from follow f
+              where f.agent_id = a.id
+                and f.channel_id = e.channel_id
+                and (f.thread_ts = coalesce(e.thread_ts, '') or (f.kind = 'watched' and f.thread_ts = ''))
+            )
           )
-        )
-        and not exists (
-          select 1 from mark m
-          where m.agent_id = a.id
-            and m.channel_id = e.channel_id
-            and m.thread_ts = coalesce(e.thread_ts, '')
-            and m.ts::numeric >= e.ts::numeric
-        )
-      order by e.ts::numeric desc
-      limit ${Client.maxEvents}) newest
+          and not exists (
+            select 1
+            from mark m
+            where m.agent_id = a.id
+              and m.channel_id = e.channel_id
+              and m.thread_ts = coalesce(e.thread_ts, '')
+              and m.ts::numeric >= e.ts::numeric
+          )
+        order by e.ts::numeric desc
+        limit ${Client.maxEvents}
+      ) newest
       order by ts::numeric
     `;
     return rows.map((row) => ({
@@ -5883,7 +5934,8 @@ export class Client {
     const rows = await this.getPool()<Pick<ChimeRecord, 'late_ms'>[]>`
       select round(extract(epoch from (now() - due_at)) * 1000)::int as late_ms
       from chime
-      where agent = ${id} and delivered_at is null
+      where agent = ${id}
+        and delivered_at is null
       order by due_at
       limit ${limit}
     `;
