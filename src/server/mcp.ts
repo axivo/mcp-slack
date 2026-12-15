@@ -368,6 +368,19 @@ export class Mcp {
   }
 
   /**
+   * Gets the agent id a read mark is saved under, from the `uuid` passed
+   *
+   * With no `uuid`, the inbox falls back to the session the host gave.
+   *
+   * @private
+   * @param {string} [uuid] - Session UUID the caller passed
+   * @returns {string | undefined} First 8 characters, in lowercase
+   */
+  private getAgentId(uuid?: string): string | undefined {
+    return uuid?.slice(0, 8).toLowerCase();
+  }
+
+  /**
    * Builds what comes after the first post of an agent in a thread
    *
    * The server does not know whether a reminder is set, so the last line
@@ -589,6 +602,19 @@ export class Mcp {
     }
     const end = until ? ` until ${this.client.getTime(Date.parse(until)).slice(11, 16)}` : '';
     return `${status.emoji} ${status.word}${end}`;
+  }
+
+  /**
+   * Finds the newest reply of a thread, the opener when it has none
+   *
+   * @private
+   * @static
+   * @param {object} message - Message that opens the thread, with its replies
+   * @returns {string} Timestamp of the newest reply
+   */
+  private static getLatest(message: { replies?: { ts: string }[]; ts: string }): string {
+    const newer = (newest: string, reply: { ts: string }) => (Number(reply.ts) > Number(newest) ? reply.ts : newest);
+    return (message.replies ?? []).reduce(newer, message.ts);
   }
 
   /**
@@ -827,6 +853,23 @@ export class Mcp {
     };
     const built = this.structured(output);
     return { content: [...(built.content as ContentBlock[]), ...blocks], structuredContent: built.structuredContent };
+  }
+
+  /**
+   * Builds the fields both history reads end with
+   *
+   * @private
+   * @param {string | undefined} left - Where the mark was left, when it was
+   * @param {number} count - Messages the read gives
+   * @param {string} [since] - Where the read started
+   * @param {string} [uuid] - Session UUID the caller passed
+   * @returns {Promise<object>} Tip, unsaved problem, changes, time and status
+   */
+  private async getReadTail(left: string | undefined, count: number, since?: string, uuid?: string) {
+    const tip = await this.getReadTip(left, count, since, uuid);
+    const unsaved = this.getUnsaved(uuid);
+    const changed = await this.getChanged(uuid);
+    return { ...tip, ...unsaved, ...changed, now: this.getNow(), status: await this.inbox?.getStatus() };
   }
 
   /**
@@ -1822,7 +1865,7 @@ export class Mcp {
    * @private
    * @param {object} args - Tool arguments
    * @returns {Promise<object>} Tool response with text and structured content
-   * @throws {TypeError} When the session of the caller is not known, or no event has the id
+   * @throws {TypeError} When the session is not known, or no event has the id
    * @throws {Error} When the database cannot be reached
    */
   private async handleGetCalendar(args: Input<'getCalendar'>) {
@@ -1835,8 +1878,9 @@ export class Mcp {
       return this.structured({ events: Calendar.getShape(rows, sessionId.slice(0, 8), true, Mcp.calendarListChars) });
     }
     const nextDueAt = this.push ? undefined : await this.client.getNextDue(sessionId);
+    const rows = await this.client.getCalendar({ agent: args.agent, limit: args.limit });
     return this.structured({
-      events: Calendar.getShape(await this.client.getCalendar({ agent: args.agent, limit: args.limit }), sessionId.slice(0, 8), false, Mcp.calendarListChars),
+      events: Calendar.getShape(rows, sessionId.slice(0, 8), false, Mcp.calendarListChars),
       ...(nextDueAt ? { nextDueAt } : {})
     });
   }
@@ -1850,7 +1894,8 @@ export class Mcp {
    * @returns {Promise<object>} Tool response with text and structured content
    */
   private async handleGetCanvas(args: Input<'getCanvas'>, ctx: ServerContext) {
-    const result = await this.client.getCanvas({ canvasId: args.canvas_id, channelId: args.channel_id, kind: args.kind, text: args.text }, ctx.mcpReq.signal);
+    const options = { canvasId: args.canvas_id, channelId: args.channel_id, kind: args.kind, text: args.text };
+    const result = await this.client.getCanvas(options, ctx.mcpReq.signal);
     return this.structured(result);
   }
 
@@ -1863,15 +1908,20 @@ export class Mcp {
    * @returns {Promise<object>} Tool response with text and structured content
    */
   private async handleGetChannelHistory(args: Input<'getChannelHistory'>, ctx: ServerContext) {
-    const result = await this.client.getChannelHistory({ before: args.before, channelId: args.channel_id, limit: args.limit, since: args.since }, ctx.mcpReq.signal);
-    const left = args.before ? undefined : await this.inbox?.setRead(result.channel, result.latestTs, undefined, args.uuid?.slice(0, 8).toLowerCase(), args.since);
+    const options = { before: args.before, channelId: args.channel_id, limit: args.limit, since: args.since };
+    const result = await this.client.getChannelHistory(options, ctx.mcpReq.signal);
+    const agent = this.getAgentId(args.uuid);
+    const left = args.before
+      ? undefined
+      : await this.inbox?.setRead(result.channel, result.latestTs, undefined, agent, args.since);
     if (args.since && !args.before) {
       const whole = result.messages.filter((message) => message.replies?.length && !message.moreReplies);
-      const threads = whole.map((message) => ({ latest: (message.replies ?? []).reduce((newest, reply) => (Number(reply.ts) > Number(newest) ? reply.ts : newest), message.ts), threadTs: message.ts }));
-      await this.inbox?.setThreadsRead(result.channel, threads, args.since, args.uuid?.slice(0, 8).toLowerCase());
+      const threads = whole.map((message) => ({ latest: Mcp.getLatest(message), threadTs: message.ts }));
+      await this.inbox?.setThreadsRead(result.channel, threads, args.since, agent);
     }
     const shown = this.getWithoutOwn(result, args.skip_own ?? args.since !== undefined, args.uuid);
-    return this.getReadResult({ ...shown, ...(await this.getReadTip(left, shown.messages.length, args.since, args.uuid)), ...this.getUnsaved(args.uuid), ...(await this.getChanged(args.uuid)), now: this.getNow(), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
+    const tail = await this.getReadTail(left, shown.messages.length, args.since, args.uuid);
+    return this.getReadResult({ ...shown, ...tail }, args.files, ctx.mcpReq.signal, args.uuid);
   }
 
   /**
@@ -1883,7 +1933,8 @@ export class Mcp {
    * @returns {Promise<object>} Tool response with text and structured content
    */
   private async handleGetChannelMembers(args: Input<'getChannelMembers'>, ctx: ServerContext) {
-    const result = await this.client.getChannelMembers({ channelId: args.channel_id, cursor: args.cursor, limit: args.limit }, ctx.mcpReq.signal);
+    const options = { channelId: args.channel_id, cursor: args.cursor, limit: args.limit };
+    const result = await this.client.getChannelMembers(options, ctx.mcpReq.signal);
     return this.structured(result);
   }
 
@@ -1949,7 +2000,13 @@ export class Mcp {
     const chimes = this.push ? [] : await inbox.getChimes(agent, args.peek);
     const nextDueAt = this.push ? undefined : await inbox.getNextDue(agent);
     const whispers = this.push ? [] : await inbox.getWhispers(agent, args.peek);
-    return this.structured({ ...(chimes.length > 0 ? { chimes } : {}), ...(nextDueAt ? { nextDueAt } : {}), notifications, now: this.getNow(), ...(whispers.length > 0 ? { whispers } : {}) });
+    return this.structured({
+      ...(chimes.length > 0 ? { chimes } : {}),
+      ...(nextDueAt ? { nextDueAt } : {}),
+      notifications,
+      now: this.getNow(),
+      ...(whispers.length > 0 ? { whispers } : {})
+    });
   }
 
   /**
@@ -1970,11 +2027,15 @@ export class Mcp {
     if (!('prompt' in reminder) || (!args.full && (!args.habits || args.habits === this.habits))) {
       return this.structured(reminder);
     }
-    const before = args.full || !args.habits ? undefined : await this.client.getHabits(this.host, args.habits).catch((error) => {
+    const unread = (error: unknown) => {
       console.error('Habits of the old mark not read, the whole usage is sent:', Failure.getReason(error));
       return undefined;
-    });
-    return this.structured({ ...reminder, ...(before ? { changes: Habits.getChanges(before, this.snapshot) } : { usage: this.usage }) });
+    };
+    const before = args.full || !args.habits
+      ? undefined
+      : await this.client.getHabits(this.host, args.habits).catch(unread);
+    const told = before ? { changes: Habits.getChanges(before, this.snapshot) } : { usage: this.usage };
+    return this.structured({ ...reminder, ...told });
   }
 
   /**
@@ -1990,23 +2051,35 @@ export class Mcp {
       if (args.channel_id || args.since || args.thread_ts) {
         throw new TypeError('A `link` takes the place of `channel_id`, `thread_ts` and `since`, pass it with `limit` and `files` only');
       }
-      const linked = await this.client.getLinkedHistory({ limit: args.limit ?? Mcp.linkedReplies, link: args.link }, ctx.mcpReq.signal);
+      const options = { limit: args.limit ?? Mcp.linkedReplies, link: args.link };
+      const linked = await this.client.getLinkedHistory(options, ctx.mcpReq.signal);
       return this.getReadResult(linked, args.files, ctx.mcpReq.signal, args.uuid);
     }
     if (!args.channel_id || !args.thread_ts) {
       throw new TypeError('Pass the `channel_id` and the `thread_ts`, or a `link`: a channel read gives the `ts` of each thread, on the messages with a `replyCount`');
     }
-    const result = await this.client.getThreadHistory({ channelId: args.channel_id, limit: args.limit ?? Mcp.threadReplies, since: args.since, threadTs: args.thread_ts }, ctx.mcpReq.signal);
-    const left = await this.inbox?.setRead(result.channel, result.latestTs, args.thread_ts, args.uuid?.slice(0, 8).toLowerCase(), args.since);
+    const options = {
+      channelId: args.channel_id,
+      limit: args.limit ?? Mcp.threadReplies,
+      since: args.since,
+      threadTs: args.thread_ts
+    };
+    const result = await this.client.getThreadHistory(options, ctx.mcpReq.signal);
+    const agent = this.getAgentId(args.uuid);
+    const left = await this.inbox?.setRead(result.channel, result.latestTs, args.thread_ts, agent, args.since);
     if (result.messages.some((message) => message.ts === args.thread_ts)) {
-      await this.inbox?.setOpenerRead(result.channel, args.thread_ts, args.uuid?.slice(0, 8).toLowerCase());
+      await this.inbox?.setOpenerRead(result.channel, args.thread_ts, agent);
     }
     const shown = this.getWithoutOwn(result, args.skip_own ?? args.since !== undefined, args.uuid);
-    const readBy = await this.client.getReadBy(result.channel, args.thread_ts, result.latestTs, this.getSessionId(args.uuid)?.slice(0, 8)).catch((error) => {
+    const reader = this.getSessionId(args.uuid)?.slice(0, 8);
+    const unread = (error: unknown) => {
       console.error('Readers not read:', Failure.getReason(error));
       return [];
-    });
-    return this.getReadResult({ ...shown, ...(readBy.length > 0 ? { readBy } : {}), ...(await this.getReadTip(left, shown.messages.length, args.since, args.uuid)), ...this.getUnsaved(args.uuid), ...(await this.getChanged(args.uuid)), now: this.getNow(), status: await this.inbox?.getStatus() }, args.files, ctx.mcpReq.signal, args.uuid);
+    };
+    const readBy = await this.client.getReadBy(result.channel, args.thread_ts, result.latestTs, reader).catch(unread);
+    const tail = await this.getReadTail(left, shown.messages.length, args.since, args.uuid);
+    const output = { ...shown, ...(readBy.length > 0 ? { readBy } : {}), ...tail };
+    return this.getReadResult(output, args.files, ctx.mcpReq.signal, args.uuid);
   }
 
   /**

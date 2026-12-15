@@ -451,3 +451,59 @@ test('an agent shows away, a status with its time, or available', async () => {
   const recent = (await mcp.handleGetAgents({ limit: 10, seen_since: since })).structuredContent;
   assert.equal(recent.agents.some((agent) => agent.id === 'ffffffff'), false);
 });
+
+test('a history read marks what it read under the agent id and ends with the same fields', async () => {
+  const signal = new AbortController().signal;
+  const opener = {
+    replies: [{ text: 'r', ts: '1794950600.000005' }, { text: 'r', ts: '1794950600.000003' }],
+    text: 'a',
+    ts: '1794950600.000001',
+    user: 'U1'
+  };
+  const cut = {
+    moreReplies: true,
+    replies: [{ text: 'r', ts: '1794950601.000002' }],
+    text: 'b',
+    ts: '1794950601.000001'
+  };
+  const calls: unknown[][] = [];
+  const record = (name: string, value?: unknown) => async (...args: unknown[]) => {
+    calls.push([name, ...args.filter((arg) => arg !== signal)]);
+    return value;
+  };
+  const read = { channel: 'C1', count: 2, hasMore: false, latestTs: '1794950601.000002', messages: [opener, cut] };
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    client: {
+      getChannelHistory: record('getChannelHistory', read),
+      getReadBy: record('getReadBy', ['Claude@readerid']),
+      getThreadHistory: record('getThreadHistory', { ...read, messages: [opener] })
+    },
+    getChanged: async () => ({ changes: 'c' }),
+    getNow: () => 'now',
+    getReadResult: async (output: object) => Object.keys(output),
+    getReadTip: async () => ({ tip: 't' }),
+    getUnsaved: () => ({ unsaved: 'u' }),
+    inbox: {
+      getStatus: async () => 's',
+      setOpenerRead: record('setOpenerRead'),
+      setRead: record('setRead'),
+      setThreadsRead: record('setThreadsRead')
+    }
+  }) as {
+    handleGetChannelHistory: (args: object, ctx: object) => Promise<string[]>;
+    handleGetThreadHistory: (args: object, ctx: object) => Promise<string[]>;
+  };
+  const ctx = { mcpReq: { signal } };
+  const since = '1794950500.000001';
+  const channel = await mcp.handleGetChannelHistory({ channel_id: 'C1', since, uuid: 'ABCDEF12-1111' }, ctx);
+  assert.deepEqual(channel.slice(-5), ['tip', 'unsaved', 'changes', 'now', 'status']);
+  const find = (name: string) => calls.find((call) => call[0] === name);
+  assert.deepEqual(find('setRead'), ['setRead', 'C1', read.latestTs, undefined, 'abcdef12', since]);
+  const threads = [{ latest: '1794950600.000005', threadTs: opener.ts }];
+  assert.deepEqual(find('setThreadsRead'), ['setThreadsRead', 'C1', threads, since, 'abcdef12']);
+  calls.length = 0;
+  const threadArgs = { channel_id: 'C1', thread_ts: opener.ts, uuid: 'ABCDEF12-1111' };
+  const thread = await mcp.handleGetThreadHistory(threadArgs, ctx);
+  assert.deepEqual(thread.slice(-6), ['readBy', 'tip', 'unsaved', 'changes', 'now', 'status']);
+  assert.deepEqual(find('setOpenerRead'), ['setOpenerRead', 'C1', opener.ts, 'abcdef12']);
+});
