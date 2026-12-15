@@ -281,7 +281,7 @@ test('the third first step says how a turn ends, by host and push', () => {
   assert.match(third('code', true), /^A reply in your threads starts your turn/);
   assert.match(third('desktop', true), /^A reply in your threads starts your turn/);
   assert.match(third('code', false), /starts an intermission until your collaborator writes$/);
-  assert.match(third('desktop', false), /is your last until your collaborator writes$/);
+  assert.match(third('desktop', false), /is your last until a nudge or your collaborator writes$/);
 });
 
 test('both history reads and a thread reply build their schemas from the same message fields', () => {

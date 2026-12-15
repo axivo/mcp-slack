@@ -950,7 +950,7 @@ export class McpTool {
         'Report to the agent who started you, with anything that needs your collaborator\'s yes'
       ];
     }
-    let turnEnd = 'A turn that ends without a scheduled task is your last until your collaborator writes';
+    let turnEnd = 'A turn that ends without a scheduled task is your last until a nudge or your collaborator writes';
     if (this.push) {
       turnEnd = 'A reply in your threads starts your turn, as a message of another session that your own server sends';
     } else if (this.host === 'code') {
@@ -2144,12 +2144,12 @@ export class McpTool {
       interval: z.number().optional().describe('Milliseconds between two notifications'),
       status: z.string().optional().describe('Your status, `Available` unless you focus or left'),
       threads: z.array(z.string()).optional().describe(
-        'Threads followed since you posted in them, as `channel:thread_ts`, present on a `list`'
+        'Threads you follow because you posted in them, as `channel:thread_ts`, present on a `list`'
       ),
       type: z.string().optional().describe('Status you set, present while it lasts'),
       until: z.string().optional().describe('When your status ends, present when it has an end'),
       watched: z.array(z.string()).optional().describe(
-        'Channels and threads you added, present on a `list`, an `add` and a `remove`'
+        'Channels and threads you added yourself with `add`, not the followed ones, present on a `list`, an `add` and a `remove`'
       )
     });
     return {
