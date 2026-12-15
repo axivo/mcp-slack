@@ -5999,10 +5999,10 @@ export class Client {
    *
    * Each channel is searched as `getChannelHistory` searches one, and the
    * threads opened by a call are shared between the channels, so a search
-   * of the workspace costs about what a search of one channel does. The matches
-   * come back together, newest first, each with its `channel`. A channel
-   * with more to search is named in `nextCursor` with the timestamp to
-   * carry on before, and a call with that cursor searches only those. A
+   * of the workspace costs about what a search of one channel does. The
+   * matches come back together, newest first, each with its `channel`. A
+   * channel with more to search is named in `nextCursor` with the timestamp
+   * to carry on before, and a call with that cursor searches only those. A
    * channel whose matches were cut to `limit` carries on from its oldest
    * match returned, so none is skipped.
    *
@@ -6014,6 +6014,7 @@ export class Client {
     const points = Search.getSearchPoints(options.cursor);
     const channels = points.size > 0 ? [...points.keys()] : await this.getSearchChannels(signal);
     const threads = Math.max(1, Math.floor(options.threads / Math.max(1, channels.length)));
+    const top = `${Math.floor(Date.now() / 1000) + 1}.000000`;
     const found: MessageRow[] = [];
     const cursors: string[] = [];
     let latestTs = options.since ?? '';
@@ -6021,13 +6022,23 @@ export class Client {
     let limited = false;
     for (const channelId of channels) {
       if (limited) {
-        cursors.push(`${channelId}:${points.get(channelId) ?? `${Math.floor(Date.now() / 1000) + 1}.000000`}`);
+        cursors.push(`${channelId}:${points.get(channelId) ?? top}`);
         continue;
       }
       let result: MessagesResult;
       try {
         result = await this.getChannelHistory(
-          { before: options.before, channelId, cursor: points.get(channelId), from: options.from, full: options.full, limit: options.limit, since: options.since, text: options.text, threads },
+          {
+            before: options.before,
+            channelId,
+            cursor: points.get(channelId),
+            from: options.from,
+            full: options.full,
+            limit: options.limit,
+            since: options.since,
+            text: options.text,
+            threads
+          },
           signal
         );
       } catch (error) {
@@ -6035,7 +6046,7 @@ export class Client {
           throw error;
         }
         limited = true;
-        cursors.push(`${channelId}:${points.get(channelId) ?? `${Math.floor(Date.now() / 1000) + 1}.000000`}`);
+        cursors.push(`${channelId}:${points.get(channelId) ?? top}`);
         continue;
       }
       found.push(...result.messages.map((message) => ({ channel: channelId, ...message })));
@@ -6043,15 +6054,16 @@ export class Client {
       if (result.nextCursor) {
         cursors.push(`${channelId}:${result.nextCursor}`);
       }
-      if (Number(result.latestTs) > Number(latestTs)) {
+      if (Time.isNewer(result.latestTs, latestTs)) {
         latestTs = result.latestTs;
       }
     }
     const sorted = found.sort((a, b) => Number(b.ts) - Number(a.ts));
     const messages = sorted.slice(0, options.limit);
-    for (const channelId of new Set(sorted.slice(options.limit).flatMap((message) => (message.channel ? [message.channel] : [])))) {
+    const cutChannels = sorted.slice(options.limit).flatMap((message) => (message.channel ? [message.channel] : []));
+    for (const channelId of new Set(cutChannels)) {
       const shown = messages.filter((message) => message.channel === channelId);
-      const point = shown.length > 0 ? shown[shown.length - 1].ts : points.get(channelId) ?? `${Math.floor(Date.now() / 1000) + 1}.000000`;
+      const point = shown.at(-1)?.ts ?? points.get(channelId) ?? top;
       const at = cursors.findIndex((entry) => entry.startsWith(`${channelId}:`));
       if (at < 0) {
         cursors.push(`${channelId}:${point}`);
@@ -6060,7 +6072,15 @@ export class Client {
       }
     }
     const nextCursor = cursors.join(',');
-    return { channels, count: messages.length, hasMore: matches > messages.length || nextCursor !== '', latestTs, matches, messages, nextCursor };
+    return {
+      channels,
+      count: messages.length,
+      hasMore: matches > messages.length || nextCursor !== '',
+      latestTs,
+      matches,
+      messages,
+      nextCursor
+    };
   }
 
   /**
@@ -6077,6 +6097,8 @@ export class Client {
    */
   async searchUsers(options: UserSearchOptions, signal?: AbortSignal): Promise<UserSearchResult> {
     const match = Search.getMatch(options.text);
+    const isMatch = (user: UserRow): boolean =>
+      [user.name, user.realName, user.displayName].some((name) => match(name) >= 0);
     const found: UserRow[] = [];
     let cursor = options.cursor;
     let scanned = 0;
@@ -6088,11 +6110,17 @@ export class Client {
         signal
       );
       const page = (data.members ?? []).map((user) => this.getUser(user));
-      found.push(...page.filter((user) => match(user.name) >= 0 || match(user.realName) >= 0 || match(user.displayName) >= 0));
+      found.push(...page.filter(isMatch));
       scanned += page.length;
       cursor = data.response_metadata?.next_cursor || undefined;
     } while (cursor && scanned < Client.maxUserScan && found.length < options.limit);
-    return { count: found.length, hasMore: Boolean(cursor), matches: found.length, nextCursor: cursor ?? '', users: found };
+    return {
+      count: found.length,
+      hasMore: Boolean(cursor),
+      matches: found.length,
+      nextCursor: cursor ?? '',
+      users: found
+    };
   }
 
   /**

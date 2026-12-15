@@ -391,3 +391,28 @@ test('a message is scheduled only for a time with its offset', async () => {
   assert.deepEqual(result, { channel: 'C1', postAt: '2026-11-23T11:14:00-05:00', scheduledMessageId: 'Q1' });
   mock.restoreAll();
 });
+
+test('a user search matches the user name, the real name or the display name, over every page', async () => {
+  const pages: Record<string, { members: Record<string, unknown>[]; next: string }> = {
+    '': { members: [{ id: 'U1', name: 'dana' }, { id: 'U2', name: 'lee', real_name: 'Lee Dana' }], next: 'P2' },
+    P2: {
+      members: [{ id: 'U3', name: 'sam', profile: { display_name: 'Dana S' } }, { id: 'U4', name: 'kim' }],
+      next: ''
+    }
+  };
+  const asked: string[] = [];
+  mock.method(globalThis, 'fetch', async (url: string | URL) => {
+    const cursor = new URL(String(url)).searchParams.get('cursor') ?? '';
+    asked.push(cursor);
+    const page = pages[cursor];
+    const body = { members: page.members, ok: true, response_metadata: { next_cursor: page.next } };
+    return new Response(JSON.stringify(body));
+  });
+  mock.method(Client.prototype as unknown as Record<'checkSettings', () => unknown>, 'checkSettings', async () => undefined);
+  const result = await new Client('xoxb-test', 'T1', {} as never).searchUsers({ limit: 10, text: 'dana' } as never);
+  assert.deepEqual(asked, ['', 'P2'], 'the second page is read');
+  assert.deepEqual(result.users.map((user) => user.id), ['U1', 'U2', 'U3']);
+  assert.equal(result.hasMore, false);
+  assert.equal(result.nextCursor, '');
+  mock.restoreAll();
+});
