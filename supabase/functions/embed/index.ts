@@ -34,7 +34,10 @@ Deno.serve(async (request) => {
   }
   const held = await sql`select ${sql(`${schema}.get_setting`)}('SLACK_EMBED_KEY') as key`
     .then((rows) => rows[0])
-    .catch(() => undefined);
+    .catch((error: unknown) => {
+      console.error('The key was not read:', error instanceof Error ? error.message : error);
+      return undefined;
+    });
   if (!held?.key || !same(request.headers.get('authorization') ?? '', `Bearer ${held.key}`)) {
     return Response.json({ error: 'Not allowed' }, { status: 401 });
   }
