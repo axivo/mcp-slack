@@ -744,3 +744,12 @@ test('a <! is escaped everywhere, so a stray backtick lets no broadcast out', ()
   const typed = 'the ` key <!channel> and ```<!here>```';
   assert.equal(mcp.getMarkdown(typed), 'the ` key &lt;!channel> and ```&lt;!here>```');
 });
+
+test('a notify puts the call in front of the text, and typed text stays escaped', () => {
+  const mcp = Object.create(Mcp.prototype) as {
+    getCall: (notify?: string) => string;
+    getMarkdown: (text: string) => string;
+  };
+  assert.equal(mcp.getCall(undefined), '');
+  assert.equal(`${mcp.getCall('here')}${mcp.getMarkdown('look <!channel>')}`, '<!here> look &lt;!channel>');
+});

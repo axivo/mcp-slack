@@ -441,6 +441,21 @@ export class Mcp {
   }
 
   /**
+   * Gives the call a post carries when its author means it
+   *
+   * Typed text never calls the channel, `getMarkdown()` escapes it. An agent
+   * who means to calls with `notify`, and the call stands in front of the
+   * text, so it is one choice in the call and never an accident of the text.
+   *
+   * @private
+   * @param {'channel' | 'here'} [notify] - Whom to call, `here` for those present
+   * @returns {string} The call and a space, empty without `notify`
+   */
+  private getCall(notify?: 'channel' | 'here'): string {
+    return notify ? `<!${notify}> ` : '';
+  }
+
+  /**
    * Reminds a newcomer, on a read of news, how little the chat needs
    *
    * Shown on the first `chatReminders` reads with a `since` of this process,
@@ -2240,7 +2255,7 @@ export class Mcp {
    */
   private async handlePostMessage(args: Input<'postMessage'>, ctx: ServerContext) {
     const { author, shown } = await this.getPoster(args.uuid, args.subagent);
-    const text = this.getMarkdown(args.text);
+    const text = `${this.getCall(args.notify)}${this.getMarkdown(args.text)}`;
     const files = this.getFiles(args.files);
     const result = await this.client.postMessage(args.channel_id, text, ctx.mcpReq.signal, shown, files);
     const arrived = result.ts
@@ -2480,7 +2495,7 @@ export class Mcp {
    */
   private async handleReplyToThread(args: Input<'replyToThread'>, ctx: ServerContext) {
     const { author, shown } = await this.getPoster(args.uuid, args.subagent);
-    const text = this.getMarkdown(args.text);
+    const text = `${this.getCall(args.notify)}${this.getMarkdown(args.text)}`;
     const files = this.getFiles(args.files);
     const { signal } = ctx.mcpReq;
     const { broadcast, channel_id: channel, thread_ts: thread } = args;
