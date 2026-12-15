@@ -709,15 +709,17 @@ declare
   role_name constant text := current_schema() || '_user';
   wanted text;
 begin
+  if not exists (select 1 from pg_roles where rolname = admin_name)
+    or not exists (select 1 from pg_roles where rolname = role_name) then
+    if not exists (select 1 from pg_roles where rolname = current_user and (rolsuper or rolcreaterole)) then
+      raise warning 'Roles % and % were not created, this login may not create roles: grant your own roles what this file lists',
+        admin_name, role_name;
+      return;
+    end if;
+  end if;
   foreach wanted in array array[admin_name, role_name] loop
     if not exists (select 1 from pg_roles where rolname = wanted) then
-      begin
-        execute format('create role %I nologin', wanted);
-      exception
-        when insufficient_privilege then
-          raise warning 'Role % was not created, this login may not create roles: grant your own roles what this file lists', wanted;
-          return;
-      end;
+      execute format('create role %I nologin', wanted);
     end if;
   end loop;
   execute format('grant usage on schema %I to %I', scope, role_name);
