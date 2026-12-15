@@ -256,11 +256,11 @@ test('the statuses watch can focus on are the ones R_002 inserts, apart from ava
   assert.deepEqual([...tool.watch().inputSchema.shape.type.unwrap().options].sort(), inserted.sort());
 });
 
-test('every tool that carries a tip gives it the same shape', () => {
+test('every tool that carries a reminder gives it the same shape', () => {
   const tool = new McpTool('code', false, false) as unknown as Record<string, () => { outputSchema: unknown }>;
   const shapes = ['getChannelHistory', 'postMessage', 'replyToThread', 'search', 'whisper'].flatMap((name) => {
-    const schema = tool[name]().outputSchema as { shape: { tip?: { unwrap: () => { shape: object } } } };
-    return schema.shape.tip ? [[name, Object.keys(schema.shape.tip.unwrap().shape)]] : [];
+    const schema = tool[name]().outputSchema as { shape: { reminder?: { unwrap: () => { shape: object } } } };
+    return schema.shape.reminder ? [[name, Object.keys(schema.shape.reminder.unwrap().shape)]] : [];
   });
   assert.ok(shapes.length >= 3);
   for (const [, keys] of shapes) {
@@ -288,7 +288,7 @@ test('both history reads and a thread reply build their schemas from the same me
   const tool = new McpTool('desktop') as unknown as Record<string, () => { outputSchema: { shape: object } }>;
   const channel = Object.keys(tool.getChannelHistory().outputSchema.shape);
   const thread = Object.keys(tool.getThreadHistory().outputSchema.shape);
-  for (const key of ['attachments', 'habits', 'latestTs', 'messages', 'names', 'tip']) {
+  for (const key of ['attachments', 'habits', 'latestTs', 'messages', 'names', 'reminder']) {
     assert.ok(channel.includes(key) && thread.includes(key), key);
   }
   const reply = tool.replyToThread().outputSchema.shape as { names?: unknown; unread?: unknown };

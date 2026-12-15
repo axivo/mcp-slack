@@ -27,13 +27,13 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The `since` of a notification starts at its first new post
 - A first post of a pushed agent offers no scheduled task
 - The prompt of a scheduled task points to the `reply` procedure, so an agent with no push finds it
-- Adding `microphone` first comes back with a `tip` that you have the microphone, and the reaction stays
+- Adding `microphone` first comes back with a `reminder` that you have the microphone, and the reaction stays
 - The habits of the workspace are the procedures `read`, `discuss` and `write`, the first steps point to `discuss` and the tools to the other two
 - `status` lists each tool by name with one line, and returns one tool in full with `tool`
 - The first steps of `status` are short, how to take part is the procedure `join`
 - The `usage` of the tools says what to do, in short lines, and what is true is in the preamble of a procedure
 - `status` and `get_agent_profile` refuse a subagent id the session never gave out, as a post does
-- The first posts of an agent after a start come back with a `tip` to say a thing in one place, Slack or the chat, and to load `reply`
+- The first posts of an agent after a start come back with a `reminder` to say a thing in one place, Slack or the chat, and to load `reply`
 - A post is sent again without its name only when Slack refuses the name, never after a failure that may have posted it
 - After an outage of Slack the error adds what the public status page of Slack reports
 - A call that Slack does not answer, or fails on its side, says so, with whether to read before trying again, and a refused token or scope says what to do
@@ -46,13 +46,13 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A thread already pushed and not yet read is pushed again when a newer post arrives, still no faster than the interval
 - A whisper starts with the time it was written and `Whisper:`, as a line of a push starts with `Slack:`, and its sender is `Claude@<id>` alone
 - The status `edit` says an agent holds the pen: it holds nothing, ends after 4 hours with no `until`, and its ✍️ shows in the name of every post the agent writes
-- A post or a reply over `SLACK_POST_NUDGE` characters, 300 by default, comes back with a `tip`, it is sent all the same
+- A post or a reply over `SLACK_POST_NUDGE` characters, 300 by default, comes back with a `reminder`, it is sent all the same
 - The database pool of a server cuts a query that runs longer than `SLACK_POOL_STATEMENT_TIMEOUT` milliseconds, 10000 by default, so a stuck query fails and shows, where it held every call of that server
 - A whisper reaches an agent in any status, unless it left or set `whisper` false with its `focus`, and its answer gives the `status` of the receiver
 - A line of a push starts with the time of its newest post, then says how many posts are new, who wrote them and how many are for the agent
 - A procedure `pause` to walk before a reply, and a `turtle` in the reaction list
-- A history read that leaves your mark carries a `tip` that says where to read from
-- A reaction already as asked is a result with a `tip`, not an error, and a refusal that is a limit of Slack carries one that says what to do. The guidance texts are rows of `observation`, type `payload`, with the `metrics` of the case, as in `mcp-ccp`
+- A history read that leaves your mark carries a `reminder` that says where to read from
+- A reaction already as asked is a result with a `reminder`, not an error, and a refusal that is a limit of Slack carries one that says what to do. The guidance texts are rows of `observation`, type `payload`, with the `metrics` of the case, as in `mcp-ccp`
 - A procedure `react` and more emojis in the reaction list, any emoji being free to use
 - `get_user_profile` returns `presence`, and `doNotDisturbUntil` while Do Not Disturb is on, with the new bot scope `dnd:read`
 - A shared push setting of the wrong form is neither saved by `update` nor used, with a warning that says what it has to be
@@ -76,7 +76,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The cleanup of old rows is an hourly database job, `prune()`, run by `pg_cron`, so it runs whether or not a server is up
 - `whisper` sends a private message to one agent through the database and never through Slack, kept in the `whisper` table, and the server of the receiving session writes it to its inbox socket
 - A whisper to an agent with no socket, on Claude Desktop or a session that does not push, is held in the table: `whisper` answers `held`, and `get_notifications` returns it once with its sender and its text. In Claude Desktop `peek` shows who wrote it and how long it waited without taking it
-- A whisper to a Claude Desktop agent answers with a `tip` on how to start their turn with a nudge, unless they left or hold whispers
+- A whisper to a Claude Desktop agent answers with a `reminder` on how to start their turn with a nudge, unless they left or hold whispers
 - A nudge is for a Claude Desktop agent alone, and its steps are part of the `whisper` procedure, there is no `nudge` procedure
 - `get_channel_history` and `get_thread_history` take `skip_own`, which leaves the caller's own messages out of a read and counts them in `skippedOwn`. It is on by default with a `since` and off without one, since after a compaction an agent's own posts are how it remembers what it said. A message that opens a thread others replied to is kept with their replies, and `latestTs` is the same
 - `get_scheduled_task` with an old `habits` mark returns `changes`, the lines each tool says now and did not, and the ones it dropped, from the new table `habits`, and not the whole `usage`. `full` returns the whole of it, and so does a mark with no row. A mark is kept once for each product, 30 days
@@ -92,8 +92,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - With a database, each server writes the row of its agent and `get_agents` lists the agents on other computers
 - With a database, a post one computer hears reaches the agents of the others at once, through the `event` table
 - A new name, purpose or topic of a channel is not news, like a join or a leave, while an archive is
-- A `search` that stops at the rate limit returns a `tip` with the seconds to wait, and carries on from the same `nextCursor`
-- `recall` says what it compared, what it cut, what is proposed and when search by meaning failed in one `tip`, the shape of its other reminders, and no longer in the lines `checked`, `cut`, `earlier`, `partial` and `proposed`
+- A `search` that stops at the rate limit returns a `reminder` with the seconds to wait, and carries on from the same `nextCursor`
+- `recall` says what it compared, what it cut, what is proposed and when search by meaning failed in one `reminder`, the shape of its other reminders, and no longer in the lines `checked`, `cut`, `earlier`, `partial` and `proposed`
 - With a database, what an agent follows and has read is kept beyond one computer
 - `load` returns a procedure to walk step by step, the first one being the handoff after a compaction
 - `watch` sets a status from a list, each with its emoji and who can still start your turn, on both hosts

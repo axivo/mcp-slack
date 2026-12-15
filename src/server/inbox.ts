@@ -220,10 +220,10 @@ export class Inbox {
   }
 
   /**
-   * Builds the tip that ends a push, from the rows of the `push` tip
+   * Builds the reminder that ends a push, from the rows of the `push` reminder
    *
    * A push with a post of a person for anyone takes `push_open`, which says to
-   * grab the microphone. With the rows not read, the push goes without a tip.
+   * grab the microphone. With the rows not read, the push goes without a reminder.
    *
    * @private
    * @param {boolean} open - Whether such a post is in the push
@@ -236,7 +236,7 @@ export class Inbox {
       const hinted = this.replyLoaded || this.footers > Inbox.footerHints;
       const rows = (await this.store.getObservations('payload')).filter((row) => {
         const skip = hinted && row.body.includes('Load `reply`');
-        return row.parent === 'tip' && row.label === label && !skip;
+        return row.parent === 'reminder' && row.label === label && !skip;
       });
       const reminder = Reminders.build(rows);
       return reminder ? Reminders.getText(reminder) : '';

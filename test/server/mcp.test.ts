@@ -22,12 +22,12 @@ test('a mark that was left does not use up a showing of the chat line', async ()
   const mcp = Object.assign(Object.create(Mcp.prototype), {
     chatShown: new Map<string, number>(),
     client: { isNewcomer: async () => true },
-    getTipRows: async (label: string) => label,
+    getReminderRows: async (label: string) => label,
     getSessionId: () => uuid
   });
-  assert.deepEqual(await mcp.getReadTip('1.0', 2, '2.0', uuid), { tip: 'mark_left' });
+  assert.deepEqual(await mcp.getReadReminder('1.0', 2, '2.0', uuid), { reminder: 'mark_left' });
   assert.equal(mcp.chatShown.size, 0);
-  assert.deepEqual(await mcp.getReadTip(undefined, 2, '2.0', uuid), { tip: 'chat_line' });
+  assert.deepEqual(await mcp.getReadReminder(undefined, 2, '2.0', uuid), { reminder: 'chat_line' });
   assert.equal(mcp.chatShown.get(uuid), 1);
 });
 
@@ -40,7 +40,7 @@ test('a read left empty by taking your own posts out shows no chat line', async 
       isNewcomer: async () => true
     },
     getReadResult: async (result: unknown) => result,
-    getTipRows: async (label: string) => label,
+    getReminderRows: async (label: string) => label,
     getSessionId: () => uuid,
     getUnsaved: () => ({}),
     getWithoutOwn: (result: object) => ({ ...result, messages: [] })
@@ -49,29 +49,29 @@ test('a read left empty by taking your own posts out shows no chat line', async 
     { channel_id: 'C0', since: '2.0', thread_ts: '1.0', uuid },
     { mcpReq: {} }
   );
-  assert.equal(read.tip, undefined);
+  assert.equal(read.reminder, undefined);
   assert.equal(mcp.chatShown.size, 0);
 });
 
 test('a post longer than the nudge brings a reminder with both counts, code left out', async () => {
   const mcp = Object.assign(Object.create(Mcp.prototype), {
-    getTipRows: async (label: string, values: object) => ({ label, ...values }),
+    getReminderRows: async (label: string, values: object) => ({ label, ...values }),
     nudge: 10
   });
-  assert.deepEqual(await mcp.getLongTip('0123456789'), {});
-  assert.deepEqual(await mcp.getLongTip('short```a long draft here```'), {});
-  assert.deepEqual(await mcp.getLongTip('01234567890'), { tip: { label: 'long_post', count: '11', limit: '10' } });
+  assert.deepEqual(await mcp.getLongReminder('0123456789'), {});
+  assert.deepEqual(await mcp.getLongReminder('short```a long draft here```'), {});
+  assert.deepEqual(await mcp.getLongReminder('01234567890'), { reminder: { label: 'long_post', count: '11', limit: '10' } });
 });
 
-test('a search that stopped at the rate limit brings a tip with the seconds to wait, and no wait key', async () => {
+test('a search that stopped at the rate limit brings a reminder with the seconds to wait, and no wait key', async () => {
   const mcp = Object.assign(Object.create(Mcp.prototype), {
-    getTipRows: async (label: string, values: object) => ({ label, ...values })
+    getReminderRows: async (label: string, values: object) => ({ label, ...values })
   });
   assert.deepEqual(
-    await mcp.getLimitedTip({ count: 0, nextCursor: '1.0', waitSeconds: 42 }),
-    { count: 0, nextCursor: '1.0', tip: { label: 'search_limited', seconds: '42' } }
+    await mcp.getLimitedReminder({ count: 0, nextCursor: '1.0', waitSeconds: 42 }),
+    { count: 0, nextCursor: '1.0', reminder: { label: 'search_limited', seconds: '42' } }
   );
-  assert.deepEqual(await mcp.getLimitedTip({ count: 1, nextCursor: '' }), { count: 1, nextCursor: '' });
+  assert.deepEqual(await mcp.getLimitedReminder({ count: 1, nextCursor: '' }), { count: 1, nextCursor: '' });
 });
 
 test('a thread read in Claude Desktop marks what it read for the agent of its uuid, from its since', async () => {
@@ -81,7 +81,7 @@ test('a thread read in Claude Desktop marks what it read for the agent of its uu
       getReadBy: async () => [],
       getThreadHistory: async () => ({ channel: 'C0', latestTs: '3.0', messages: [{ ts: '3.0' }] })
     },
-    getReadTip: async () => ({}),
+    getReadReminder: async () => ({}),
     getReadResult: async (result: unknown) => result,
     getUnsaved: () => ({}),
     getWithoutOwn: (result: object) => result,
@@ -94,19 +94,19 @@ test('a thread read in Claude Desktop marks what it read for the agent of its uu
 
 test('a short post of an agent reminds a few times that the chat needs one line, a long one is nudged first', async () => {
   const mcp = Object.assign(Object.create(Mcp.prototype), {
-    getTipRows: async (label: string) => label,
+    getReminderRows: async (label: string) => label,
     getSessionId: () => uuid,
     nudge: 10,
     postShown: new Map<string, number>()
   });
-  assert.deepEqual(await mcp.getPostTip('01234567890', 'Claude@00000000', uuid), { tip: 'long_post' });
+  assert.deepEqual(await mcp.getPostReminder('01234567890', 'Claude@00000000', uuid), { reminder: 'long_post' });
   for (let post = 0; post < 3; post++) {
-    assert.deepEqual(await mcp.getPostTip('short', 'Claude@00000000', uuid), { tip: 'chat_post' });
+    assert.deepEqual(await mcp.getPostReminder('short', 'Claude@00000000', uuid), { reminder: 'chat_post' });
   }
-  assert.deepEqual(await mcp.getPostTip('short', 'Claude@00000000', uuid), {});
-  assert.deepEqual(await mcp.getPostTip('short', 'Developer@3f9a1c2e', uuid), {});
+  assert.deepEqual(await mcp.getPostReminder('short', 'Claude@00000000', uuid), {});
+  assert.deepEqual(await mcp.getPostReminder('short', 'Developer@3f9a1c2e', uuid), {});
   Object.assign(mcp, { postShown: new Map<string, number>(), replyLoaded: true });
-  assert.deepEqual(await mcp.getPostTip('short', 'Claude@00000000', uuid), {});
+  assert.deepEqual(await mcp.getPostReminder('short', 'Claude@00000000', uuid), {});
 });
 
 test('a subagent id the session never gave out is refused by the profile, a known one keeps its role', async () => {
@@ -211,19 +211,19 @@ test('with the database down, only a reaction already as asked reads Already as 
         throw new Error('down');
       }
     }
-  }) as { getTipRows: (label: string) => Promise<{ preamble: string[] }> };
+  }) as { getReminderRows: (label: string) => Promise<{ preamble: string[] }> };
   const error = console.error;
   console.error = () => undefined;
   try {
-    assert.deepEqual((await server.getTipRows('already_reacted')).preamble, ['Already as asked']);
-    assert.deepEqual((await server.getTipRows('no_reaction')).preamble, ['Already as asked']);
+    assert.deepEqual((await server.getReminderRows('already_reacted')).preamble, ['Already as asked']);
+    assert.deepEqual((await server.getReminderRows('no_reaction')).preamble, ['Already as asked']);
     assert.deepEqual(
-      (await server.getTipRows('long_post')).preamble,
-      ['The tip of this answer was not read, the database did not answer']
+      (await server.getReminderRows('long_post')).preamble,
+      ['The reminder of this answer was not read, the database did not answer']
     );
     assert.deepEqual(
-      (await server.getTipRows('not_in_channel')).preamble,
-      ['The tip of this answer was not read, the database did not answer']
+      (await server.getReminderRows('not_in_channel')).preamble,
+      ['The reminder of this answer was not read, the database did not answer']
     );
   } finally {
     console.error = error;
@@ -391,18 +391,18 @@ test('a result is written with a line for each key and for each item of a list',
   assert.equal(getLines({ a: 1, b: [1, { x: 2 }], c: undefined, d: [] }), expected);
 });
 
-test('a tip drops the line to load `reply` once it is loaded, and falls back when the read fails', async () => {
+test('a reminder drops the line to load `reply` once it is loaded, and falls back when the read fails', async () => {
   const rows = [
-    { body: 'Keep it short', label: 'long_post', parent: 'tip' },
-    { body: 'Load `reply` once', label: 'long_post', parent: 'tip' },
-    { body: 'Other', label: 'chat_post', parent: 'tip' },
-    { body: 'Not a tip', label: 'long_post', parent: 'step' }
+    { body: 'Keep it short', label: 'long_post', parent: 'reminder' },
+    { body: 'Load `reply` once', label: 'long_post', parent: 'reminder' },
+    { body: 'Other', label: 'chat_post', parent: 'reminder' },
+    { body: 'Not a reminder', label: 'long_post', parent: 'step' }
   ];
   const seen: object[][] = [];
   const mcp = Object.assign(Object.create(Mcp.prototype), {
     client: { getObservations: async () => rows },
     replyLoaded: true
-  }) as { getTipRows: (label: string, values?: object) => Promise<object>; replyLoaded: boolean };
+  }) as { getReminderRows: (label: string, values?: object) => Promise<object>; replyLoaded: boolean };
   const { Reminders } = await import('../../dist/lib/reminder.js');
   const build = Reminders.build;
   Reminders.build = ((picked: object[]) => {
@@ -410,9 +410,9 @@ test('a tip drops the line to load `reply` once it is loaded, and falls back whe
     return { metrics: {}, preamble: [], steps: {} };
   }) as typeof Reminders.build;
   try {
-    await mcp.getTipRows('long_post');
+    await mcp.getReminderRows('long_post');
     mcp.replyLoaded = false;
-    await mcp.getTipRows('long_post');
+    await mcp.getReminderRows('long_post');
   } finally {
     Reminders.build = build;
   }
@@ -422,12 +422,12 @@ test('a tip drops the line to load `reply` once it is loaded, and falls back whe
   ]);
   const failing = Object.assign(Object.create(Mcp.prototype), {
     client: { getObservations: async () => { throw new Error('down'); } }
-  }) as { getTipRows: (label: string, values?: object) => Promise<{ preamble: string[] }> };
+  }) as { getReminderRows: (label: string, values?: object) => Promise<{ preamble: string[] }> };
   const error = console.error;
   console.error = () => {};
   try {
-    assert.deepEqual((await failing.getTipRows('lock_taken')).preamble, ['Already as asked']);
-    assert.match((await failing.getTipRows('long_post')).preamble[0], /was not read/);
+    assert.deepEqual((await failing.getReminderRows('lock_taken')).preamble, ['Already as asked']);
+    assert.match((await failing.getReminderRows('long_post')).preamble[0], /was not read/);
   } finally {
     console.error = error;
   }
@@ -570,7 +570,7 @@ test('a history read marks what it read under the agent id and ends with the sam
     },
     getNow: () => 'now',
     getReadResult: async (output: object) => Object.keys(output),
-    getReadTip: async () => ({ tip: 't' }),
+    getReadReminder: async () => ({ reminder: 't' }),
     getUnsaved: () => ({ unsaved: 'u' }),
     inbox: {
       getStatus: async () => 's',
@@ -585,7 +585,7 @@ test('a history read marks what it read under the agent id and ends with the sam
   const ctx = { mcpReq: { signal } };
   const since = '1794950500.000001';
   const channel = await mcp.handleGetChannelHistory({ channel_id: 'C1', since, uuid: 'ABCDEF12-1111' }, ctx);
-  assert.deepEqual(channel.slice(-4), ['tip', 'unsaved', 'now', 'status']);
+  assert.deepEqual(channel.slice(-4), ['reminder', 'unsaved', 'now', 'status']);
   const find = (name: string) => calls.find((call) => call[0] === name);
   assert.deepEqual(find('setRead'), ['setRead', 'C1', read.latestTs, undefined, 'abcdef12', since]);
   const threads = [{ latest: '1794950600.000005', threadTs: opener.ts }];
@@ -593,7 +593,7 @@ test('a history read marks what it read under the agent id and ends with the sam
   calls.length = 0;
   const threadArgs = { channel_id: 'C1', thread_ts: opener.ts, uuid: 'ABCDEF12-1111' };
   const thread = await mcp.handleGetThreadHistory(threadArgs, ctx);
-  assert.deepEqual(thread.slice(-5), ['readBy', 'tip', 'unsaved', 'now', 'status']);
+  assert.deepEqual(thread.slice(-5), ['readBy', 'reminder', 'unsaved', 'now', 'status']);
   assert.deepEqual(find('setOpenerRead'), ['setOpenerRead', 'C1', opener.ts, 'abcdef12']);
 });
 
@@ -609,7 +609,7 @@ test('post and reply end with the same tail, in order', async () => {
     getMarkdown: (text: string) => text,
     getNow: () => 'now',
     getPoster: async () => ({ author: 'Claude@abcdef12', shown: 'Claude' }),
-    getPostTip: async () => ({ tip: 't' }),
+    getPostReminder: async () => ({ reminder: 't' }),
     getUnread: async () => ({ unread: 'r' }),
     getUnsaved: () => ({ unsaved: 'u' }),
     inbox: { getStatus: async () => 's', setThread: async () => undefined },
@@ -621,10 +621,10 @@ test('post and reply end with the same tail, in order', async () => {
   };
   const ctx = { mcpReq: { signal: new AbortController().signal } };
   const post = await mcp.handlePostMessage({ channel_id: 'C1', text: 'hi', uuid: 'ABCDEF12-1111' }, ctx);
-  assert.deepEqual(post, ['channel', 'ts', 'tip', 'unsaved', 'now', 'status', 'next']);
+  assert.deepEqual(post, ['channel', 'ts', 'reminder', 'unsaved', 'now', 'status', 'next']);
   const replyArgs = { channel_id: 'C1', text: 'hi', thread_ts: '1794950600.000001', uuid: 'ABCDEF12-1111' };
   const reply = await mcp.handleReplyToThread(replyArgs, ctx);
-  const tail = ['tip', 'unsaved', 'now', 'status', 'unread', 'next'];
+  const tail = ['reminder', 'unsaved', 'now', 'status', 'unread', 'next'];
   assert.deepEqual(reply, ['channel', 'ts', 'threadTs', ...tail]);
 });
 

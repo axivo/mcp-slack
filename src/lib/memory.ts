@@ -132,9 +132,9 @@ export type MemorySummary = {
 };
 
 /**
- * The tip a search brings, by its label, and the values its words take
+ * The reminder a search brings, by its label, and the values its words take
  */
-export type MemoryTip = {
+export type MemoryReminder = {
   label: string;
   values: Record<string, string>;
 };
@@ -248,13 +248,13 @@ export class Memory {
   }
 
   /**
-   * Gets the tip that says what a search compared, for an empty or a weak
+   * Gets the reminder that says what a search compared, for an empty or a weak
    * answer
    *
    * A word of the question counts when the English stop words leave it in. The
    * best memory shown is the one holding most of them: under two thirds is a
-   * weak match, and the tip names the words it missed. A strong match gets no
-   * tip, it speaks for itself.
+   * weak match, and the reminder names the words it missed. A strong match gets no
+   * reminder, it speaks for itself.
    *
    * @static
    * @param {number[]} shown - Ids of the memories the answer shows
@@ -262,13 +262,13 @@ export class Memory {
    * @param {object} filter - Subject and words asked for
    * @param {string} [filter.about] - Subject, by name
    * @param {string} [filter.text] - Words of the question
-   * @returns {MemoryTip | undefined} The label of the tip and its values, `undefined` for a strong match or a filter with no words
+   * @returns {MemoryReminder | undefined} The label of the reminder and its values, `undefined` for a strong match or a filter with no words
    */
   static getChecked(
     shown: number[],
     check: MemoryCheck,
     filter: { about?: string; text?: string }
-  ): MemoryTip | undefined {
+  ): MemoryReminder | undefined {
     const quoted = (words: string[]) => words.map((word) => `\`${word}\``).join(', ');
     const values: Record<string, string> = {
       compared: `${check.standing} standing ${check.standing === 1 ? 'memory' : 'memories'}`,
@@ -378,10 +378,10 @@ export class Memory {
   }
 
   /**
-   * Gets the ids of the proposed memories of an answer, for one tip
+   * Gets the ids of the proposed memories of an answer, for one reminder
    *
    * Said once per answer, not on each row, so a proposed memory never reads
-   * as agreed and the tip costs few tokens.
+   * as agreed and the reminder costs few tokens.
    *
    * @static
    * @param {MemoryItem[]} items - The memories shown

@@ -524,8 +524,8 @@ test('a channel read moves the mark of a thread past a post of your own that the
 
 test('a push footer says to load reply in its first three, and never after reply was loaded', async () => {
   const rows = [
-    { body: '⭐️ Slack notification', label: 'push', ord: 0, parent: 'tip' },
-    { body: '⚙️ Load `reply` once, if you have not', label: 'push', ord: 1, parent: 'tip' }
+    { body: '⭐️ Slack notification', label: 'push', ord: 0, parent: 'reminder' },
+    { body: '⚙️ Load `reply` once, if you have not', label: 'push', ord: 1, parent: 'reminder' }
   ];
   const footer = (inbox: Inbox) =>
     (inbox as unknown as { getFooter: (open: boolean) => Promise<string> }).getFooter(false);
@@ -610,7 +610,7 @@ async function pushFrame(observations: object[]) {
 }
 
 test('a push writes one frame with its lines and its footer, the shape a session reads', async () => {
-  const { from, lines, message } = await pushFrame([{ body: 'Read it', label: 'push', ord: 0, parent: 'tip' }]);
+  const { from, lines, message } = await pushFrame([{ body: 'Read it', label: 'push', ord: 0, parent: 'reminder' }]);
   assert.equal(lines[0], `<cross-session-message from="${from}">`);
   assert.match(
     lines[1],

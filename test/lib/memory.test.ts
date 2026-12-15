@@ -102,7 +102,7 @@ describe('Memory', () => {
     );
   });
 
-  test('gives the tip of what was compared on an empty or a weak answer, and none on a strong one', () => {
+  test('gives the reminder of what was compared on an empty or a weak answer, and none on a strong one', () => {
     const check = {
       held: new Map([[2, ['delet']], [3, ['hour', 'post', 'prune']]]),
       standing: 10,

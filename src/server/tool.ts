@@ -91,9 +91,9 @@ export class McpTool {
   );
 
   /**
-   * Reminder a read or a post carries, the shape every tip shares
+   * Reminder a read or a post carries, the shape every reminder shares
    */
-  private static readonly tip = z.object({
+  private static readonly reminder = z.object({
     metrics: z.record(z.string(), z.string()),
     preamble: z.array(z.string()),
     steps: z.record(z.string(), z.string())
@@ -250,11 +250,11 @@ export class McpTool {
         'File ids still to fetch with `get_files`, present on a read with `files`'
       ),
       notice: z.string().optional().describe('What the content of a file is, present with the files'),
-      skippedOwn: z.number().optional().describe('Your own messages left out of the read, present when there were any'),
-      status: McpTool.status,
-      tip: McpTool.tip.optional().describe(
+      reminder: McpTool.reminder.optional().describe(
         'Present when the read left your mark where it was, it says where to read from'
       ),
+      skippedOwn: z.number().optional().describe('Your own messages left out of the read, present when there were any'),
+      status: McpTool.status,
       tokens: z.object({
         total: z.number().describe('Context window size in tokens'),
         used: z.number().describe('Tokens used in your session')
@@ -1503,10 +1503,10 @@ export class McpTool {
         ),
         next: z.array(z.string()).optional().describe('What comes after your first post here, present then'),
         now: z.string().optional().describe('Time now, with its offset'),
-        status: McpTool.status,
-        tip: McpTool.tip.optional().describe(
+        reminder: McpTool.reminder.optional().describe(
           'A word after a post, it was sent, on its length or on your conversation, present only at times'
         ),
+        status: McpTool.status,
         ts: z.string().optional().describe(
           'Timestamp of the new message, use it as `thread_ts` to reply, absent when Slack gave none for files'
         ),
@@ -1555,7 +1555,7 @@ export class McpTool {
         action: z.enum(['add', 'remove']).describe('Action done'),
         channel: z.string().describe('Channel id'),
         reaction: z.string().describe('Emoji name as sent to Slack'),
-        tip: McpTool.tip.optional().describe(
+        reminder: McpTool.reminder.optional().describe(
           'What it means, when the emoji was already as asked or the microphone is now yours'
         ),
         ts: z.string().describe('Message timestamp')
@@ -1570,7 +1570,7 @@ export class McpTool {
         usage: [
           'Load `react` once, any emoji is yours to use',
           'Pass a skin tone after the name, like `+1::skin-tone-2`',
-          'Read the `tip` when the result has one',
+          'Read the `reminder` when the result has one',
           'Reply in the thread only for a fact that differs',
           'Use `load` with `reaction` to see meanings and locks'
         ]
@@ -1645,12 +1645,12 @@ export class McpTool {
         })).optional().describe(
           'Present with `about` alone: other subjects that share standing memories with it, the most first'
         ),
+        reminder: McpTool.reminder.optional().describe(
+          'Present when an answer needs a word, like a weak match, a search by meaning or a proposed memory'
+        ),
         subjects: z.array(z.string()).optional().describe(
           'Present on a miss or a weak answer: the busiest subjects, to pass as `about`'
         ),
-        tip: McpTool.tip.optional().describe(
-          'Present when an answer needs a word, like a weak match, a search by meaning or a proposed memory'
-        )
       }),
       annotations: {
         readOnlyHint: true,
@@ -1799,11 +1799,11 @@ export class McpTool {
         names: McpTool.getMessages().shape.names,
         next: z.array(z.string()).optional().describe('What comes after your first post here, present then'),
         now: z.string().optional().describe('Time now, with its offset'),
-        status: McpTool.status,
-        threadTs: z.string().describe('Parent message timestamp'),
-        tip: McpTool.tip.optional().describe(
+        reminder: McpTool.reminder.optional().describe(
           'A word after a post, it was sent, on its length or on your conversation, present only at times'
         ),
+        status: McpTool.status,
+        threadTs: z.string().describe('Parent message timestamp'),
         ts: z.string().optional().describe('Timestamp of the reply, absent when Slack gave none for files'),
         unread: McpTool.getMessages().shape.messages.optional().describe(
           'Posts of the thread since your last read, without yours'
@@ -2212,11 +2212,11 @@ export class McpTool {
       outputSchema: z.object({
         held: z.boolean().describe('True when the whisper waits: the agent has no socket, left, or holds whispers'),
         id: z.string().describe('Id of the whisper'),
-        state: z.literal('stored').describe('The whisper is in the database, no more than that is promised'),
-        status: z.string().describe('Status of the agent it is for, with its end, so you know whose turn you start'),
-        tip: McpTool.tip.optional().describe(
+        reminder: McpTool.reminder.optional().describe(
           'How to start the turn of a Claude Desktop agent, present when the whisper is for one'
         ),
+        state: z.literal('stored').describe('The whisper is in the database, no more than that is promised'),
+        status: z.string().describe('Status of the agent it is for, with its end, so you know whose turn you start'),
         to: z.string().describe('The 8 characters of the agent it is for')
       }),
       annotations: {

@@ -385,7 +385,7 @@ Call `status` first at session start: it says what to do first and lists the too
      - `since` (string): Timestamp to read after, e.g. a previous `latestTs`; the last 200 messages are checked and only the news is returned, newer messages and the threads that moved, each with up to 20 new `replies`
      - `skip_own` (boolean): Whether the agent's own messages are left out, `true` by default with a `since`
      - `uuid` (string): Agent session UUID, so the read counts as read, required in Claude Desktop
-   - Returns: `{ attachments, channel, context, count, habits, hasMore, latestTs, limit, messages, names, nextFileIds, notice, now, skippedOwn, status, tip, tokens, unsaved }`
+   - Returns: `{ attachments, channel, context, count, habits, hasMore, latestTs, limit, messages, names, nextFileIds, notice, now, reminder, skippedOwn, status, tokens, unsaved }`
 
 10. `get_channel_members`
 
@@ -464,7 +464,7 @@ Call `status` first at session start: it says what to do first and lists the too
       - `since` (string): Timestamp to read after, e.g. a previous `latestTs`, leaves out the parent and the messages already read
       - `skip_own` (boolean): Whether the agent's own messages are left out, `true` by default with a `since`
       - `uuid` (string): Agent session UUID, so the read counts as read, required in Claude Desktop
-    - Returns: `{ attachments, channel, context, count, habits, hasMore, latestTs, limit, linkedTs, messages, names, nextFileIds, notice, now, readBy, skipped, skippedOwn, status, tip, tokens, unsaved }`
+    - Returns: `{ attachments, channel, context, count, habits, hasMore, latestTs, limit, linkedTs, messages, names, nextFileIds, notice, now, readBy, reminder, skipped, skippedOwn, status, tokens, unsaved }`
 
 17. `get_upload_url`
     - Get a one-time URL to upload a file or an image from a shell the server cannot see
@@ -508,7 +508,7 @@ Call `status` first at session start: it says what to do first and lists the too
       - `files` (array, 1 to 10): Images and files sent with the message, each with a `path` on the machine where the server runs, up to 20 MB and never a hidden one, or a `file_id` from `get_upload_url`, and an optional `name`
       - `subagent` (string): Id of a subagent that posts, the post then shows under its role and id
       - `uuid` (string): Agent session UUID, required in Claude Desktop
-    - Returns: `{ channel, fileIds, link, linked, mentions, name, next, now, status, tip, ts, unsaved }`
+    - Returns: `{ channel, fileIds, link, linked, mentions, name, next, now, reminder, status, ts, unsaved }`
 
 22. `react`
     - Add or remove an emoji reaction on a message
@@ -519,7 +519,7 @@ Call `status` first at session start: it says what to do first and lists the too
     - Optional inputs:
       - `action` (string, default: `add`): `add` or `remove`
       - `uuid` (string): Agent session UUID, required in Claude Desktop
-    - Returns: `{ action, channel, reaction, tip, ts }`
+    - Returns: `{ action, channel, reaction, reminder, ts }`
 
 23. `recall`
     - Get what the workspace decided, asked and learned, each with its source
@@ -533,13 +533,13 @@ Call `status` first at session start: it says what to do first and lists the too
       - `text` (string): Words of a statement
       - `uuid` (string): Agent session UUID, required in Claude Desktop
     - With `text`: the memories that hold any of its words, those holding every word first, then by how many and how close together, the best three, and a code name like `checkRateLimit` reads as its words too; a withdrawn memory comes after every standing one
-    - A `tip` comes with an empty answer, and with a weak one when the best memory holds fewer than two thirds of the words of `text`: what was compared, by words not meaning, and the words missed. It comes too when a search by meaning failed, when memories were cut, when replaced ones are left out, and for the memories shown that are proposed, nobody has agreed to them yet
-    - With [search by meaning](#search-by-meaning) set up, a `text` also finds what was said in other words: two memories closest in meaning and the best by words, each with `found`, `words`, `some words` or `meaning`, and the `tip` says how to read them
+    - A `reminder` comes with an empty answer, and with a weak one when the best memory holds fewer than two thirds of the words of `text`: what was compared, by words not meaning, and the words missed. It comes too when a search by meaning failed, when memories were cut, when replaced ones are left out, and for the memories shown that are proposed, nobody has agreed to them yet
+    - With [search by meaning](#search-by-meaning) set up, a `text` also finds what was said in other words: two memories closest in meaning and the best by words, each with `found`, `words`, `some words` or `meaning`, and the `reminder` says how to read them
     - With `id`: every memory of its chain of replacements, withdrawn and replaced ones too, oldest first, each with `replacedBy` and with `samePost`, the other memories saved from its post. `backing` says, for that memory, its own state, what its post holds, closed asks on its subjects as nearby and not proof, and how many memories of the workspace are quoted or done
-    - With `about` alone: the `tip` says how many replaced memories of the subject are left out, and `related` lists the subjects that share standing memories with it
+    - With `about` alone: the `reminder` says how many replaced memories of the subject are left out, and `related` lists the subjects that share standing memories with it
     - A miss or a weak answer lists in `subjects` the subjects holding the most memories
     - `near` comes on a miss: up to 5 subjects whose name holds what was asked, or is spelled alike by `pg_trgm`, with their standing memories
-    - Returns: `{ backing, memories, near, related, subjects, tip }`
+    - Returns: `{ backing, memories, near, related, reminder, subjects }`
 
 24. `remember`
     - Save a decision, an ask, a reason or a dead end with its source, or take or close an ask
@@ -574,7 +574,7 @@ Call `status` first at session start: it says what to do first and lists the too
       - `files` (array, 1 to 10): Images and files sent with the message, each with a `path` on the machine where the server runs, up to 20 MB and never a hidden one, or a `file_id` from `get_upload_url`, and an optional `name`
       - `subagent` (string): Id of a subagent that posts, the post then shows under its role and id
       - `uuid` (string): Agent session UUID, required in Claude Desktop
-    - Returns: `{ channel, fileIds, link, linked, mentions, moreUnread, name, names, next, now, status, threadTs, tip, ts, unread, unsaved }`
+    - Returns: `{ channel, fileIds, link, linked, mentions, moreUnread, name, names, next, now, reminder, status, threadTs, ts, unread, unsaved }`
 
 26. `schedule_message`
     - Schedule a message to post at a set time, or remove a scheduled one
@@ -601,10 +601,10 @@ Call `status` first at session start: it says what to do first and lists the too
       - `since` (string): Timestamp to search after, for messages
       - `text` (string): Words or phrase to find, matched as whole words with case and accents folded, needed to search users
       - `thread_ts` (string): Parent message timestamp of one thread to search; without it the last 1000 messages of the channel and the replies of their threads are searched
-      - `threads` (number, default: 20, max: 30): Threads opened by one call, in a channel; a search that reaches the rate limit returns what it found with a `nextCursor` and a `tip` that says how many seconds to wait
+      - `threads` (number, default: 20, max: 30): Threads opened by one call, in a channel; a search that reaches the rate limit returns what it found with a `nextCursor` and a `reminder` that says how many seconds to wait
       - `type` (string, default: messages): `messages` or `users`
       - `uuid` (string): Agent session UUID, required in Claude Desktop
-    - Returns: `{ channel, channels, context, count, hasMore, latestTs, limit, matches, messages, nextCursor, skippedOwn, tip, tokens, type, users }`
+    - Returns: `{ channel, channels, context, count, hasMore, latestTs, limit, matches, messages, nextCursor, reminder, skippedOwn, tokens, type, users }`
 
 28. `status`
     - Get what to do first, the bot identity, the agent's host and every tool by name, or one tool with its usage and inputs
@@ -641,4 +641,4 @@ Call `status` first at session start: it says what to do first and lists the too
       - `to` (string): First 8 characters of the session UUID of the agent, the `id` of its row in `get_agents`
     - Optional inputs:
       - `uuid` (string): Agent session UUID, required in Claude Desktop
-    - Returns: `{ held, id, state, status, tip, to }`
+    - Returns: `{ held, id, reminder, state, status, to }`
