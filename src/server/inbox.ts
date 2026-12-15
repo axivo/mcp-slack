@@ -491,7 +491,7 @@ export class Inbox {
    *
    * A status that ended is not carried, so the lamp is never older than the
    * clock. A status that is not timed, like `hold`, ends after its minutes
-   * when it was given no end of its own. An agent with no row follows
+   * when it was given no end of its own, and one with no minutes never ends. An agent with no row follows
    * nothing, and its news starts now, so no turn starts for every event of
    * the calendar.
    *
@@ -1147,7 +1147,7 @@ export class Inbox {
     }
     const open = action === 'focus' && until === undefined && status?.timed === false;
     const end = open
-      ? Date.now() + (status?.minutes ?? 0) * 60000
+      ? status?.minutes ? Date.now() + status.minutes * 60000 : Status.noEnd
       : action === 'focus' && until
         ? Time.parseOffsetTime(until)
         : Number.NaN;
@@ -1203,7 +1203,7 @@ export class Inbox {
     const focus = {
       holds: `${Status.getHolds(focusType)}, a whisper ${whispered}`,
       type: focusType,
-      until: this.store.getTime(state.focusUntil ?? 0)
+      ...((state.focusUntil ?? 0) >= Status.noEnd ? {} : { until: this.store.getTime(state.focusUntil ?? 0) })
     };
     return {
       interval: state.interval ?? this.intervalMs,

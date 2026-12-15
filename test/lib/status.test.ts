@@ -139,3 +139,9 @@ test('a name carries an emoji only while the agent is away or focused', () => {
   assert.equal(Status.getLamp({ focusUntil: 500 }, 1000), undefined);
   assert.equal(Status.getLamp({ left: 'pending' }, 1000), '\u26aa');
 });
+
+test('a status with no minutes has no end, and its tag shows none', () => {
+  Status.load([...focusRows, { code: ':hourglass_flowing_sand:', emoji: '⏳', minutes: 0, name: 'standby', reach: 'all', timed: false, word: 'Standby' }]);
+  const standby = Status.get('standby');
+  assert.equal(Status.getTag({ focusType: 'standby', focusUntil: Status.noEnd }, now, 'UTC'), `${standby?.emoji} Standby`);
+});

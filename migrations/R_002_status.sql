@@ -15,14 +15,14 @@ delete from status where name not in (
 );
 
 insert into status (name, emoji, code, word, reach, timed, minutes) values
-  ('author', '✍️', ':writing_hand:', 'Author', 'all', false, 240),
+  ('author', '✍️', ':writing_hand:', 'Author', 'all', false, 0),
   ('available', '🟢', ':large_green_circle:', 'Available', 'all', false, 0),
   ('hold', '✋', ':hand:', 'Hold', 'named', false, 240),
   ('meeting', '📅', ':date:', 'Meeting', 'none', true, 0),
   ('pause', '⏸️', ':double_vertical_bar:', 'Pause', 'none', true, 0),
   ('rest', '🌙', ':crescent_moon:', 'Rest', 'none', true, 0),
-  ('review', '🖥️', ':desktop_computer:', 'Review', 'all', false, 240),
-  ('standby', '⏳', ':hourglass_flowing_sand:', 'Standby', 'all', false, 240),
+  ('review', '🖥️', ':desktop_computer:', 'Review', 'all', false, 0),
+  ('standby', '⏳', ':hourglass_flowing_sand:', 'Standby', 'all', false, 0),
   ('work', '🧑‍💻', ':technologist:', 'Work', 'named', true, 0)
 on conflict (name) do update set
   emoji = excluded.emoji,

@@ -34,14 +34,15 @@ export type StatusState = { focusType?: string; focusUntil?: number; left?: stri
  * can still start a turn of the agent while it is on. They are the rows of the
  * `status` table, read once before the server serves and kept in memory,
  * so every lookup is a plain read with no wait. A status with no end time
- * lasts `minutes` at most: one set and forgotten would stay on every post
- * with nothing to end it. Static methods over one list, no instance
- * required.
+ * lasts `minutes` at most, since one that holds pushes and is forgotten
+ * would stay with nothing to end it. A status with 0 `minutes` holds nothing
+ * and has no end. Static methods over one list, no instance required.
  *
  * @class Status
  */
 export class Status {
   private static readonly aliases: Record<string, string> = { ':raised_hand:': ':hand:' };
+  static readonly noEnd = 253402300799000;
   private static rows: StatusRow[] = [];
   private static readonly variantPattern = /\uFE0F/g;
 
@@ -188,6 +189,9 @@ export class Status {
     const status = Status.getFocus(state);
     if (!status) {
       return '\u{1F7E2} Available';
+    }
+    if (until >= Status.noEnd) {
+      return `${status.emoji} ${status.word}`;
     }
     return `${status.emoji} ${status.word} until ${Time.toLocal(new Date(until), zone)}`;
   }
