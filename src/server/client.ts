@@ -6268,7 +6268,21 @@ export class Client {
         `;
       }
       await sql`
-        insert into agent (id, type, parent, role, product, name, owner, hostname, machine_id, socket, status, end_at, version)
+        insert into agent (
+          id,
+          type,
+          parent,
+          role,
+          product,
+          name,
+          owner,
+          hostname,
+          machine_id,
+          socket,
+          status,
+          end_at,
+          version
+        )
         values (
           ${row.id},
           ${row.parent ? 'subagent' : 'agent'}::agent_type,
@@ -6928,8 +6942,17 @@ export class Client {
    * @param {AbortSignal} [signal] - Cancellation signal
    * @returns {Promise<UnscheduleResult>} Channel and the id removed
    */
-  async unscheduleMessage(channelId: string, scheduledMessageId: string, signal?: AbortSignal): Promise<UnscheduleResult> {
-    await this.request<SlackResponse>('chat.deleteScheduledMessage', 'POST', { channel: channelId, scheduled_message_id: scheduledMessageId }, signal);
+  async unscheduleMessage(
+    channelId: string,
+    scheduledMessageId: string,
+    signal?: AbortSignal
+  ): Promise<UnscheduleResult> {
+    await this.request<SlackResponse>(
+      'chat.deleteScheduledMessage',
+      'POST',
+      { channel: channelId, scheduled_message_id: scheduledMessageId },
+      signal
+    );
     return { channel: channelId, scheduledMessageId };
   }
 
@@ -6971,7 +6994,11 @@ export class Client {
         }
         for (const file of repeatables) {
           const checksum = this.getChecksum(file.path);
-          const known = await sql<{ checksum: string }[]>`select checksum from platform_repeatable where name = ${file.name}`;
+          const known = await sql<{ checksum: string }[]>`
+            select checksum
+            from platform_repeatable
+            where name = ${file.name}
+          `;
           if (known[0]?.checksum !== checksum) {
             signal?.throwIfAborted();
             await this.apply(sql, file, checksum);
@@ -6980,15 +7007,23 @@ export class Client {
         }
         return { applied, currentVersion: await this.getCurrentVersion(sql), latestVersion };
       } finally {
-        await sql`select pg_advisory_unlock(${Client.lockKey})`.catch((error) => console.error('Migration lock not released, it goes with the connection:', Failure.getReason(error)));
+        await sql`select pg_advisory_unlock(${Client.lockKey})`.catch((error) => {
+          console.error('Migration lock not released, it goes with the connection:', Failure.getReason(error));
+        });
       }
     } catch (error) {
       const code = Failure.getCode(error);
       if (code && Database.unreachable.includes(code)) {
-        throw new Error(`The database at ${settings.host}:${settings.port} is not reachable (${code}), start it or check the settings file`, { cause: error });
+        throw new Error(
+          `The database at ${settings.host}:${settings.port} is not reachable (${code}), start it or check the settings file`,
+          { cause: error }
+        );
       }
       if (code === '42501') {
-        throw new Error('`update` needs the owner of the schema and your database login is not it. Ask your database administrator to run it.', { cause: error });
+        throw new Error(
+          '`update` needs the owner of the schema and your database login is not it. Ask your database administrator to run it.',
+          { cause: error }
+        );
       }
       throw error;
     } finally {
