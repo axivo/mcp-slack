@@ -4,6 +4,7 @@
 
 delete from status where name not in (
   'available',
+  'chat',
   'edit',
   'hold',
   'meeting',
@@ -16,6 +17,7 @@ delete from status where name not in (
 
 insert into status (name, emoji, code, word, reach, timed, minutes) values
   ('available', '🟢', ':large_green_circle:', 'Available', 'all', false, 0),
+  ('chat', '💬', ':speech_balloon:', 'Chat', 'named', false, 240),
   ('edit', '✍️', ':writing_hand:', 'Edit', 'all', false, 240),
   ('hold', '✋', ':hand:', 'Hold', 'named', false, 240),
   ('meeting', '📅', ':date:', 'Meeting', 'none', true, 0),
