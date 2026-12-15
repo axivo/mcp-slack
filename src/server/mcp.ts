@@ -718,8 +718,8 @@ export class Mcp {
    *
    * Slack formats the Markdown itself, lists included, and keeps `<@id>`
    * user mentions live. Every `<!` is escaped, code included, since a stray backtick
-   * would otherwise let `<!channel>` out live. A read decodes it inside code.
-   * A typed `<!here>`, `<!channel>` or `<!everyone>` stays plain text and
+   * would otherwise let `<!channel>` out live, and a code block shows
+   * `&lt;!` as it is sent. A typed `<!here>`, `<!channel>` or `<!everyone>` stays plain text and
    * notifies nobody.
    * Slack drops an empty line inside a quote, so each one is filled with a
    * zero-width space, outside code blocks, and the gap stays.
