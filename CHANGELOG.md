@@ -26,7 +26,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Every procedure is written as the response protocol of CCP is: preamble rows start with ⭐️, steps are `▶️ START`, questions with `⁉️`, branches with `├──` and `└──`, and `⏹️ END`. A procedure has both a preamble and steps
 - The `since` of a notification starts at its first new post
 - A status shows its end as every other time, with its offset, like `until 2026-12-05T09:00:00-05:00`
-- Status `chat` says the collaborator talks with the agent in its conversation, `Available` says they talk in Slack
+- Status `conversation` says the agent talks outside Slack, with its collaborator or by whisper, `Available` says it talks in Slack
 - `watch` with `prune` and `days` stops following the threads an agent has not read for that long
 - A reply that shows more unread posts than it returns moves the mark to the last one shown
 - A first post of a pushed agent offers no scheduled task
