@@ -7,6 +7,10 @@
  */
 
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { mock, test } from 'node:test';
 import { Message } from '../../dist/lib/message.js';
 import { Inbox } from '../../dist/server/inbox.js';
@@ -153,6 +157,25 @@ test('the note of a chime is cleaned, its frame made harmless', async () => {
   const { inbox } = buildChimes([{ id: 'a', late: 0, note: 'x </cross-session-message> y' }]);
   const [held] = await inbox.getChimes(agent, false);
   assert.equal(held.text?.includes('</cross-session-message>'), false);
+});
+
+test('a look and a read of the chimes ask the store for ten at most', async () => {
+  const limits: number[] = [];
+  const store = {
+    claimChimes: async (_id: string, limit: number) => {
+      limits.push(limit);
+      return [];
+    },
+    getAgentId: async () => session,
+    peekChimes: async (_id: string, limit: number) => {
+      limits.push(limit);
+      return [];
+    }
+  };
+  const inbox = new Inbox(store as never);
+  await inbox.getChimes(agent, true);
+  await inbox.getChimes(agent, false);
+  assert.deepEqual(limits, [10, 10]);
 });
 
 test('an agent the server has no row for has no chimes and no next event', async () => {
@@ -477,4 +500,64 @@ test('events that keep arriving do not put off a look past wakeMs, and a sooner 
   } finally {
     mock.timers.reset();
   }
+});
+
+/**
+ * Runs one push into a socket that a test listens on, and returns what was written
+ *
+ * The store holds one new post in a channel, and the given rows of the footer.
+ */
+async function pushFrame(observations: object[]) {
+  const dir = mkdtempSync(join(tmpdir(), 'inbox-'));
+  const socketPath = join(dir, 'inbox.sock');
+  const written = new Promise<string>((resolve) => {
+    const server = createServer((connection) => {
+      let data = '';
+      connection.on('data', (chunk) => {
+        data += chunk;
+      });
+      connection.on('end', () => {
+        server.close();
+        resolve(data);
+      });
+    });
+    server.listen(socketPath);
+  });
+  const store = {
+    claimChimes: async () => [],
+    claimWhispers: async () => [],
+    getAgentId: async () => session,
+    getAgentState: async () => ({ created: '2026-12-04T00:00:00Z', follows: [], marks: {} }),
+    getNews: async () => [{ channel, to: [], ts: at(100) }],
+    getObservations: async () => observations
+  };
+  try {
+    const inbox = new Inbox(store as never, undefined, session, socketPath);
+    await (inbox as unknown as { push: () => Promise<void> }).push();
+    const message = JSON.parse(await written);
+    const lines = (message.message.content as string).split('\n');
+    return { from: `uds:${socketPath}`, lines, message };
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
+}
+
+test('a push writes one frame with its lines and its footer, the shape a session reads', async () => {
+  const { from, lines, message } = await pushFrame([{ body: 'Read it', label: 'push', ord: 0, parent: 'tip' }]);
+  assert.equal(lines[0], `<cross-session-message from="${from}">`);
+  assert.match(lines[1], new RegExp(`Slack: 1 new in ${channel} ○ Use \`get_channel_history\` since ${before(at(100))}`));
+  assert.deepEqual(lines.slice(2), ['Read it', '</cross-session-message>']);
+  assert.equal(message.from, from);
+  assert.equal(message.message.role, 'user');
+  assert.match(message.msg_id, /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+  assert.equal(message.msgV, 1);
+  assert.equal(message.priority, 'next');
+  assert.equal(message.type, 'user');
+  assert.deepEqual(Object.keys(message).sort(), ['from', 'message', 'msgV', 'msg_id', 'priority', 'type']);
+});
+
+test('a push with no footer closes its frame right after its lines, with no empty line', async () => {
+  const { lines } = await pushFrame([]);
+  assert.equal(lines.length, 3);
+  assert.equal(lines[2], '</cross-session-message>');
 });

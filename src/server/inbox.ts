@@ -147,6 +147,7 @@ export class Inbox {
   private static readonly footerHints = 3;
   private static readonly idPattern = /^[A-Z0-9]+$/;
   private static readonly markAheadSeconds = 300;
+  private static readonly maxChimes = 10;
   private static readonly maxNameChars = 40;
   private static readonly maxPushTries = 3;
   private static readonly maxPushWriters = 3;
@@ -186,7 +187,7 @@ export class Inbox {
    *
    * @private
    * @param {boolean} open - Whether such a post is in the push
-   * @returns {Promise<string>} Lines, each ended, or nothing
+   * @returns {Promise<string>} Lines, or nothing
    */
   private async getFooter(open: boolean): Promise<string> {
     const label = open ? 'push_open' : 'push';
@@ -198,7 +199,7 @@ export class Inbox {
         return row.parent === 'tip' && row.label === label && !skip;
       });
       const reminder = Reminders.build(rows);
-      return reminder ? `${Reminders.getText(reminder)}\n` : '';
+      return reminder ? Reminders.getText(reminder) : '';
     } catch (error) {
       console.error('Reminder not read:', Failure.getReason(error));
       return '';
@@ -461,10 +462,11 @@ export class Inbox {
    *
    * News after a quiet spell goes at once, then nothing for the interval,
    * the one the agent chose or `intervalMs`, and the next message has one
-   * line for each thread with news. Choosing an interval starts the quiet. A thread is
-   * pointed at once for what it holds, and again when a newer post arrives,
-   * read or not, so one unread thread never silences what comes after. A write that
-   * fails is tried again on the next scans, `maxPushTries` times. The lines
+   * line for each thread with news. Choosing an interval starts the quiet. A
+   * thread is pointed at once for what it holds, and again when a newer post
+   * arrives, read or not, so one unread thread never silences what comes
+   * after. A write that fails is tried again on the next scans,
+   * `maxPushTries` times. The lines
    * carry no message text and no token. One scan runs at a time, and a
    * database that does not answer skips the scan.
    *
@@ -479,7 +481,8 @@ export class Inbox {
     }
     const agent = this.sessionId.slice(0, 8);
     const state = await this.getState(agent);
-    const reach = (state.focusUntil ?? 0) > Date.now() ? (Status.get(state.focusType) ?? Status.get('rest'))?.reach ?? 'none' : 'all';
+    const focused = (state.focusUntil ?? 0) > Date.now();
+    const reach = focused ? (Status.get(state.focusType) ?? Status.get('rest'))?.reach ?? 'none' : 'all';
     const quiet = (state.interval ?? this.intervalMs) - (Date.now() - Math.max(this.lastPush, state.quietFrom ?? 0));
     if (!state.left) {
       await this.pushPrivate(socketPath, this.sessionId, state, reach);
@@ -499,9 +502,8 @@ export class Inbox {
       this.pushed.set(key, ts);
     }
     this.lastPush = Date.now();
-    const from = `uds:${socketPath}`;
     const footer = await this.getFooter(unnamed);
-    const message = { msgV: 1, msg_id: randomUUID(), type: 'user', message: { role: 'user', content: `<cross-session-message from="${from}">\n${lines.join('\n')}\n${footer}</cross-session-message>` }, priority: 'next', from };
+    const message = Message.getEnvelope(socketPath, [...lines, ...(footer ? [footer] : [])].join('\n'), randomUUID());
     const socket = createConnection(socketPath, () => {
       for (const key of keys) {
         this.failures.delete(key);
@@ -539,8 +541,9 @@ export class Inbox {
    * @throws {Error} When the database cannot be reached
    */
   private async pushChimes(socketPath: string, sessionId: string): Promise<void> {
-    for (const row of await this.store.claimChimes(sessionId, Inbox.maxWhispers)) {
-      const envelope = Message.getEnvelope(socketPath, Calendar.getBody(row.note, row.late, row.rings), row.id, { name: 'Calendar' });
+    for (const row of await this.store.claimChimes(sessionId, Inbox.maxChimes)) {
+      const body = Calendar.getBody(row.note, row.late, row.rings);
+      const envelope = Message.getEnvelope(socketPath, body, row.id, { name: 'Calendar' });
       this.writeOwed(socketPath, envelope, `chime:${row.id}`, 'Chime', () => this.store.releaseChimes([row.id]));
     }
   }
@@ -600,7 +603,8 @@ export class Inbox {
    */
   private async pushWhispers(socketPath: string, sessionId: string): Promise<void> {
     for (const row of await this.store.claimWhispers(sessionId, Inbox.maxWhispers)) {
-      const envelope = Message.getEnvelope(socketPath, Message.getBody(row.body, row.waited, this.getWritten(row.waited)), row.id, { id: row.from });
+      const body = Message.getBody(row.body, row.waited, this.getWritten(row.waited));
+      const envelope = Message.getEnvelope(socketPath, body, row.id, { id: row.from });
       this.writeOwed(socketPath, envelope, `whisper:${row.id}`, 'Whisper', () => this.store.releaseWhispers([row.id]));
     }
   }
@@ -620,7 +624,13 @@ export class Inbox {
    * @param {() => Promise<void>} release - Gives the message back to the table
    * @returns {void}
    */
-  private writeOwed(socketPath: string, envelope: MessageEnvelope, key: string, label: string, release: () => Promise<void>): void {
+  private writeOwed(
+    socketPath: string,
+    envelope: MessageEnvelope,
+    key: string,
+    label: string,
+    release: () => Promise<void>
+  ): void {
     let connected = false;
     const socket = createConnection(socketPath, () => {
       connected = true;
@@ -660,9 +670,13 @@ export class Inbox {
       return [];
     }
     if (peek) {
-      return (await this.store.peekChimes(id, Inbox.maxWhispers)).map((row) => ({ late: Message.getAge(row.late) }));
+      return (await this.store.peekChimes(id, Inbox.maxChimes)).map((row) => ({
+        late: Message.getAge(row.late)
+      }));
     }
-    return (await this.store.claimChimes(id, Inbox.maxWhispers)).map((row) => ({ text: Calendar.getBody(row.note, row.late, row.rings) }));
+    return (await this.store.claimChimes(id, Inbox.maxChimes)).map((row) => ({
+      text: Calendar.getBody(row.note, row.late, row.rings)
+    }));
   }
 
   /**
