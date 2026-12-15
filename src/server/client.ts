@@ -4422,7 +4422,7 @@ export class Client {
       }
       cursor = data.response_metadata?.next_cursor || undefined;
       index = [...rows.keys()].indexOf(target.ts);
-    } while (cursor && (index < 0 || rows.size <= index + options.limit));
+    } while (cursor && rows.size < Client.maxHistory * 5 && (index < 0 || rows.size <= index + options.limit));
     const ordered = [...rows.values()].sort((a, b) => Number(a.ts) - Number(b.ts));
     index = ordered.findIndex((message) => message.ts === target.ts);
     if (index < 0) {
