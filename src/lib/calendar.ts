@@ -201,7 +201,7 @@ export class Calendar {
       ...(row.hostname ? { hostname: row.hostname } : {}),
       id: row.id,
       ...(row.agent === mine ? { mine: true as const } : {}),
-      note: whole || row.note.length <= listChars ? row.note : `${row.note.slice(0, listChars)}...`,
+      note: whole || row.note.length <= listChars ? row.note : `${Message.cut(row.note, listChars)}...`,
       repeat: Calendar.getRepeat(row.every, row.unit),
       ...(row.turn ? { turn: true as const } : {}),
       zone: row.zone

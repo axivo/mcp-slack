@@ -170,3 +170,9 @@ test('turn and hostname show only when the event has them', () => {
   assert.equal(full.turn, true);
   assert.equal(full.hostname, 'perses.local');
 });
+
+test('a cut note does not end inside an emoji', () => {
+  const row = { agent: 'a', at: 'x', id: 'i', note: `${'y'.repeat(199)}😀😀`, every: null, unit: null, zone: 'UTC' };
+  const note = Calendar.getShape([row as never], 'z', false, 200)[0].note;
+  assert.equal(note, `${'y'.repeat(199)}...`);
+});

@@ -82,3 +82,9 @@ test('a phrase matches across a line break and a run of spaces', () => {
   assert.equal(match('say hello   world now'), 4);
   assert.equal(match('say helloworld now'), -1);
 });
+
+test('a snippet is not cut inside an emoji', () => {
+  const text = `${'😀'.repeat(250)} needle ${'😀'.repeat(250)}`;
+  const { text: snippet } = Search.getSnippet({ text }, text.indexOf('needle'));
+  assert.doesNotMatch(snippet, /(^|\.\.\.)[\udc00-\udfff]|[\ud800-\udbff](\.\.\.|$)/);
+});

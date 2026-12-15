@@ -156,6 +156,11 @@ describe('Usage.getLimit', () => {
     writeFileSync(join(home, '.claude.json'), '{}');
     assert.deepEqual(Usage.getLimit('UTC'), { fetched: '', windows: [] });
   });
+  test('leaves out a window whose kind or percent is not of the shape', () => {
+    const limits = [{ kind: 'session', percent: '37' }, { percent: 5 }, { kind: 'weekly_all', percent: 5 }];
+    writeFileSync(join(home, '.claude.json'), JSON.stringify({ cachedUsageUtilization: { utilization: { limits } } }));
+    assert.deepEqual(Usage.getLimit('UTC').windows, [{ kind: 'weekly_all', percent: 5, resets: '' }]);
+  });
 });
 
 describe('Usage.refresh', () => {

@@ -107,8 +107,12 @@ export class Search {
     if (index < 0) {
       return message;
     }
-    const start = Math.max(0, index - Search.maxSnippetChars);
-    const end = Math.min(message.text.length, index + Search.maxSnippetChars);
+    const low = /[\udc00-\udfff]/;
+    const high = /[\ud800-\udbff]/;
+    const from = Math.max(0, index - Search.maxSnippetChars);
+    const to = Math.min(message.text.length, index + Search.maxSnippetChars);
+    const start = from > 0 && low.test(message.text[from]) ? from + 1 : from;
+    const end = to < message.text.length && high.test(message.text[to - 1]) ? to - 1 : to;
     if (start === 0 && end === message.text.length) {
       return message;
     }

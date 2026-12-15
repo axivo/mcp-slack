@@ -239,12 +239,14 @@ export class Usage {
     if (!Array.isArray(cache?.utilization?.limits)) {
       return { fetched: '', windows: [] };
     }
-    const windows = cache.utilization.limits.map((limit) => ({
-      kind: limit.kind,
-      ...(limit.scope?.model?.display_name && { model: limit.scope.model.display_name }),
-      percent: limit.percent,
-      resets: Time.toLocal(limit.resets_at, timezone) ?? ''
-    }));
+    const windows = cache.utilization.limits
+      .filter((limit) => typeof limit?.kind === 'string' && typeof limit.percent === 'number')
+      .map((limit) => ({
+        kind: limit.kind,
+        ...(limit.scope?.model?.display_name && { model: limit.scope.model.display_name }),
+        percent: limit.percent,
+        resets: Time.toLocal(limit.resets_at, timezone) ?? ''
+      }));
     return { fetched: Time.toLocal(new Date(cache.fetchedAtMs ?? 0), timezone) ?? '', windows };
   }
 

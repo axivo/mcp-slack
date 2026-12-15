@@ -161,3 +161,10 @@ test('a time past the largest delay a timer and Postgres take is refused, the la
     assert.equal(Settings.resolve(name, undefined, { value: '99999999999' }).value, undefined);
   }
 });
+
+test('an environment value that is not understood leaves the database value to be used, with the warning', () => {
+  const row = Settings.resolve('SLACK_POOL_STATEMENT_TIMEOUT', 'soon', { value: '5000' });
+  assert.equal(row.value, '5000');
+  assert.equal(row.source, 'database');
+  assert.match(row.warning ?? '', /not understood/);
+});

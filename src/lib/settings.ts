@@ -290,18 +290,20 @@ export class Settings {
    */
   static resolve(name: string, environment?: string, answer?: SettingAnswer, kept?: string): SettingRow {
     const local = Settings.getLocal(name, environment);
-    if (!answer || (environment && !Settings.isSecret(name))) {
+    if (!answer || (local.value && !Settings.isSecret(name))) {
       return local;
     }
     const problem = Settings.getProblem(name, answer);
     if (!problem) {
       const value = 'failed' in answer ? undefined : answer.value;
-      return value ? { source: 'database', value } : local;
+      return value ? { source: 'database', value, ...(local.warning ? { warning: local.warning } : {}) } : local;
     }
     if (kept) {
       return { source: 'kept', value: kept, warning: `${problem}, the value that last worked is used` };
     }
-    return environment ? { ...local, warning: `${problem}, the one of the environment is used` } : { warning: problem };
+    return local.value
+      ? { ...local, warning: `${problem}, the one of the environment is used` }
+      : { warning: local.warning ? `${local.warning}, and ${problem}` : problem };
   }
 
 }
