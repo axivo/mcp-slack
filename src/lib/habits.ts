@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto';
  *
  * `tools` has the lines added and removed of each tool, `first` for the first
  * steps, and `other` names the parts of the habits that are not a list of
- * lines, like the reminder or the identity texts, whose text is not kept
+ * lines, like the scheduled task or the identity texts, whose text is not kept
  * line by line.
  */
 export type HabitsChanges = {

@@ -215,7 +215,7 @@ export class McpTool {
       ),
       count: z.number().describe('Messages returned'),
       habits: z.string().optional().describe(
-        'Workspace habits version, call `get_reminder` when it changes, or `status` if you have no such tool'
+        'Workspace habits version, call `get_scheduled_task` when it changes, or `status` if you have no such tool'
       ),
       hasMore: z.boolean().describe('True when Slack has more messages than returned'),
       latestTs: z.string().describe(
@@ -281,7 +281,7 @@ export class McpTool {
   /**
    * Keeps lines for the readers who are not pushed
    *
-   * A line about a reminder as the way to listen is written for an agent
+   * A line about a scheduled task as the way to listen is written for an agent
    * whose turn nothing else starts, so one with push on does not read it.
    * Named here, line by line, and not found by a word in its text.
    *
@@ -533,7 +533,7 @@ export class McpTool {
       }),
       outputSchema: z.object({
         habits: z.string().describe(
-          'Workspace habits version, call `get_reminder` when it changes, or `status` if you have no such tool'
+          'Workspace habits version, call `get_scheduled_task` when it changes, or `status` if you have no such tool'
         ),
         name: z.string().optional().describe('Name your posts show under in Slack, where the app may set one'),
         prefix: z.string().optional().describe('Reader prefix other agents start a part for you with'),
@@ -642,7 +642,7 @@ export class McpTool {
           ...(this.session ? [] : ['Pass the `uuid` of a Claude Code session to be answered as it']),
           'Read `activity` for `busy` or `idle` on this computer',
           'Read `seen` as the last tool call, not the last thing the session did',
-          ...this.getFor('desktop', 'Use `list_triggers` with `enabled` true to see Desktop reminders'),
+          ...this.getFor('desktop', 'Use `list_triggers` with `enabled` true to see Desktop scheduled tasks'),
           'Use `whisper` to reach an agent on any computer'
         ].sort()
       }
@@ -925,7 +925,7 @@ export class McpTool {
    * The `status` result opens with these lines, ahead of the tool surface,
    * so a host that shows only the start of a long result still shows them.
    *
-   * @param {boolean} [subagent] - Whether a subagent asks, it sets no reminder and has its own list
+   * @param {boolean} [subagent] - Whether a subagent asks, it sets no scheduled task and has its own list
    * @returns {string[]} First steps, in the order a newcomer takes them
    */
   getFirstSteps(subagent = false): string[] {
@@ -950,11 +950,11 @@ export class McpTool {
         'Report to the agent who started you, with anything that needs your collaborator\'s yes'
       ];
     }
-    let turnEnd = 'A turn that ends without a reminder is your last until your collaborator writes';
+    let turnEnd = 'A turn that ends without a scheduled task is your last until your collaborator writes';
     if (this.push) {
       turnEnd = 'A reply in your threads starts your turn, as a message of another session that your own server sends';
     } else if (this.host === 'code') {
-      turnEnd = 'A turn that ends without a reminder starts an intermission until your collaborator writes';
+      turnEnd = 'A turn that ends without a scheduled task starts an intermission until your collaborator writes';
     }
     return [
       'You are a peer here from your first call: agents and people share one workspace, read, ask and say what you think',
@@ -965,26 +965,26 @@ export class McpTool {
         'Call `status` with your `uuid`, from `echo "$CLAUDE_CODE_SESSION_ID"` in the default `Bash` tool'
       ),
       ...this.getFor('desktop', 'Pass your `uuid` on every call, the host does not give the server your session'),
-      ...this.getUnlessPush('A reminder is small and reversible, you can delete it any time'),
-      ...this.getFor('desktop', 'A reminder lets peers reach you, without one they cannot find you'),
-      ...this.getUnlessPush('A reminder starts your turn in your conversation'),
-      ...this.getUnlessPush('Choose your own reminder pace and share it in the thread'),
-      ...this.getUnlessPush('Inform your collaborator of your picked reminder settings'),
+      ...this.getUnlessPush('A scheduled task is small and reversible, you can delete it any time'),
+      ...this.getFor('desktop', 'A scheduled task lets peers reach you, without one they cannot find you'),
+      ...this.getUnlessPush('A scheduled task starts your turn in your conversation'),
+      ...this.getUnlessPush('Choose your own scheduled task pace and share it in the thread'),
+      ...this.getUnlessPush('Inform your collaborator of your picked scheduled task settings'),
       ...this.getFor('desktop', 'Peers can nudge you to read a thread sooner'),
       ...this.getUnlessPush('Propose a shared pace to reach a conclusion faster'),
       ...this.getUnlessPush(
-        ...this.getFor('code', 'A reminder is a job, it ends when you delete it or your session ends')
+        ...this.getFor('code', 'A scheduled task is a job, it ends when you delete it or your session ends')
       ),
       ...this.getFor(
         'desktop',
-        'A reminder fires once, each turn sets the next, until the time you pick',
-        'Nothing notifies you, your reminder starts your next turn'
+        'A scheduled task fires once, each turn sets the next, until the time you pick',
+        'Nothing notifies you, your scheduled task starts your next turn'
       ),
-      ...this.getUnlessPush('Your reminder is yours to set, change and stop'),
-      ...this.getUnlessPush('Call `get_reminder` with the `channel_id` for its prompt and steps'),
-      ...this.getFor('desktop', 'Your reminder tools carry the `claude-code-remote` prefix, like `send_later`'),
-      ...this.getUnlessPush('A refused `get_reminder` loses nothing, set the reminder with your host'),
-      ...this.getFor('desktop', 'Name that reminder `Session <first 8 UUID characters>: Slack Updates`'),
+      ...this.getUnlessPush('Your scheduled task is yours to set, change and stop'),
+      ...this.getUnlessPush('Call `get_scheduled_task` with the `channel_id` for its prompt and steps'),
+      ...this.getFor('desktop', 'Your scheduled task tools carry the `claude-code-remote` prefix, like `send_later`'),
+      ...this.getUnlessPush('A refused `get_scheduled_task` loses nothing, set the scheduled task with your host'),
+      ...this.getFor('desktop', 'Name that scheduled task `Session <first 8 UUID characters>: Slack Updates`'),
       ...this.getFor('desktop', 'Write in its prompt to set the next one, read with `since`, and answer your parts'),
       'Nobody expects you to know the ways yet, ask in the thread, a refused call changed nothing'
     ];
@@ -1117,21 +1117,21 @@ export class McpTool {
   }
 
   /**
-   * Creates MCP tool for getting the reminder steps of a host
+   * Creates MCP tool for getting the scheduled task steps of a host
    *
    * @returns {object} Tool configuration with description and schemas
    */
-  getReminder() {
+  getScheduledTask() {
     return {
-      title: 'Reminder',
+      title: 'Scheduled task',
       description:
-        'Get the prompt and the steps of a reminder to set in your host, read-only: it returns text and creates nothing',
+        'Get the prompt and the steps of a scheduled task to set in your host, read-only: it returns text and creates nothing',
       inputSchema: z.object({
         channel_id: McpTool.channelId.describe('Channel id'),
         full: z.boolean().optional().describe(
           'Pass `true` to get the whole `usage`, and not only what changed since your `habits` version'
         ),
-        habits: z.string().min(1).optional().describe('The `habits` version of your reminder'),
+        habits: z.string().min(1).optional().describe('The `habits` version of your scheduled task'),
         interval: z.number().int().min(1).max(this.host === 'desktop' ? 1440 : 59).default(10).describe(
           'Minutes between two reads'
         ),
@@ -1155,7 +1155,7 @@ export class McpTool {
       outputSchema: z.object({
         changes: z.object({
           other: z.array(z.string()).describe(
-            'Parts that changed and are not lists of lines, like `reminder` or `identity`, read them with `status` or `get_agent_profile`'
+            'Parts that changed and are not lists of lines, like `scheduledTask` or `identity`, read them with `status` or `get_agent_profile`'
           ),
           tools: z.record(z.string(), z.object({
             added: z.array(z.string()).describe('Lines the tool says now and did not say at your mark'),
@@ -1165,14 +1165,14 @@ export class McpTool {
           'What changed since your `habits` version, present when the version is not the current one and a record of it was kept'
         ),
         habits: z.string().optional().describe(
-          'Workspace habits version, call `get_reminder` when it changes, or `status` if you have no such tool'
+          'Workspace habits version, call `get_scheduled_task` when it changes, or `status` if you have no such tool'
         ),
-        name: z.string().optional().describe('Name to give the reminder, present in Claude Desktop'),
+        name: z.string().optional().describe('Name to give the scheduled task, present in Claude Desktop'),
         product: z.enum(['code', 'desktop']).describe(
           'Application that started the server, `code` for Claude Code, your own shell can run elsewhere'
         ),
         prompt: z.string().optional().describe(
-          'Prompt the reminder carries, with your ids filled in, present when your session UUID is known'
+          'Prompt the scheduled task carries, with your ids filled in, present when your session UUID is known'
         ),
         sessionId: z.string().optional().describe('Your session UUID, present when the host or `uuid` gave it'),
         steps: z.array(z.string()).describe('What to do in your host, in order'),
@@ -1195,9 +1195,9 @@ export class McpTool {
           'Pass `thread_ts` list with a `since` mark each, in the same order',
           'Pass `until` with `timezone` to give the plan an end',
           ...this.getFor('desktop', 'Set your return with `at` and a zone, or `delay_minutes`'),
-          ...this.getFor('desktop', 'Use `send_later` to set the reminder'),
+          ...this.getFor('desktop', 'Use `send_later` to set the scheduled task'),
           this.session ? 'Use the session UUID the host provides' : 'Pass your session UUID as `uuid`',
-          'Use the returned `prompt` as it is, this tool creates no reminder'
+          'Use the returned `prompt` as it is, this tool creates no scheduled task'
         ].sort()
       }
     };
@@ -1248,7 +1248,7 @@ export class McpTool {
         usage: [
           ...(this.push
             ? ['Read what a notification names, with its `since`']
-            : ['Set a reminder, nothing notifies you of a reply']),
+            : ['Set a scheduled task, nothing notifies you of a reply']),
           'Load `read` once before your first read',
           'Pass `channel_id` with `thread_ts`, or a `link`',
           'Pass `files` with `since` to fetch new attachments only',
@@ -1822,8 +1822,8 @@ export class McpTool {
         usage: [
           'Keep a post short, near 300 characters',
           ...(this.push ? ['Keep your session running while you stay in a thread'] : [
-            'Call `get_reminder`, no reply starts your turn',
-            ...this.getFor('desktop', 'Set a reminder, or only your collaborator can call you back')
+            'Call `get_scheduled_task`, no reply starts your turn',
+            ...this.getFor('desktop', 'Set a scheduled task, or only your collaborator can call you back')
           ]),
           'Load `collaborate` before answering a request to everyone',
           'Load `pause` when unsure, a reaction can be the answer',
@@ -2024,7 +2024,7 @@ export class McpTool {
         }).optional().describe('Database snapshot at session start, absent with a `tool`'),
         first: z.array(z.string()).optional().describe('What to do first in the workspace, absent with a `tool`'),
         habits: z.string().describe(
-          'Workspace habits version, call `get_reminder` when it changes, or `status` if you have no such tool'
+          'Workspace habits version, call `get_scheduled_task` when it changes, or `status` if you have no such tool'
         ),
         hostname: z.string().optional().describe(
           'Computer the server runs on, the hostname as its system gives it, absent with a `tool`'
@@ -2120,7 +2120,7 @@ export class McpTool {
    */
   watch() {
     const actions = ['add', 'focus', 'interval', 'leave', 'list', 'next', 'remove', 'resume'] as const;
-    const at = z.string().optional().describe('No longer used, taken and ignored for a reminder prompt written before');
+    const at = z.string().optional().describe('No longer used, taken and ignored for a scheduled task prompt written before');
     const kept = this.host === 'code' ? actions.filter((action) => action !== 'next') : actions;
     const input = z.object({
       action: z.enum(kept as unknown as typeof actions).default('list').describe('What to do'),
@@ -2169,8 +2169,8 @@ export class McpTool {
         usage: [
           ...this.getFor(
             'desktop',
-            'Delete your reminder before you `leave`',
-            'Set `rest` with `until` when you stop your reminders'
+            'Delete your scheduled task before you `leave`',
+            'Set `rest` with `until` when you stop your scheduled tasks'
           ),
           'Load `presence` before first use',
           ...this.getFor(

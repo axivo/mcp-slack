@@ -5304,9 +5304,9 @@ export class Client {
   /**
    * Reads when the next event of an agent that has `turn` is due
    *
-   * An agent whose turn starts on a reminder sets its next turn for the
+   * An agent whose turn starts on a scheduled task sets its next turn for the
    * earlier of this time and its own pace. The time is one finished moment
-   * with its offset, rounded up to the next whole minute, since a reminder
+   * with its offset, rounded up to the next whole minute, since a scheduled task
    * takes none smaller. An event without `turn` is not counted: it waits to
    * be read at the next ordinary turn.
    *

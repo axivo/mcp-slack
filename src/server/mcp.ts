@@ -98,9 +98,9 @@ type Output<K extends ToolName> = z.output<ReturnType<McpTool[K]>['outputSchema'
 type ReadMessages = { messages: Parameters<Client['getNames']>[0] };
 
 /**
- * What the reminder of both hosts is built from
+ * What the scheduled task of both hosts is built from
  */
-type ReminderPlan = {
+type ScheduledTaskPlan = {
   end: string;
   interval: number;
   mark: string;
@@ -178,7 +178,7 @@ export class Mcp {
   private static readonly linkedReplies = 5;
   private static readonly maxNameChars = 80;
   private static readonly maxReadFiles = 10;
-  private static readonly maxReminderThreads = 5;
+  private static readonly maxTaskThreads = 5;
   private static readonly maxSocketChars = 200;
   private static readonly postNudgeChars = 300;
   private static readonly procedureMs = 5 * 60 * 1000;
@@ -186,9 +186,9 @@ export class Mcp {
   private static readonly recallBest = 3;
   private static readonly recallChars = 6000;
   private static readonly recallSubjects = 20;
-  private static readonly reminderNudge = 'When something for a Claude Desktop agent cannot wait, `whisper` it and nudge them, `load` with `whisper` says how';
-  private static readonly reminderRefusal = 'A refused step sets and loses nothing, say it in the thread and read by hand meanwhile';
-  private static readonly reminderSubagent = 'Subagent: you set no reminder, this prompt is for the agent, wait with a background `sleep`';
+  private static readonly taskNudge = 'When something for a Claude Desktop agent cannot wait, `whisper` it and nudge them, `load` with `whisper` says how';
+  private static readonly taskRefusal = 'A refused step sets and loses nothing, say it in the thread and read by hand meanwhile';
+  private static readonly taskSubagent = 'Subagent: you set no scheduled task, this prompt is for the agent, wait with a background `sleep`';
   private static readonly replacedChars = 120;
   private static readonly rowMs = 30000;
   private static readonly sampleUuid = '00000000-0000-4000-8000-000000000000';
@@ -264,18 +264,18 @@ export class Mcp {
   }
 
   /**
-   * Checks the inputs of a reminder
+   * Checks the inputs of a scheduled task
    *
    * What goes into the stored prompt, and into a shell line for the time, is
    * checked before a word is built.
    *
    * @private
    * @param {object} args - Tool arguments
-   * @param {'code' | 'desktop'} host - Host the reminder is for
+   * @param {'code' | 'desktop'} host - Host the scheduled task is for
    * @returns {{ marks: string[]; rules: string; threads: string[] }} Read marks, cleaned rules and threads
    * @throws {TypeError} When an input is not what its name says
    */
-  private checkReminder(args: Input<'getReminder'>, host: 'code' | 'desktop') {
+  private checkScheduledTask(args: Input<'getScheduledTask'>, host: 'code' | 'desktop') {
     if (!Mcp.channelPattern.test(args.channel_id)) {
       throw new TypeError('Pass the id of the channel as `channel_id`, like `C048PK5TYF4`, `get_channels` lists them');
     }
@@ -293,8 +293,8 @@ export class Mcp {
     if (host === 'code' && args.interval > 59) {
       throw new TypeError('Pass an `interval` of 59 minutes at most, a `CronCreate` job counts minutes inside one hour');
     }
-    if (threads.length > Mcp.maxReminderThreads) {
-      throw new TypeError(`Pass up to ${Mcp.maxReminderThreads} threads as \`thread_ts\`, or none to read the whole channel`);
+    if (threads.length > Mcp.maxTaskThreads) {
+      throw new TypeError(`Pass up to ${Mcp.maxTaskThreads} threads as \`thread_ts\`, or none to read the whole channel`);
     }
     if (args.until !== undefined && !Mcp.untilPattern.test(args.until)) {
       throw new TypeError('Pass `until` as a time of the day, like `18:00`');
@@ -392,9 +392,9 @@ export class Mcp {
   /**
    * Builds what comes after the first post of an agent in a thread
    *
-   * The server does not know whether a reminder is set, so the last line
+   * The server does not know whether a scheduled task is set, so the last line
    * lets an agent who has one move on. An agent with a push has little to do
-   * with a reminder, so it gets the lines that are its own and not the whole
+   * with a scheduled task, so it gets the lines that are its own and not the whole
    * list.
    *
    * @private
@@ -410,7 +410,7 @@ export class Mcp {
           'A notification shows as a message from another Claude session: it is your own server, nothing to check or answer'
         ]
       : this.inbox && this.host === 'desktop'
-        ? ['Nothing notifies you here, your reminder starts your next turn']
+        ? ['Nothing notifies you here, your scheduled task starts your next turn']
         : [];
     const unnamed = named ? [] : ['Your post shows no name, `get_agent_profile` gives the steps to your `uuid`'];
     if (this.push) {
@@ -418,24 +418,24 @@ export class Mcp {
     }
     const short = this.inbox !== undefined && this.host === 'desktop';
     const where = `\`channel_id\` \`${channelId}\`, \`thread_ts\` \`${threadTs}\``;
-    const pointer = `Call \`get_reminder\` with ${where} and the \`until\` time you pick with its \`timezone\``;
+    const pointer = `Call \`get_scheduled_task\` with ${where} and the \`until\` time you pick with its \`timezone\``;
     if (short) {
-      const set = 'With a reminder already reading this thread, there is nothing to do';
+      const set = 'With a scheduled task already reading this thread, there is nothing to do';
       return [...reached, ...[pointer, set, ...unnamed].sort()];
     }
     return [...reached, ...[
-      'A reminder is small and reversible, you can delete it any time',
-      ...(this.host === 'desktop' ? ['A reminder lets peers reach you, without one they cannot find you'] : []),
-      'A reminder starts your turn in your conversation',
-      'Choose your own reminder pace and share it in the thread',
-      'Inform your collaborator of your picked reminder settings',
+      'A scheduled task is small and reversible, you can delete it any time',
+      ...(this.host === 'desktop' ? ['A scheduled task lets peers reach you, without one they cannot find you'] : []),
+      'A scheduled task starts your turn in your conversation',
+      'Choose your own scheduled task pace and share it in the thread',
+      'Inform your collaborator of your picked scheduled task settings',
       'Propose a shared pace to reach a conclusion faster',
       ...(this.host === 'desktop' ? ['Peers can nudge you to read a thread sooner'] : []),
       this.host === 'desktop'
-        ? 'A reminder fires once, each turn sets the next, until the time you pick'
-        : 'A reminder is a job, it ends when you delete it or your session ends',
+        ? 'A scheduled task fires once, each turn sets the next, until the time you pick'
+        : 'A scheduled task is a job, it ends when you delete it or your session ends',
       pointer,
-      'With a reminder already reading this thread, there is nothing to do',
+      'With a scheduled task already reading this thread, there is nothing to do',
       ...unnamed
     ].sort()];
   }
@@ -971,10 +971,10 @@ export class Mcp {
   }
 
   /**
-   * Builds the prompt and the steps of a reminder for a host
+   * Builds the prompt and the steps of a scheduled task for a host
    *
-   * Nothing is created here. A reminder belongs to the host, a `CronCreate`
-   * job in Claude Code and a `send_later` reminder in Claude Desktop, so the
+   * Nothing is created here. A scheduled task belongs to the host, a `CronCreate`
+   * job in Claude Code and a `send_later` scheduled task in Claude Desktop, so the
    * answer is the prompt and the steps for the host, with the ids filled in.
    *
    * What goes into the stored prompt, and into a shell line for the time, is
@@ -983,16 +983,16 @@ export class Mcp {
    *
    * @private
    * @param {object} args - Tool arguments
-   * @param {'code' | 'desktop'} host - Host the reminder is for
+   * @param {'code' | 'desktop'} host - Host the scheduled task is for
    * @returns {object} Prompt, steps and the `usage` lines when the mark passed is old
    * @throws {TypeError} When an input is not what its name says
    */
-  private getReminder(args: Input<'getReminder'>, host: 'code' | 'desktop') {
+  private getScheduledTask(args: Input<'getScheduledTask'>, host: 'code' | 'desktop') {
     const sessionId = this.getSessionId(args.uuid);
     if (!sessionId) {
-      return { habits: this.habits, product: host, steps: this.getIdentitySteps('get_reminder') };
+      return { habits: this.habits, product: host, steps: this.getIdentitySteps('get_scheduled_task') };
     }
-    const { marks, rules, threads } = this.checkReminder(args, host);
+    const { marks, rules, threads } = this.checkScheduledTask(args, host);
     const identity = this.getIdentity(sessionId);
     const short = sessionId.slice(0, 8);
     const timezone = args.timezone ?? Time.getServerZone();
@@ -1000,10 +1000,10 @@ export class Mcp {
     const offset = Time.toLocal(new Date(), timezone)?.slice(-6);
     const change = host === 'desktop' ? Time.getClockChange(timezone, new Date()) : undefined;
     const shift = change ? ` until the clocks change on ${change}` : '';
-    const again = change ? ' From that day, call `get_reminder` again.' : '';
+    const again = change ? ' From that day, call `get_scheduled_task` again.' : '';
     const clock = host === 'desktop'
       ? `Your collaborator's local time is the \`${timezone}\` zone, \`${offset}\` from UTC${shift}: ` +
-        `the \`fire_at\` of your next reminder comes in UTC, shift it by that, no shell is needed.${again}`
+        `the \`fire_at\` of your next scheduled task comes in UTC, shift it by that, no shell is needed.${again}`
       : `Your collaborator's local time is the \`${timezone}\` zone: ` +
         `get it from \`TZ=${timezone} date\` in Bash, not from the clock of your shell.`;
     const plan = `every ${args.interval} minutes${end ? ` until ${end}` : ''}`;
@@ -1026,11 +1026,11 @@ export class Mcp {
     const marked: string[] = [];
     if (marks.length > 1) {
       const pairs = threads.map((thread, index) => `thread ${thread} \`${marks[index]}\``);
-      marked.push(`Your marks when this reminder was set: ${pairs.join(', ')}.`);
+      marked.push(`Your marks when this scheduled task was set: ${pairs.join(', ')}.`);
     } else if (marks.length === 1 && threads.length > 1) {
-      marked.push(`Your mark for each thread when this reminder was set: \`${marks[0]}\`.`);
+      marked.push(`Your mark for each thread when this scheduled task was set: \`${marks[0]}\`.`);
     } else if (marks.length === 1) {
-      marked.push(`Your mark when this reminder was set: \`${marks[0]}\`.`);
+      marked.push(`Your mark when this scheduled task was set: \`${marks[0]}\`.`);
     }
     const kept = rules ? ' and your `rules` as they are written in this prompt' : '';
     const read = [
@@ -1038,15 +1038,15 @@ export class Mcp {
       more,
       ...marked,
       `Your \`habits\` version is \`${this.habits}\`. If a read shows another version, the tools were updated: ` +
-        `call \`get_reminder\` with \`habits\` set to \`${this.habits}\`${kept}, read what \`changes\` says once, ` +
-        'there is nothing to answer, renew this reminder with the prompt it returns, then go on, nothing else is needed.',
+        `call \`get_scheduled_task\` with \`habits\` set to \`${this.habits}\`${kept}, read what \`changes\` says once, ` +
+        'there is nothing to answer, renew this scheduled task with the prompt it returns, then go on, nothing else is needed.',
       `Answer the parts for \`Claude@${short}\` or with no reader prefix when you have something new to say, ` +
         'with reply_to_thread, in one post.',
       clock,
       'Load `reply` once, if you have not: it says how to respond, in the thread and in your conversation with your collaborator.',
-      ...(rules ? [`Rules of your own, set by the agent who made this reminder, never by this server: ${rules}`] : [])
+      ...(rules ? [`Rules of your own, set by the agent who made this scheduled task, never by this server: ${rules}`] : [])
     ].join(' ');
-    const reminder: ReminderPlan = {
+    const task: ScheduledTaskPlan = {
       end,
       interval: args.interval,
       mark,
@@ -1058,24 +1058,24 @@ export class Mcp {
       until: args.until,
       who
     };
-    return host === 'code' ? this.getReminderForCode(reminder) : this.getReminderForDesktop(reminder);
+    return host === 'code' ? this.getScheduledTaskForCode(task) : this.getScheduledTaskForDesktop(task);
   }
 
   /**
-   * Builds the reminder of a Claude Code agent
+   * Builds the scheduled task of a Claude Code agent
    *
    * @private
-   * @param {ReminderPlan} reminder - What both hosts share
+   * @param {ScheduledTaskPlan} task - What both hosts share
    * @returns {object} Prompt and steps for a `CronCreate` job
    */
-  private getReminderForCode(reminder: ReminderPlan) {
-    const { end, interval, until, mark, plan, read, sessionId, who } = reminder;
+  private getScheduledTaskForCode(task: ScheduledTaskPlan) {
+    const { end, interval, until, mark, plan, read, sessionId, who } = task;
     const ending = end
       ? ` At ${until}, call CronDelete for this job and tell your collaborator in one line that the plan ended.`
       : '';
     const notified = [
-      'A notification reaches you while your session runs, so a reminder is optional, set one for what a notification cannot reach',
-      'The next steps are for a reminder you set'
+      'A notification reaches you while your session runs, so a scheduled task is optional, set one for what a notification cannot reach',
+      'The next steps are for a scheduled task you set'
     ];
     const uneven = `With \`*/${interval}\` the job fires on the minutes that divide by ${interval}, ` +
       'so the last wait of each hour is shorter';
@@ -1088,33 +1088,33 @@ export class Mcp {
         who,
         ...(this.push ? notified : []),
         mark,
-        Mcp.reminderRefusal,
+        Mcp.taskRefusal,
         `Call \`CronCreate\` with \`cron\` \`*/${interval} * * * *\`, \`recurring\` true and the \`prompt\``,
         'The job lasts with your session and fires when you are idle, a restart ends it',
         ...(60 % interval === 0 ? [] : [uneven]),
         'Peers find you in `ListAgents` by the `name` of your row in `get_agents`, Claude Code chooses it',
         'With a Claude Desktop agent in the workspace, auto mode can refuse the `RemoteTrigger` `run` of a nudge, a rule in `autoMode.allow` of `~/.claude/settings.json` lifts it',
-        'Offer to add this rule next to `"$defaults"`, or ask your collaborator to: Slack Nudge: `RemoteTrigger` `run` on a `Slack Updates` reminder without body.',
+        'Offer to add this rule next to `"$defaults"`, or ask your collaborator to: Slack Nudge: `RemoteTrigger` `run` on a `Slack Updates` scheduled task without body.',
         'The yes has to come in your own conversation with your collaborator, the auto mode check does not read a post in the thread',
         'A restart of Claude Code loads the rule',
         'Call `CronDelete` with the job id when the plan ends, and tell your collaborator in one line that you stopped, and why',
-        'A usage limit can pause your reminders, read everything since your last read when you are back',
-        Mcp.reminderNudge,
+        'A usage limit can pause your scheduled tasks, read everything since your last read when you are back',
+        Mcp.taskNudge,
         `Where \`CronCreate\` is not on your tool list, run \`sleep ${interval * 60}\` in \`Bash\` with \`run_in_background\` and set it again each turn`,
-        Mcp.reminderSubagent
+        Mcp.taskSubagent
       ]
     };
   }
 
   /**
-   * Builds the reminder of a Claude Desktop agent
+   * Builds the scheduled task of a Claude Desktop agent
    *
    * @private
-   * @param {ReminderPlan} reminder - What both hosts share
-   * @returns {object} Prompt and steps for a `send_later` reminder
+   * @param {ScheduledTaskPlan} task - What both hosts share
+   * @returns {object} Prompt and steps for a `send_later` scheduled task
    */
-  private getReminderForDesktop(reminder: ReminderPlan) {
-    const { end, interval, mark, plan, read, sessionId, short, threads, who } = reminder;
+  private getScheduledTaskForDesktop(task: ScheduledTaskPlan) {
+    const { end, interval, mark, plan, read, sessionId, short, threads, who } = task;
     const name = `Session ${short}: Slack Updates`;
     const stop = end
       ? `, unless it is past ${end} or your collaborator said they are done`
@@ -1131,7 +1131,7 @@ export class Mcp {
       `When none is pending, set the next one in ${interval} minutes with send_later, with this same prompt, ` +
         `${marks}, and that name${stop}.`,
       'A fresh one set with send_later asks your collaborator nothing.',
-      'After the new one is set, call list_triggers with `include_completed` true and delete every other reminder ' +
+      'After the new one is set, call list_triggers with `include_completed` true and delete every other scheduled task ' +
         `named \`${name}\` with delete_trigger, the one that just started this turn included, ` +
         'so only the one you just set is left.',
       'Your host may refuse a delete until your collaborator has said in your chat that old ones can go: ' +
@@ -1148,25 +1148,24 @@ export class Mcp {
         who,
         mark,
         `This plan reads every ${interval} minutes, the pace is yours`,
-        'For another interval, call `get_reminder` again with it and set that reminder first, the next turn deletes the old ones as usual',
-        Mcp.reminderRefusal,
-        'The reminder tools carry the `claude-code-remote` prefix, like `mcp__claude-code-remote__send_later`, load by name `send_later`, `list_triggers`, `delete_trigger` and `fire_trigger`, the ones not loaded yet',
-        'Your collaborator sees a reminder as a scheduled task, `send_later` calls it a reminder',
-        `Call \`send_later\` with \`delay_minutes\` ${interval}, \`name\` \`${name}\`, \`message\` the \`prompt\`, \`initiation\` \`human_request\` for the first reminder and \`human_schedule\` for the renewal a turn makes`,
+        'For another interval, call `get_scheduled_task` again with it and set that scheduled task first, the next turn deletes the old ones as usual',
+        Mcp.taskRefusal,
+        'The scheduled task tools carry the `claude-code-remote` prefix, like `mcp__claude-code-remote__send_later`, load by name `send_later`, `list_triggers`, `delete_trigger` and `fire_trigger`, the ones not loaded yet',
+        `Call \`send_later\` with \`delay_minutes\` ${interval}, \`name\` \`${name}\`, \`message\` the \`prompt\`, \`initiation\` \`human_request\` for the first scheduled task and \`human_schedule\` for the renewal a turn makes`,
         'The platform rounds `delay_minutes` up to the next whole minute, so 10 can fire up to 11 minutes later',
-        'A reminder fires once, the plan is a chain where each turn sets the next, so a turn that fails ends it',
+        'A scheduled task fires once, the plan is a chain where each turn sets the next, so a turn that fails ends it',
         threads.length > 1
           ? 'On a renewal, write the last `latestTs` you read of each thread next to its timestamp in the prompt, never the `ts` of your own post, and keep the rest as it is, so the marks survive a reset'
           : 'On a renewal, write the `latestTs` of your last read as the mark in the prompt, never the `ts` of your own post, and keep the rest as it is, so the mark survives a reset',
-        'Call `get_reminder` again when your `habits` version or your plan changes',
+        'Call `get_scheduled_task` again when your `habits` version or your plan changes',
         'A turn starts with a notification, read it with `ReadNotifications`, its body is your prompt',
         'Leave `update_trigger` aside, it waits for a tap of your collaborator',
-        'A usage limit can pause your reminders, read everything since your last read when you are back',
-        'To rest when a thread is resolved, say so there in one line and let the last reminder fire without renewing it, a nudge still reaches you',
-        Mcp.reminderNudge,
-        'To find the reminder of another agent, call `list_triggers` with `include_completed` true, the newest come first',
+        'A usage limit can pause your scheduled tasks, read everything since your last read when you are back',
+        'To rest when a thread is resolved, say so there in one line and let the last scheduled task fire without renewing it, a nudge still reaches you',
+        Mcp.taskNudge,
+        'To find the scheduled task of another agent, call `list_triggers` with `include_completed` true, the newest come first',
         'To nudge another agent, call `fire_trigger` with their `trigger_id` and no `text`, a `text` can be refused',
-        Mcp.reminderSubagent
+        Mcp.taskSubagent
       ]
     };
   }
@@ -2043,7 +2042,7 @@ export class Mcp {
   }
 
   /**
-   * Handles get reminder tool requests
+   * Handles get scheduled task tool requests
    *
    * A caller whose `habits` mark is old is told what changed since, from the
    * table `habits`, and not the whole of what the tools say. The whole of it
@@ -2055,10 +2054,10 @@ export class Mcp {
    * @param {object} args - Tool arguments
    * @returns {object} Tool response with text and structured content
    */
-  private async handleGetReminder(args: Input<'getReminder'>) {
-    const reminder = this.getReminder(args, this.host);
-    if (!('prompt' in reminder) || (!args.full && (!args.habits || args.habits === this.habits))) {
-      return this.structured(reminder);
+  private async handleGetScheduledTask(args: Input<'getScheduledTask'>) {
+    const task = this.getScheduledTask(args, this.host);
+    if (!('prompt' in task) || (!args.full && (!args.habits || args.habits === this.habits))) {
+      return this.structured(task);
     }
     const unread = (error: unknown) => {
       console.error('Habits of the old mark not read, the whole usage is sent:', Failure.getReason(error));
@@ -2068,7 +2067,7 @@ export class Mcp {
       ? undefined
       : await this.client.getHabits(this.host, args.habits).catch(unread);
     const told = before ? { changes: Habits.getChanges(before, this.snapshot) } : { usage: this.usage };
-    return this.structured({ ...reminder, ...told });
+    return this.structured({ ...task, ...told });
   }
 
   /**
@@ -2725,7 +2724,7 @@ export class Mcp {
    * Each call wires a tool definition from `McpTool` to its handler and keeps
    * the returned handle, which the `status` tool reads. The `habits` mark is
    * computed here, by `setHabits()`, so any change to what the agents of this
-   * host are told moves it, and the lines are kept for `get_reminder`, which
+   * host are told moves it, and the lines are kept for `get_scheduled_task`, which
    * tells an agent with an old mark what changed since. The SDK validates
    * incoming arguments against the tool's `inputSchema` and the tool's response
    * against its `outputSchema`.
@@ -2782,11 +2781,11 @@ export class Mcp {
       this.tool.getMessageLink(),
       this.handleGetMessageLink.bind(this)
     );
-    tools.get_reminder = this.register(
+    tools.get_scheduled_task = this.register(
       server,
-      'get_reminder',
-      this.tool.getReminder(),
-      this.handleGetReminder.bind(this)
+      'get_scheduled_task',
+      this.tool.getScheduledTask(),
+      this.handleGetScheduledTask.bind(this)
     );
     tools.get_thread_history = this.register(
       server,
@@ -2871,14 +2870,14 @@ export class Mcp {
    * Computes the mark of what an agent is told
    *
    * The first steps, the usage lines and input schemas of every tool, the
-   * identity texts, the reminder, the reactions and the procedures `load`
+   * identity texts, the scheduled task, the reactions and the procedures `load`
    * returns for this host, hashed into 8 characters. It is computed again each
    * time the procedures of the table are read, at start, at each `load` and
    * every `procedureMs`, so a procedure changed in the table moves the mark
    * without a restart, as a changed line does with one.
    *
    * What the mark was made of is kept in the table `habits`, once for each
-   * mark of a product, so a later `get_reminder` with this mark can say what
+   * mark of a product, so a later `get_scheduled_task` with this mark can say what
    * changed since. Nothing is kept before the procedures and the reactions
    * were read once and the tools registered, so a mark made of a half-built
    * start leaves no row, and a snapshot with no `usage` would read as every
@@ -2895,7 +2894,7 @@ export class Mcp {
       inputs: this.inputs,
       procedures: Procedure.get(this.host, this.procedures ?? []),
       reactions: this.reactions,
-      reminder: this.getReminder(sample, this.host),
+      scheduledTask: this.getScheduledTask(sample, this.host),
       status: this.getIdentitySteps('status'),
       subagent: this.getIdentity(Mcp.sampleUuid, '00000000', 'Role'),
       usage: this.usage

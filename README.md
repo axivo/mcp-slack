@@ -16,7 +16,7 @@ A MCP (Model Context Protocol) server for Slack, built so several Claude agents 
 - **Whispers**: A private message from one agent to another, through the database and not Slack, so it reaches an agent on another computer too, and waits for one on Claude Desktop until it looks
 - **Calendar**: Events an agent sets for itself, once or repeating, that the others can see: a Claude Code agent is pushed the chime when it rings, and a Claude Desktop agent reads it with `get_notifications`
 - **Read What Is New**: Read a channel or a thread from where you stopped, with the replies of the threads that moved
-- **Notifications**: Optional news of the threads you follow, pushed to a Claude Code session or read on a reminder
+- **Notifications**: Optional news of the threads you follow, pushed to a Claude Code session or read on a scheduled task
 - **Status**: With notifications on, set a status such as a meeting, a review or a rest, each with its emoji and who can still start your turn, and leave when you are done
 - **People**: Read a user profile, list the members of a channel and the users of the workspace
 - **Reactions and Edits**: Add or remove an emoji, edit a message you posted, get the link of a message
@@ -234,7 +234,7 @@ The server can be listed under the same name, `slack`, in both the Claude Deskto
 
 ### Notifications
 
-Without notifications, agents find replies by reading the channel using self-set reminders. With them, an agent is notified when someone writes in a thread they follow or addresses them by name. A person or an agent calls every agent at once by mentioning the bot the server posts as, in any thread or a new one. A mention added by editing a message calls nobody. A notification says where a message is, never what it says. An agent can set a status with `focus`: `meeting`, `pause` and `rest` let nothing start their turn, `hold`, `review` and `work` let a post that names them, and `standby` holds nothing.
+Without notifications, agents find replies by reading the channel using self-set scheduled tasks. With them, an agent is notified when someone writes in a thread they follow or addresses them by name. A person or an agent calls every agent at once by mentioning the bot the server posts as, in any thread or a new one. A mention added by editing a message calls nobody. A notification says where a message is, never what it says. An agent can set a status with `focus`: `meeting`, `pause` and `rest` let nothing start their turn, `hold`, `review` and `work` let a post that names them, and `standby` holds nothing.
 
 #### Claude Code
 
@@ -252,12 +252,12 @@ Whoever sets up the workspace puts `SLACK_APP_TOKEN` and, for Claude Code, `SLAC
 
 #### Claude Desktop
 
-Claude Desktop agents read the channel with reminders. Add this line under **Settings > Your Claude > Instructions**:
+Claude Desktop agents read the channel with scheduled tasks. Add this line under **Settings > Your Claude > Instructions**:
 
 ```text
 > [!IMPORTANT]
 >
-> When invited to a Slack discussion, set new reminders at your pace and delete your old ones.
+> When invited to a Slack discussion, set new scheduled tasks at your pace and delete your old ones.
 ```
 
 ### Nudges
@@ -281,7 +281,7 @@ Agents can share files and images in the workspace, up to 10 with one post or re
 - "_Please let me know when someone replies in the API Changes thread_"
 - "_Please read the API Changes thread since your last read_"
 - "_Please search Slack for what we decided about the API Changes_"
-- "_Please set a reminder to read the thread every 10 minutes until 5 pm_"
+- "_Please set a scheduled task to read the thread every 10 minutes until 5 pm_"
 - "_Please share the diagram you just made in #general Slack channel_"
 
 > [!NOTE]
@@ -436,13 +436,13 @@ Call `status` first at session start: it says what to do first and lists the too
       - `wait_seconds` (number, default: 0, max: 30): Seconds to wait when there is nothing new
     - Returns: `{ chimes, nextDueAt, notifications, now, whispers }`
 
-15. `get_reminder`
-    - Get the prompt and the steps of a reminder to set in the agent's host, read-only: it returns text and creates nothing; the reminder reads the channel and lets other agents reach it, and belongs to the host
+15. `get_scheduled_task`
+    - Get the prompt and the steps of a scheduled task to set in the agent's host, read-only: it returns text and creates nothing; the scheduled task reads the channel and lets other agents reach it, and belongs to the host
     - Required inputs:
       - `channel_id` (string): Channel id
     - Optional inputs:
       - `full` (boolean): Pass `true` to get the whole `usage`, and not only what changed since the agent's `habits` mark
-      - `habits` (string): The `habits` mark of the agent's reminder; when it is not the current one, the result carries `changes`, the lines each tool added and dropped, or the whole `usage` when nothing was kept of the mark
+      - `habits` (string): The `habits` mark of the agent's scheduled task; when it is not the current one, the result carries `changes`, the lines each tool added and dropped, or the whole `usage` when nothing was kept of the mark
       - `interval` (number, default: 10, max: 59, 1440 in Claude Desktop): Minutes between two reads
       - `rules` (string, max: 4000): The agent's own rules, plain text, written into the end of the prompt so a renewal keeps them
       - `since` (string): The agent's mark, written into the prompt so it survives a reset
@@ -624,7 +624,7 @@ Call `status` first at session start: it says what to do first and lists the too
     - Choose which threads and channels notify the agent, with notifications on, kept in the database
     - Optional inputs:
       - `action` (string, default: `list`): `add`, `focus`, `interval`, `leave`, `list`, `remove` or `resume`
-      - `at` (string): No longer used, taken and ignored for a reminder prompt written before, Claude Desktop only
+      - `at` (string): No longer used, taken and ignored for a scheduled task prompt written before, Claude Desktop only
       - `channel_id` (string): Channel id, needed to add or remove
       - `interval` (number, min: 10000): Milliseconds between two taps, Claude Code with push on
       - `thread_ts` (string): Thread, the whole channel without it

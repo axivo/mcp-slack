@@ -74,7 +74,7 @@ export type CalendarUnit = 'day' | 'hour' | 'minute' | 'week';
  * An event is for the agent that sets it: to reach another agent, whisper.
  * The time is one finished moment, written as a local clock time in the
  * zone of the event or with its offset, since an agent whose turn starts on
- * a reminder sets its next turn from it and should never read a cron. A
+ * a scheduled task sets its next turn from it and should never read a cron. A
  * repeat is plain, a number of minutes, hours, days or weeks, and a day or a
  * week counts in the clock of a zone, so 9:00 stays 9:00 when the hour
  * changes. The note is the words of an agent, cleaned as a whisper is.

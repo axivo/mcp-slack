@@ -244,7 +244,7 @@ create index idx_whisper_pending on whisper (to_agent, created_at)
 -- An event is for the agent that sets it. `due_at` is the next time it rings. A
 -- repeat is `every` units of `unit`, a day or a week in the clock of `zone`, so
 -- 9:00 stays 9:00 across a change of hour. `turn` lets it bring the next turn
--- of an agent that reads on a reminder earlier. The job `calendar_due()` turns
+-- of an agent that reads on a scheduled task earlier. The job `calendar_due()` turns
 -- an event that is due into a chime and moves a repeating one on.
 create table calendar (
   id          uuid primary key default gen_random_uuid(),
@@ -485,7 +485,7 @@ create index idx_observation_parent on observation (type, parent, ord)
 -- -----------------------------------------------------------------------------
 
 -- One row for each mark of each product, written once by the first server that
--- starts with it. An agent who renews a reminder with an old mark is told what
+-- starts with it. An agent who renews a scheduled task with an old mark is told what
 -- changed since, and not the whole of what the tools say. The mark is the
 -- one of its product, so a Code mark and a Desktop mark never meet.
 create table habits (

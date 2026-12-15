@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import { Habits } from '../../dist/lib/habits.js';
 
 const before = {
-  hashes: { identity: 'aaaaaaaa', reminder: 'bbbbbbbb', usage: 'cccccccc' },
+  hashes: { identity: 'aaaaaaaa', scheduledTask: 'bbbbbbbb', usage: 'cccccccc' },
   usage: { first: ['Call `get_agents`'], watch: ['Add a thread', 'Remove a thread'], whisper: ['A whisper is private'] }
 };
 
@@ -40,8 +40,8 @@ test('a tool that is new has all its lines added, and one that is gone has all r
 });
 
 test('a part that is not a list of lines is named when its hash moved', () => {
-  const after = { hashes: { ...before.hashes, reminder: 'dddddddd' }, usage: before.usage };
-  assert.deepEqual(Habits.getChanges(before, after).other, ['reminder']);
+  const after = { hashes: { ...before.hashes, scheduledTask: 'dddddddd' }, usage: before.usage };
+  assert.deepEqual(Habits.getChanges(before, after).other, ['scheduledTask']);
 });
 
 test('the usage hash is not named, since its lines are shown by tool', () => {
@@ -55,7 +55,7 @@ test('two snapshots that are the same change nothing', () => {
 
 test('a part that appears or goes away is named too', () => {
   const after = { hashes: { identity: 'aaaaaaaa', usage: 'cccccccc', procedures: 'ffffffff' }, usage: before.usage };
-  assert.deepEqual(Habits.getChanges(before, after).other, ['procedures', 'reminder']);
+  assert.deepEqual(Habits.getChanges(before, after).other, ['procedures', 'scheduledTask']);
 });
 
 test('the hash of a part is 8 characters and moves with the part', () => {

@@ -122,14 +122,14 @@ test('a subagent id the session never gave out is refused by the profile, a know
   assert.equal((await mcp.handleGetAgentProfile({ subagent: 'aaaaaaaa' })).name, 'Reviewer@aaaaaaaa');
 });
 
-test('a reminder plan ends at a time of the day that exists', () => {
-  const mcp = Object.create(Mcp.prototype) as { checkReminder: (args: object, host: string) => unknown };
+test('a scheduled task plan ends at a time of the day that exists', () => {
+  const mcp = Object.create(Mcp.prototype) as { checkScheduledTask: (args: object, host: string) => unknown };
   const base = { channel_id: 'C048PK5TYF4', interval: 10 };
   for (const until of ['9:30', '18:00', '23:59', '00:00']) {
-    assert.doesNotThrow(() => mcp.checkReminder({ ...base, until }, 'code'), until);
+    assert.doesNotThrow(() => mcp.checkScheduledTask({ ...base, until }, 'code'), until);
   }
   for (const until of ['25:99', '24:00', '18:60', '1800']) {
-    assert.throws(() => mcp.checkReminder({ ...base, until }, 'code'), /time of the day/, until);
+    assert.throws(() => mcp.checkScheduledTask({ ...base, until }, 'code'), /time of the day/, until);
   }
 });
 
@@ -328,23 +328,23 @@ test('the sessions on this computer are the live ones, oldest first, with a sock
   }
 });
 
-test('a reminder is refused a channel or a mark that is not of a Slack shape', () => {
-  const mcp = Object.create(Mcp.prototype) as { checkReminder: (args: object, host: string) => unknown };
+test('a scheduled task is refused a channel or a mark that is not of a Slack shape', () => {
+  const mcp = Object.create(Mcp.prototype) as { checkScheduledTask: (args: object, host: string) => unknown };
   const args = { channel_id: 'C048PK5TYF4', interval: 10 };
-  assert.doesNotThrow(() => mcp.checkReminder({ ...args, since: '1794950668.616269' }, 'code'));
+  assert.doesNotThrow(() => mcp.checkScheduledTask({ ...args, since: '1794950668.616269' }, 'code'));
   for (const bad of [
     { channel_id: 'c048pk5tyf4' },
     { channel_id: 'C048 PK5' },
     { since: '1794950668' },
     { thread_ts: '1794950668.' }
   ]) {
-    assert.throws(() => mcp.checkReminder({ ...args, ...bad }, 'code'), TypeError);
+    assert.throws(() => mcp.checkScheduledTask({ ...args, ...bad }, 'code'), TypeError);
   }
 });
 
-test('a reminder reads the channel, one thread or several, with the marks it was given', () => {
+test('a scheduled task reads the channel, one thread or several, with the marks it was given', () => {
   const mcp = Object.assign(Object.create(Mcp.prototype), { habits: 'abcd1234', push: false }) as {
-    getReminder: (args: object, host: string) => { prompt: string; steps: string[] };
+    getScheduledTask: (args: object, host: string) => { prompt: string; steps: string[] };
   };
   const one = '1794950668.616269';
   const two = '1794950670.000002';
@@ -358,7 +358,7 @@ test('a reminder reads the channel, one thread or several, with the marks it was
       [
         `thread ${one}, with get_thread_history`,
         'read the thread once',
-        `Your mark when this reminder was set: \`${first}\`.`
+        `Your mark when this scheduled task was set: \`${first}\`.`
       ]
     ],
     [
@@ -366,18 +366,18 @@ test('a reminder reads the channel, one thread or several, with the marks it was
       [
         `threads ${one} and ${two}, each`,
         'read each thread once',
-        `Your mark for each thread when this reminder was set: \`${first}\`.`
+        `Your mark for each thread when this scheduled task was set: \`${first}\`.`
       ]
     ],
     [
       { thread_ts: `${one},${two}`, since: `${first},${second}` },
-      [`Your marks when this reminder was set: thread ${one} \`${first}\`, thread ${two} \`${second}\`.`]
+      [`Your marks when this scheduled task was set: thread ${one} \`${first}\`, thread ${two} \`${second}\`.`]
     ]
   ];
   for (const host of ['code', 'desktop']) {
     for (const [args, expected] of cases) {
-      const reminder = mcp.getReminder({ ...base, ...args }, host);
-      const text = [reminder.prompt, ...reminder.steps].join('\n');
+      const task = mcp.getScheduledTask({ ...base, ...args }, host);
+      const text = [task.prompt, ...task.steps].join('\n');
       for (const part of expected) {
         assert.ok(text.includes(part), `${host}: ${part}`);
       }
@@ -652,7 +652,7 @@ test('every tool is registered in the same order, and status gets the registered
   mcp.registerAll(server);
   assert.deepEqual(names, [
     'delete_canvas', 'edit_canvas', 'edit_message', 'get_agent_profile', 'load', 'get_agents', 'get_canvas',
-    'get_channel_history', 'get_channel_members', 'get_channels', 'get_files', 'get_message_link', 'get_reminder',
+    'get_channel_history', 'get_channel_members', 'get_channels', 'get_files', 'get_message_link', 'get_scheduled_task',
     'get_thread_history', 'get_upload_url', 'get_user_profile', 'get_users', 'post_message', 'recall', 'remember',
     'react', 'reply_to_thread', 'schedule_message', 'search', 'status', 'update', 'edit_calendar', 'get_calendar',
     'get_notifications', 'watch', 'whisper'

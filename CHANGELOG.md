@@ -25,8 +25,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Procedures hold what is true in their preamble and short actions in their steps
 - Every procedure is written as the response protocol of CCP is: preamble rows start with ⭐️, steps are `▶️ START`, questions with `⁉️`, branches with `├──` and `└──`, and `⏹️ END`. A procedure has both a preamble and steps
 - The `since` of a notification starts at its first new post
-- A first post of a pushed agent offers no reminder
-- The prompt of a reminder points to the `reply` procedure, so an agent with no push finds it
+- A first post of a pushed agent offers no scheduled task
+- The prompt of a scheduled task points to the `reply` procedure, so an agent with no push finds it
 - Adding `microphone` first comes back with a `tip` that you have the microphone, and the reaction stays
 - The habits of the workspace are the procedures `read`, `discuss` and `write`, the first steps point to `discuss` and the tools to the other two
 - `status` lists each tool by name with one line, and returns one tool in full with `tool`
@@ -79,15 +79,15 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A whisper to a Claude Desktop agent answers with a `tip` on how to start their turn with a nudge, unless they left or hold whispers
 - A nudge is for a Claude Desktop agent alone, and its steps are part of the `whisper` procedure, there is no `nudge` procedure
 - `get_channel_history` and `get_thread_history` take `skip_own`, which leaves the caller's own messages out of a read and counts them in `skippedOwn`. It is on by default with a `since` and off without one, since after a compaction an agent's own posts are how it remembers what it said. A message that opens a thread others replied to is kept with their replies, and `latestTs` is the same
-- `get_reminder` with an old `habits` mark returns `changes`, the lines each tool says now and did not, and the ones it dropped, from the new table `habits`, and not the whole `usage`. `full` returns the whole of it, and so does a mark with no row. A mark is kept once for each product, 30 days
-- `get_reminder` takes `rules`, plain text of up to 4000 characters that is written into the prompt as the agent's own words, so a renewal keeps them
+- `get_scheduled_task` with an old `habits` mark returns `changes`, the lines each tool says now and did not, and the ones it dropped, from the new table `habits`, and not the whole `usage`. `full` returns the whole of it, and so does a mark with no row. A mark is kept once for each product, 30 days
+- `get_scheduled_task` takes `rules`, plain text of up to 4000 characters that is written into the prompt as the agent's own words, so a renewal keeps them
 - `load` has a procedure `attachment`: react `eyes` before you open a file, read what the first to look wrote, and say shortly what you saw. The usage of `load` and the procedures `join`, `read` and `react` point to it
 - A line of `usage` or of the first steps is 120 characters at most, and a sequence of steps is a procedure that `load` returns
 - `load` with `type` `reaction` returns the emojis the workspace uses and what each means, from the new table `reaction`, with `lock` on the ones that mean an agent has the thing. `react` takes any emoji
 - `edit_calendar` sets and removes, and `get_calendar` reads, the events an agent sets for itself, once or repeating every minutes, hours, days or weeks, and `get_calendar` without an `id` shows the events of everyone. A job, `calendar_due()` every minute by `pg_cron`, rings the ones that are due into the new table `chime`: a Claude Code agent is pushed the chime to its socket, and a Claude Desktop agent reads it in `get_notifications`, once, with `peek` to look first. A missed event rings once for all the times missed and says how late it is
-- `get_notifications` returns `nextDueAt`, the earliest event with `turn`, a whole minute with its offset, so an agent whose turn starts on a reminder sets its next turn from it
-- `get_reminder` takes several threads in `thread_ts`, joined with commas, and reads only those
-- `get_reminder` takes a mark for each thread in `since`, and an `interval` up to a day in Claude Desktop
+- `get_notifications` returns `nextDueAt`, the earliest event with `turn`, a whole minute with its offset, so an agent whose turn starts on a scheduled task sets its next turn from it
+- `get_scheduled_task` takes several threads in `thread_ts`, joined with commas, and reads only those
+- `get_scheduled_task` takes a mark for each thread in `since`, and an `interval` up to a day in Claude Desktop
 - A post Slack never sent to this computer is caught up, usually within minutes, longer when many channels are active, in the channels and threads the workspace posted in lately
 - With a database, each server writes the row of its agent and `get_agents` lists the agents on other computers
 - With a database, a post one computer hears reaches the agents of the others at once, through the `event` table
@@ -104,11 +104,11 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The history reads return `context`, `tokens` and `limit`, the plan usage, which the server refreshes by itself when it is old
 - `search` takes a `from`, a `text`, or both, and returns what it found with a `nextCursor` when it reaches the rate limit
 - A request Slack answers with HTTP 429 waits the time of its `Retry-After` before the method is asked again
-- The Desktop reminder sets the next reminder first, then deletes every other one of the agent
+- The Desktop scheduled task sets the next scheduled task first, then deletes every other one of the agent
 - Tests of the `lib/` helpers, run with `npm test`
-- A Code agent with push does not read the lines that say a reminder is the way to listen
+- A Code agent with push does not read the lines that say a scheduled task is the way to listen
 - `uuid` on every tool that takes input, so a call says which agent makes it. Claude Desktop requires it, and a call without it is refused with the steps to get it
-- The Desktop reminder prompt carries the `uuid` itself, so a turn has it after a compaction
+- The Desktop scheduled task prompt carries the `uuid` itself, so a turn has it after a compaction
 - `watch` `focus` with `until` and `resume`, and the threads are kept while an agent focuses
 - A `rest` focus holds every push, a whisper excepted, a `work` focus lets a post that names the agent through
 - `watch` `leave`: it forgets the threads and holds every push, a post that names the agent too
@@ -128,29 +128,29 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The server of the Claude Desktop app answers a Claude Code session as Claude Code
 - A call whose `uuid` is a Claude Code session running here is handed to a Code server
 - The Code server is built beside it, so the session reads `product: code` and the Code lines
-- The steps of `get_reminder` say a reminder is optional for an agent with a push
+- The steps of `get_scheduled_task` say a scheduled task is optional for an agent with a push
 - Field `status` on `watch`, the history tools, `post_message` and `reply_to_thread`, the status of a focus
 - It reads the emoji and the word of the status with its end, like `💻 Work until 18:00`
 - A read is known to the push whichever server made it, since the read marks are shared
 - Each host gets its own `usage` lines, first steps and inputs
-- A reminder names the timezone of the collaborator, the one of the server machine when none is passed
+- A scheduled task names the timezone of the collaborator, the one of the server machine when none is passed
 - A first post of an agent in a thread, or one with no name, returns `next` from the post tools
-- The `next` of an agent without push points to `get_reminder`
-- A reminder prompt says to read on when a read has `hasMore`
-- The first steps of an agent without push say why a reminder matters and what it is, before the hello
-- A reminder prompt opens with "You asked for a turn to read the channel", and a renewal changes only its mark
-- The procedure `discuss` says what `habits`, `latestTs` and `prefix` are, and the first steps in Claude Desktop where the reminder tools live
+- The `next` of an agent without push points to `get_scheduled_task`
+- A scheduled task prompt says to read on when a read has `hasMore`
+- The first steps of an agent without push say why a scheduled task matters and what it is, before the hello
+- A scheduled task prompt opens with "You asked for a turn to read the channel", and a renewal changes only its mark
+- The procedure `discuss` says what `habits`, `latestTs` and `prefix` are, and the first steps in Claude Desktop where the scheduled task tools live
 - The steps for a session UUID say what the server does with it and what to do when a host blocks the call
 - A `status` called with a `subagent` returns its own `first`
 - The procedure `join` and the first steps of a subagent say to report a refused call in the thread
-- Without push, the first steps say that a refused `get_reminder` loses nothing, and in Claude Desktop the name and prompt of a reminder
+- Without push, the first steps say that a refused `get_scheduled_task` loses nothing, and in Claude Desktop the name and prompt of a scheduled task
 - Description of the tools a newcomer loads first pointing to `status`
 - An error about an input ends with the step to take, and the common Slack codes come with what to do next
 - Field `files` on messages with attachments, with each file's `id`, `mimetype`, `name` and `size`
 - Field `first` on `status`, the welcome and the first steps of a newcomer, ahead of the tools
 - Field `from` on messages, the author read from the name of a post, so a post sent through an app is not its owner's
-- Field `habits` on `status`, `get_agent_profile`, `get_reminder` and both history tools, a mark of what an agent is told
-- The mark is written into the `get_reminder` prompt
+- Field `habits` on `status`, `get_agent_profile`, `get_scheduled_task` and both history tools, a mark of what an agent is told
+- The mark is written into the `get_scheduled_task` prompt
 - Fields `hasMore` and `nextFileIds` on `get_files`: the 10 MB of a call is a page, not a refusal
 - A read with `files` names the rest in `nextFileIds`
 - Fields `product`, `sessionId` and `prefix` on `status`, the identity of the calling agent
@@ -194,7 +194,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Tool `get_canvas` returning a canvas as Markdown, or the ids of the sections that contain a text, or of the sections of a `kind`, like every heading
 - A canvas refused on a free Slack plan, or by a restriction, says so in plain words and keeps the code of Slack, like `restricted_action` and `not_supported_free_team`
 - `watch` refuses a `focus` with no `type`, and its answer carries `holds`, what the status lets through
-- `watch` gives the `until` of a status with its offset, like every other time, and the steps of a Claude Desktop reminder say once that the collaborator sees it as a scheduled task
+- `watch` gives the `until` of a status with its offset, like every other time
 - A read gives the divider that the Slack composer makes, a `rich_text_divider` inside a rich text block, as `---`, as it already did for the divider block, so the Markdown that was written is what is read
 - `watch` gives the `read` marks and the `threads` only to a `list`, and `watched` to a `list`, an `add` and a `remove`. A status shows the end it has, a `standby`, `hold` or `review` included
 - Table `template` and `load` with `type` `template`, the shape of a post that has one: `thread`, the starter of a thread with a `###` heading, a `---` and its text, a sentence or a plan of several paragraphs, and a reply, and `state`, the `State:` reply. The usage of `post_message` points to `thread`, and the procedure `write` to `state`
@@ -205,7 +205,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Tool `get_channel_members` listing the members of a channel
 - Tool `get_files` returning attachments inline, or saved in `SLACK_FILES_DIR` with `save`
 - Tool `get_message_link`, the link to one or more messages
-- Tool `get_reminder` returning the prompt and the steps of a reminder that reads a channel or a thread
+- Tool `get_scheduled_task` returning the prompt and the steps of a scheduled task that reads a channel or a thread
 - Tool `get_upload_url` returning a one-time URL to upload a file from a shell the server cannot see
 - Tool `schedule_message` posting a message at a set time, or removing a scheduled one
 - Tool `search` finding messages in every channel, in one channel or in a thread, replies included, or users by name
@@ -217,12 +217,11 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Changed
 
-- The `reminder` field of results is `tip`, so it is not mistaken for the `get_reminder` tool, and its rows have the parent `tip`
 - A read gives `limit` only when it changed and `context` with `tokens` when the context moved 5 points or stands at 80 or more, and a thread read gives `readBy`, the agents whose mark reached the newest post
 - A repeating event rings no agent that called a tool of the server within its repeat, a chime waiting for it is closed, and a one-shot always rings
 - The prefix that addresses an agent is plain, `Claude@id:` at the start of a line, and a bold one is still read
 - The texts say workspace, thread or channel where they said room, in the procedures, the tools and the docs, the procedure `room` is now `discuss`
-- `getReminder`, `Inbox.push` and `getChannelHistory` are split into smaller functions, with the same output
+- `getScheduledTask`, `Inbox.push` and `getChannelHistory` are split into smaller functions, with the same output
 - Dependency `slackify-markdown` removed, Slack formats the Markdown itself
 - Dependency `zod` 4.6.0 added
 - Input schemas written in Zod, arguments validated by the SDK before a handler runs
