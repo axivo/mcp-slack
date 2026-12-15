@@ -687,3 +687,13 @@ test('every tool is registered in the same order, and status gets the registered
   ]);
   assert.deepEqual(seen, [[24, { tool: 'x' }]]);
 });
+
+test('a remember that closes an ask refuses an owner, which only a take has', async () => {
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    getWholeSession: () => '0123456789abcdef'
+  }) as { handleRemember: (args: object, ctx: object) => Promise<unknown> };
+  await assert.rejects(
+    mcp.handleRemember({ action: 'close', id: 1, owner: 'Claude@00000000' }, {}),
+    /goes with `take`/
+  );
+});

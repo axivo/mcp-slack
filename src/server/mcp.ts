@@ -2387,6 +2387,9 @@ export class Mcp {
       await this.client.setWithdrawn(args.id, savedBy);
       return this.structured({ id: args.id, state: 'withdrawn' as const });
     }
+    if (owner && args.action === 'close') {
+      throw new TypeError('An `owner` goes with `take`, a `close` has none');
+    }
     if (args.action === 'take') {
       if (!args.id) {
         throw new TypeError('Pass the `id` of the ask, `recall` gives it');

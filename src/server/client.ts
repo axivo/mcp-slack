@@ -6655,10 +6655,25 @@ export class Client {
               owner = ${change.owner ?? change.savedBy},
               updated_at = now()
             where ${open}
+              and (
+                owner is null
+                or owner = ${change.savedBy}
+                or (
+                  owner like 'Claude@%'
+                  and not exists (
+                    select 1
+                    from agent a
+                    where a.short = substr(memory.owner, 8)
+                      and a.seen_at > now() - make_interval(days => ${Client.memoryOwnerDays})
+                  )
+                )
+              )
             returning id
           `;
         if (done.length === 0) {
-          throw new TypeError(`No open ask has the id ${id}, \`recall\` gives them`);
+          throw new TypeError(
+            `No open ask has the id ${id} that you can take, \`recall\` gives them, and one held by a peer who is here stays theirs`
+          );
         }
       });
     } finally {
