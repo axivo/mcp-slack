@@ -7,7 +7,12 @@
  */
 
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { Message } from '../../dist/lib/message.js';
 import { Mcp } from '../../dist/server/mcp.js';
 
 const uuid = '00000000-1111-4222-8333-444444444444';
@@ -192,4 +197,57 @@ test('a reply returns the unread posts of its thread without its own, and counts
   const found = await getUnread.call(self, 'C1', '0.500000', '3.000000', undefined, new AbortController().signal);
   assert.deepEqual(found.unread?.map((message) => message.ts), ['2.000000']);
   assert.deepEqual(marks, [['C1', '3.000000', '0.500000', '01234567', '1.000000']]);
+});
+
+test('the sessions on this computer are the live ones, oldest first, with a socket only when it is safe to share', () => {
+  const home = mkdtempSync(join(tmpdir(), 'mcp-home-'));
+  const dir = join(home, '.claude', 'sessions');
+  mkdirSync(dir, { recursive: true });
+  const name = 'n'.repeat(200);
+  const write = (file: string, record: object) => writeFileSync(join(dir, file), JSON.stringify(record));
+  write(`${process.pid}.json`, {
+    entrypoint: 'cli',
+    messagingSocketPath: '/tmp/a.sock',
+    name: 'Builder',
+    sessionId: 'aaaaaaaa-0000-4000-8000-000000000000',
+    startedAt: 2,
+    status: 'busy'
+  });
+  write(`${process.ppid}.json`, {
+    messagingSocketPath: 'relative.sock',
+    name,
+    sessionId: 'bbbbbbbb-0000-4000-8000-000000000000',
+    startedAt: 1
+  });
+  write('999999999.json', { sessionId: 'cccccccc-0000-4000-8000-000000000000', startedAt: 0 });
+  const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 10000)']);
+  write(`${child.pid}.json`, {
+    messagingSocketPath: `/${'s'.repeat(250)}`,
+    sessionId: 'dddddddd-0000-4000-8000-000000000000',
+    startedAt: 3
+  });
+  write('notes.txt', {});
+  const before = process.env.HOME;
+  process.env.HOME = home;
+  try {
+    const mcp = Object.create(Mcp.prototype) as { getActive: () => object[] };
+    assert.deepEqual(mcp.getActive(), [
+      { activity: 'unknown', id: 'bbbbbbbb', name: Message.cut(name, 80), pid: process.ppid, started: 1 },
+      { activity: 'busy', entrypoint: 'cli', id: 'aaaaaaaa', name: 'Builder', pid: process.pid, socket: '/tmp/a.sock', started: 2 },
+      { activity: 'unknown', id: 'dddddddd', pid: child.pid, started: 3 }
+    ]);
+  } finally {
+    child.kill();
+    process.env.HOME = before;
+    rmSync(home, { force: true, recursive: true });
+  }
+});
+
+test('a reminder is refused a channel or a mark that is not of a Slack shape', () => {
+  const mcp = Object.create(Mcp.prototype) as { checkReminder: (args: object, host: string) => unknown };
+  const args = { channel_id: 'C048PK5TYF4', interval: 10 };
+  assert.doesNotThrow(() => mcp.checkReminder({ ...args, since: '1794950668.616269' }, 'code'));
+  for (const bad of [{ channel_id: 'c048pk5tyf4' }, { channel_id: 'C048 PK5' }, { since: '1794950668' }, { thread_ts: '1794950668.' }]) {
+    assert.throws(() => mcp.checkReminder({ ...args, ...bad }, 'code'), TypeError);
+  }
 });
