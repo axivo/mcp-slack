@@ -156,6 +156,9 @@ export class Listener {
   private static readonly skipped: string[] = [
     'channel_join',
     'channel_leave',
+    'channel_name',
+    'channel_purpose',
+    'channel_topic',
     'message_changed',
     'message_deleted',
     'message_replied'
@@ -381,6 +384,12 @@ export class Listener {
 
   /**
    * Builds the record of an event, if it is one to keep
+   *
+   * A notice of a join, a leave, a new name, purpose or topic asks nothing of
+   * anyone and would cost every follower of the channel a turn, so it is
+   * skipped, as are edits, deletes and the reply count of a thread. A notice
+   * that a channel was archived is kept, since it says no reply can come
+   * there.
    *
    * @private
    * @param {SlackEvent} event - Slack event

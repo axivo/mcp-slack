@@ -6,6 +6,13 @@
  * @license BSD-3-Clause
  */
 
+import type {
+  ChannelArchiveMessageEvent,
+  ChannelJoinMessageEvent,
+  ChannelNameMessageEvent,
+  ChannelPurposeMessageEvent,
+  ChannelTopicMessageEvent
+} from '@slack/types';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -70,6 +77,45 @@ test('a mention of the bot calls the workspace from a person or an agent, not fr
     );
   }
   assert.deepEqual(written.map((record) => record.to), [['Workspace'], ['Workspace'], []]);
+});
+
+test('a notice of a join, a new name, purpose or topic notifies nobody, and an archive is news', async () => {
+  const written: { ts: string }[] = [];
+  const listener = Object.assign(
+    new Listener({ appToken: async () => '' }),
+    { write: (record: { ts: string }) => written.push(record) }
+  );
+  const handle = (listener as unknown as Handled).handle.bind(listener);
+  const base = {
+    channel: 'C1',
+    channel_type: 'channel',
+    event_ts: '1.0',
+    team: 'T1',
+    type: 'message',
+    user: 'U1'
+  } as const;
+  const join: ChannelJoinMessageEvent = { ...base, inviter: 'U2', subtype: 'channel_join', text: 'joined', ts: '1.1' };
+  const name: ChannelNameMessageEvent = {
+    ...base,
+    name: 'new',
+    old_name: 'old',
+    subtype: 'channel_name',
+    text: 'renamed',
+    ts: '1.2'
+  };
+  const purpose: ChannelPurposeMessageEvent = {
+    ...base,
+    purpose: 'p',
+    subtype: 'channel_purpose',
+    text: 'set',
+    ts: '1.3'
+  };
+  const topic: ChannelTopicMessageEvent = { ...base, subtype: 'channel_topic', text: 'set', topic: 't', ts: '1.4' };
+  const archive: ChannelArchiveMessageEvent = { ...base, subtype: 'channel_archive', text: 'archived', ts: '1.5' };
+  for (const event of [join, name, purpose, topic, archive]) {
+    await handle({ close: () => undefined, send: () => undefined }, JSON.stringify({ payload: { event } }));
+  }
+  assert.deepEqual(written.map((record) => record.ts), ['1.5']);
 });
 
 test('a message whose write failed is heard again, not skipped as seen', async () => {
