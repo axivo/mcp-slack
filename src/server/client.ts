@@ -6899,7 +6899,8 @@ export class Client {
   }
 
   /**
-   * Keeps the mark of the habits an agent was last served, and gives the one before
+   * Keeps the mark of the habits an agent was last served, and gives the one
+   * before
    *
    * @param {string} id - Session UUID of the agent
    * @param {string} mark - Mark of the habits now
@@ -7058,7 +7059,8 @@ export class Client {
   }
 
   /**
-   * Closes the connections this process holds, the one of `listen()` and the pool
+   * Closes the connections this process holds, the one of `listen()` and the
+   * pool
    *
    * @returns {Promise<void>}
    */
