@@ -137,6 +137,15 @@ type AlikeRecord = {
 };
 
 /**
+ * Who takes an open ask, or the proof that closes it, and who saves it
+ */
+type AskChange = {
+  owner?: string;
+  savedBy: string;
+  source?: MemorySource;
+};
+
+/**
  * Options of a calendar read
  */
 type CalendarOptions = {
@@ -6257,18 +6266,42 @@ export class Client {
    * Gives an open ask to someone, or closes it with what shows it is done
    *
    * @param {number} id - Memory of the ask
-   * @param {{ owner?: string; savedBy: string; source?: MemorySource }} change - Who takes it, or the proof that closes it and who saves it
+   * @param {AskChange} change - Who takes it, or the proof that closes it and who saves it
    * @returns {Promise<void>}
    * @throws {TypeError} When no open ask has the id
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
-  async setAsk(id: number, change: { owner?: string; savedBy: string; source?: MemorySource }): Promise<void> {
+  async setAsk(id: number, change: AskChange): Promise<void> {
     const sql = this.getQuickConnection();
     try {
       await sql.begin(async (tx) => {
-        const done = change.source
-          ? await tx`update memory set proof = ${await this.setSource(tx, change.source)}, closed_by = ${change.savedBy}, closed_at = now(), updated_at = now() where id = ${id} and team_id = ${this.teamId} and kind = 'ask' and proof is null and withdrawn_at is null returning id`
-          : await tx`update memory set owner = ${change.owner ?? change.savedBy}, updated_at = now() where id = ${id} and team_id = ${this.teamId} and kind = 'ask' and proof is null and withdrawn_at is null returning id`;
+        const open = tx`
+          id = ${id}
+          and team_id = ${this.teamId}
+          and kind = 'ask'
+          and proof is null
+          and withdrawn_at is null
+        `;
+        const proof = change.source ? await this.setSource(tx, change.source) : undefined;
+        const done = proof
+          ? await tx`
+            update memory
+            set
+              proof = ${proof},
+              closed_by = ${change.savedBy},
+              closed_at = now(),
+              updated_at = now()
+            where ${open}
+            returning id
+          `
+          : await tx`
+            update memory
+            set
+              owner = ${change.owner ?? change.savedBy},
+              updated_at = now()
+            where ${open}
+            returning id
+          `;
         if (done.length === 0) {
           throw new TypeError(`No open ask has the id ${id}, \`recall\` gives them`);
         }
@@ -6302,15 +6335,36 @@ export class Client {
         if (known.length === 0) {
           throw new TypeError(`The database does not know the time zone ${event.zone}`);
         }
-        await tx`insert into agent (id) values (${agent}) on conflict (id) do nothing`;
-        await tx`select 1 from agent where id = ${agent} for update`;
-        const held = await tx<{ total: number }[]>`select count(*)::int as total from calendar where agent = ${agent}`;
+        await tx`
+          insert into agent (id)
+          values (${agent})
+          on conflict (id) do nothing
+        `;
+        await tx`
+          select 1
+          from agent
+          where id = ${agent}
+          for update
+        `;
+        const held = await tx<{ total: number }[]>`
+          select count(*)::int as total
+          from calendar
+          where agent = ${agent}
+        `;
         if (held[0].total >= Calendar.maxEvents) {
           throw new TypeError(`You hold ${Calendar.maxEvents} events, remove one with \`edit_calendar\` before you set another`);
         }
         const made = await tx<{ due_at: Date; id: string }[]>`
           insert into calendar (agent, due_at, every, unit, zone, turn, note)
-          values (${agent}, ${event.at}, ${event.every ?? null}, ${event.unit ?? null}, ${event.zone}, ${event.turn}, ${event.note})
+          values (
+            ${agent},
+            ${event.at},
+            ${event.every ?? null},
+            ${event.unit ?? null},
+            ${event.zone},
+            ${event.turn},
+            ${event.note}
+          )
           returning id, due_at
         `;
         return { at: Time.toLocal(made[0].due_at, event.zone) ?? event.at, id: made[0].id };
@@ -6336,7 +6390,16 @@ export class Client {
     await this.getPool().begin(async (tx) => {
       const written = await tx<{ seq: string }[]>`
         insert into event (team_id, channel_id, ts, thread_ts, sender, sender_name, author, to_names)
-        values (${teamId}, ${row.channel}, ${row.ts}, ${row.threadTs ?? null}, ${row.from ?? null}, ${row.name ?? null}, ${row.author ?? null}, ${row.to}::text[])
+        values (
+          ${teamId},
+          ${row.channel},
+          ${row.ts},
+          ${row.threadTs ?? null},
+          ${row.from ?? null},
+          ${row.name ?? null},
+          ${row.author ?? null},
+          ${row.to}::text[]
+        )
         on conflict (channel_id, ts) do nothing
         returning seq
       `;
