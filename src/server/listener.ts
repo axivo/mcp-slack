@@ -13,6 +13,7 @@
  * @license BSD-3-Clause
  */
 
+import type { AllMessageEvents, BotMessageEvent, GenericMessageEvent } from '@slack/types';
 import { Failure } from '../lib/failure.js';
 import { Message } from '../lib/message.js';
 
@@ -75,19 +76,23 @@ type Relay = {
 
 /**
  * A message event as Slack sends it, with the fields the listener reads
+ *
+ * The fields are picked from the types of `@slack/types`, so a name Slack
+ * does not send fails the build. `type` and `subtype` stay strings, since an
+ * envelope carries any event and Slack sends subtypes the types do not list.
+ * Of a file only the id is read, and a catch-up row carries none.
  */
-type SlackEvent = {
-  bot_id?: string;
-  channel?: string;
-  files?: { id: string }[];
-  subtype?: string;
-  text?: string;
-  thread_ts?: string;
-  ts?: string;
-  type?: string;
-  user?: string;
-  username?: string;
-};
+type SlackEvent = Partial<Pick<BotMessageEvent, 'bot_id' | 'channel' | 'text' | 'thread_ts' | 'ts' | 'username'>> &
+  Partial<Pick<GenericMessageEvent, 'user'>> & {
+    files?: { id: string }[];
+    subtype?: string;
+    type?: string;
+  };
+
+/**
+ * A subtype of a message event that `@slack/types` knows
+ */
+type SlackSubtype = Exclude<AllMessageEvents['subtype'], undefined>;
 
 /**
  * A thread or a channel to catch up, from the place to read after
@@ -148,13 +153,13 @@ export class Listener {
   private static readonly nameWaitMs = 2000;
   private static readonly relayAheadSeconds = 300;
   private static readonly relayMs = 60 * 1000;
-  private static readonly skipped = [
+  private static readonly skipped: string[] = [
     'channel_join',
     'channel_leave',
     'message_changed',
     'message_deleted',
     'message_replied'
-  ];
+  ] satisfies SlackSubtype[];
   private static readonly staleMs = 30000;
   private static readonly stampPattern = /^\d+\.\d+$/;
 
