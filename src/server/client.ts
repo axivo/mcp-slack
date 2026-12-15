@@ -4316,7 +4316,7 @@ export class Client {
     if (typeof parts !== 'object' || !parts?.hashes || !parts.usage) {
       return undefined;
     }
-    return { hashes: parts.hashes, ...(parts.inputs ? { inputs: parts.inputs } : {}), usage: parts.usage };
+    return { hashes: parts.hashes, usage: parts.usage };
   }
 
   /**
@@ -6996,31 +6996,6 @@ export class Client {
         scanned_at = now(),
         scanned_ts = coalesce(excluded.scanned_ts, scan.scanned_ts)
     `;
-  }
-
-  /**
-   * Keeps the mark of the habits an agent was last served, and gives the one
-   * before
-   *
-   * @param {string} id - Session UUID of the agent
-   * @param {string} mark - Mark of the habits now
-   * @returns {Promise<string | undefined>} Mark served before, `undefined` for the first one or an agent with no row
-   * @throws {Error} When the database cannot be reached or the schema is missing
-   */
-  async setServed(id: string, mark: string): Promise<string | undefined> {
-    const rows = await this.getPool()<{ served: string | null }[]>`
-      update agent a
-      set served = ${mark}
-      from (
-        select id, served
-        from agent
-        where id = ${id}
-        for update
-      ) as before
-      where a.id = before.id
-      returning before.served
-    `;
-    return rows[0]?.served ?? undefined;
   }
 
   /**

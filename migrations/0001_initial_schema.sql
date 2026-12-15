@@ -124,7 +124,6 @@ create table agent (
   hostname          text,
   machine_id        uuid,
   version           text,
-  served            text,
   socket            text,
   status            text references status (name) on update cascade on delete set null,
   whisper           boolean not null default true,
@@ -507,9 +506,7 @@ create index idx_habits_created on habits (created_at);
 -- server reads as `maxEventDays`: the two numbers go together. Agents not seen
 -- for 30 days, with their follows, marks, whispers, calendar events and chimes,
 -- and whispers older than 7 days, and chimes older than 7 days. Marks of the
--- habits older than 30 days that no agent was last served: a row is written
--- once, so a server that stays up longer would otherwise lose the row of the
--- mark it still serves.
+-- habits older than 30 days.
 -- The place of a catch-up in a thread not tried for 30 days: the catch-up reads
 -- a thread row only beside events of the last 3 days, and a try moves
 -- `scanned_at`. The row of a channel stays, it holds the place of the channel.
@@ -525,9 +522,7 @@ begin
   delete from agent where seen_at < now() - interval '30 days';
   delete from whisper where created_at < now() - interval '7 days';
   delete from chime where created_at < now() - interval '7 days';
-  delete from habits h
-  where h.created_at < now() - interval '30 days'
-    and not exists (select 1 from agent a where a.product = h.product and a.served = h.mark);
+  delete from habits where created_at < now() - interval '30 days';
   delete from scan where thread_ts <> '' and scanned_at < now() - interval '30 days';
   begin
     delete from cron.job_run_details

@@ -7,7 +7,6 @@
  */
 
 import { createHash } from 'node:crypto';
-import { Message } from './message.js';
 
 /**
  * What changed between two marks
@@ -27,7 +26,6 @@ export type HabitsChanges = {
  */
 export type HabitsSnapshot = {
   hashes: Record<string, string>;
-  inputs?: Record<string, string>;
   usage: Record<string, string[]>;
 };
 
@@ -89,30 +87,5 @@ export class Habits {
   static getHashes(parts: Record<string, unknown>): Record<string, string> {
     const hash = (part: unknown): string => createHash('sha256').update(JSON.stringify(part)).digest('hex').slice(0, 8);
     return Object.fromEntries(Object.entries(parts).map(([name, part]) => [name, hash(part)]));
-  }
-
-  /**
-   * Says which tools take other inputs than they did, in words for the agent
-   *
-   * A host can keep the schema it loaded for as long as the conversation, so
-   * the agent is told in a line. A tool that is new is left out, its schema is
-   * loaded fresh.
-   *
-   * @static
-   * @param {HabitsSnapshot} before - What the old mark told
-   * @param {HabitsSnapshot} after - What the current mark tells
-   * @returns {string | undefined} The line, `undefined` when no tool known before takes other inputs
-   */
-  static getNotice(before: HabitsSnapshot, after: HabitsSnapshot): string | undefined {
-    const names = Object.keys(before.inputs ?? {})
-      .filter((name) => after.inputs?.[name] !== undefined && after.inputs[name] !== before.inputs?.[name])
-      .sort()
-      .map((name) => `\`${name}\``);
-    if (names.length === 0) {
-      return undefined;
-    }
-    const verb = names.length > 1 ? 'take' : 'takes';
-    return `${Message.getList(names)} ${verb} other inputs now. ` +
-      '`status` with `tool` shows them, and the server takes a new one even if your list lacks it';
   }
 }

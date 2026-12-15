@@ -759,7 +759,6 @@ export class McpTool {
       }),
       outputSchema: McpTool.getSorted(McpTool.getMessages().extend({
         now: z.string().optional().describe('Time now, with its offset'),
-        changed: z.string().optional().describe('Present once when tools you knew take other inputs now'),
         unsaved: z.string().optional().describe(
           'Present when Slack did it and the database could not save your mark or thread'
         )
@@ -1229,7 +1228,6 @@ export class McpTool {
       }),
       outputSchema: McpTool.getSorted(McpTool.getMessages().extend({
         now: z.string().optional().describe('Time now, with its offset'),
-        changed: z.string().optional().describe('Present once when tools you knew take other inputs now'),
         linkedTs: z.string().optional().describe('Timestamp of the linked message, present on a read with `link`'),
         readBy: z.array(z.string()).optional().describe(
           'Agents whose read mark reached the newest post, left out when none'
@@ -1486,7 +1484,6 @@ export class McpTool {
         ...this.getUuid()
       }),
       outputSchema: z.object({
-        changed: z.string().optional().describe('Present once when tools you knew take other inputs now'),
         channel: z.string().describe('Channel id'),
         fileIds: z.array(z.string()).optional().describe(
           'File ids, inputs of `get_files`, present when files were sent'
@@ -1609,7 +1606,6 @@ export class McpTool {
         backing: z.string().optional().describe(
           'Present with `id`: its own state, the memories of its post, closed asks nearby that are not proof, and how many memories of the workspace are quoted or done'
         ),
-        changed: z.string().optional().describe('Present once when tools you knew take other inputs now'),
         memories: z.array(z.object({
           about: z.array(z.string()).describe('Subjects it is about'),
           by: z.string().optional().describe('Who said the `quote`, absent without one'),
@@ -1724,7 +1720,6 @@ export class McpTool {
         })).optional().describe(
           'Present when other memories hold two thirds of the words of the new one, history included: withdraw yours if one says the same, or save the right one with `replaces`'
         ),
-        changed: z.string().optional().describe('Present once when tools you knew take other inputs now'),
         id: z.number().describe('Id of the memory'),
         near: z.array(z.object({
           memories: z.number().describe('Standing memories it holds'),
@@ -1783,7 +1778,6 @@ export class McpTool {
         ...this.getUuid()
       }),
       outputSchema: z.object({
-        changed: z.string().optional().describe('Present once when tools you knew take other inputs now'),
         channel: z.string().describe('Channel id'),
         fileIds: z.array(z.string()).optional().describe(
           'File ids, inputs of `get_files`, present when files were sent'

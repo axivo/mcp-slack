@@ -157,7 +157,6 @@ export class Mcp {
   private rowFailed = false;
   private rows = new Map<string, number>();
   private sentUsage = new Map<string, { context: number; limit: string }>();
-  private served = new Set<string>();
   private sessionId: string | undefined;
   private shadow: Mcp | undefined;
   private skills: SkillCatalog | undefined;
@@ -439,34 +438,6 @@ export class Mcp {
       'With a reminder already reading this thread, there is nothing to do',
       ...unnamed
     ].sort()];
-  }
-
-  /**
-   * Says once which tools changed, to an agent served other inputs before
-   *
-   * The mark an agent was last served is kept in its row. It is compared at
-   * the first call of this process that carries a line, and a failure says
-   * nothing.
-   *
-   * @private
-   * @param {string} [uuid] - Session UUID the caller passed
-   * @returns {Promise<{ changed?: string }>} The line, left out when nothing changed for this agent
-   */
-  private async getChanged(uuid?: string): Promise<{ changed?: string }> {
-    const sessionId = this.getSessionId(uuid);
-    if (!sessionId || !Mcp.uuidPattern.test(sessionId) || !this.loaded || !this.habits || this.served.has(sessionId)) {
-      return {};
-    }
-    try {
-      const before = await this.client.setServed(sessionId, this.habits);
-      this.served.add(sessionId);
-      const snapshot = before && before !== this.habits ? await this.client.getHabits(this.host, before) : undefined;
-      const changed = snapshot && this.snapshot ? Habits.getNotice(snapshot, this.snapshot) : undefined;
-      return changed ? { changed } : {};
-    } catch (error) {
-      console.error('Changed tools not read:', Failure.getReason(error));
-      return {};
-    }
   }
 
   /**
@@ -806,8 +777,7 @@ export class Mcp {
   private async getPostTail(text: string, author?: string, uuid?: string) {
     const tip = await this.getPostTip(text, author, uuid);
     const unsaved = this.getUnsaved(uuid);
-    const changed = await this.getChanged(uuid);
-    return { ...tip, ...unsaved, ...changed, now: this.getNow(), status: await this.inbox?.getStatus() };
+    return { ...tip, ...unsaved, now: this.getNow(), status: await this.inbox?.getStatus() };
   }
 
   /**
@@ -935,8 +905,7 @@ export class Mcp {
   private async getReadTail(left: string | undefined, count: number, since?: string, uuid?: string) {
     const tip = await this.getReadTip(left, count, since, uuid);
     const unsaved = this.getUnsaved(uuid);
-    const changed = await this.getChanged(uuid);
-    return { ...tip, ...unsaved, ...changed, now: this.getNow(), status: await this.inbox?.getStatus() };
+    return { ...tip, ...unsaved, now: this.getNow(), status: await this.inbox?.getStatus() };
   }
 
   /**
@@ -996,7 +965,6 @@ export class Mcp {
     const cut = `Showing the oldest ${memories.length} of ${items.length} in this history`;
     return this.structured({
       backing: Memory.getBacking(asked, backing),
-      ...(await this.getChanged(args.uuid)),
       ...(memories.length < items.length ? { cut } : {}),
       memories
     });
@@ -2378,7 +2346,6 @@ export class Mcp {
     );
     const tip = Reminders.merge(tips);
     return this.structured({
-      ...(await this.getChanged(args.uuid)),
       memories,
       ...(near.length ? { near } : {}),
       ...(page?.related.length ? { related: page.related } : {}),
@@ -2470,7 +2437,6 @@ export class Mcp {
     return this.structured({
       about: saved.about,
       ...(alike.length ? { alike } : {}),
-      ...(await this.getChanged(args.uuid)),
       id: saved.id,
       ...(near.length ? { near } : {}),
       state: peer === 'collaborator' && quote ? 'quoted' as const : 'proposed' as const
@@ -2935,7 +2901,7 @@ export class Mcp {
       usage: this.usage
     };
     this.habits = createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 8);
-    this.snapshot = { hashes: Habits.getHashes(parts), inputs: Habits.getHashes(this.inputs), usage: this.usage };
+    this.snapshot = { hashes: Habits.getHashes(parts), usage: this.usage };
     if (this.loaded && Object.keys(this.usage).length > 0 && this.kept !== this.habits) {
       this.kept = this.habits;
       this.client.setHabits(this.host, this.habits, this.snapshot).catch((error) => {

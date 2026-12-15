@@ -39,7 +39,6 @@ test('a read left empty by taking your own posts out shows no chat line', async 
       getThreadHistory: async () => ({ channel: 'C0', latestTs: '3.0', messages: [{ ts: '3.0' }] }),
       isNewcomer: async () => true
     },
-    getChanged: async () => ({}),
     getReadResult: async (result: unknown) => result,
     getTipRows: async (label: string) => label,
     getSessionId: () => uuid,
@@ -82,7 +81,6 @@ test('a thread read in Claude Desktop marks what it read for the agent of its uu
       getReadBy: async () => [],
       getThreadHistory: async () => ({ channel: 'C0', latestTs: '3.0', messages: [{ ts: '3.0' }] })
     },
-    getChanged: async () => ({}),
     getReadTip: async () => ({}),
     getReadResult: async (result: unknown) => result,
     getUnsaved: () => ({}),
@@ -570,7 +568,6 @@ test('a history read marks what it read under the agent id and ends with the sam
       getReadBy: record('getReadBy', ['Claude@readerid']),
       getThreadHistory: record('getThreadHistory', { ...read, messages: [opener] })
     },
-    getChanged: async () => ({ changes: 'c' }),
     getNow: () => 'now',
     getReadResult: async (output: object) => Object.keys(output),
     getReadTip: async () => ({ tip: 't' }),
@@ -588,7 +585,7 @@ test('a history read marks what it read under the agent id and ends with the sam
   const ctx = { mcpReq: { signal } };
   const since = '1794950500.000001';
   const channel = await mcp.handleGetChannelHistory({ channel_id: 'C1', since, uuid: 'ABCDEF12-1111' }, ctx);
-  assert.deepEqual(channel.slice(-5), ['tip', 'unsaved', 'changes', 'now', 'status']);
+  assert.deepEqual(channel.slice(-4), ['tip', 'unsaved', 'now', 'status']);
   const find = (name: string) => calls.find((call) => call[0] === name);
   assert.deepEqual(find('setRead'), ['setRead', 'C1', read.latestTs, undefined, 'abcdef12', since]);
   const threads = [{ latest: '1794950600.000005', threadTs: opener.ts }];
@@ -596,7 +593,7 @@ test('a history read marks what it read under the agent id and ends with the sam
   calls.length = 0;
   const threadArgs = { channel_id: 'C1', thread_ts: opener.ts, uuid: 'ABCDEF12-1111' };
   const thread = await mcp.handleGetThreadHistory(threadArgs, ctx);
-  assert.deepEqual(thread.slice(-6), ['readBy', 'tip', 'unsaved', 'changes', 'now', 'status']);
+  assert.deepEqual(thread.slice(-5), ['readBy', 'tip', 'unsaved', 'now', 'status']);
   assert.deepEqual(find('setOpenerRead'), ['setOpenerRead', 'C1', opener.ts, 'abcdef12']);
 });
 
@@ -608,7 +605,6 @@ test('post and reply end with the same tail, in order', async () => {
       postReply: async () => ({ channel: 'C1', ts: '1794950600.000002' })
     },
     getArrivalSteps: () => ['step'],
-    getChanged: async () => ({ changes: 'c' }),
     getFiles: () => undefined,
     getMarkdown: (text: string) => text,
     getNow: () => 'now',
@@ -625,10 +621,10 @@ test('post and reply end with the same tail, in order', async () => {
   };
   const ctx = { mcpReq: { signal: new AbortController().signal } };
   const post = await mcp.handlePostMessage({ channel_id: 'C1', text: 'hi', uuid: 'ABCDEF12-1111' }, ctx);
-  assert.deepEqual(post, ['channel', 'ts', 'tip', 'unsaved', 'changes', 'now', 'status', 'next']);
+  assert.deepEqual(post, ['channel', 'ts', 'tip', 'unsaved', 'now', 'status', 'next']);
   const replyArgs = { channel_id: 'C1', text: 'hi', thread_ts: '1794950600.000001', uuid: 'ABCDEF12-1111' };
   const reply = await mcp.handleReplyToThread(replyArgs, ctx);
-  const tail = ['tip', 'unsaved', 'changes', 'now', 'status', 'unread', 'next'];
+  const tail = ['tip', 'unsaved', 'now', 'status', 'unread', 'next'];
   assert.deepEqual(reply, ['channel', 'ts', 'threadTs', ...tail]);
 });
 

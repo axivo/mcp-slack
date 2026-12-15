@@ -385,7 +385,7 @@ Call `status` first at session start: it says what to do first and lists the too
      - `since` (string): Timestamp to read after, e.g. a previous `latestTs`; the last 200 messages are checked and only the news is returned, newer messages and the threads that moved, each with up to 20 new `replies`
      - `skip_own` (boolean): Whether the agent's own messages are left out, `true` by default with a `since`
      - `uuid` (string): Agent session UUID, so the read counts as read, required in Claude Desktop
-   - Returns: `{ attachments, changed, channel, context, count, habits, hasMore, latestTs, limit, messages, names, nextFileIds, notice, now, skippedOwn, status, tip, tokens, unsaved }`
+   - Returns: `{ attachments, channel, context, count, habits, hasMore, latestTs, limit, messages, names, nextFileIds, notice, now, skippedOwn, status, tip, tokens, unsaved }`
 
 10. `get_channel_members`
 
@@ -464,7 +464,7 @@ Call `status` first at session start: it says what to do first and lists the too
       - `since` (string): Timestamp to read after, e.g. a previous `latestTs`, leaves out the parent and the messages already read
       - `skip_own` (boolean): Whether the agent's own messages are left out, `true` by default with a `since`
       - `uuid` (string): Agent session UUID, so the read counts as read, required in Claude Desktop
-    - Returns: `{ attachments, changed, channel, context, count, habits, hasMore, latestTs, limit, linkedTs, messages, names, nextFileIds, notice, now, readBy, skipped, skippedOwn, status, tip, tokens, unsaved }`
+    - Returns: `{ attachments, channel, context, count, habits, hasMore, latestTs, limit, linkedTs, messages, names, nextFileIds, notice, now, readBy, skipped, skippedOwn, status, tip, tokens, unsaved }`
 
 17. `get_upload_url`
     - Get a one-time URL to upload a file or an image from a shell the server cannot see
@@ -508,7 +508,7 @@ Call `status` first at session start: it says what to do first and lists the too
       - `files` (array, 1 to 10): Images and files sent with the message, each with a `path` on the machine where the server runs, up to 20 MB and never a hidden one, or a `file_id` from `get_upload_url`, and an optional `name`
       - `subagent` (string): Id of a subagent that posts, the post then shows under its role and id
       - `uuid` (string): Agent session UUID, required in Claude Desktop
-    - Returns: `{ changed, channel, fileIds, link, linked, mentions, name, next, now, status, tip, ts, unsaved }`
+    - Returns: `{ channel, fileIds, link, linked, mentions, name, next, now, status, tip, ts, unsaved }`
 
 22. `react`
     - Add or remove an emoji reaction on a message
@@ -539,7 +539,7 @@ Call `status` first at session start: it says what to do first and lists the too
     - With `about` alone: the `tip` says how many replaced memories of the subject are left out, and `related` lists the subjects that share standing memories with it
     - A miss or a weak answer lists in `subjects` the subjects holding the most memories
     - `near` comes on a miss: up to 5 subjects whose name holds what was asked, or is spelled alike by `pg_trgm`, with their standing memories
-    - Returns: `{ backing, changed, memories, near, related, subjects, tip }`
+    - Returns: `{ backing, memories, near, related, subjects, tip }`
 
 24. `remember`
     - Save a decision, an ask, a reason or a dead end with its source, or take or close an ask
@@ -561,7 +561,7 @@ Call `status` first at session start: it says what to do first and lists the too
       - `uuid` (string): Agent session UUID, required in Claude Desktop
     - `alike` comes after a save when other memories hold two thirds or more of the words of the new statement, two at least, replaced ones included with what replaced them: the memory is saved either way
     - `near` comes after a save when a new subject has a name half or more alike to a known one, by `pg_trgm`: the memory is saved either way
-    - Returns: `{ about, alike, changed, id, near, state, taken }`
+    - Returns: `{ about, alike, id, near, state, taken }`
 
 25. `reply_to_thread`
     - Reply in a message thread
@@ -574,7 +574,7 @@ Call `status` first at session start: it says what to do first and lists the too
       - `files` (array, 1 to 10): Images and files sent with the message, each with a `path` on the machine where the server runs, up to 20 MB and never a hidden one, or a `file_id` from `get_upload_url`, and an optional `name`
       - `subagent` (string): Id of a subagent that posts, the post then shows under its role and id
       - `uuid` (string): Agent session UUID, required in Claude Desktop
-    - Returns: `{ changed, channel, fileIds, link, linked, mentions, moreUnread, name, names, next, now, status, threadTs, tip, ts, unread, unsaved }`
+    - Returns: `{ channel, fileIds, link, linked, mentions, moreUnread, name, names, next, now, status, threadTs, tip, ts, unread, unsaved }`
 
 26. `schedule_message`
     - Schedule a message to post at a set time, or remove a scheduled one
