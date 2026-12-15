@@ -401,10 +401,14 @@ export class Memory {
    */
   static getTitle(text: string): string {
     const lines = text.split('\n').map((part) => {
-      return part.replace(/^\s*(#{1,6}|>|[-•])\s+/, '').replace(/[*_`]/g, '').trim();
+      return part
+        .replace(/^\s*(#{1,6}|>|[-•])\s+/, '')
+        .replace(/[*`]/g, '')
+        .replace(/(^|[^\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu, '$1')
+        .trim();
     });
     const line = lines.find((part) => /[\p{L}\p{N}]/u.test(part)) ?? '';
-    return line.slice(0, Memory.maxName).trim();
+    return [...line].slice(0, Memory.maxName).join('').trim();
   }
 
   /**

@@ -86,6 +86,8 @@ describe('Memory', () => {
     assert.equal(Memory.getTitle('### Room **Memory**\n\n---\nwords'), 'Room Memory');
     assert.equal(Memory.getTitle('---\n\nplain first line'), 'plain first line');
     assert.equal(Memory.getTitle(''), '');
+    assert.equal(Memory.getTitle('_Why_ user_id is kept'), 'Why user_id is kept');
+    assert.equal(Memory.getTitle('a' + '😀'.repeat(300)), 'a' + '😀'.repeat(Memory.maxName - 1));
     assert.equal(Memory.getTitle('x'.repeat(300)).length, Memory.maxName);
   });
 
