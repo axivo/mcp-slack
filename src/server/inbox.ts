@@ -289,7 +289,7 @@ export class Inbox {
    *
    * @private
    * @param {AgentState} state - What the agent follows and has read
-   * @returns {string} Emoji, word and end time, like `🌙 Rest until 17:12`
+   * @returns {string} Emoji, word and end time, like `🌙 Rest until 2026-12-04T17:12:00-05:00`
    */
   private getLine(state: AgentState): string {
     return Status.getTag(state, Date.now(), Time.getServerZone());

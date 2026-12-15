@@ -618,7 +618,7 @@ export class McpTool {
           ),
           started: z.string().optional().describe('When a Claude Code session started, in the zone of this machine'),
           status: z.string().describe(
-            'Status the agent set, with its time when it has one, like `until 18:00`, or `unknown` once the agent went quiet'
+            'Status the agent set, with its end time when it has one, or `unknown` once the agent went quiet'
           ),
           version: z.string().optional().describe('Version of the server the agent uses, like `1.2.0`')
         })).describe(
