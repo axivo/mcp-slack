@@ -3301,7 +3301,9 @@ export class Client {
       select id, name
       from node
       where team_id = ${this.teamId}
-        and lower(name) = lower(${name})
+        and (lower(name) = lower(${name}) or key = node_key(${name}))
+      order by lower(name) = lower(${name}) desc, id
+      limit 1
     `;
     if (!taken[0]) {
       throw new Error(`The subject '${name}' was neither found nor added, the insert met a row of that name this save cannot see`);

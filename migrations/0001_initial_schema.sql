@@ -340,7 +340,7 @@ create table node (
 );
 
 create unique index idx_node_name on node (team_id, lower(name));
-create index idx_node_key on node (team_id, key);
+create unique index idx_node_key on node (team_id, key);
 
 -- How alike two subject names are, by the trigrams of pg_trgm, 0 to 1. The
 -- extension may live in a schema off the search path of the server, as on
