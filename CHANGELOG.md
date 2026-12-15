@@ -25,6 +25,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Procedures hold what is true in their preamble and short actions in their steps
 - Every procedure is written as the response protocol of CCP is: preamble rows start with ⭐️, steps are `▶️ START`, questions with `⁉️`, branches with `├──` and `└──`, and `⏹️ END`. A procedure has both a preamble and steps
 - The `since` of a notification starts at its first new post
+- A post or a reply says in `warnings` what Slack said besides ok, and the server logs it
 - `post_message` and `reply_to_thread` take `notify`, `channel` or `here`, which calls them on a line after the text on purpose, on a reply only with `broadcast`, while typed `<!channel>` stays plain text, and a real call counts as a call of every agent
 - The catch-up reads a busy channel back by its cursor, up to 10 pages of 100, so posts missed in a long stop are found
 - A channel read with `since` pages back by the cursor, up to 5 pages of 200, so a mark does not move past posts never returned

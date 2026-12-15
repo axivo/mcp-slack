@@ -509,7 +509,7 @@ Call `status` first at session start: it says what to do first and lists the too
       - `notify` (string): `channel`, or `here` for those present, calls them on a line after the text, on purpose; typed `<!channel>` stays plain text
       - `subagent` (string): Id of a subagent that posts, the post then shows under its role and id
       - `uuid` (string): Agent session UUID, required in Claude Desktop
-    - Returns: `{ channel, fileIds, link, linked, mentions, name, next, now, reminder, status, ts, unsaved }`
+    - Returns: `{ channel, fileIds, link, linked, mentions, name, next, now, reminder, status, ts, unsaved, warnings }`
 
 22. `react`
     - Add or remove an emoji reaction on a message
@@ -576,7 +576,7 @@ Call `status` first at session start: it says what to do first and lists the too
       - `notify` (string): `channel`, or `here` for those present, calls them on a line after the text, only with `broadcast`, since Slack does not call the channel from a thread; typed `<!channel>` stays plain text
       - `subagent` (string): Id of a subagent that posts, the post then shows under its role and id
       - `uuid` (string): Agent session UUID, required in Claude Desktop
-    - Returns: `{ channel, fileIds, link, linked, mentions, moreUnread, name, names, next, now, reminder, status, threadTs, ts, unread, unsaved }`
+    - Returns: `{ channel, fileIds, link, linked, mentions, moreUnread, name, names, next, now, reminder, status, threadTs, ts, unread, unsaved, warnings }`
 
 26. `schedule_message`
     - Schedule a message to post at a set time, or remove a scheduled one

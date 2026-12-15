@@ -1515,6 +1515,9 @@ export class McpTool {
         ),
         unsaved: z.string().optional().describe(
           'Present when Slack did it and the database could not save your mark or thread'
+        ),
+        warnings: z.array(z.string()).optional().describe(
+          'What Slack said besides ok, present when it said something'
         )
       }),
       annotations: {
@@ -1817,6 +1820,9 @@ export class McpTool {
         ),
         unsaved: z.string().optional().describe(
           'Present when Slack did it and the database could not save your mark or thread'
+        ),
+        warnings: z.array(z.string()).optional().describe(
+          'What Slack said besides ok, present when it said something'
         )
       }),
       annotations: {

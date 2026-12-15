@@ -734,6 +734,7 @@ type PostResult = {
   name: string;
   threadTs?: string;
   ts?: string;
+  warnings?: string[];
 };
 
 /**
@@ -950,7 +951,8 @@ type SlackResponse = {
   error?: string;
   has_more?: boolean;
   ok: boolean;
-  response_metadata?: { next_cursor?: string };
+  response_metadata?: { next_cursor?: string; warnings?: string[] };
+  warning?: string;
 };
 
 /**
@@ -2932,6 +2934,38 @@ export class Client {
   }
 
   /**
+   * Gives the warnings of an answer as the field a post result carries
+   *
+   * @private
+   * @static
+   * @param {SlackResponse} data - Answer of Slack
+   * @returns {{ warnings?: string[] }} The warnings, empty when Slack said nothing besides ok
+   */
+  private static getWarned(data: SlackResponse): { warnings?: string[] } {
+    const warnings = Client.getWarnings(data);
+    return warnings.length > 0 ? { warnings } : {};
+  }
+
+  /**
+   * Reads what Slack said besides ok
+   *
+   * A success can carry `warning` and `response_metadata.warnings`. The two
+   * about the charset come with most requests and say nothing to an agent.
+   *
+   * @private
+   * @static
+   * @param {SlackResponse} data - Answer of Slack
+   * @returns {string[]} The warnings that mean something
+   */
+  private static getWarnings(data: SlackResponse): string[] {
+    const quiet = ['missing_charset', 'superfluous_charset'];
+    return [data.warning, ...(data.response_metadata?.warnings ?? [])]
+      .flatMap((warning) => (warning ? warning.split(',') : []))
+      .map((warning) => warning.trim())
+      .filter((warning) => warning !== '' && !quiet.includes(warning));
+  }
+
+  /**
    * Gets a timezone the runtime knows
    *
    * Slack gives the timezone of a member, and may give none or one the
@@ -3195,6 +3229,10 @@ export class Client {
       }
       const message = `${hint} (Slack '${endpoint}': ${code}${writes ? ', nothing was done' : ''})`;
       throw this.getCoded(Client.inputCodes.includes(code) ? new TypeError(message) : new Error(message), code);
+    }
+    const warned = Client.getWarnings(data);
+    if (warned.length > 0) {
+      console.error(`Slack '${endpoint}' said besides ok: ${warned.join(', ')}`);
     }
     if (endpoint === 'conversations.history' || endpoint === 'conversations.replies') {
       await this.setNames((data as { messages?: SlackMessage[] }).messages ?? []);
@@ -6219,7 +6257,8 @@ export class Client {
       ...(sent.linked ? { linked: sent.linked } : {}),
       ...mentions,
       name: data.name ?? Client.botName,
-      ts: data.ts
+      ts: data.ts,
+      ...Client.getWarned(data)
     };
   }
 
@@ -6272,7 +6311,8 @@ export class Client {
       ...mentions,
       name: data.name ?? Client.botName,
       threadTs: data.message?.thread_ts ?? threadTs,
-      ts: data.ts
+      ts: data.ts,
+      ...Client.getWarned(data)
     };
   }
 

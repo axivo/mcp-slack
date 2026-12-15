@@ -608,3 +608,10 @@ test('a channel read with since pages back by the cursor until it meets a post i
   assert.deepEqual(cursors, [undefined, 'a', 'b']);
   assert.equal(found.count, 2);
 });
+
+test('what Slack says besides ok comes with a post, the charset warnings do not', () => {
+  const warned = (Client as unknown as { getWarned: (data: object) => { warnings?: string[] } }).getWarned;
+  const quiet = { ok: true, warning: 'missing_charset', response_metadata: { warnings: ['missing_charset'] } };
+  assert.deepEqual(warned(quiet), {});
+  assert.deepEqual(warned({ ok: true, warning: 'a_thing,missing_charset' }), { warnings: ['a_thing'] });
+});
