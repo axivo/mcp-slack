@@ -5501,6 +5501,33 @@ export class Client {
   }
 
   /**
+   * Reads who wrote a post, in one request
+   *
+   * `conversations.replies` gives a post by its own `ts`, a reply as well as
+   * an opener, and `limit` 1 keeps the read to that post.
+   *
+   * @param {string} channelId - Channel id
+   * @param {string} ts - Timestamp of the post
+   * @param {AbortSignal} [signal] - Cancellation signal
+   * @returns {Promise<string | undefined>} Name the post shows, like `Claude@70fd2cb3`, `undefined` when it names none
+   * @throws {Error} When Slack refuses the request
+   */
+  async getPostAuthor(channelId: string, ts: string, signal?: AbortSignal): Promise<string | undefined> {
+    const data = await this.request<SlackResponse & { messages?: SlackMessage[] }>(
+      'conversations.replies',
+      'GET',
+      { channel: channelId, limit: 1, ts },
+      signal
+    );
+    const found = (data.messages ?? []).find((message) => message.ts === ts);
+    if (!found) {
+      return undefined;
+    }
+    const [row] = await this.getUserNames([this.getMessage(found)], signal);
+    return row?.from;
+  }
+
+  /**
    * Gets the role a subagent of a session was given
    *
    * @param {string} sessionId - Session UUID of its agent
