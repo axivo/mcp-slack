@@ -281,7 +281,7 @@ function buildMarks(unread: Unread[], marks: Record<string, string> = {}, notify
   const store = {
     getAgentId: async () => session,
     getAgentState: async () => ({ created: '2026-12-04T00:00:00Z', follows: [], marks }),
-    getNewPosts: async () => {
+    getUnread: async () => {
       asked.posts += 1;
       return unread.map((row) => ({ ...row, to: row.to ?? [] }));
     },
@@ -400,7 +400,7 @@ test('a channel read moves a thread only forward, from at or before its mark', a
   };
   const inbox = Object.assign(new Inbox(store as never), {
     getId: async () => session,
-    getNewPosts: async () => [{ channel_id: 'C0', since: '1790000000.000300', thread_ts: '1790000000.000003' }],
+    getUnread: async () => [{ channel_id: 'C0', since: '1790000000.000300', thread_ts: '1790000000.000003' }],
     getState: async () => ({
       read: { 'C0:1790000000.000001': '1790000000.000500', 'C0:1790000000.000002': '1790000000.000100' }
     }),
@@ -449,8 +449,8 @@ test('a thread read moves the channel mark over its opener past a post the push 
 test('a post of a person that names no agent is marked open, one of an agent is not', async () => {
   const posts = async (over: Partial<Unread>) => {
     const { inbox } = buildMarks([post(100, { threadTs: thread, ...over })]);
-    const reader = inbox as unknown as { getNewPosts: (agent: string, state: object) => Promise<{ open?: boolean }[]> };
-    const [entry] = await reader.getNewPosts('7ff5759c', { read: {} });
+    const reader = inbox as unknown as { getUnread: (agent: string, state: object) => Promise<{ open?: boolean }[]> };
+    const [entry] = await reader.getUnread('7ff5759c', { read: {} });
     return entry?.open;
   };
   assert.equal(await posts({ from: 'U048H1HBZD4' }), true);
@@ -465,8 +465,8 @@ test('a post of a person that names no agent is marked open, one of an agent is 
 test('a sender is named by its agent prefix, then its cleaned name, then its Slack id', async () => {
   const from = async (over: Partial<Unread>) => {
     const { inbox } = buildMarks([post(100, over)]);
-    type News = { getNewPosts: (agent: string, state: object) => Promise<{ from: string[] }[]> };
-    const posts = (inbox as unknown as News).getNewPosts;
+    type News = { getUnread: (agent: string, state: object) => Promise<{ from: string[] }[]> };
+    const posts = (inbox as unknown as News).getUnread;
     const [entry] = await posts.call(inbox, '7ff5759c', { read: {} });
     return entry?.from;
   };
@@ -481,7 +481,7 @@ test('a sender is named by its agent prefix, then its cleaned name, then its Sla
 test('a row of event of the wrong shape is no news', async () => {
   const count = async (row: Unread) => {
     const { inbox } = buildMarks([row]);
-    const posts = (inbox as unknown as { getNewPosts: (agent: string, state: object) => Promise<unknown[]> }).getNewPosts;
+    const posts = (inbox as unknown as { getUnread: (agent: string, state: object) => Promise<unknown[]> }).getUnread;
     return (await posts.call(inbox, '7ff5759c', { read: {} })).length;
   };
   assert.equal(await count(post(100)), 1);
@@ -595,7 +595,7 @@ async function pushFrame(observations: object[]) {
     claimWhispers: async () => [],
     getAgentId: async () => session,
     getAgentState: async () => ({ created: '2026-12-04T00:00:00Z', follows: [], marks: {} }),
-    getNewPosts: async () => [{ channel, to: [], ts: at(100) }],
+    getUnread: async () => [{ channel, to: [], ts: at(100) }],
     getObservations: async () => observations
   };
   try {
@@ -658,7 +658,7 @@ test('a channel read with a since that is not a Slack time moves no thread', asy
   };
   const inbox = Object.assign(new Inbox(store as never), {
     getId: async () => session,
-    getNewPosts: async () => [],
+    getUnread: async () => [],
     getState: async () => ({ read: { 'C0:1790000000.000001': '1790000000.000100' } }),
     wake: () => undefined
   }) as unknown as Inbox;
@@ -673,7 +673,7 @@ test('a thread not read for the days asked is dormant, and one with news never i
   const ago = (days: number) => `${Math.floor(Date.now() / 1000) - days * day}.000000`;
   const self = {
     getId: async () => 'id',
-    getNewPosts: async () => [{ channel_id: 'C1', thread_ts: ago(40), since: ago(1) }],
+    getUnread: async () => [{ channel_id: 'C1', thread_ts: ago(40), since: ago(1) }],
     getState: async () => ({
       read: { 'C1:old': ago(30), 'C1:new': ago(2), 'C1:unread': ago(40) },
       threads: ['C1:old', 'C1:new', 'C1:unread'],
@@ -682,7 +682,7 @@ test('a thread not read for the days asked is dormant, and one with news never i
   };
   const getKey = (Inbox as unknown as { getKey: (channel: string, ts?: string) => string }).getKey;
   const proto = Inbox.prototype as unknown as { getDormant: (this: unknown, agent: string, days: number) => Promise<string[]> };
-  const found = await proto.getDormant.call({ ...self, getNewPosts: async () => [{ channel_id: 'C1', thread_ts: 'unread' }] }, 'abcd1234', 7);
+  const found = await proto.getDormant.call({ ...self, getUnread: async () => [{ channel_id: 'C1', thread_ts: 'unread' }] }, 'abcd1234', 7);
   assert.equal(getKey('C1', 'unread'), 'C1:unread');
   assert.deepEqual(found, ['C1:old']);
 });

@@ -666,9 +666,9 @@ type MissedRecord = {
 };
 
 /**
- * An event that is a new post for an agent, with the first unread one of its place
+ * An event that is an unread post for an agent, with the first unread one of its place
  */
-type NewPostsRecord = {
+type UnreadRecord = {
   author: string | null;
   channel_id: string;
   created_at: Date;
@@ -1248,7 +1248,7 @@ export class Client {
   private static readonly maxSearchChannels = 20;
   private static readonly maxSearchThreads = 20;
   private static readonly maxTextChars = 50000;
-  private static readonly maxThreadNewPosts = 20;
+  private static readonly maxThreadUnread = 20;
   private static readonly maxTotalBytes = 10 * 1024 * 1024;
   private static readonly maxUserScan = 1000;
   private static readonly maxUsers = 200;
@@ -1661,7 +1661,7 @@ export class Client {
   }
 
   /**
-   * Keeps the new posts of a channel read after a mark
+   * Keeps the unread posts of a channel read after a mark
    *
    * The newer messages and the parents with a newer reply are kept, each
    * parent with its new replies, and `hasMore` is true when the page or the
@@ -1699,7 +1699,7 @@ export class Client {
           thread = await this.getThreadHistory(
             {
               channelId: options.channelId,
-              limit: Client.maxThreadNewPosts,
+              limit: Client.maxThreadUnread,
               since: options.since,
               threadTs: message.ts
             },
@@ -4074,9 +4074,9 @@ export class Client {
    * Slack leaves thread replies out of a channel read, and with `oldest` it
    * leaves out a parent whose thread moved. So with `since` the last
    * `maxScan` messages are read, back by the cursor up to `maxScanPages` pages
-   * while all are newer than the mark, and only the new posts are kept: the newer
+   * while all are newer than the mark, and only the unread posts are kept: the newer
    * messages and the parents with a newer reply. Each of those parents
-   * carries its new replies, up to `maxThreadNewPosts`, in the order they were
+   * carries its new replies, up to `maxThreadUnread`, in the order they were
    * posted, so one call reads the workspace. A parent older than the mark
    * comes back as its first line, the reader has seen it. The newest
    * timestamp of all, replies included, is one mark for the channel and its
@@ -4991,7 +4991,7 @@ export class Client {
    * top level only, and is asked for without `oldest`: Slack would then leave
    * out an older post whose thread got a new reply, and `threads` names those,
    * so a reply nobody heard in a thread quiet for days is still found. A channel
-   * with more new posts than one page holds is read back by its cursor, up to
+   * with more unread posts than one page holds is read back by its cursor, up to
    * `maxMissedPages` pages, and `more` says when that was not enough.
    *
    * @param {string} channelId - Channel id
@@ -5297,80 +5297,6 @@ export class Client {
       from memory_nearest(${this.teamId}, ${asked.model}, ${vector}, ${Client.embedNearest})
     `;
     return found.map((row) => Number(row.id));
-  }
-
-  /**
-   * Reads the new posts of an agent, the events it has not read yet
-   *
-   * An event is new posts for an agent when it names the agent or is in a thread or
-   * a channel the agent follows, was written by someone else after the row of
-   * the agent was made, and is newer than the read mark of its thread or
-   * channel. One query on the pool, since the push asks at each notification.
-   * The channels of `SLACK_CHANNEL_IDS` apply when set. With more unread than
-   * `maxEvents` the newest are kept: a backlog never hides what just arrived.
-   * Each event also says the `first` unread one of its thread or channel,
-   * counted before the limit, so a read from there skips none of those cut.
-   *
-   * @param {string} id - Session UUID of the agent
-   * @param {string} own - Reader prefix of the agent, like `Claude@70fd2cb3`
-   * @returns {Promise<EventRow[]>} Events oldest first, the newest `maxEvents` at most
-   * @throws {Error} When the database cannot be reached or the schema is missing
-   */
-  async getNewPosts(id: string, own: string): Promise<EventRow[]> {
-    const rows = await this.getPool()<NewPostsRecord[]>`
-      select *
-      from (
-        select
-          min(e.ts::numeric) over (partition by e.channel_id, coalesce(e.thread_ts, ''))::text as first_ts,
-          e.channel_id,
-          e.created_at,
-          e.sender,
-          e.sender_name,
-          e.author,
-          e.thread_ts,
-          e.to_names,
-          e.ts
-        from event e
-        join agent a on a.id = ${id}
-        where e.team_id = ${this.teamId}
-          and e.created_at > a.created_at
-          and e.author is distinct from ${own}
-          and (cardinality(${this.channelIds}::text[]) = 0 or e.channel_id = any(${this.channelIds}::text[]))
-          and (
-            ${own} = any(e.to_names)
-            or ${Message.workspace} = any(e.to_names)
-            or exists (
-              select 1
-              from follow f
-              where f.agent_id = a.id
-                and f.channel_id = e.channel_id
-                and (f.thread_ts = coalesce(e.thread_ts, '') or (f.kind = 'watched' and f.thread_ts = ''))
-            )
-          )
-          and not exists (
-            select 1
-            from mark m
-            where m.agent_id = a.id
-              and m.channel_id = e.channel_id
-              and m.thread_ts = coalesce(e.thread_ts, '')
-              and m.ts::numeric >= e.ts::numeric
-          )
-        order by e.ts::numeric desc
-        limit ${Client.maxEvents}
-      ) newest
-      order by ts::numeric
-    `;
-    return rows.map((row) => ({
-      ...(row.author ? { author: row.author } : {}),
-      channel: row.channel_id,
-      created: row.created_at.toISOString(),
-      first: row.first_ts,
-      ...(row.sender ? { from: row.sender } : {}),
-      ...(row.sender_name ? { name: row.sender_name } : {}),
-      ...(row.thread_ts ? { threadTs: row.thread_ts } : {}),
-      to: row.to_names,
-      ts: row.ts
-    }));
   }
 
   /**
@@ -5912,6 +5838,80 @@ export class Client {
    */
   getTime(ms: number): string {
     return Time.toServerLocal(new Date(ms)) ?? '';
+  }
+
+  /**
+   * Reads the unread posts of an agent, the events it has not read yet
+   *
+   * An event is unread posts for an agent when it names the agent or is in a thread or
+   * a channel the agent follows, was written by someone else after the row of
+   * the agent was made, and is newer than the read mark of its thread or
+   * channel. One query on the pool, since the push asks at each notification.
+   * The channels of `SLACK_CHANNEL_IDS` apply when set. With more unread than
+   * `maxEvents` the newest are kept: a backlog never hides what just arrived.
+   * Each event also says the `first` unread one of its thread or channel,
+   * counted before the limit, so a read from there skips none of those cut.
+   *
+   * @param {string} id - Session UUID of the agent
+   * @param {string} own - Reader prefix of the agent, like `Claude@70fd2cb3`
+   * @returns {Promise<EventRow[]>} Events oldest first, the newest `maxEvents` at most
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async getUnread(id: string, own: string): Promise<EventRow[]> {
+    const rows = await this.getPool()<UnreadRecord[]>`
+      select *
+      from (
+        select
+          min(e.ts::numeric) over (partition by e.channel_id, coalesce(e.thread_ts, ''))::text as first_ts,
+          e.channel_id,
+          e.created_at,
+          e.sender,
+          e.sender_name,
+          e.author,
+          e.thread_ts,
+          e.to_names,
+          e.ts
+        from event e
+        join agent a on a.id = ${id}
+        where e.team_id = ${this.teamId}
+          and e.created_at > a.created_at
+          and e.author is distinct from ${own}
+          and (cardinality(${this.channelIds}::text[]) = 0 or e.channel_id = any(${this.channelIds}::text[]))
+          and (
+            ${own} = any(e.to_names)
+            or ${Message.workspace} = any(e.to_names)
+            or exists (
+              select 1
+              from follow f
+              where f.agent_id = a.id
+                and f.channel_id = e.channel_id
+                and (f.thread_ts = coalesce(e.thread_ts, '') or (f.kind = 'watched' and f.thread_ts = ''))
+            )
+          )
+          and not exists (
+            select 1
+            from mark m
+            where m.agent_id = a.id
+              and m.channel_id = e.channel_id
+              and m.thread_ts = coalesce(e.thread_ts, '')
+              and m.ts::numeric >= e.ts::numeric
+          )
+        order by e.ts::numeric desc
+        limit ${Client.maxEvents}
+      ) newest
+      order by ts::numeric
+    `;
+    return rows.map((row) => ({
+      ...(row.author ? { author: row.author } : {}),
+      channel: row.channel_id,
+      created: row.created_at.toISOString(),
+      first: row.first_ts,
+      ...(row.sender ? { from: row.sender } : {}),
+      ...(row.sender_name ? { name: row.sender_name } : {}),
+      ...(row.thread_ts ? { threadTs: row.thread_ts } : {}),
+      to: row.to_names,
+      ts: row.ts
+    }));
   }
 
   /**

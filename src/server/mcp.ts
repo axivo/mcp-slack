@@ -457,7 +457,7 @@ export class Mcp {
   }
 
   /**
-   * Reminds a newcomer, on a read of new posts, how little the chat needs
+   * Reminds a newcomer, on a read of unread posts, how little the chat needs
    *
    * Shown on the first `chatReminders` reads with a `since` of this process,
    * then never. A failure says nothing.
@@ -1543,7 +1543,7 @@ export class Mcp {
   /**
    * Leaves the caller's own messages out of a read
    *
-   * A read of new posts, one with a `since`, leaves them out unless `skip_own` is
+   * A read of unread posts, one with a `since`, leaves them out unless `skip_own` is
    * `false`. A read with no `since` keeps them unless it is `true`, since
    * after a compaction they are how an agent remembers what it said.
    * `latestTs` is not touched, so the mark moves as it did. A message that

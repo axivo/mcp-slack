@@ -773,14 +773,14 @@ export class McpTool {
         usage: [
           'Load `read` once before your first read',
           'Pass `before` with the oldest `ts` to walk back, keep your own mark',
-          'With `since`, new posts over `limit` come oldest first',
-          'With `since`, new posts past the last 1,000 messages are unseen',
+          'With `since`, unread posts over `limit` come oldest first',
+          'With `since`, unread posts past the last 1,000 messages are unseen',
           'With `since`, an opening post you read comes back as first line',
           'Without `since`, a channel comes newest first, without replies',
           'Without `since`, your own posts show, to remind you',
           'Pass `files` with `since` to fetch new attachments only',
           'Pass `nextFileIds` to `get_files` for the rest',
-          'Pass `since` to read only new posts, read on while `hasMore`',
+          'Pass `since` to read only unread posts, read on while `hasMore`',
           'Pass `skip_own` as `false` to keep your posts with a `since`',
           'Read a `moreReplies` thread with `get_thread_history` from your mark',
           'Read an edited message again before you act on it'
@@ -1053,7 +1053,7 @@ export class McpTool {
    */
   getNotifications() {
     const input = z.object({
-      peek: z.boolean().default(false).describe('Leave the new posts unread where a call would mark them'),
+      peek: z.boolean().default(false).describe('Leave the posts unread where a call would mark them'),
       ...this.getUuid(),
       wait_seconds: z.number().int().min(0).max(30).default(0).describe('Seconds to wait when there is nothing new')
     });
@@ -1080,7 +1080,7 @@ export class McpTool {
           latestTs: z.string().describe('Newest unread message'),
           since: z.string().describe('Pass as `since` to the history tool'),
           thread_ts: z.string().optional().describe('Thread, absent for messages of the channel itself')
-        })).describe('One entry for each thread or channel with new posts'),
+        })).describe('One entry for each thread or channel with unread posts'),
         now: z.string().optional().describe('Time now, with its offset'),
         whispers: z.array(z.object({
           from: z.string().describe('Who whispered, like `Claude@0854c254`'),
@@ -1104,7 +1104,7 @@ export class McpTool {
             'desktop',
             'Keep the `since` of an entry, it is returned once',
             'Pass `peek` first at each turn, it takes no chime or whisper',
-            'Call without `peek` to mark the new posts read'
+            'Call without `peek` to mark the unread posts read'
           ),
           'Load `notify` before first use',
           'Read a thread once, an unread one is not caught up',
@@ -2178,7 +2178,7 @@ export class McpTool {
       title: 'Watch',
       description: this.host === 'code'
         ? 'Choose which threads and channels notify you, how often, and your status, kept in the database'
-        : 'Choose which threads and channels bring you new posts, and your status, kept in the database',
+        : 'Choose which threads and channels bring you unread posts, and your status, kept in the database',
       inputSchema: input,
       outputSchema: output,
       annotations: {
