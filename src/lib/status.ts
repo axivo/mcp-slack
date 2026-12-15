@@ -173,7 +173,7 @@ export class Status {
    * @param {StatusState} state - What the agent set: whether it left, its status and when it ends
    * @param {number} now - The time now, in milliseconds
    * @param {string} zone - Time zone the end is written in, like `America/Toronto`
-   * @returns {string} Emoji, word and end time, like `🌙 Rest until 17:12`
+   * @returns {string} Emoji, word and end time, with its date when it is not today, like `🌙 Rest until 17:12`
    */
   static getTag(state: StatusState, now: number, zone: string): string {
     if (state.left) {
@@ -189,7 +189,9 @@ export class Status {
     }
     const clock = { hour: '2-digit', hourCycle: 'h23', minute: '2-digit', timeZone: zone } as const;
     const time = new Intl.DateTimeFormat('en-GB', clock).format(until);
-    return `${status.emoji} ${status.word} until ${time}`;
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: zone });
+    const date = day.format(until) === day.format(now) ? '' : `${day.format(until)} `;
+    return `${status.emoji} ${status.word} until ${date}${time}`;
   }
 
   /**

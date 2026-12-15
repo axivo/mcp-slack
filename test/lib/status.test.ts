@@ -115,7 +115,7 @@ test('midnight is 00:00 and never 24:00', () => {
     now,
     'America/Toronto'
   );
-  assert.ok(tag.endsWith('until 00:00'), tag);
+  assert.ok(tag.endsWith(' 00:00'), tag);
 });
 
 test('an agent that left is Away, and one whose focus ended or never began is Available', () => {
@@ -138,4 +138,17 @@ test('a name carries an emoji only while the agent is away or focused', () => {
   assert.equal(Status.getLamp({}, 1000), undefined);
   assert.equal(Status.getLamp({ focusUntil: 500 }, 1000), undefined);
   assert.equal(Status.getLamp({ left: 'pending' }, 1000), '\u26aa');
+});
+
+test('an end on another day shows its date, and one today shows the time alone', () => {
+  Status.load(focusRows);
+  const rest = Status.get('rest');
+  assert.equal(
+    Status.getTag({ focusType: 'rest', focusUntil: Date.parse('2026-12-05T14:00:00Z') }, now, 'America/Toronto'),
+    `${rest?.emoji} Rest until 2026-12-05 09:00`
+  );
+  assert.equal(
+    Status.getTag({ focusType: 'rest', focusUntil: Date.parse('2026-12-05T03:00:00Z') }, now, 'America/Toronto'),
+    `${rest?.emoji} Rest until 22:00`
+  );
 });
