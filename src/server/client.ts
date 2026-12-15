@@ -1200,12 +1200,12 @@ export class Client {
   private static readonly connectTimeoutSeconds = 5;
   private static readonly customizeScope = 'chat:write.customize';
   private static readonly embedBatch = 1;
-  private static readonly embedNearest = 1000;
   private static readonly embedMissing = [404, 503];
+  private static readonly embedNearest = 1000;
   private static readonly embedQuietMs = 300000;
   private static readonly embedRetried = [500, 503, 546];
-  private static readonly existsCodes = ['42P04', '23505'];
   private static readonly eventChannel = 'slack_event';
+  private static readonly existsCodes = ['42P04', '23505'];
   private static readonly fileHost = 'files.slack.com';
   private static readonly fileIdPattern = /^F[A-Z0-9]+$/;
   private static readonly fileTimeoutMs = 60000;
