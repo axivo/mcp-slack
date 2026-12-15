@@ -161,3 +161,44 @@ test('a catch-up scans the threads a channel read names only when each is a Slac
   await (listener as unknown as { catchUp: () => Promise<void> }).catchUp.call(listener);
   assert.deepEqual(calls, [undefined, '5.000200']);
 });
+
+test('a catch-up saves the place of a thread that failed as it was, and of one read as the scan start', async () => {
+  const places: unknown[][] = [];
+  const logged: string[] = [];
+  let refuse = false;
+  const relay = {
+    lease: async () => true,
+    plan: async () => [{ channel: 'C1', oldest: '1.000000' }, { channel: 'C2', oldest: '1.000000' }],
+    release: async () => undefined,
+    scanned: async (channel: string, threadTs?: string, ts?: string) => {
+      places.push([channel, threadTs, ts]);
+      if (refuse) {
+        throw new Error('database down');
+      }
+    },
+    set: async () => undefined
+  };
+  const getMissedMessages = async (channel: string) => {
+    if (channel === 'C1') {
+      throw new Error('channel_not_found');
+    }
+    return { messages: [], more: false };
+  };
+  const listener = Object.assign(new Listener({ appToken: async () => '', getMissedMessages, relay }), { owner: true });
+  const catchUp = (listener as unknown as { catchUp: () => Promise<void> }).catchUp.bind(listener);
+  const error = console.error;
+  console.error = (...parts: unknown[]) => {
+    logged.push(parts.join(' '));
+  };
+  await catchUp();
+  refuse = true;
+  await catchUp();
+  await sleep(20);
+  console.error = error;
+  assert.deepEqual(places[0], ['C1', undefined, undefined]);
+  assert.deepEqual(places[1].slice(0, 2), ['C2', undefined]);
+  assert.match(String(places[1][2]), /^\d+\.\d{6}$/);
+  assert.equal(places.length, 4);
+  assert.ok(logged.includes('Listener scan place of C1 not saved: database down'));
+  assert.ok(logged.includes('Listener scan place of C2 not saved: database down'));
+});

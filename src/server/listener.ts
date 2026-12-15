@@ -17,7 +17,7 @@ import { Failure } from '../lib/failure.js';
 import { Message } from '../lib/message.js';
 
 /**
- * One record of the `event` table: where a message is and who it is for, no text
+ * One record of the `event` table: where a message is and who it is for
  */
 type EventRecord = {
   author?: string;
@@ -247,19 +247,20 @@ export class Listener {
    * Slack sends each event to one of the open connections of an app, so a
    * restart or a sleeping computer loses events without a word. The owner
    * asks the database for the turn, and reads each thread and channel the
-   * workspace wrote in lately, from the place the last scan got to, and writes
-   * what it finds, as a record with no text like a live one. A message the
-   * table already has is left as it is. The read marks then decide who it
-   * is news for, so a post an agent already read starts no turn. Without the
-   * turn, or with a database that does not answer, nothing is scanned: what
-   * a scan finds could not be kept. A thread that fails is passed over until the next
-   * round and keeps the place it had read to, so a deleted one does not
-   * stop the others and a timeout loses nothing, and the wait doubles,
-   * up to `maxCatchUpMs`, only when Slack limits the requests or every thread
-   * failed. A channel with more missed posts than one request returns keeps
-   * the newest, said once in the log. The place moves only once every post
-   * found is written, so a post whose write failed is read again.
-   * What is scanned goes by what the workspace wrote in lately, not by who follows.
+   * workspace wrote in lately, from the place the last scan got to, and
+   * writes what it finds, as a record with no text like a live one. A
+   * message the table already has is left as it is. The read marks then
+   * decide who it is news for, so a post an agent already read starts no
+   * turn. Without the turn, or with a database that does not answer, nothing
+   * is scanned: what a scan finds could not be kept. A thread that fails is
+   * passed over until the next round and keeps the place it had read to, so
+   * a deleted one does not stop the others and a timeout loses nothing, and
+   * the wait doubles, up to `maxCatchUpMs`, only when Slack limits the
+   * requests or every thread failed. A channel with more missed posts than
+   * one request returns keeps the newest, said once in the log. The place
+   * moves only once every post found is written, so a post whose write
+   * failed is read again. What is scanned goes by what the workspace wrote
+   * in lately, not by who follows.
    *
    * @private
    * @returns {Promise<void>}
@@ -291,7 +292,7 @@ export class Listener {
           }
           failed++;
           console.error(`Listener catch-up skipped ${key}:`, message);
-          this.relay?.scanned(channel, threadTs).catch((error) => console.error(`Listener scan place of ${key} not saved:`, Failure.getReason(error)));
+          this.markScanned(channel, threadTs, key);
           continue;
         }
         if (this.stopped || !this.owner) {
@@ -328,7 +329,7 @@ export class Listener {
           console.error(`Listener catch-up of ${key} keeps its place, a post was not written`);
         }
         const place = !kept ? undefined : more && threadTs ? newest : start;
-        this.relay?.scanned(channel, threadTs, place).catch((error) => console.error(`Listener scan place of ${key} not saved:`, Failure.getReason(error)));
+        this.markScanned(channel, threadTs, key, place);
       }
       if (targets.length > 0 && failed >= targets.length) {
         throw new Error('every thread failed');
@@ -386,14 +387,17 @@ export class Listener {
       return undefined;
     }
     const from = event.user ?? event.bot_id;
-    if ((this.channelIds.length > 0 && !this.channelIds.includes(channel)) || (this.notifyFrom.length > 0 && !this.notifyFrom.includes(from ?? ''))) {
+    const unlisted = this.channelIds.length > 0 && !this.channelIds.includes(channel);
+    const unwanted = this.notifyFrom.length > 0 && !this.notifyFrom.includes(from ?? '');
+    if (unlisted || unwanted) {
       return undefined;
     }
     const text = event.text ?? '';
     const readers = Message.getReaders(text);
     const named = this.getNamed?.(event.username, event.bot_id);
     const caller = named !== undefined || (event.user !== undefined && !event.bot_id);
-    const to = caller && this.botId && Message.isWorkspaceMention(text, this.botId) ? [Message.workspace, ...readers] : readers;
+    const called = caller && this.botId && Message.isWorkspaceMention(text, this.botId);
+    const to = called ? [Message.workspace, ...readers] : readers;
     return {
       author: named,
       channel,
@@ -555,7 +559,8 @@ export class Listener {
     this.botId ??= await this.getBotId?.().catch((error) => {
       if (!this.botIdWarned) {
         this.botIdWarned = true;
-        console.error('Listener bot id not read, a mention of the bot reads as an ordinary post:', Failure.getReason(error));
+        const reason = Failure.getReason(error);
+        console.error('Listener bot id not read, a mention of the bot reads as an ordinary post:', reason);
       }
       return undefined;
     });
@@ -587,18 +592,42 @@ export class Listener {
   }
 
   /**
+   * Saves how far a catch-up read a thread or a channel
+   *
+   * A save that fails is logged, and the next round reads from the place
+   * saved before.
+   *
+   * @private
+   * @param {string} channel - Channel id
+   * @param {string | undefined} threadTs - Thread, the whole channel without it
+   * @param {string} key - What the log calls the thread or the channel
+   * @param {string} [place] - Where the next read starts, the place kept as it was without it
+   * @returns {void}
+   */
+  private markScanned(channel: string, threadTs: string | undefined, key: string, place?: string): void {
+    this.relay?.scanned(channel, threadTs, place).catch((error) => {
+      console.error(`Listener scan place of ${key} not saved:`, Failure.getReason(error));
+    });
+  }
+
+  /**
    * Asks Slack for a connection and opens it
    *
    * The app token is read at each connection, so one an administrator
-   * replaced is taken up with no restart. The address Slack gives is used only when it is `wss` on a host of
-   * `slack.com`, as a file is fetched only from `files.slack.com`.
+   * replaced is taken up with no restart. The address Slack gives is used
+   * only when it is `wss` on a host of `slack.com`, as a file is fetched only
+   * from `files.slack.com`.
    *
    * @private
    * @returns {Promise<void>}
    * @throws {Error} When Slack refuses to open a connection, or gives one outside `slack.com`
    */
   private async open(): Promise<void> {
-    const response = await fetch(Listener.apiUrl, { headers: { Authorization: `Bearer ${await this.appToken()}` }, method: 'POST', signal: AbortSignal.timeout(Listener.staleMs) });
+    const response = await fetch(Listener.apiUrl, {
+      headers: { Authorization: `Bearer ${await this.appToken()}` },
+      method: 'POST',
+      signal: AbortSignal.timeout(Listener.staleMs)
+    });
     if (!response.ok) {
       await response.body?.cancel();
       throw new Error(`Slack 'apps.connections.open' answered HTTP ${response.status}`);
@@ -654,7 +683,11 @@ export class Listener {
       return;
     }
     this.relayDown = down;
-    console.error(down ? `Listener relay is off until the database answers: ${Failure.getReason(error)}` : 'Listener relay works again');
+    if (down) {
+      console.error(`Listener relay is off until the database answers: ${Failure.getReason(error)}`);
+    } else {
+      console.error('Listener relay works again');
+    }
   }
 
   /**
@@ -741,7 +774,9 @@ export class Listener {
     this.socket = undefined;
     if (this.owner) {
       this.owner = false;
-      await this.relay?.release().catch((error) => console.error('Listener lease not given back:', Failure.getReason(error)));
+      await this.relay?.release().catch((error) => {
+        console.error('Listener lease not given back:', Failure.getReason(error));
+      });
     }
   }
 }
