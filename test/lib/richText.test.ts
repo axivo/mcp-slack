@@ -120,3 +120,8 @@ test('a marker inside a word is left alone, and an empty text stays empty', () =
   assert.equal(RichText.getText('a_b_c 2*3*4'), "a_b_c 2*3*4");
   assert.equal(RichText.getText(''), '');
 });
+
+test('an escaped <! that an older post carries inside code reads as typed', () => {
+  const blocks = rich({ elements: [text('&lt;!-- note -->')], type: 'rich_text_preformatted' });
+  assert.equal(RichText.getRich(blocks), '```\n<!-- note -->\n```');
+});

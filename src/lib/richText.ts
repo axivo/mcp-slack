@@ -384,7 +384,7 @@ export class RichText {
         if (typeof element.text !== 'string') {
           return undefined;
         }
-        return code ? element.text : element.text.replace(/[*`]/g, '\\$&');
+        return code ? element.text.replace(/&lt;!/g, '<!') : element.text.replace(/[*`]/g, '\\$&');
       case 'user':
         return `<@${element.user_id ?? ''}>`;
       case 'usergroup':
