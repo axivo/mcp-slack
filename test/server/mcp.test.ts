@@ -251,3 +251,52 @@ test('a reminder is refused a channel or a mark that is not of a Slack shape', (
     assert.throws(() => mcp.checkReminder({ ...args, ...bad }, 'code'), TypeError);
   }
 });
+
+test('a reminder reads the channel, one thread or several, with the marks it was given', () => {
+  const mcp = Object.assign(Object.create(Mcp.prototype), { habits: 'abcd1234', push: false }) as {
+    getReminder: (args: object, host: string) => { prompt: string; steps: string[] };
+  };
+  const one = '1794950668.616269';
+  const two = '1794950670.000002';
+  const base = { channel_id: 'C048PK5TYF4', interval: 10, timezone: 'America/Toronto', uuid };
+  const first = '1794950669.000001';
+  const second = '1794950671.000003';
+  const cases: [object, string[]][] = [
+    [{}, ['with get_channel_history', 'read the channel once without']],
+    [
+      { thread_ts: one, since: first },
+      [
+        `thread ${one}, with get_thread_history`,
+        'read the thread once',
+        `Your mark when this reminder was set: \`${first}\`.`
+      ]
+    ],
+    [
+      { thread_ts: `${one},${two}`, since: first },
+      [
+        `threads ${one} and ${two}, each`,
+        'read each thread once',
+        `Your mark for each thread when this reminder was set: \`${first}\`.`
+      ]
+    ],
+    [
+      { thread_ts: `${one},${two}`, since: `${first},${second}` },
+      [`Your marks when this reminder was set: thread ${one} \`${first}\`, thread ${two} \`${second}\`.`]
+    ]
+  ];
+  for (const host of ['code', 'desktop']) {
+    for (const [args, expected] of cases) {
+      const reminder = mcp.getReminder({ ...base, ...args }, host);
+      const text = [reminder.prompt, ...reminder.steps].join('\n');
+      for (const part of expected) {
+        assert.ok(text.includes(part), `${host}: ${part}`);
+      }
+    }
+  }
+});
+
+test('a result is written with a line for each key and for each item of a list', () => {
+  const getLines = (Mcp as unknown as { getLines: (output: object) => string }).getLines;
+  const expected = '{\n"a":1,\n"b":[\n1,\n{"x":2}\n],\n"d":[\n\n]\n}';
+  assert.equal(getLines({ a: 1, b: [1, { x: 2 }], c: undefined, d: [] }), expected);
+});

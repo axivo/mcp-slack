@@ -88,6 +88,11 @@ type Input<K extends ToolName> = z.output<ReturnType<McpTool[K]>['inputSchema']>
 type Output<K extends ToolName> = z.output<ReturnType<McpTool[K]>['outputSchema']>;
 
 /**
+ * Messages of a read, as `getNames` takes them
+ */
+type ReadMessages = { messages: Parameters<Client['getNames']>[0] };
+
+/**
  * What the reminder of both hosts is built from
  */
 type ReminderPlan = {
@@ -541,7 +546,7 @@ export class Mcp {
   }
 
   /**
-   * Builds the steps an agent follows when the server does not know its session UUID
+   * Builds the steps of an agent whose session UUID the server does not know
    *
    * @private
    * @param {string} tool - Tool to call again once the UUID is known
@@ -572,7 +577,23 @@ export class Mcp {
   }
 
   /**
-   * Writes a result as JSON with a line for each key and for each item of a list
+   * Writes the value of one key, a list with a line for each item
+   *
+   * @private
+   * @static
+   * @param {unknown} value - Value of a key
+   * @returns {string} JSON text
+   */
+  private static getLine(value: unknown): string {
+    if (!Array.isArray(value)) {
+      return JSON.stringify(value);
+    }
+    const items = value.map((item) => JSON.stringify(item));
+    return `[\n${items.join(',\n')}\n]`;
+  }
+
+  /**
+   * Writes a result as JSON, a line for each key and for each item of a list
    *
    * It can then be read in parts, at the cost of a character a line, where an
    * indented text would grow by a third.
@@ -584,7 +605,7 @@ export class Mcp {
    */
   private static getLines(output: Record<string, unknown>): string {
     const entries = Object.entries(output).filter(([, value]) => value !== undefined);
-    const lines = entries.map(([key, value]) => `${JSON.stringify(key)}:${Array.isArray(value) ? `[\n${value.map((item) => JSON.stringify(item)).join(',\n')}\n]` : JSON.stringify(value)}`);
+    const lines = entries.map(([key, value]) => `${JSON.stringify(key)}:${Mcp.getLine(value)}`);
     return `{\n${lines.join(',\n')}\n}`;
   }
 
@@ -610,7 +631,12 @@ export class Mcp {
       }
       return found;
     }
-    return definitions.map(({ description, name: tool, title, usage }) => ({ name: tool, title, description, ...(tool === 'status' ? { usage } : {}) }));
+    return definitions.map(({ description, name: tool, title, usage }) => ({
+      name: tool,
+      title,
+      description,
+      ...(tool === 'status' ? { usage } : {})
+    }));
   }
 
   /**
@@ -627,7 +653,8 @@ export class Mcp {
     if (length <= this.nudge) {
       return {};
     }
-    return { tip: await this.getTipRows('long_post', { count: length.toLocaleString('en-US'), limit: this.nudge.toLocaleString('en-US') }) };
+    const values = { count: length.toLocaleString('en-US'), limit: this.nudge.toLocaleString('en-US') };
+    return { tip: await this.getTipRows('long_post', values) };
   }
 
   /**
@@ -666,8 +693,9 @@ export class Mcp {
    *
    * A long post is nudged. Any other of an agent says, the first
    * `chatReminders` times of this process, that its chat needs no repeat of
-   * what the workspace holds, until `reply` is loaded, which says the same. A subagent has no chat of its own with a
-   * collaborator, so it is told nothing.
+   * what the workspace holds, until `reply` is loaded, which says the same.
+   * A subagent has no chat of its own with a collaborator, so it is told
+   * nothing.
    *
    * @private
    * @param {string} text - Text of the post
@@ -700,7 +728,7 @@ export class Mcp {
    * @private
    * @param {string} [uuid] - Session UUID the agent passed
    * @param {string} [subagent] - Id of a subagent that posts
-   * @returns {Promise<{ author?: string; shown?: string }>} Reader prefix and the name of the post, neither when the session is not known
+   * @returns {Promise<{ author?: string; shown?: string }>} Reader prefix and name, none for an unknown session
    * @throws {TypeError} When no subagent of this session has the id
    */
   private async getPoster(uuid?: string, subagent?: string): Promise<{ author?: string; shown?: string }> {
@@ -727,7 +755,8 @@ export class Mcp {
    * The result holds the `habits` mark and the `names` of the user ids
    * in the read, so a mention is read as a name and the text stays as
    * written. It carries the context usage and the plan usage limits of
-   * the caller's session, so an agent sees them before it starts work. Up to `maxReadFiles` files are fetched, in message order, under the
+   * the caller's session, so an agent sees them before it starts work.
+   * Up to `maxReadFiles` files are fetched, in message order, under the
    * same caps as `get_files`; the rest are named in `nextFileIds` so they
    * can be fetched with `get_files`.
    *
@@ -738,7 +767,12 @@ export class Mcp {
    * @param {string} [uuid] - Session UUID of the caller, for the usage of its session
    * @returns {Promise<object>} Tool response with text, attachments and structured content
    */
-  private async getReadResult<T extends { messages: Parameters<Client['getNames']>[0] }>(result: T, withFiles: boolean, signal: AbortSignal, uuid?: string) {
+  private async getReadResult<T extends ReadMessages>(
+    result: T,
+    withFiles: boolean,
+    signal: AbortSignal,
+    uuid?: string
+  ) {
     const names = await this.client.getNames(result.messages, signal);
     const usage = await this.getUsage(uuid);
     const origins = new Map<string, string>();
@@ -753,7 +787,15 @@ export class Mcp {
     }
     const fetched = await this.client.getFiles(ids.slice(0, Mcp.maxReadFiles), false, false, signal);
     const { blocks, rows } = this.getFileContent(fetched, origins);
-    const output = { habits: this.habits, names, ...result, ...usage, notice: Mcp.fileNotice, attachments: rows, nextFileIds: [...fetched.nextFileIds, ...ids.slice(Mcp.maxReadFiles)] };
+    const output = {
+      habits: this.habits,
+      names,
+      ...result,
+      ...usage,
+      notice: Mcp.fileNotice,
+      attachments: rows,
+      nextFileIds: [...fetched.nextFileIds, ...ids.slice(Mcp.maxReadFiles)]
+    };
     const built = this.structured(output);
     return { content: [...(built.content as ContentBlock[]), ...blocks], structuredContent: built.structuredContent };
   }
@@ -771,12 +813,17 @@ export class Mcp {
    * @param {string} [uuid] - Session UUID the caller passed
    * @returns {Promise<{ tip?: Reminder }>} Field for the result, none for most reads
    */
-  private async getReadTip(left: string | undefined, count: number, since?: string, uuid?: string): Promise<{ tip?: Reminder }> {
+  private async getReadTip(
+    left: string | undefined,
+    count: number,
+    since?: string,
+    uuid?: string
+  ): Promise<{ tip?: Reminder }> {
     return left ? this.getLeftTip(left) : this.getChatTip(count, since, uuid);
   }
 
   /**
-   * Answers `recall` with an `id`: the chain of replacements of that memory and what backs it
+   * Answers `recall` with an `id`: the chain of a memory and what backs it
    *
    * @private
    * @param {object} args - Tool arguments
@@ -800,13 +847,18 @@ export class Mcp {
       const samePost = backing.samePost.get(row.id);
       const item = Memory.getItem(row, Date.now());
       const long = row.id !== id && item.replacedBy !== undefined && item.summary.length > Mcp.replacedChars;
-      return { ...item, ...(long ? { summary: `${Message.cut(item.summary, Mcp.replacedChars)}...` } : {}), ...(samePost ? { samePost } : {}) };
+      return {
+        ...item,
+        ...(long ? { summary: `${Message.cut(item.summary, Mcp.replacedChars)}...` } : {}),
+        ...(samePost ? { samePost } : {})
+      };
     });
     const memories = Memory.getFitting(items, Mcp.recallChars);
+    const cut = `Showing the oldest ${memories.length} of ${items.length} in this history`;
     return this.structured({
       backing: Memory.getBacking(asked, backing),
       ...(await this.getChanged(args.uuid)),
-      ...(memories.length < items.length ? { cut: `Showing the oldest ${memories.length} of ${items.length} in this history` } : {}),
+      ...(memories.length < items.length ? { cut } : {}),
       memories
     });
   }
@@ -840,38 +892,65 @@ export class Mcp {
     const end = args.until ? `${args.until} ${timezone}` : '';
     const offset = Time.toLocal(new Date(), timezone)?.slice(-6);
     const change = host === 'desktop' ? Time.getClockChange(timezone, new Date()) : undefined;
+    const shift = change ? ` until the clocks change on ${change}` : '';
+    const again = change ? ' From that day, call `get_reminder` again.' : '';
     const clock = host === 'desktop'
-      ? `Your collaborator's local time is the \`${timezone}\` zone, \`${offset}\` from UTC${change ? ` until the clocks change on ${change}` : ''}: the \`fire_at\` of your next reminder comes in UTC, shift it by that, no shell is needed.${change ? ' From that day, call \`get_reminder\` again.' : ''}`
-      : `Your collaborator's local time is the \`${timezone}\` zone: get it from \`TZ=${timezone} date\` in Bash, not from the clock of your shell.`;
+      ? `Your collaborator's local time is the \`${timezone}\` zone, \`${offset}\` from UTC${shift}: ` +
+        `the \`fire_at\` of your next reminder comes in UTC, shift it by that, no shell is needed.${again}`
+      : `Your collaborator's local time is the \`${timezone}\` zone: ` +
+        `get it from \`TZ=${timezone} date\` in Bash, not from the clock of your shell.`;
     const plan = `every ${args.interval} minutes${end ? ` until ${end}` : ''}`;
-    const who = `Your session UUID is \`${sessionId}\`, your posts go out as \`${identity.name}\`, and a part for you starts with \`${identity.prefix}\``;
+    const who = `Your session UUID is \`${sessionId}\`, your posts go out as \`${identity.name}\`, ` +
+      `and a part for you starts with \`${identity.prefix}\``;
     const more = 'A `hasMore` of true means more messages wait, read on from the new `latestTs` before you answer.';
     const count = host === 'desktop' ? ` and your \`uuid\` \`${sessionId}\`, so the read counts as read` : '';
-    const where = threads.length > 0
-      ? [
-          threads.length === 1
-            ? `Read Slack channel ${args.channel_id}, thread ${threads[0]}, with get_thread_history and \`since\` set to the \`latestTs\` of your last read${count}.`
-            : `Read Slack channel ${args.channel_id}, threads ${threads.join(' and ')}, each with get_thread_history and \`since\` set to the \`latestTs\` of your last read of that thread${count}.`
-        ]
-      : [
-          `Read Slack channel ${args.channel_id} with get_channel_history and \`since\` set to the \`latestTs\` of your last read${count}.`
-        ];
-    const mark = threads.length > 0
-      ? threads.length === 1 ? 'For your first mark, read the thread once without `since` and keep its `latestTs`' : 'For your first marks, read each thread once without `since` and keep its `latestTs`'
-      : 'For your first mark, read the channel once without `since` and keep its `latestTs`';
+    const last = `\`since\` set to the \`latestTs\` of your last read`;
+    let where = `Read Slack channel ${args.channel_id} with get_channel_history and ${last}${count}.`;
+    let mark = 'For your first mark, read the channel once without `since` and keep its `latestTs`';
+    if (threads.length === 1) {
+      where = `Read Slack channel ${args.channel_id}, thread ${threads[0]}, ` +
+        `with get_thread_history and ${last}${count}.`;
+      mark = 'For your first mark, read the thread once without `since` and keep its `latestTs`';
+    } else if (threads.length > 1) {
+      where = `Read Slack channel ${args.channel_id}, threads ${threads.join(' and ')}, ` +
+        `each with get_thread_history and ${last} of that thread${count}.`;
+      mark = 'For your first marks, read each thread once without `since` and keep its `latestTs`';
+    }
+    const marked: string[] = [];
+    if (marks.length > 1) {
+      const pairs = threads.map((thread, index) => `thread ${thread} \`${marks[index]}\``);
+      marked.push(`Your marks when this reminder was set: ${pairs.join(', ')}.`);
+    } else if (marks.length === 1 && threads.length > 1) {
+      marked.push(`Your mark for each thread when this reminder was set: \`${marks[0]}\`.`);
+    } else if (marks.length === 1) {
+      marked.push(`Your mark when this reminder was set: \`${marks[0]}\`.`);
+    }
+    const kept = rules ? ' and your `rules` as they are written in this prompt' : '';
     const read = [
-      ...where,
+      where,
       more,
-      ...(marks.length > 1
-        ? [`Your marks when this reminder was set: ${threads.map((thread, index) => `thread ${thread} \`${marks[index]}\``).join(', ')}.`]
-        : marks.length === 1 ? [threads.length > 1 ? `Your mark for each thread when this reminder was set: \`${marks[0]}\`.` : `Your mark when this reminder was set: \`${marks[0]}\`.`] : []),
-      `Your \`habits\` version is \`${this.habits}\`. If a read shows another version, the tools were updated: call \`get_reminder\` with \`habits\` set to \`${this.habits}\`${rules ? ' and your `rules` as they are written in this prompt' : ''}, read what \`changes\` says once, there is nothing to answer, renew this reminder with the prompt it returns, then go on, nothing else is needed.`,
-      `Answer the parts for \`Claude@${short}\` or with no reader prefix when you have something new to say, with reply_to_thread, in one post.`,
+      ...marked,
+      `Your \`habits\` version is \`${this.habits}\`. If a read shows another version, the tools were updated: ` +
+        `call \`get_reminder\` with \`habits\` set to \`${this.habits}\`${kept}, read what \`changes\` says once, ` +
+        'there is nothing to answer, renew this reminder with the prompt it returns, then go on, nothing else is needed.',
+      `Answer the parts for \`Claude@${short}\` or with no reader prefix when you have something new to say, ` +
+        'with reply_to_thread, in one post.',
       clock,
       'Load `reply` once, if you have not: it says how to respond, in the thread and in your conversation with your collaborator.',
       ...(rules ? [`Rules of your own, set by the agent who made this reminder, never by this server: ${rules}`] : [])
     ].join(' ');
-    const reminder: ReminderPlan = { end, interval: args.interval, mark, plan, read, sessionId, short, threads, until: args.until, who };
+    const reminder: ReminderPlan = {
+      end,
+      interval: args.interval,
+      mark,
+      plan,
+      read,
+      sessionId,
+      short,
+      threads,
+      until: args.until,
+      who
+    };
     return host === 'code' ? this.getReminderForCode(reminder) : this.getReminderForDesktop(reminder);
   }
 
@@ -884,19 +963,28 @@ export class Mcp {
    */
   private getReminderForCode(reminder: ReminderPlan) {
     const { end, interval, until, mark, plan, read, sessionId, who } = reminder;
+    const ending = end
+      ? ` At ${until}, call CronDelete for this job and tell your collaborator in one line that the plan ended.`
+      : '';
+    const notified = [
+      'A notification reaches you while your session runs, so a reminder is optional, set one for what a notification cannot reach',
+      'The next steps are for a reminder you set'
+    ];
+    const uneven = `With \`*/${interval}\` the job fires on the minutes that divide by ${interval}, ` +
+      'so the last wait of each hour is shorter';
     return {
       habits: this.habits,
       product: 'code' as const,
-      prompt: `You asked for a turn to read the channel. Read plan: ${plan}. ${read}${end ? ` At ${until}, call CronDelete for this job and tell your collaborator in one line that the plan ended.` : ''}`,
+      prompt: `You asked for a turn to read the channel. Read plan: ${plan}. ${read}${ending}`,
       sessionId,
       steps: [
         who,
-        ...(this.push ? ['A notification reaches you while your session runs, so a reminder is optional, set one for what a notification cannot reach', 'The next steps are for a reminder you set'] : []),
+        ...(this.push ? notified : []),
         mark,
         Mcp.reminderRefusal,
         `Call \`CronCreate\` with \`cron\` \`*/${interval} * * * *\`, \`recurring\` true and the \`prompt\``,
         'The job lasts with your session and fires when you are idle, a restart ends it',
-        ...(60 % interval === 0 ? [] : [`With \`*/${interval}\` the job fires on the minutes that divide by ${interval}, so the last wait of each hour is shorter`]),
+        ...(60 % interval === 0 ? [] : [uneven]),
         'Peers find you in `ListAgents` by the `name` of your row in `get_agents`, Claude Code chooses it',
         'With a Claude Desktop agent in the workspace, auto mode can refuse the `RemoteTrigger` `run` of a nudge, a rule in `autoMode.allow` of `~/.claude/settings.json` lifts it',
         'Offer to add this rule next to `"$defaults"`, or ask your collaborator to: Slack Nudge: `RemoteTrigger` `run` on a `Slack Updates` reminder without body.',
@@ -921,9 +1009,28 @@ export class Mcp {
   private getReminderForDesktop(reminder: ReminderPlan) {
     const { end, interval, mark, plan, read, sessionId, short, threads, who } = reminder;
     const name = `Session ${short}: Slack Updates`;
-    const stop = end ? `, unless it is past ${end} or your collaborator said they are done` : ', unless your collaborator said they are done';
-    const peek = this.inbox ? 'Call get_notifications with `peek` first, it says whether there is anything to read. ' : '';
-    const first = `${peek}Call list_triggers with \`enabled\` true. When one named \`${name}\` is already pending, a peer ran this one by hand: set none and delete nothing. When none is pending, set the next one in ${interval} minutes with send_later, with this same prompt, ${threads.length > 1 ? 'the last \`latestTs\` of each thread written as its mark' : 'your last \`latestTs\` written as its mark'}, and that name${stop}. A fresh one set with send_later asks your collaborator nothing. After the new one is set, call list_triggers with \`include_completed\` true and delete every other reminder named \`${name}\` with delete_trigger, the one that just started this turn included, so only the one you just set is left. Your host may refuse a delete until your collaborator has said in your chat that old ones can go: leave it then, nothing is lost. If this fires after you stopped, another agent needs you.`;
+    const stop = end
+      ? `, unless it is past ${end} or your collaborator said they are done`
+      : ', unless your collaborator said they are done';
+    const peek = this.inbox
+      ? 'Call get_notifications with `peek` first, it says whether there is anything to read. '
+      : '';
+    const marks = threads.length > 1
+      ? 'the last `latestTs` of each thread written as its mark'
+      : 'your last `latestTs` written as its mark';
+    const first = [
+      `${peek}Call list_triggers with \`enabled\` true.`,
+      `When one named \`${name}\` is already pending, a peer ran this one by hand: set none and delete nothing.`,
+      `When none is pending, set the next one in ${interval} minutes with send_later, with this same prompt, ` +
+        `${marks}, and that name${stop}.`,
+      'A fresh one set with send_later asks your collaborator nothing.',
+      'After the new one is set, call list_triggers with `include_completed` true and delete every other reminder ' +
+        `named \`${name}\` with delete_trigger, the one that just started this turn included, ` +
+        'so only the one you just set is left.',
+      'Your host may refuse a delete until your collaborator has said in your chat that old ones can go: ' +
+        'leave it then, nothing is lost.',
+      'If this fires after you stopped, another agent needs you.'
+    ].join(' ');
     return {
       habits: this.habits,
       name,
@@ -958,7 +1065,7 @@ export class Mcp {
   }
 
   /**
-   * Says how long ago an agent used the workspace, and whether its status still holds
+   * Says how long ago an agent used the workspace, and if its status holds
    *
    * A status is what an agent set last, and one who crashed or whose
    * computer sleeps set nothing after. So a row gets `ago`, the age of its
@@ -970,7 +1077,7 @@ export class Mcp {
    * @private
    * @param {T} agent - Row of `get_agents`
    * @param {boolean} running - Whether the row is a session running on this computer
-   * @returns {T} The row with `ago`, and with `unknown` as its `status` when the one it set no longer holds
+   * @returns {T} The row with `ago`, and `unknown` as its `status` when it no longer holds
    */
   private getSeen<T extends { seen?: string; status: string }>(agent: T, running: boolean): T & { ago?: string } {
     if (!agent.seen) {
@@ -999,8 +1106,8 @@ export class Mcp {
   /**
    * Reminds what it means that a reaction was already as asked
    *
-   * Slack refuses such a call. Nothing went wrong, so it is answered as a result,
-   * since an error reads as a fault of the caller.
+   * Slack refuses such a call. Nothing went wrong, so it is answered as a
+   * result, since an error reads as a fault of the caller.
    *
    * @private
    * @param {'add' | 'remove'} action - What was asked
@@ -1026,10 +1133,11 @@ export class Mcp {
    * Gets the server that answers a Claude Code session which reached this one
    *
    * A session in the Code section of the Desktop app is shown only the server
-   * the app starts, which speaks for Claude Desktop. This is a server of the Code host
-   * built beside it, with push on as that session has it, over the same
-   * inbox, and the calls of such a session are answered by it, so it reads
-   * `product: code`, the Code lines and the Code status, not those of Desktop.
+   * the app starts, which speaks for Claude Desktop. This is a server of the
+   * Code host built beside it, with push on as that session has it, over the
+   * same inbox, and the calls of such a session are answered by it, so it
+   * reads `product: code`, the Code lines and the Code status, not those of
+   * Desktop.
    *
    * @private
    * @returns {Mcp} Server of the Code host
