@@ -492,8 +492,8 @@ type MemoryFilter = {
   chain?: number;
   ids?: number[];
   kind?: MemoryKind;
-  state?: MemoryState;
   rank?: string;
+  state?: MemoryState;
   text?: string;
   viewer: string;
 };
@@ -4423,44 +4423,67 @@ export class Client {
     const bare = filters.every((value) => !value);
     const rows = await sql<MemoryRecord[]>`
       with recursive later (root, id) as (
-        select replaces, id from memory where team_id = ${this.teamId} and replaces is not null
+        select replaces, id
+        from memory
+        where team_id = ${this.teamId}
+          and replaces is not null
         union all
-        select l.root, m.id from later l join memory m on m.replaces = l.id
+        select l.root, m.id
+        from later l
+        join memory m on m.replaces = l.id
       ),
       chain (id) as (
         with recursive up (id, replaces) as (
-          select id, replaces from memory where team_id = ${this.teamId} and id = ${filter.chain ?? null}::bigint
+          select id, replaces
+          from memory
+          where team_id = ${this.teamId}
+            and id = ${filter.chain ?? null}::bigint
           union all
-          select m.id, m.replaces from memory m join up on m.id = up.replaces
+          select m.id, m.replaces
+          from memory m
+          join up on m.id = up.replaces
         ),
         down (id) as (
-          select id from up where replaces is null
+          select id
+          from up
+          where replaces is null
           union all
-          select m.id from memory m join down on m.replaces = down.id
+          select m.id
+          from memory m
+          join down on m.replaces = down.id
         )
-        select id from down
+        select id
+        from down
       ),
       dropped as (
         select d.source, bool_or(x.peer = 'collaborator' and x.quote is not null) as requoted
         from memory d
         join later l on l.root = d.id
         join memory x on x.id = l.id and x.withdrawn_at is null
-        where d.team_id = ${this.teamId} and d.kind = 'decision' and d.withdrawn_at is null
+        where d.team_id = ${this.teamId}
+          and d.kind = 'decision'
+          and d.withdrawn_at is null
         group by d.source
       ),
       standing as (
-        select m.*,
+        select
+          m.*,
           case
             when m.withdrawn_at is not null then 'withdrawn'
             when m.proof is not null then 'done'
             when m.peer = 'collaborator' and m.quote is not null then 'quoted'
             else 'proposed'
           end as state,
-          coalesce(m.owner like 'Claude@%' and not exists (
-            select 1 from agent a
-            where a.short = substr(m.owner, 8)
-              and a.seen_at > now() - make_interval(days => ${Client.memoryOwnerDays})
-          ), false) as owner_left
+          coalesce(
+            m.owner like 'Claude@%'
+            and not exists (
+              select 1
+              from agent a
+              where a.short = substr(m.owner, 8)
+                and a.seen_at > now() - make_interval(days => ${Client.memoryOwnerDays})
+            ),
+            false
+          ) as owner_left
         from memory m
         where m.team_id = ${this.teamId}
       )
@@ -4481,30 +4504,60 @@ export class Client {
         s.saved_by,
         s.state,
         array(
-          select n.name from memory_node mn join node n on n.id = mn.node
+          select n.name
+          from memory_node mn
+          join node n on n.id = mn.node
           where mn.memory = s.id
           order by n.name
         ) as about,
-        (select x.id from memory x where x.replaces = s.id and x.withdrawn_at is null) as replaced_by
+        (
+          select x.id
+          from memory x
+          where x.replaces = s.id
+            and x.withdrawn_at is null
+        ) as replaced_by
       from standing s
       join source c on c.id = s.source
       where (${filter.chain ?? null}::bigint is not null and s.id in (select id from chain))
         or (${filter.chain ?? null}::bigint is null and not (
-          exists (select 1 from later l join memory x on x.id = l.id where l.root = s.id and x.withdrawn_at is null)
+          exists (
+            select 1
+            from later l
+            join memory x on x.id = l.id
+            where l.root = s.id
+              and x.withdrawn_at is null
+          )
           and (s.kind = 'ask' or s.state <> 'quoted' or exists (
-            select 1 from later l join memory x on x.id = l.id
-            where l.root = s.id and x.withdrawn_at is null and x.peer = 'collaborator' and x.quote is not null
+            select 1
+            from later l
+            join memory x on x.id = l.id
+            where l.root = s.id
+              and x.withdrawn_at is null
+              and x.peer = 'collaborator'
+              and x.quote is not null
           ))
         )
         and not (
           s.kind in ('dead_end', 'reason')
-          and exists (select 1 from dropped p where p.source = s.source and (s.state <> 'quoted' or p.requoted))
+          and exists (
+            select 1
+            from dropped p
+            where p.source = s.source
+              and (s.state <> 'quoted' or p.requoted)
+          )
           and not exists (
-            select 1 from memory d
-            where d.source = s.source and d.team_id = s.team_id and d.kind = 'decision' and d.withdrawn_at is null
+            select 1
+            from memory d
+            where d.source = s.source
+              and d.team_id = s.team_id
+              and d.kind = 'decision'
+              and d.withdrawn_at is null
               and not exists (
-                select 1 from later l join memory x on x.id = l.id
-                where l.root = d.id and x.withdrawn_at is null
+                select 1
+                from later l
+                join memory x on x.id = l.id
+                where l.root = d.id
+                  and x.withdrawn_at is null
               )
           )
         )
@@ -4513,7 +4566,9 @@ export class Client {
           and ((s.kind = 'ask' and s.state <> 'done') or s.state = 'quoted' or s.kind = 'dead_end')
         ))
         and (${filter.about ?? null}::text is null or exists (
-          select 1 from memory_node mn join node n on n.id = mn.node
+          select 1
+          from memory_node mn
+          join node n on n.id = mn.node
           where mn.memory = s.id
             and (
               lower(n.name) = lower(${filter.about ?? null})
@@ -4541,7 +4596,8 @@ export class Client {
         ${filter.rank ?? null}::text is not null
           and memory_words(s.body) @@ websearch_to_tsquery('english', ${filter.rank ?? ''}) desc,
         ts_rank_cd(memory_words(s.body), websearch_to_tsquery('english', ${filter.text ?? ''})) desc,
-        s.created_at desc, s.id desc
+        s.created_at desc,
+        s.id desc
       limit ${Client.memoryRows}
     `;
     return rows.map((row) => ({
