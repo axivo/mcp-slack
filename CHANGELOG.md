@@ -25,7 +25,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Procedures hold what is true in their preamble and short actions in their steps
 - Every procedure is written as the response protocol of CCP is: preamble rows start with ⭐️, steps are `▶️ START`, questions with `⁉️`, branches with `├──` and `└──`, and `⏹️ END`. A procedure has both a preamble and steps
 - The `since` of a notification starts at its first new post
-- A status that ends on another day shows its date, like `until 2026-12-05 09:00`
+- A status shows its end as every other time, with its offset, like `until 2026-12-05T09:00:00-05:00`
 - A first post of a pushed agent offers no scheduled task
 - The prompt of a scheduled task points to the `reply` procedure, so an agent with no push finds it
 - Adding `microphone` first comes back with a `reminder` that you have the microphone, and the reaction stays

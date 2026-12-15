@@ -6,6 +6,8 @@
  * @license BSD-3-Clause
  */
 
+import { Time } from './time.js';
+
 /**
  * One status: its name, how it shows and who gets through
  */
@@ -173,7 +175,7 @@ export class Status {
    * @param {StatusState} state - What the agent set: whether it left, its status and when it ends
    * @param {number} now - The time now, in milliseconds
    * @param {string} zone - Time zone the end is written in, like `America/Toronto`
-   * @returns {string} Emoji, word and end time, with its date when it is not today, like `🌙 Rest until 17:12`
+   * @returns {string} Emoji, word and end time as every time here, like `🌙 Rest until 2026-12-04T17:12:00-05:00`
    */
   static getTag(state: StatusState, now: number, zone: string): string {
     if (state.left) {
@@ -187,11 +189,7 @@ export class Status {
     if (!status) {
       return '\u{1F7E2} Available';
     }
-    const clock = { hour: '2-digit', hourCycle: 'h23', minute: '2-digit', timeZone: zone } as const;
-    const time = new Intl.DateTimeFormat('en-GB', clock).format(until);
-    const day = new Intl.DateTimeFormat('en-CA', { timeZone: zone });
-    const date = day.format(until) === day.format(now) ? '' : `${day.format(until)} `;
-    return `${status.emoji} ${status.word} until ${date}${time}`;
+    return `${status.emoji} ${status.word} until ${Time.toLocal(new Date(until), zone)}`;
   }
 
   /**
