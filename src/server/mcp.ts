@@ -642,6 +642,25 @@ export class Mcp {
   }
 
   /**
+   * Gives a result of a search, with the tip to wait when it stopped at the
+   * rate limit
+   *
+   * @private
+   * @template T
+   * @param {T} result - Result of a search, with the wait the client found
+   * @returns {Promise<Omit<T, 'waitSeconds'> & { tip?: Reminder }>} The result without the wait, and the tip when it had one
+   */
+  private async getLimitedTip<T extends { waitSeconds?: number }>(
+    result: T
+  ): Promise<Omit<T, 'waitSeconds'> & { tip?: Reminder }> {
+    const { waitSeconds, ...rest } = result;
+    if (!waitSeconds) {
+      return rest;
+    }
+    return { ...rest, tip: await this.getTipRows('search_limited', { seconds: String(waitSeconds) }) };
+  }
+
+  /**
    * Writes the value of one key, a list with a line for each item
    *
    * @private
@@ -2545,12 +2564,12 @@ export class Mcp {
         text: args.text,
         threads: args.threads
       };
-      const found = await this.client.searchMessages(messages, ctx.mcpReq.signal);
+      const found = await this.getLimitedTip(await this.client.searchMessages(messages, ctx.mcpReq.signal));
       return this.structured({ ...found, matches: found.matches ?? 0, type: args.type });
     }
     const { signal } = ctx.mcpReq;
     const shared = { from: args.from, full: args.full, limit: args.limit, since: args.since, text: args.text };
-    const result = args.thread_ts
+    const searched = args.thread_ts
       ? await this.client.getThreadHistory({ channelId: args.channel_id, ...shared, threadTs: args.thread_ts }, signal)
       : await this.client.getChannelHistory({
         before: args.before,
@@ -2559,6 +2578,7 @@ export class Mcp {
         ...shared,
         threads: args.threads
       }, signal);
+    const result = await this.getLimitedTip(searched);
     return this.structured({ ...result, matches: result.matches ?? 0, type: args.type });
   }
 

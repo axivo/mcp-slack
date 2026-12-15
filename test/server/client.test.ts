@@ -510,3 +510,19 @@ test('a subject that is neither found nor added fails with its name, not with an
   const found = async () => [{ id: '7', name: 'Prune job' }];
   assert.deepEqual(await client.setNode(found, 'prune jobs'), { added: false, id: '7', name: 'Prune job' });
 });
+
+test('the wait of a limited method is the longer of the wait from Slack and the rest of the minute', () => {
+  const client = new Client('xoxb-test', 'T1', {} as never) as unknown as {
+    getRateWait: (endpoint: string) => number;
+    rateBlocks: Map<string, number>;
+    rateCounters: Map<string, { count: number; window: number }>;
+  };
+  assert.equal(client.getRateWait('conversations.replies'), 1);
+  client.rateBlocks.set('conversations.replies', Date.now() + 30000);
+  assert.ok(client.getRateWait('conversations.replies') >= 29);
+  assert.ok(client.getRateWait('conversations.replies') <= 30);
+  client.rateBlocks.clear();
+  client.rateCounters.set('conversations.replies', { count: 60, window: Math.floor(Date.now() / 60000) });
+  const wait = client.getRateWait('conversations.replies');
+  assert.ok(wait >= 1 && wait <= 60);
+});

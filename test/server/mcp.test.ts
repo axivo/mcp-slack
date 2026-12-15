@@ -64,6 +64,17 @@ test('a post longer than the nudge brings a reminder with both counts, code left
   assert.deepEqual(await mcp.getLongTip('01234567890'), { tip: { label: 'long_post', count: '11', limit: '10' } });
 });
 
+test('a search that stopped at the rate limit brings a tip with the seconds to wait, and no wait key', async () => {
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    getTipRows: async (label: string, values: object) => ({ label, ...values })
+  });
+  assert.deepEqual(
+    await mcp.getLimitedTip({ count: 0, nextCursor: '1.0', waitSeconds: 42 }),
+    { count: 0, nextCursor: '1.0', tip: { label: 'search_limited', seconds: '42' } }
+  );
+  assert.deepEqual(await mcp.getLimitedTip({ count: 1, nextCursor: '' }), { count: 1, nextCursor: '' });
+});
+
 test('a thread read in Claude Desktop marks what it read for the agent of its uuid, from its since', async () => {
   const marked: unknown[] = [];
   const mcp = Object.assign(Object.create(Mcp.prototype), {

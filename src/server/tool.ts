@@ -1916,7 +1916,7 @@ export class McpTool {
    */
   search() {
     const read = McpTool.getMessages()
-      .omit({ attachments: true, habits: true, names: true, notice: true, tip: true, nextFileIds: true, status: true })
+      .omit({ attachments: true, habits: true, names: true, notice: true, nextFileIds: true, status: true })
       .partial({ channel: true, latestTs: true, messages: true });
     return {
       title: 'Search',

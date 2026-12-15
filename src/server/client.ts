@@ -628,6 +628,7 @@ type MessagesResult = {
   messages: MessageRow[];
   nextCursor?: string;
   skipped?: number;
+  waitSeconds?: number;
 };
 
 /**
@@ -1817,6 +1818,7 @@ export class Client {
     const oldest = unique.length > kept.length ? kept.at(-1)?.ts ?? '' : '';
     const rest = more ? rows.at(-1)?.ts ?? '' : '';
     const nextCursor = oldest && (!cut || Number(oldest) > Number(cut)) ? oldest : cut || rest;
+    const waitSeconds = limited ? this.getRateWait('conversations.replies') : undefined;
     return {
       channel: options.channelId,
       count: matched.length,
@@ -1824,7 +1826,8 @@ export class Client {
       latestTs,
       matches: unique.length,
       messages: options.full ? matched : matched.map((message) => Search.getSnippet(message, match(message.text))),
-      nextCursor
+      nextCursor,
+      ...(waitSeconds ? { waitSeconds } : {})
     };
   }
 
@@ -2619,6 +2622,26 @@ export class Client {
    */
   private static getQuoted(name: string): string {
     return `"${name.replace(/"/g, '""')}"`;
+  }
+
+  /**
+   * Gives the seconds to wait before a Slack method answers again
+   *
+   * Slack's own wait counts first, then the rest of the minute the server
+   * allows itself, with one second at least.
+   *
+   * @private
+   * @param {string} endpoint - Slack Web API method
+   * @returns {number} Seconds
+   */
+  private getRateWait(endpoint: string): number {
+    const now = Date.now();
+    const blocked = (this.rateBlocks.get(endpoint) ?? 0) - now;
+    const counter = this.rateCounters.get(endpoint);
+    const current = counter?.window === Math.floor(now / Client.rateLimitWindowMs);
+    const spent = current && (counter?.count ?? 0) >= Client.rateLimitRequests;
+    const rest = spent ? Client.rateLimitWindowMs - (now % Client.rateLimitWindowMs) : 0;
+    return Math.max(1, Math.ceil(Math.max(blocked, rest) / 1000));
   }
 
   /**
@@ -6329,6 +6352,7 @@ export class Client {
     let latestTs = options.since ?? '';
     let matches = 0;
     let limited = false;
+    let waitSeconds = 0;
     for (const channelId of channels) {
       if (limited) {
         cursors.push(`${channelId}:${points.get(channelId) ?? top}`);
@@ -6355,9 +6379,11 @@ export class Client {
           throw error;
         }
         limited = true;
+        waitSeconds = Math.max(waitSeconds, this.getRateWait('conversations.history'));
         cursors.push(`${channelId}:${points.get(channelId) ?? top}`);
         continue;
       }
+      waitSeconds = Math.max(waitSeconds, result.waitSeconds ?? 0);
       found.push(...result.messages.map((message) => ({ channel: channelId, ...message })));
       matches += result.matches ?? 0;
       if (result.nextCursor) {
@@ -6388,7 +6414,8 @@ export class Client {
       latestTs,
       matches,
       messages,
-      nextCursor
+      nextCursor,
+      ...(waitSeconds ? { waitSeconds } : {})
     };
   }
 

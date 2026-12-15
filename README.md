@@ -602,10 +602,10 @@ Call `status` first at session start: it says what to do first and lists the too
       - `since` (string): Timestamp to search after, for messages
       - `text` (string): Words or phrase to find, matched as whole words with case and accents folded, needed to search users
       - `thread_ts` (string): Parent message timestamp of one thread to search; without it the last 1000 messages of the channel and the replies of their threads are searched
-      - `threads` (number, default: 20, max: 30): Threads opened by one call, in a channel; a search that reaches the rate limit returns what it found with a `nextCursor`
+      - `threads` (number, default: 20, max: 30): Threads opened by one call, in a channel; a search that reaches the rate limit returns what it found with a `nextCursor` and a `tip` that says how many seconds to wait
       - `type` (string, default: messages): `messages` or `users`
       - `uuid` (string): Agent session UUID, required in Claude Desktop
-    - Returns: `{ channel, channels, context, count, hasMore, latestTs, limit, matches, messages, nextCursor, skippedOwn, tokens, type, users }`
+    - Returns: `{ channel, channels, context, count, hasMore, latestTs, limit, matches, messages, nextCursor, skippedOwn, tip, tokens, type, users }`
 
 28. `status`
     - Get what to do first, the bot identity, the agent's host and every tool by name, or one tool with its usage and inputs
