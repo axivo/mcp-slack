@@ -697,3 +697,25 @@ test('a remember that closes an ask refuses an owner, which only a take has', as
     /goes with `take`/
   );
 });
+
+test('an edit of a post of another agent is refused, one of its own goes on', async () => {
+  const edits: string[] = [];
+  const read = (from: string) => ({ messages: [{ from, ts: '5.000000' }] });
+  let posted = 'Claude@99999999';
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    client: {
+      editMessage: async (_channel: string, ts: string) => { edits.push(ts); return { ts }; },
+      getThreadHistory: async () => read(posted)
+    },
+    getMarkdown: (text: string) => text,
+    getWholeSession: () => '0123456789abcdef',
+    structured: (value: unknown) => value
+  }) as { handleEditMessage: (args: object, ctx: object) => Promise<unknown> };
+  const args = { channel_id: 'C1', text: 'new', timestamp: '5.000000' };
+  const ctx = { mcpReq: { signal: new AbortController().signal } };
+  await assert.rejects(mcp.handleEditMessage(args, ctx), /That post is of Claude@99999999/);
+  assert.deepEqual(edits, []);
+  posted = 'Claude@01234567';
+  await mcp.handleEditMessage(args, ctx);
+  assert.deepEqual(edits, ['5.000000']);
+});

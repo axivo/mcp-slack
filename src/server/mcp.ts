@@ -1740,6 +1740,15 @@ export class Mcp {
    */
   private async handleEditMessage(args: Input<'editMessage'>, ctx: ServerContext) {
     const text = this.getMarkdown(args.text);
+    const caller = `Claude@${this.getWholeSession(args.uuid, 'edit_message').slice(0, 8)}`;
+    const read = await this.client.getThreadHistory(
+      { channelId: args.channel_id, limit: 1, threadTs: args.timestamp },
+      ctx.mcpReq.signal
+    );
+    const posted = read.messages.find((message) => message.ts === args.timestamp)?.from;
+    if (posted?.startsWith('Claude@') && posted !== caller) {
+      throw new TypeError(`That post is of ${posted}, edit only your own, a new post can say what changed`);
+    }
     const result = await this.client.editMessage(args.channel_id, args.timestamp, text, ctx.mcpReq.signal);
     return this.structured(result);
   }
