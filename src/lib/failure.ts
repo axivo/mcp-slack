@@ -189,7 +189,9 @@ export class Failure {
   /**
    * Gets whether a failure is the pipe to the client that closed
    *
-   * The client went away, so the server has nobody left to answer.
+   * The client went away, so the server has nobody left to answer. Any value
+   * that is not an Error, a plain object with the code included, is not a
+   * closed pipe, so the crash handlers log it and exit 1.
    *
    * @static
    * @param {unknown} error - What was thrown or rejected

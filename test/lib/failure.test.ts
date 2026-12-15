@@ -59,11 +59,17 @@ describe('Failure', () => {
     assert.equal(Failure.isOutage('channel_not_found'), false);
   });
 
-  test('a closed pipe is known by its code or by its message, and only on an error', () => {
+  // On purpose since f70c961: a thrown value that is not an Error, a plain
+  // object with an EPIPE code included, is a crash, so the handlers of
+  // index.ts log "Fatal error" and exit 1. Before, a string or null made the
+  // handler throw and exit 7 with no line, and the plain object exited 0.
+  test('a closed pipe is only an Error with the code or the message, any other value is a crash', () => {
     assert.equal(Failure.isPipeClosed(Object.assign(new Error('write failed'), { code: 'EPIPE' })), true);
     assert.equal(Failure.isPipeClosed(new Error('write EPIPE')), true);
     assert.equal(Failure.isPipeClosed(new Error('socket hang up')), false);
     assert.equal(Failure.isPipeClosed('EPIPE'), false);
     assert.equal(Failure.isPipeClosed(undefined), false);
+    assert.equal(Failure.isPipeClosed(null), false);
+    assert.equal(Failure.isPipeClosed({ code: 'EPIPE' }), false);
   });
 });
