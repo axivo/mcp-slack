@@ -37,6 +37,7 @@
     "zod": "^4.6.0"
   },
   "devDependencies": {
+    "@slack/types": "^3.4.0",
     "@types/node": "^26.0.0",
     "typescript": "^7.0.0"
   },

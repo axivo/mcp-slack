@@ -10,6 +10,7 @@
  * @license BSD-3-Clause
  */
 
+import type { MarkdownBlock } from '@slack/types';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
@@ -3002,7 +3003,7 @@ export class Client {
     }
     const after = Math.floor(Date.now() / 1000) - Client.shareMarginSeconds;
     const params = {
-      blocks: [{ text: sent.text, type: 'markdown' }],
+      blocks: [{ text: sent.text, type: 'markdown' }] satisfies MarkdownBlock[],
       channel_id: channelId,
       files: fileIds.map((id) => ({ id })),
       thread_ts: threadTs
