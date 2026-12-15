@@ -416,3 +416,23 @@ test('a user search matches the user name, the real name or the display name, ov
   assert.equal(result.nextCursor, '');
   mock.restoreAll();
 });
+
+test('a subject that is neither found nor added fails with its name, not with an empty id', async () => {
+  const client = Object.create(Client.prototype) as {
+    setNode: (tx: unknown, name: string) => Promise<{ added: boolean; id: string; name: string }>;
+    teamId: string;
+  };
+  client.teamId = 'T1';
+  const queries: string[] = [];
+  const empty = async (strings: TemplateStringsArray) => {
+    queries.push(strings.join('?'));
+    return [];
+  };
+  await assert.rejects(client.setNode(empty, 'prune job'), /The subject 'prune job' was neither found nor added/);
+  assert.deepEqual(
+    queries.map((query) => query.trim().split(/\s+/)[0]),
+    ['select', 'insert', 'select']
+  );
+  const found = async () => [{ id: '7', name: 'Prune job' }];
+  assert.deepEqual(await client.setNode(found, 'prune jobs'), { added: false, id: '7', name: 'Prune job' });
+});

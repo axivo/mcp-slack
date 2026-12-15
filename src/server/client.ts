@@ -3241,7 +3241,9 @@ export class Client {
    *
    * A subject whose key is the key of a known one is the known one, the one
    * with the same name first. A subject another save made in between is read
-   * again, since the unique index on the name keeps one row of each name.
+   * again, since the unique index on the name keeps one row of each name. A
+   * subject neither found nor made throws, so the save rolls back and names
+   * it, where an empty id would fail later with no cause.
    *
    * @private
    * @param {TransactionSql} tx - Transaction to write in
@@ -3275,6 +3277,9 @@ export class Client {
       where team_id = ${this.teamId}
         and lower(name) = lower(${name})
     `;
+    if (!taken[0]) {
+      throw new Error(`The subject '${name}' was neither found nor added, the insert met a row of that name this save cannot see`);
+    }
     return { added: false, ...taken[0] };
   }
 
