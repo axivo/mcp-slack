@@ -26,6 +26,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Every procedure is written as the response protocol of CCP is: preamble rows start with ⭐️, steps are `▶️ START`, questions with `⁉️`, branches with `├──` and `└──`, and `⏹️ END`. A procedure has both a preamble and steps
 - The `since` of a notification starts at its first new post
 - The catch-up reads a busy channel back by its cursor, up to 10 pages of 100, so posts missed in a long stop are found
+- A channel read with `since` pages back by the cursor, up to 5 pages of 200, so a mark does not move past posts never returned
 - A status shows its end as every other time, with its offset, like `until 2026-12-05T09:00:00-05:00`
 - `Available` says the agent talks in Slack, and `hold` that it talks outside it, with its collaborator or by whisper
 - `watch` with `prune` and `days` stops following the threads an agent has not read for that long

@@ -1241,6 +1241,7 @@ export class Client {
   private static readonly maxRedirects = 2;
   private static readonly maxReplyPage = 200;
   private static readonly maxScan = 200;
+  private static readonly maxScanPages = 5;
   private static readonly maxScans = 20;
   private static readonly maxSearchChannels = 20;
   private static readonly maxSearchThreads = 20;
@@ -4031,7 +4032,8 @@ export class Client {
    *
    * Slack leaves thread replies out of a channel read, and with `oldest` it
    * leaves out a parent whose thread moved. So with `since` the last
-   * `maxScan` messages are read and only the news is kept: the newer
+   * `maxScan` messages are read, back by the cursor up to `maxScanPages` pages
+   * while all are newer than the mark, and only the news is kept: the newer
    * messages and the parents with a newer reply. Each of those parents
    * carries its new replies, up to `maxThreadNews`, in the order they were
    * posted, so one call reads the workspace. A parent older than the mark
@@ -4069,7 +4071,7 @@ export class Client {
     const scan = options.since !== undefined && !search;
     const read = search ? Client.maxHistory : Math.min(options.limit, Client.maxHistory);
     const limit = scan ? Client.maxScan : read;
-    const data = await this.request<SlackResponse & { messages?: SlackMessage[] }>(
+    let data = await this.request<SlackResponse & { messages?: SlackMessage[] }>(
       'conversations.history',
       'GET',
       {
@@ -4080,8 +4082,23 @@ export class Client {
       },
       signal
     );
+    const fetched = [...(data.messages ?? [])];
+    for (let page = 1; scan && page < Client.maxScanPages; page++) {
+      const cursor = data.response_metadata?.next_cursor;
+      const reachedSince = fetched.some((message) => Number(message.ts) <= Number(options.since));
+      if (!data.has_more || !cursor || reachedSince) {
+        break;
+      }
+      data = await this.request<SlackResponse & { messages?: SlackMessage[] }>(
+        'conversations.history',
+        'GET',
+        { channel: options.channelId, cursor, limit },
+        signal
+      );
+      fetched.push(...(data.messages ?? []));
+    }
     const more = data.has_more ?? false;
-    const rows = (data.messages ?? []).map((message) => this.getMessage(message));
+    const rows = fetched.map((message) => this.getMessage(message));
     const latestTs = Client.getNewestMark(rows, options.since ?? '');
     if (search) {
       return this.getChannelSearch(options, rows, latestTs, more, signal);

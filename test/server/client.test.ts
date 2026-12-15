@@ -586,3 +586,25 @@ test('a catch-up of a thread reads one page, and says more waits when Slack has 
   assert.equal(calls, 1);
   assert.equal(found.more, true);
 });
+
+test('a channel read with since pages back by the cursor until it meets a post it was read', async () => {
+  const pages = [
+    { has_more: true, messages: [{ text: 'c', ts: '9.000000' }], response_metadata: { next_cursor: 'a' } },
+    { has_more: true, messages: [{ text: 'b', ts: '7.000000' }], response_metadata: { next_cursor: 'b' } },
+    { has_more: false, messages: [{ text: 'a', ts: '3.000000' }] }
+  ];
+  const cursors: (string | undefined)[] = [];
+  const client = new Client('xoxb-test', 'T1', {} as never) as unknown as {
+    getChannelHistory: (options: object) => Promise<{ count: number; hasMore: boolean }>;
+    getUserNames: (rows: unknown[]) => Promise<unknown[]>;
+    request: (method: string, verb: string, params: { cursor?: string }) => Promise<unknown>;
+  };
+  client.getUserNames = async (rows) => rows;
+  client.request = async (_method, _verb, params) => {
+    cursors.push(params.cursor);
+    return pages[cursors.length - 1];
+  };
+  const found = await client.getChannelHistory({ channelId: 'C1', limit: 50, since: '5.000000' });
+  assert.deepEqual(cursors, [undefined, 'a', 'b']);
+  assert.equal(found.count, 2);
+});
