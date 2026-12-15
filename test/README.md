@@ -56,6 +56,7 @@ The part of `src/server/` that needs no database, with a store that is made up i
 | File                      | What it checks                                                                                                                                  |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | `server/client.test.ts`   | A post with files carries its text as Markdown, news past the limit keeps the newest                                                            |
+| `server/config.test.ts`   | Where the settings file is found, `~/` and the default file included, and a schema name that is not a lowercase name is refused                 |
 | `server/inbox.test.ts`    | A whisper or a chime held for an agent with no socket is looked at, read once, cleaned, and a channel read moves the threads it returned whole  |
 | `server/listener.test.ts` | A first message waits for the name of its member, and not for long, who can call the workspace                                                  |
 | `server/mcp.test.ts`      | A read carries one reminder, and the one left out does not count as shown, a long post is nudged                                                |

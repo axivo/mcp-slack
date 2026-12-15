@@ -65,7 +65,9 @@ export class Config {
     name: z.string().min(1).default('postgres'),
     password: z.string().default('postgres'),
     port: z.number().int().positive().default(54322),
-    schema: z.string().regex(/^[a-z_][a-z0-9_]*$/, 'a lowercase name with letters, digits and underscores').default('slack'),
+    schema: z.string()
+      .regex(/^[a-z_][a-z0-9_]*$/, 'a lowercase name with letters, digits and underscores')
+      .default('slack'),
     user: z.string().min(1).default('postgres')
   });
   private static readonly fileSchema = z.strictObject({
@@ -99,11 +101,15 @@ export class Config {
    */
   private static getPath(path?: string): string | undefined {
     const given = path?.trim();
-    const found = given ? (given.startsWith('~/') ? join(homedir(), given.slice(2)) : given) : join(homedir(), '.claude', 'slack', 'config.json');
-    if (given && !existsSync(found)) {
+    if (!given) {
+      const fallback = join(homedir(), '.claude', 'slack', 'config.json');
+      return existsSync(fallback) ? fallback : undefined;
+    }
+    const found = given.startsWith('~/') ? join(homedir(), given.slice(2)) : given;
+    if (!existsSync(found)) {
       throw new Error(`Settings file '${found}' of SLACK_CONFIG_PATH does not exist`);
     }
-    return existsSync(found) ? found : undefined;
+    return found;
   }
 
   /**
