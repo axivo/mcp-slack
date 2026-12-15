@@ -738,3 +738,9 @@ test('an edit of the post of a subagent of the caller goes on, one of another ag
   role = undefined;
   await assert.rejects(mcp.handleEditMessage(args, ctx), /That post is of Code Reviewer@aaaaaaaa/);
 });
+
+test('a <! is escaped outside code, and kept as written in a fence and between backticks', () => {
+  const mcp = Object.create(Mcp.prototype) as { getMarkdown: (text: string) => string };
+  const typed = 'hi <!here> and `<!x>`\n```\n<!-- note -->\n```';
+  assert.equal(mcp.getMarkdown(typed), typed.replace('<!here>', '&lt;!here>'));
+});
