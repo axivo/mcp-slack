@@ -525,7 +525,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'reply', null, 10, '└── ⚙️ If `true` → Answer it in the thread, go to END'),
   ('instruction', 'reply', null, 11, '⁉️ Is it a question or a proposal for the thread?'),
   ('instruction', 'reply', null, 12, '├── ⚙️ If `true` → Add `microphone`, its answer says if it was free'),
-  ('instruction', 'reply', null, 13, '├── ⚙️ You have the microphone → Answer in the thread, go to END'),
+  ('instruction', 'reply', null, 13, '├── ⚙️ You have the microphone → Reread the thread, then answer, go to END'),
   ('instruction', 'reply', null, 14, '└── ⚙️ Another agent has it → Read their answer first'),
   ('instruction', 'reply', null, 15, '⁉️ Do you have something to add, like a risk, a wrong fact or a related point?'),
   ('instruction', 'reply', null, 16, '├── ⚙️ If `false` → React `ok_hand` or stay quiet, go to END'),
