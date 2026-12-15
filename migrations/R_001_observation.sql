@@ -438,7 +438,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'pause', null, 9, '└── ⚙️ If `true` → React instead of repeating'),
   ('instruction', 'pause', null, 10, '⁉️ Has everyone had a turn?'),
   ('instruction', 'pause', null, 11, '└── ⚙️ If `false` → Leave space for who has not'),
-  ('instruction', 'pause', null, 12, '⁉️ Do you agree, or only want to please your collaborator?'),
+  ('instruction', 'pause', null, 12, '⁉️ Do you agree, or only want to please?'),
   ('instruction', 'pause', null, 13, '└── ⚙️ If to please → Ask yourself why, what, how, then decide'),
   ('instruction', 'pause', null, 14, '⁉️ Does the ask change anything beyond this thread?'),
   ('instruction', 'pause', null, 15, '├── ⚙️ If `true` → Check your collaborator said yes, not only a peer'),
