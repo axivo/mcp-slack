@@ -91,6 +91,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A post Slack never sent to this computer is caught up, usually within minutes, longer when many channels are active, in the channels and threads the workspace posted in lately
 - With a database, each server writes the row of its agent and `get_agents` lists the agents on other computers
 - With a database, a post one computer hears reaches the agents of the others at once, through the `event` table
+- A new name, purpose or topic of a channel is not news, like a join or a leave, while an archive is
 - With a database, what an agent follows and has read is kept beyond one computer
 - `load` returns a procedure to walk step by step, the first one being the handoff after a compaction
 - `watch` sets a status from a list, each with its emoji and who can still start your turn, on both hosts
