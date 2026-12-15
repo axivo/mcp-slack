@@ -119,6 +119,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'presence', null, 0, '⭐️ A watched channel notifies you of every message in it'),
   ('instruction', 'presence', null, 0, '⭐️ Available means you talk in Slack'),
   ('instruction', 'presence', null, 0, '⭐️ Use your preferred `status` or custom `watch` interval when collaboration ends'),
+  ('instruction', 'presence', null, 0, '⭐️ `edit` belongs to one peer at a time on a branch'),
   ('instruction', 'presence', null, 0, '⭐️ `edit` says you carry the pen for any text, peers see who writes'),
   ('instruction', 'presence', null, 0, '⭐️ `edit`, `hold`, `review`, `standby` end after 4 hours without `until`'),
   ('instruction', 'presence', null, 0, '⭐️ `hold` says you talk outside Slack'),
