@@ -99,6 +99,17 @@ type AgentState = {
 };
 
 /**
+ * What `watch` changes in the row of an agent, a field left out kept as it is
+ */
+type AgentStateChange = {
+  interval?: number;
+  left?: 'pending' | 'said' | null;
+  status?: string | null;
+  until?: string | null;
+  whisper?: boolean;
+};
+
+/**
  * The row of one agent, with its follows and read marks gathered in
  */
 type AgentStateRecord = {
@@ -6145,11 +6156,29 @@ export class Client {
     const sql = this.getQuickConnection();
     try {
       if (row.parent) {
-        await sql`insert into agent (id) values (${row.parent}) on conflict (id) do nothing`;
+        await sql`
+          insert into agent (id)
+          values (${row.parent})
+          on conflict (id) do nothing
+        `;
       }
       await sql`
         insert into agent (id, type, parent, role, product, name, owner, hostname, machine_id, socket, status, end_at, version)
-        values (${row.id}, ${row.parent ? 'subagent' : 'agent'}::agent_type, ${row.parent ?? null}, ${row.role ?? null}, ${row.product}, ${row.name ?? null}, ${row.owner}, ${row.hostname}, ${row.machineId}, ${row.socket ?? null}, ${row.status ?? null}, ${row.until ?? null}, ${row.version ?? null})
+        values (
+          ${row.id},
+          ${row.parent ? 'subagent' : 'agent'}::agent_type,
+          ${row.parent ?? null},
+          ${row.role ?? null},
+          ${row.product},
+          ${row.name ?? null},
+          ${row.owner},
+          ${row.hostname},
+          ${row.machineId},
+          ${row.socket ?? null},
+          ${row.status ?? null},
+          ${row.until ?? null},
+          ${row.version ?? null}
+        )
         on conflict (id) do update set
           product = excluded.product,
           version = coalesce(excluded.version, agent.version),
@@ -6181,8 +6210,11 @@ export class Client {
   async setAgentLeave(id: string): Promise<void> {
     await this.getPool()`
       update agent
-      set left_step = case when left_step = 'pending' then 'said'::leave_step else null end, updated_at = now()
-      where id = ${id} and left_step is not null
+      set
+        left_step = case when left_step = 'pending' then 'said'::leave_step else null end,
+        updated_at = now()
+      where id = ${id}
+        and left_step is not null
     `;
   }
 
@@ -6194,15 +6226,16 @@ export class Client {
    * starts its quiet spell now. The row is made when the agent has none.
    *
    * @param {string} id - Session UUID
-   * @param {object} change - Fields to write
+   * @param {AgentStateChange} change - Fields to write
    * @param {number} [change.interval] - Shortest time between two pushes, in milliseconds
    * @param {'pending' | 'said' | null} [change.left] - Step of a leave, `null` to end it
    * @param {string | null} [change.status] - Name of the status, `null` for none
    * @param {string | null} [change.until] - When the status ends, `null` for no end
+   * @param {boolean} [change.whisper] - Whether a whisper reaches the agent in its status
    * @returns {Promise<void>}
    * @throws {Error} When the database cannot be reached
    */
-  async setAgentState(id: string, change: { interval?: number; left?: 'pending' | 'said' | null; status?: string | null; until?: string | null; whisper?: boolean }): Promise<void> {
+  async setAgentState(id: string, change: AgentStateChange): Promise<void> {
     const columns: Record<string, boolean | Date | number | string | null> = {
       ...(change.interval !== undefined ? { push_interval_ms: change.interval, quiet_at: new Date() } : {}),
       ...(change.left !== undefined ? { left_step: change.left } : {}),
