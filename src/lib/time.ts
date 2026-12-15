@@ -24,8 +24,8 @@ export class Time {
   private static readonly formatters = new Map<string, Intl.DateTimeFormat>();
   private static readonly hourMs = 3600000;
   private static readonly localTimePattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/;
-  private static readonly minuteMs = 60000;
   private static readonly markPattern = /^[A-Z0-9]+(:\d+\.\d+)?$/;
+  private static readonly minuteMs = 60000;
   private static readonly offsetTimePattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
   private static readonly partsPattern = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/;
   private static readonly tsPattern = /^\d+\.\d+$/;
