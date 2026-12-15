@@ -666,9 +666,9 @@ type MissedRecord = {
 };
 
 /**
- * An event that is news for an agent, with the first unread one of its place
+ * An event that is a new post for an agent, with the first unread one of its place
  */
-type NewsRecord = {
+type NewPostsRecord = {
   author: string | null;
   channel_id: string;
   created_at: Date;
@@ -1248,7 +1248,7 @@ export class Client {
   private static readonly maxSearchChannels = 20;
   private static readonly maxSearchThreads = 20;
   private static readonly maxTextChars = 50000;
-  private static readonly maxThreadNews = 20;
+  private static readonly maxThreadNewPosts = 20;
   private static readonly maxTotalBytes = 10 * 1024 * 1024;
   private static readonly maxUserScan = 1000;
   private static readonly maxUsers = 200;
@@ -1661,7 +1661,7 @@ export class Client {
   }
 
   /**
-   * Keeps the news of a channel read after a mark
+   * Keeps the new posts of a channel read after a mark
    *
    * The newer messages and the parents with a newer reply are kept, each
    * parent with its new replies, and `hasMore` is true when the page or the
@@ -1686,9 +1686,9 @@ export class Client {
     const hasNewReply = (message: MessageRow): boolean =>
       message.latestReply !== undefined && Number(message.latestReply) > since;
     const unread = new Set(rows.filter((message) => Number(message.ts) > since).map((message) => message.ts));
-    const news = rows.filter((message) => unread.has(message.ts) || hasNewReply(message));
+    const posts = rows.filter((message) => unread.has(message.ts) || hasNewReply(message));
     const oldest = Number(rows.at(-1)?.ts ?? 0);
-    const ordered = [...news].sort((left, right) => Client.getActive(right) - Client.getActive(left));
+    const ordered = [...posts].sort((left, right) => Client.getActive(right) - Client.getActive(left));
     const page = await this.getUserNames(ordered.slice(Math.max(0, ordered.length - options.limit)), signal);
     const fresh: MessageRow[] = [];
     const read: MessageRow[] = [];
@@ -1699,7 +1699,7 @@ export class Client {
           thread = await this.getThreadHistory(
             {
               channelId: options.channelId,
-              limit: Client.maxThreadNews,
+              limit: Client.maxThreadNewPosts,
               since: options.since,
               threadTs: message.ts
             },
@@ -1726,7 +1726,7 @@ export class Client {
       fresh.push(message);
     }
     fresh.reverse();
-    const cut = read.length < news.length;
+    const cut = read.length < posts.length;
     const reached = Client.getNewestMark(read, options.since ?? '');
     return {
       channel: options.channelId,
@@ -4074,9 +4074,9 @@ export class Client {
    * Slack leaves thread replies out of a channel read, and with `oldest` it
    * leaves out a parent whose thread moved. So with `since` the last
    * `maxScan` messages are read, back by the cursor up to `maxScanPages` pages
-   * while all are newer than the mark, and only the news is kept: the newer
+   * while all are newer than the mark, and only the new posts are kept: the newer
    * messages and the parents with a newer reply. Each of those parents
-   * carries its new replies, up to `maxThreadNews`, in the order they were
+   * carries its new replies, up to `maxThreadNewPosts`, in the order they were
    * posted, so one call reads the workspace. A parent older than the mark
    * comes back as its first line, the reader has seen it. The newest
    * timestamp of all, replies included, is one mark for the channel and its
@@ -5300,9 +5300,9 @@ export class Client {
   }
 
   /**
-   * Reads the news of an agent, the events it has not read yet
+   * Reads the new posts of an agent, the events it has not read yet
    *
-   * An event is news for an agent when it names the agent or is in a thread or
+   * An event is new posts for an agent when it names the agent or is in a thread or
    * a channel the agent follows, was written by someone else after the row of
    * the agent was made, and is newer than the read mark of its thread or
    * channel. One query on the pool, since the push asks at each notification.
@@ -5316,8 +5316,8 @@ export class Client {
    * @returns {Promise<EventRow[]>} Events oldest first, the newest `maxEvents` at most
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
-  async getNews(id: string, own: string): Promise<EventRow[]> {
-    const rows = await this.getPool()<NewsRecord[]>`
+  async getNewPosts(id: string, own: string): Promise<EventRow[]> {
+    const rows = await this.getPool()<NewPostsRecord[]>`
       select *
       from (
         select

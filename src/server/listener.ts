@@ -5,7 +5,7 @@
  * spreads the events of an app across its open connections. A row of the
  * `lease` table says which one, and the others take over when it stops
  * renewing it. Each event is written to
- * the `event` table, where every server of every computer reads its news.
+ * the `event` table, where every server of every computer reads its new posts.
  * A record points at a message and never carries its text.
  *
  * @module server/listener
@@ -258,7 +258,7 @@ export class Listener {
    * workspace wrote in lately, from the place the last scan got to, and
    * writes what it finds, as a record with no text like a live one. A
    * message the table already has is left as it is. The read marks then
-   * decide who it is news for, so a post an agent already read starts no
+   * decide who it is new posts for, so a post an agent already read starts no
    * turn. Without the turn, or with a database that does not answer, nothing
    * is scanned: what a scan finds could not be kept. A thread that fails is
    * passed over until the next round and keeps the place it had read to, so

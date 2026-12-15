@@ -2,7 +2,7 @@
  * Notifications of one agent, read from the `event` table
  *
  * Reads what each agent follows and has read from the tables, and tells
- * which events are news to them. In Claude Code it can also
+ * which events are new posts to them. In Claude Code it can also
  * post a pointer to the session's own inbox socket.
  *
  * @module server/inbox
@@ -63,7 +63,7 @@ export type HeldWhisper = {
 };
 
 /**
- * News of one thread or channel
+ * New posts of one thread or channel
  */
 type Notification = {
   addressed: boolean;
@@ -97,7 +97,7 @@ type Store = Pick<
   | 'claimWhispers'
   | 'getAgentId'
   | 'getAgentState'
-  | 'getNews'
+  | 'getNewPosts'
   | 'getNextDue'
   | 'getObservations'
   | 'getStatuses'
@@ -205,7 +205,7 @@ export class Inbox {
    * Creates a new Inbox instance
    *
    * @param {Store} store - What keeps the state of the agents and the events
-   * @param {string} [notifyFrom] - Comma separated user or bot ids, only their messages are news
+   * @param {string} [notifyFrom] - Comma separated user or bot ids, only their messages are new posts
    * @param {string} [sessionId] - Session UUID of the agent, known in Claude Code
    * @param {string} [socketPath] - Inbox socket of the session, set only when push is on
    * @param {number} [intervalMs] - Shortest time between two pushes, in milliseconds
@@ -224,7 +224,7 @@ export class Inbox {
   /**
    * Finds the followed threads an agent has not read for some days
    *
-   * A thread with unread news is never dormant. The last read is the mark of
+   * A thread with unread new posts is never dormant. The last read is the mark of
    * the thread, and the time of the thread itself when it has none.
    *
    * @private
@@ -235,8 +235,8 @@ export class Inbox {
    */
   private async getDormant(agent: string, days: number): Promise<string[]> {
     const state = await this.getState(agent);
-    const news = await this.getNews(agent, state);
-    const unread = new Set(news.map((item) => Inbox.getKey(item.channel_id, item.thread_ts)));
+    const posts = await this.getNewPosts(agent, state);
+    const unread = new Set(posts.map((item) => Inbox.getKey(item.channel_id, item.thread_ts)));
     const limit = String(Date.now() / 1000 - days * 86400);
     return state.threads.filter((key) => {
       const seen = state.read[key] ?? key.split(':')[1] ?? '';
@@ -333,16 +333,16 @@ export class Inbox {
    * @private
    * @param {string} agent - First 8 characters of the session UUID
    * @param {AgentState} state - What the agent follows and has read
-   * @returns {Promise<Notification[]>} One entry per thread or channel, oldest news first
+   * @returns {Promise<Notification[]>} One entry per thread or channel, oldest new posts first
    * @throws {Error} When the database cannot be reached
    */
-  private async getNews(agent: string, state: AgentState): Promise<Notification[]> {
+  private async getNewPosts(agent: string, state: AgentState): Promise<Notification[]> {
     const id = await this.getId(agent);
     if (!id) {
       return [];
     }
     const own = `Claude@${agent}`;
-    const news = new Map<string, Notification>();
+    const posts = new Map<string, Notification>();
     for (const row of await this.getRows(agent, id)) {
       const sender = Inbox.getSender(row.from);
       const key = Inbox.getKey(row.channel, row.threadTs);
@@ -350,7 +350,7 @@ export class Inbox {
       const first = typeof row.first === 'string' && Inbox.stampPattern.test(row.first) ? row.first : row.ts;
       const before = (Number(first) - 0.000001).toFixed(6);
       const since = read === undefined || Time.isNewer(before, read) ? before : read;
-      const entry = news.get(key) ?? {
+      const entry = posts.get(key) ?? {
         addressed: false,
         channel_id: row.channel,
         count: 0,
@@ -376,9 +376,9 @@ export class Inbox {
       if (from && !entry.from.includes(from)) {
         entry.from.push(from);
       }
-      news.set(key, entry);
+      posts.set(key, entry);
     }
-    return [...news.values()];
+    return [...posts.values()];
   }
 
   /**
@@ -391,7 +391,7 @@ export class Inbox {
    *
    * @private
    * @static
-   * @param {Notification} entry - News of one thread or channel
+   * @param {Notification} entry - New posts of one thread or channel
    * @returns {string} Line, led by the time of the newest post
    */
   private static getPushLine(entry: Notification): string {
@@ -411,23 +411,23 @@ export class Inbox {
   }
 
   /**
-   * Lists what a push points at, one line for each thread with news
+   * Lists what a push points at, one line for each thread with new posts
    *
    * A thread that names the agent comes first. A thread already pointed at is
    * left out until a newer post arrives, and so is every thread that does not
    * name the agent when only a post that names it gets through.
    *
    * @private
-   * @param {Notification[]} news - Threads with news
+   * @param {Notification[]} new posts - Threads with new posts
    * @param {string} reach - Whose posts get through, `all` or `named`
    * @returns {PushLines} Threads, lines, their latest marks, and whether a thread is open to everyone
    */
-  private getPushLines(news: Notification[], reach: string): PushLines {
+  private getPushLines(posts: Notification[], reach: string): PushLines {
     const keys: string[] = [];
     const lines: string[] = [];
     const marks = new Map<string, string>();
     let unnamed = false;
-    for (const entry of [...news.filter((item) => item.addressed), ...news.filter((item) => !item.addressed)]) {
+    for (const entry of [...posts.filter((item) => item.addressed), ...posts.filter((item) => !item.addressed)]) {
       const key = Inbox.getKey(entry.channel_id, entry.thread_ts);
       const stamps = [entry.thread_ts ?? entry.since, entry.since];
       const known = Inbox.idPattern.test(entry.channel_id) && stamps.every((ts) => Inbox.stampPattern.test(ts));
@@ -456,13 +456,13 @@ export class Inbox {
    * @private
    * @param {string} agent - First 8 characters of the session UUID
    * @param {string} id - Session UUID of the agent
-   * @returns {Promise<Awaited<ReturnType<Store['getNews']>>>} Events, oldest first
+   * @returns {Promise<Awaited<ReturnType<Store['getNewPosts']>>>} Events, oldest first
    * @throws {Error} When the database cannot be reached
    */
-  private async getRows(agent: string, id: string): Promise<Awaited<ReturnType<Store['getNews']>>> {
+  private async getRows(agent: string, id: string): Promise<Awaited<ReturnType<Store['getNewPosts']>>> {
     const ahead = Date.now() / 1000 + Inbox.markAheadSeconds;
     const isStamp = (ts: unknown) => typeof ts === 'string' && Inbox.stampPattern.test(ts) && Number(ts) <= ahead;
-    return (await this.store.getNews(id, `Claude@${agent}`)).filter((row) => {
+    return (await this.store.getNewPosts(id, `Claude@${agent}`)).filter((row) => {
       const shaped = typeof row?.channel === 'string' && Inbox.idPattern.test(row.channel) && Array.isArray(row.to);
       if (!shaped || !isStamp(row.ts)) {
         return false;
@@ -492,7 +492,7 @@ export class Inbox {
    * A status that ended is not carried, so the lamp is never older than the
    * clock. A status that is not timed, like `hold`, ends after its minutes
    * when it was given no end of its own, and one with no minutes never ends. An agent with no row follows
-   * nothing, and its news starts now, so no turn starts for every event of
+   * nothing, and its new posts start now, so no turn starts for every event of
    * the calendar.
    *
    * @private
@@ -535,11 +535,11 @@ export class Inbox {
   }
 
   /**
-   * Posts one message to the session's inbox socket, pointing at the news
+   * Posts one message to the session's inbox socket, pointing at the new posts
    *
-   * News after a quiet spell goes at once, then nothing for the interval,
+   * New posts after a quiet spell goes at once, then nothing for the interval,
    * the one the agent chose or `intervalMs`, and the next message has one
-   * line for each thread with news. Choosing an interval starts the quiet. A
+   * line for each thread with new posts. Choosing an interval starts the quiet. A
    * thread is pointed at once for what it holds, and again when a newer post
    * arrives, read or not, so one unread thread never silences what comes
    * after. A write that fails is tried again on the next scans,
@@ -571,7 +571,7 @@ export class Inbox {
       this.wake(quiet);
       return;
     }
-    const { keys, lines, marks, unnamed } = this.getPushLines(await this.getNews(agent, state), reach);
+    const { keys, lines, marks, unnamed } = this.getPushLines(await this.getNewPosts(agent, state), reach);
     if (keys.length === 0) {
       return;
     }
@@ -630,7 +630,7 @@ export class Inbox {
    * Writes the whispers and chimes waiting for the agent to the session socket
    *
    * A whisper is held back from a muted agent and a chime from one whose
-   * status lets nothing through. A failure is logged once, and the news goes
+   * status lets nothing through. A failure is logged once, and the new posts go
    * on, and the log says when the reads work again.
    *
    * @private
@@ -671,7 +671,7 @@ export class Inbox {
    * through the interval of the pushes, since it is one message to one agent.
    * The caller does not call it for an agent whose status or leave holds the
    * pushes back, and the whisper waits in the table. A failure here is the
-   * caller's to catch, so a whisper never costs the news a push.
+   * caller's to catch, so a whisper never costs the new posts a push.
    *
    * @private
    * @param {string} socketPath - Inbox socket of the session
@@ -790,14 +790,14 @@ export class Inbox {
   }
 
   /**
-   * Gets the news of an agent, waiting for some when asked to
+   * Gets the new posts of an agent, waiting for some when asked to
    *
    * Nothing is marked read here: reading the thread does that, or `setRead()`.
-   * While it waits it asks for the news again every `waitStepMs`, with the
+   * While it waits it asks for the new posts again every `waitStepMs`, with the
    * state read once: nothing in it changes while an agent waits.
    *
    * @param {string} agent - First 8 characters of the session UUID
-   * @param {number} waitSeconds - How long to wait when there is no news
+   * @param {number} waitSeconds - How long to wait when there is no new posts
    * @param {AbortSignal} signal - Cancellation signal of the tool call
    * @returns {Promise<Notification[]>} One entry per thread or channel
    * @throws {Error} When the database cannot be reached
@@ -805,12 +805,12 @@ export class Inbox {
   async getNotifications(agent: string, waitSeconds: number, signal: AbortSignal): Promise<Notification[]> {
     const end = Date.now() + waitSeconds * 1000;
     const state = await this.getState(agent);
-    let news = await this.getNews(agent, state);
-    while (news.length === 0 && Date.now() < end && !signal.aborted) {
+    let posts = await this.getNewPosts(agent, state);
+    while (posts.length === 0 && Date.now() < end && !signal.aborted) {
       await new Promise((resolve) => setTimeout(resolve, Inbox.waitStepMs));
-      news = await this.getNews(agent, state);
+      posts = await this.getNewPosts(agent, state);
     }
-    return news.map(({ open: _open, ...entry }) => entry);
+    return posts.map(({ open: _open, ...entry }) => entry);
   }
 
   /**
@@ -822,12 +822,12 @@ export class Inbox {
    * @param {string} agent - First 8 characters of the session UUID
    * @param {string} channelId - Channel id
    * @param {string} threadTs - Parent message timestamp
-   * @returns {Promise<string | undefined>} Timestamp to read after, nothing without news
+   * @returns {Promise<string | undefined>} Timestamp to read after, nothing without new posts
    */
   async getStart(agent: string, channelId: string, threadTs: string): Promise<string | undefined> {
     try {
-      const news = await this.getNews(agent, await this.getState(agent));
-      return news.find((entry) => entry.channel_id === channelId && entry.thread_ts === threadTs)?.since;
+      const posts = await this.getNewPosts(agent, await this.getState(agent));
+      return posts.find((entry) => entry.channel_id === channelId && entry.thread_ts === threadTs)?.since;
     } catch (error) {
       console.error('Unread posts not looked for:', Failure.getReason(error));
       return undefined;
@@ -892,7 +892,7 @@ export class Inbox {
   /**
    * Notes the session UUID of an agent this process serves
    *
-   * The news goes by 8 characters, the rows of the store by the
+   * The new posts go by 8 characters, the rows of the store by the
    * whole UUID, so an agent is stored only once a call gave it.
    *
    * @param {string} id - Session UUID
@@ -972,17 +972,17 @@ export class Inbox {
    * kept. A failure is logged and the read goes on.
    *
    * A read with a `since` that jumped over an unread post has a hole behind
-   * it, and moving the mark over the hole would make news of posts nobody
-   * read stop being news. So a read moves the mark only when it started at or
+   * it, and moving the mark over the hole would make new posts of posts nobody
+   * read stop being new posts. So a read moves the mark only when it started at or
    * before the `since` the server would hand out itself: the `since` of the
-   * news entry of that thread or channel, the one a push gives, a microsecond
+   * new posts entry of that thread or channel, the one a push gives, a microsecond
    * before its first new post, and the mark when nothing is new there. The
-   * news comes from the same list the push reads, with its filters, so the
+   * new posts come from the same list the push reads, with its filters, so the
    * two never disagree.
    *
    * A read that leaves the mark also forgets what the push pointed at in that
    * thread or channel. The push points at the same posts only once, so without
-   * this a read with a wrong `since` would keep its news until a newer post.
+   * this a read with a wrong `since` would keep its new posts until a newer post.
    * The next push points at it again, with the `since` to read from.
    *
    * @param {string} channelId - Channel id
@@ -1008,8 +1008,8 @@ export class Inbox {
       const id = await this.getId(agent);
       if (id && since !== undefined) {
         const state = await this.getState(agent);
-        const news = await this.getNews(agent, state);
-        const entry = news.find((item) => Inbox.getKey(item.channel_id, item.thread_ts) === key);
+        const posts = await this.getNewPosts(agent, state);
+        const entry = posts.find((item) => Inbox.getKey(item.channel_id, item.thread_ts) === key);
         const start = entry?.since ?? state.read[key];
         if (start !== undefined && Time.isNewer(since, start)) {
           this.pushed.delete(key);
@@ -1068,9 +1068,9 @@ export class Inbox {
   /**
    * Moves the marks of the threads a channel read returned whole
    *
-   * Only a thread with a mark or with news moves, only forward, and only when
+   * Only a thread with a mark or with new posts moves, only forward, and only when
    * the read started at or before it, so a reply the read jumped over stays
-   * news. A thread left where it was is not pushed again for this.
+   * new posts. A thread left where it was is not pushed again for this.
    *
    * @param {string} channelId - Channel id
    * @param {ThreadRead[]} threads - Parent and newest reply of each thread returned whole
@@ -1093,11 +1093,11 @@ export class Inbox {
         return;
       }
       const state = await this.getState(agent);
-      const news = await this.getNews(agent, state);
+      const posts = await this.getNewPosts(agent, state);
       const marks: Record<string, string> = {};
       for (const { latest, threadTs } of threads) {
         const key = Inbox.getKey(channelId, threadTs);
-        const entry = news.find((item) => Inbox.getKey(item.channel_id, item.thread_ts) === key);
+        const entry = posts.find((item) => Inbox.getKey(item.channel_id, item.thread_ts) === key);
         const start = entry?.since ?? state.read[key];
         const covered = start !== undefined && !Time.isNewer(since, start) && Time.isNewer(latest, start);
         if (covered && Time.isMark(key, latest, Date.now(), Inbox.markAheadSeconds)) {
@@ -1219,7 +1219,7 @@ export class Inbox {
    * Starts pushing, when push is on
    *
    * The process listens for the notification each written event and each
-   * whisper sends, and looks for news and whispers then. It also looks every
+   * whisper sends, and looks for new posts and whispers then. It also looks every
    * `scanMs`, since a notification is not stored and the listening has to
    * start again after the database was down, so the first push after an
    * outage can come a minute late.
@@ -1282,7 +1282,7 @@ export class Inbox {
   }
 
   /**
-   * Looks for news to push, a moment from now
+   * Looks for new posts to push, a moment from now
    *
    * Several events written together give one look, and one look runs at a
    * time. A push held back by the interval asks to be woken when it ends.
