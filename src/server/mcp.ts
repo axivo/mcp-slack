@@ -1743,7 +1743,7 @@ export class Mcp {
     const sessionId = this.getWholeSession(args.uuid, 'edit_message');
     const caller = `Claude@${sessionId.slice(0, 8)}`;
     const posted = await this.client.getPostAuthor(args.channel_id, args.timestamp, ctx.mcpReq.signal);
-    const agent = /^\w+@([0-9a-f]{8})$/.exec(posted ?? '');
+    const agent = /^.+@([0-9a-f]{8})$/.exec(posted ?? '');
     const own = agent ? await this.client.getRole(sessionId, agent[1]) : undefined;
     if (posted && agent && posted !== caller && !own) {
       throw new TypeError(`That post is of ${posted}, edit only your own, a new post can say what changed`);

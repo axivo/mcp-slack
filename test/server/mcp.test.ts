@@ -725,7 +725,7 @@ test('an edit of the post of a subagent of the caller goes on, one of another ag
   const mcp = Object.assign(Object.create(Mcp.prototype), {
     client: {
       editMessage: async (_channel: string, ts: string) => ({ ts }),
-      getPostAuthor: async () => 'Reviewer@aaaaaaaa',
+      getPostAuthor: async () => 'Code Reviewer@aaaaaaaa',
       getRole: async () => role
     },
     getMarkdown: (text: string) => text,
@@ -736,5 +736,5 @@ test('an edit of the post of a subagent of the caller goes on, one of another ag
   const ctx = { mcpReq: { signal: new AbortController().signal } };
   await mcp.handleEditMessage(args, ctx);
   role = undefined;
-  await assert.rejects(mcp.handleEditMessage(args, ctx), /That post is of Reviewer@aaaaaaaa/);
+  await assert.rejects(mcp.handleEditMessage(args, ctx), /That post is of Code Reviewer@aaaaaaaa/);
 });
