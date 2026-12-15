@@ -698,14 +698,14 @@ test('a remember that closes an ask refuses an owner, which only a take has', as
   );
 });
 
-test('an edit of a post of another agent is refused, one of its own goes on', async () => {
+test('an edit of a post of another agent is refused, one of its own goes on with the database down', async () => {
   const edits: string[] = [];
   let posted = 'Claude@99999999';
   const mcp = Object.assign(Object.create(Mcp.prototype), {
     client: {
       editMessage: async (_channel: string, ts: string) => { edits.push(ts); return { ts }; },
       getPostAuthor: async () => posted,
-      getRole: async () => undefined
+      getRole: async () => { throw new Error('database down'); }
     },
     getMarkdown: (text: string) => text,
     getWholeSession: () => '0123456789abcdef',

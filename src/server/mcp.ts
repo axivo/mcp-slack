@@ -1744,9 +1744,14 @@ export class Mcp {
     const caller = `Claude@${sessionId.slice(0, 8)}`;
     const posted = await this.client.getPostAuthor(args.channel_id, args.timestamp, ctx.mcpReq.signal);
     const agent = /^.+@([0-9a-f]{8})$/.exec(posted ?? '');
-    const own = agent ? await this.client.getRole(sessionId, agent[1]) : undefined;
-    if (posted && agent && posted !== caller && !own) {
-      throw new TypeError(`That post is of ${posted}, edit only your own, a new post can say what changed`);
+    if (posted && agent && posted !== caller) {
+      const own = await this.client.getRole(sessionId, agent[1]).catch((error) => {
+        console.error('Role of the subagent not read, the post is taken for another agent\'s:', Failure.getReason(error));
+        return undefined;
+      });
+      if (!own) {
+        throw new TypeError(`That post is of ${posted}, edit only your own, a new post can say what changed`);
+      }
     }
     const result = await this.client.editMessage(args.channel_id, args.timestamp, text, ctx.mcpReq.signal);
     return this.structured(result);
