@@ -1,5 +1,5 @@
 /**
- * Checks that the tool list of the README names the inputs and returns of each tool
+ * Checks that the README tool list names the inputs and returns of each tool
  *
  * @module test/readme
  * @author AXIVO
@@ -18,7 +18,8 @@ type Config = { inputSchema?: { shape?: Record<string, unknown> }; outputSchema?
  */
 function getSchemas(): Map<string, { inputs: Set<string>; returns: Set<string> }> {
   const schemas = new Map<string, { inputs: Set<string>; returns: Set<string> }>();
-  for (const [host, push, session] of [['code', false, true], ['code', true, true], ['desktop', false, false]] as const) {
+  const hosts = [['code', false, true], ['code', true, true], ['desktop', false, false]] as const;
+  for (const [host, push, session] of hosts) {
     const tool = new McpTool(host, push, session) as unknown as Record<string, () => Config>;
     for (const method of Object.getOwnPropertyNames(Object.getPrototypeOf(tool))) {
       let config: Config | undefined;
@@ -41,7 +42,13 @@ function getSchemas(): Map<string, { inputs: Set<string>; returns: Set<string> }
 }
 
 const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
-const entries = new Map(readme.slice(readme.indexOf('### MCP Tools')).split(/^\d+\. (?=`)/m).slice(1).map((entry) => [entry.slice(1, entry.indexOf('`', 1)), entry]));
+const entries = new Map(
+  readme
+    .slice(readme.indexOf('### MCP Tools'))
+    .split(/^\d+\. (?=`)/m)
+    .slice(1)
+    .map((entry) => [entry.slice(1, entry.indexOf('`', 1)), entry])
+);
 
 test('the tool list holds every tool', () => {
   assert.deepEqual([...entries.keys()].sort(), [...getSchemas().keys()].sort());

@@ -5,19 +5,34 @@ import { test } from 'node:test';
 import { Settings } from '../../dist/lib/settings.js';
 
 test('a token of the database wins over one of the environment', () => {
-  assert.deepEqual(Settings.resolve('SLACK_BOT_TOKEN', 'xoxb-old', { value: 'xoxb-db' }), { source: 'database', value: 'xoxb-db' });
-  assert.deepEqual(Settings.resolve('SLACK_BOT_TOKEN', 'xoxb-env', { value: null }), { source: 'environment', value: 'xoxb-env' });
+  assert.deepEqual(
+    Settings.resolve('SLACK_BOT_TOKEN', 'xoxb-old', { value: 'xoxb-db' }),
+    { source: 'database', value: 'xoxb-db' }
+  );
+  assert.deepEqual(
+    Settings.resolve('SLACK_BOT_TOKEN', 'xoxb-env', { value: null }),
+    { source: 'environment', value: 'xoxb-env' }
+  );
   assert.equal(Settings.resolve('SLACK_BOT_TOKEN', 'xoxb-env', { failed: '57014' }, 'xoxb-kept').value, 'xoxb-kept');
   assert.equal(Settings.resolve('SLACK_BOT_TOKEN', 'xoxb-env', { failed: '57014' }).value, 'xoxb-env');
 });
 
 test('any other setting of the environment wins over the database', () => {
-  assert.deepEqual(Settings.resolve('SLACK_CHANNEL_IDS', 'C9', { value: 'C1' }), { source: 'environment', value: 'C9' });
+  assert.deepEqual(
+    Settings.resolve('SLACK_CHANNEL_IDS', 'C9', { value: 'C1' }),
+    { source: 'environment', value: 'C9' }
+  );
 });
 
 test('a database value is used when the environment has none', () => {
-  assert.deepEqual(Settings.resolve('SLACK_BOT_TOKEN', undefined, { value: 'xoxb-db' }), { source: 'database', value: 'xoxb-db' });
-  assert.deepEqual(Settings.resolve('SLACK_CHANNEL_IDS', '', { value: 'C1,C2' }), { source: 'database', value: 'C1,C2' });
+  assert.deepEqual(
+    Settings.resolve('SLACK_BOT_TOKEN', undefined, { value: 'xoxb-db' }),
+    { source: 'database', value: 'xoxb-db' }
+  );
+  assert.deepEqual(
+    Settings.resolve('SLACK_CHANNEL_IDS', '', { value: 'C1,C2' }),
+    { source: 'database', value: 'C1,C2' }
+  );
 });
 
 test('a setting that is not set gives nothing and no warning, even with a kept value', () => {
@@ -48,7 +63,10 @@ test('a database value that is not a token is refused and never printed', () => 
 });
 
 test('the tokens and the embedding key are secrets, and the list holds the shared names', () => {
-  assert.deepEqual(Settings.getNames().filter((name) => Settings.isSecret(name)), ['SLACK_APP_TOKEN', 'SLACK_BOT_TOKEN', 'SLACK_EMBED_KEY']);
+  assert.deepEqual(
+    Settings.getNames().filter((name) => Settings.isSecret(name)),
+    ['SLACK_APP_TOKEN', 'SLACK_BOT_TOKEN', 'SLACK_EMBED_KEY']
+  );
   assert.equal(Settings.getNames().includes('SLACK_PUSH_NOTIFICATIONS'), true);
   assert.equal(Settings.getNames().includes('SLACK_CONFIG_PATH'), false);
   assert.equal(Settings.getNames().includes('SLACK_FILES_DIR'), false);
@@ -57,7 +75,10 @@ test('the tokens and the embedding key are secrets, and the list holds the share
 });
 
 test('an import writes a token only when the database has none, and never prints one', () => {
-  assert.deepEqual(Settings.getImport('SLACK_BOT_TOKEN', 'xoxb-new', { value: null }), { line: 'SLACK_BOT_TOKEN: saved', write: true });
+  assert.deepEqual(
+    Settings.getImport('SLACK_BOT_TOKEN', 'xoxb-new', { value: null }),
+    { line: 'SLACK_BOT_TOKEN: saved', write: true }
+  );
   const kept = Settings.getImport('SLACK_BOT_TOKEN', 'xoxb-new', { value: 'xoxb-old' });
   assert.equal(kept.write, false);
   assert.doesNotMatch(kept.line, /xox/);
@@ -97,7 +118,10 @@ test('a folder written with ~/ is in the home of whoever runs the server, any ot
 
 test('a value with a set form is checked, and a wrong one is neither saved nor used from the database', () => {
   for (const wrong of ['TRUE', '1', 'yes']) {
-    assert.match(Settings.getImport('SLACK_PUSH_NOTIFICATIONS', wrong, { value: null }).line, /not saved.*`true` or `false`/);
+    assert.match(
+      Settings.getImport('SLACK_PUSH_NOTIFICATIONS', wrong, { value: null }).line,
+      /not saved.*`true` or `false`/
+    );
   }
   for (const wrong of ['0', '-5', '1.5', 'x']) {
     assert.equal(Settings.getImport('SLACK_PUSH_NOTIFICATIONS_INTERVAL', wrong, { value: null }).write, false);
@@ -115,7 +139,14 @@ test('an expired or missing token is also worth reading again', () => {
 });
 
 test('a wrong number in the environment is dropped with a warning, so the default is used', () => {
-  for (const [name, value] of [['SLACK_POOL_STATEMENT_TIMEOUT', 'abc'], ['SLACK_POOL_STATEMENT_TIMEOUT', '0'], ['SLACK_POST_NUDGE', 'abc'], ['SLACK_POST_NUDGE', '0'], ['SLACK_PUSH_NOTIFICATIONS_INTERVAL', '-5'], ['SLACK_PUSH_NOTIFICATIONS_INTERVAL', 'Infinity']]) {
+  for (const [name, value] of [
+    ['SLACK_POOL_STATEMENT_TIMEOUT', 'abc'],
+    ['SLACK_POOL_STATEMENT_TIMEOUT', '0'],
+    ['SLACK_POST_NUDGE', 'abc'],
+    ['SLACK_POST_NUDGE', '0'],
+    ['SLACK_PUSH_NOTIFICATIONS_INTERVAL', '-5'],
+    ['SLACK_PUSH_NOTIFICATIONS_INTERVAL', 'Infinity']
+  ]) {
     const row = Settings.resolve(name, value);
     assert.equal(row.value, undefined, `${name} ${value}`);
     assert.match(row.warning ?? '', /not understood/);

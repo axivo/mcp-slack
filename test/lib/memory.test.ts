@@ -42,11 +42,33 @@ describe('Memory', () => {
     const viewer = 'Claude@1a2b3c4d';
     const other = { ...row, owner: 'Claude@5e6f7a8b' };
     const now = new Date('2026-12-13T12:00:00Z').getTime();
-    const summary = { last: new Date('2026-12-13T10:00:00Z'), since: new Date('2026-12-12T09:00:00Z'), subjects: ['prune job', 'event table', 'rate limit'] };
-    assert.equal(Memory.getWelcome(summary, [other], viewer, true, now), "Welcome, you're one of us here. Peers have been saving what the workspace decides since Dec 12, mostly about `prune job`, `event table` and `rate limit`, the newest 2 hours ago. Ask with a few words in `recall`, a miss shows the subjects, nobody expects you to know them yet. Nothing is waiting on you.");
-    assert.equal(Memory.getWelcome({ ...summary, subjects: ['prune job'] }, [row, { ...row, owner: undefined }, { ...other, ownerLeft: true }, other], viewer, false, now), 'Welcome back. Peers have been saving what the workspace decides since Dec 12, mostly about `prune job`, the newest 2 hours ago. Ask with a few words in `recall`, a miss shows the subjects. One ask is waiting for you, and 2 asks nobody has taken, `recall` shows them.');
-    assert.equal(Memory.getWelcome({ subjects: [] }, [], viewer, true, now), "Welcome, you're one of us here. The workspace memory is just starting: when something is decided, asked or learned, `remember` saves it for whoever comes next. Nothing is waiting on you.");
-    assert.match(Memory.getWelcome(summary, [{ ...row, state: 'done' as const }, row, row], viewer, false, now), /2 asks are waiting for you, `recall` shows them\.$/);
+    const summary = {
+      last: new Date('2026-12-13T10:00:00Z'),
+      since: new Date('2026-12-12T09:00:00Z'),
+      subjects: ['prune job', 'event table', 'rate limit']
+    };
+    assert.equal(
+      Memory.getWelcome(summary, [other], viewer, true, now),
+      "Welcome, you're one of us here. Peers have been saving what the workspace decides since Dec 12, mostly about `prune job`, `event table` and `rate limit`, the newest 2 hours ago. Ask with a few words in `recall`, a miss shows the subjects, nobody expects you to know them yet. Nothing is waiting on you."
+    );
+    assert.equal(
+      Memory.getWelcome(
+        { ...summary, subjects: ['prune job'] },
+        [row, { ...row, owner: undefined }, { ...other, ownerLeft: true }, other],
+        viewer,
+        false,
+        now
+      ),
+      'Welcome back. Peers have been saving what the workspace decides since Dec 12, mostly about `prune job`, the newest 2 hours ago. Ask with a few words in `recall`, a miss shows the subjects. One ask is waiting for you, and 2 asks nobody has taken, `recall` shows them.'
+    );
+    assert.equal(
+      Memory.getWelcome({ subjects: [] }, [], viewer, true, now),
+      "Welcome, you're one of us here. The workspace memory is just starting: when something is decided, asked or learned, `remember` saves it for whoever comes next. Nothing is waiting on you."
+    );
+    assert.match(
+      Memory.getWelcome(summary, [{ ...row, state: 'done' as const }, row, row], viewer, false, now),
+      /2 asks are waiting for you, `recall` shows them\.$/
+    );
   });
 
   test('names who said something only beside their quote', () => {
@@ -72,28 +94,73 @@ describe('Memory', () => {
     assert.equal(Memory.getItem(row, now).owner, 'Claude@1a2b3c4d');
     assert.equal(Memory.getItem(row, now).days, 2);
     assert.equal('owner' in Memory.getItem({ ...row, ownerLeft: true }, now), false);
-    assert.equal(Memory.getItem({ ...row, commit: 'f68fda2', link: undefined, repo: 'mcp-slack' }, now).source, 'mcp-slack@f68fda2');
+    assert.equal(
+      Memory.getItem({ ...row, commit: 'f68fda2', link: undefined, repo: 'mcp-slack' }, now).source,
+      'mcp-slack@f68fda2'
+    );
   });
 
   test('says what was compared on an empty or a weak answer, and nothing on a strong one', () => {
-    const check = { held: new Map([[2, ['delet']], [3, ['hour', 'post', 'prune']]]), standing: 10, words: ['delet', 'hour', 'post', 'prune'] };
-    assert.equal(Memory.getChecked([], { ...check, held: new Map() }, { text: 'why prune posts every hour' }), 'Nothing found, compared 10 standing memories, words not meaning, for `delet`, `hour`, `post`, `prune`');
-    assert.equal(Memory.getChecked([], { ...check, standing: 1, words: [] }, { about: 'prune job' }), 'Nothing found, compared 1 standing memory, about `prune job` by name, case, spaces, signs and a final s aside');
+    const check = {
+      held: new Map([[2, ['delet']], [3, ['hour', 'post', 'prune']]]),
+      standing: 10,
+      words: ['delet', 'hour', 'post', 'prune']
+    };
+    assert.equal(
+      Memory.getChecked([], { ...check, held: new Map() }, { text: 'why prune posts every hour' }),
+      'Nothing found, compared 10 standing memories, words not meaning, for `delet`, `hour`, `post`, `prune`'
+    );
+    assert.equal(
+      Memory.getChecked([], { ...check, standing: 1, words: [] }, { about: 'prune job' }),
+      'Nothing found, compared 1 standing memory, about `prune job` by name, case, spaces, signs and a final s aside'
+    );
     assert.equal(Memory.getChecked([2, 3], check, { text: 'x' }), undefined);
-    assert.equal(Memory.getChecked([2], check, { text: 'x' }), 'Weak match, the best memory holds 1 of 4 words and misses `hour`, `post`, `prune`, compared 10 standing memories, words not meaning, for `delet`, `hour`, `post`, `prune`');
-    assert.equal(Memory.getChecked([2], { ...check, words: ['delet', 'hour', 'x'] }, { text: 'x' }), 'Weak match, the best memory holds 1 of 3 words and misses `hour`, `x`, compared 10 standing memories, words not meaning, for `delet`, `hour`, `x`');
+    assert.equal(
+      Memory.getChecked([2], check, { text: 'x' }),
+      'Weak match, the best memory holds 1 of 4 words and misses `hour`, `post`, `prune`, compared 10 standing memories, words not meaning, for `delet`, `hour`, `post`, `prune`'
+    );
+    assert.equal(
+      Memory.getChecked([2], { ...check, words: ['delet', 'hour', 'x'] }, { text: 'x' }),
+      'Weak match, the best memory holds 1 of 3 words and misses `hour`, `x`, compared 10 standing memories, words not meaning, for `delet`, `hour`, `x`'
+    );
     assert.equal(Memory.getChecked([3], { ...check, words: ['hour', 'post', 'x'] }, { text: 'x' }), undefined);
     assert.equal(Memory.getChecked([2], check, { about: 'prune job' }), undefined);
   });
 
   test('says what backs a memory, real backing first and nearby asks as not proof', () => {
-    const backing = { backed: 2, nearby: [{ about: 'prune job', id: 7, kind: 'ask' as const, state: 'done' as const, summary: 'Check it' }], samePost: new Map([[4, [{ id: 5, kind: 'reason' as const, state: 'proposed' as const, summary: 'Spiked' }, { id: 2, kind: 'decision' as const, replacedBy: 4, state: 'proposed' as const, summary: 'Hourly' }]]]), standing: 6 };
-    assert.equal(Memory.getBacking({ ...row, id: 4, kind: 'decision', quote: 'prune every 15 minutes', state: 'quoted' }, backing), '#4 is quoted: "prune every 15 minutes". From the same post: reason #5, proposed; decision #2, replaced by #4. Nearby, not proof: ask #7 on prune job, done. In this workspace 2 of 6 standing memories are quoted or done.');
+    const backing = {
+      backed: 2,
+      nearby: [{ about: 'prune job', id: 7, kind: 'ask' as const, state: 'done' as const, summary: 'Check it' }],
+      samePost: new Map([[4, [{ id: 5, kind: 'reason' as const, state: 'proposed' as const, summary: 'Spiked' }, {
+        id: 2,
+        kind: 'decision' as const,
+        replacedBy: 4,
+        state: 'proposed' as const,
+        summary: 'Hourly'
+      }]]]),
+      standing: 6
+    };
+    assert.equal(
+      Memory.getBacking({ ...row, id: 4, kind: 'decision', quote: 'prune every 15 minutes', state: 'quoted' }, backing),
+      '#4 is quoted: "prune every 15 minutes". From the same post: reason #5, proposed; decision #2, replaced by #4. Nearby, not proof: ask #7 on prune job, done. In this workspace 2 of 6 standing memories are quoted or done.'
+    );
     const none = { backed: 0, nearby: [], samePost: new Map(), standing: 3 };
-    assert.equal(Memory.getBacking({ ...row, id: 6 }, none), '#6 is proposed: a collaborator said it, nobody saved their words with `quote`. In this workspace 0 of 3 standing memories are quoted or done.');
-    assert.equal(Memory.getBacking({ ...row, id: 6, peer: 'agent' }, none), '#6 is proposed, only an agent backs it. In this workspace 0 of 3 standing memories are quoted or done.');
-    assert.equal(Memory.getBacking({ ...row, id: 7, state: 'done' }, none), '#7 is done, closed with proof. In this workspace 0 of 3 standing memories are quoted or done.');
-    assert.equal(Memory.getBacking({ ...row, id: 8, state: 'withdrawn' }, none), '#8 is withdrawn. In this workspace 0 of 3 standing memories are quoted or done.');
+    assert.equal(
+      Memory.getBacking({ ...row, id: 6 }, none),
+      '#6 is proposed: a collaborator said it, nobody saved their words with `quote`. In this workspace 0 of 3 standing memories are quoted or done.'
+    );
+    assert.equal(
+      Memory.getBacking({ ...row, id: 6, peer: 'agent' }, none),
+      '#6 is proposed, only an agent backs it. In this workspace 0 of 3 standing memories are quoted or done.'
+    );
+    assert.equal(
+      Memory.getBacking({ ...row, id: 7, state: 'done' }, none),
+      '#7 is done, closed with proof. In this workspace 0 of 3 standing memories are quoted or done.'
+    );
+    assert.equal(
+      Memory.getBacking({ ...row, id: 8, state: 'withdrawn' }, none),
+      '#8 is withdrawn. In this workspace 0 of 3 standing memories are quoted or done.'
+    );
   });
 
   test('names the memory that replaced one', () => {
@@ -102,7 +169,11 @@ describe('Memory', () => {
   });
 
   test('tells a weak best match from a strong one', () => {
-    const check = { held: new Map([[2, ['delet']], [3, ['hour', 'post', 'prune', 'zebra']]]), standing: 10, words: ['delet', 'hour', 'post', 'prune', 'zebra'] };
+    const check = {
+      held: new Map([[2, ['delet']], [3, ['hour', 'post', 'prune', 'zebra']]]),
+      standing: 10,
+      words: ['delet', 'hour', 'post', 'prune', 'zebra']
+    };
     assert.equal(Memory.isWeak([2], check), true);
     assert.equal(Memory.isWeak([2, 3], check), false);
     assert.equal(Memory.isWeak([], check), false);
@@ -122,11 +193,20 @@ describe('Memory', () => {
     assert.equal(Memory.getFitting(items, size * 10).length, 3);
   });
   test('names the proposed memories of an answer in one line', () => {
-    const item = (id: number, state: 'done' | 'proposed' | 'quoted') => ({ ...Memory.getItem({ ...row, id }, Date.now()), state });
+    const item = (id: number, state: 'done' | 'proposed' | 'quoted') => ({
+      ...Memory.getItem({ ...row, id }, Date.now()),
+      state
+    });
     assert.equal(Memory.getProposed([item(1, 'quoted'), item(2, 'done')]), undefined);
     assert.equal(Memory.getProposed([]), undefined);
-    assert.equal(Memory.getProposed([item(1, 'quoted'), item(130, 'proposed')]), '#130 is proposed: nobody has agreed yet, pass an `id` to see what backs it');
-    assert.equal(Memory.getProposed([item(130, 'proposed'), item(131, 'proposed'), item(2, 'done'), item(132, 'proposed')]), '#130, #131 and #132 are proposed: nobody has agreed yet, pass an `id` to see what backs it');
+    assert.equal(
+      Memory.getProposed([item(1, 'quoted'), item(130, 'proposed')]),
+      '#130 is proposed: nobody has agreed yet, pass an `id` to see what backs it'
+    );
+    assert.equal(
+      Memory.getProposed([item(130, 'proposed'), item(131, 'proposed'), item(2, 'done'), item(132, 'proposed')]),
+      '#130, #131 and #132 are proposed: nobody has agreed yet, pass an `id` to see what backs it'
+    );
   });
 });
 

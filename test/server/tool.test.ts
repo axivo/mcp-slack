@@ -1,5 +1,5 @@
 /**
- * Tests of the lines an agent reads, in the first steps and in the usage of each tool
+ * Tests of the lines an agent reads, in the first steps and the usage of a tool
  *
  * @module test/tool
  * @author AXIVO
@@ -13,6 +13,14 @@ import { McpTool } from '../../dist/server/tool.js';
 
 type Case = { host: 'code' | 'desktop'; push: boolean; session: boolean };
 type Config = { _meta?: { usage?: unknown } };
+type Parsed = { success: boolean; error?: { issues: { message: string; path: string[] }[] } };
+type Shaped = { inputSchema?: { shape?: Record<string, unknown> }; outputSchema?: { shape?: Record<string, unknown> } };
+type Structured = {
+  structured: (
+    output: Record<string, unknown>,
+    lines?: boolean
+  ) => { content: { text: string }[]; structuredContent: Record<string, unknown> };
+};
 
 const cases: Case[] = [];
 const maxChars = 120;
@@ -90,7 +98,7 @@ test('no usage line starts with a backtick', () => {
 
 test('the keys of every output schema are sorted by code point', () => {
   for (const item of cases) {
-    const tool = new McpTool(item.host, item.push, item.session) as unknown as Record<string, () => { outputSchema?: { shape?: Record<string, unknown> } }>;
+    const tool = new McpTool(item.host, item.push, item.session) as unknown as Record<string, () => Shaped>;
     for (const name of getUsage(item).keys()) {
       const keys = Object.keys(tool[name]().outputSchema?.shape ?? {});
       assert.deepEqual(keys, [...keys].sort(), `output keys of ${name}`);
@@ -99,7 +107,7 @@ test('the keys of every output schema are sorted by code point', () => {
 });
 
 test('a result comes out with its keys sorted, the added ones included', () => {
-  const structured = (Mcp.prototype as unknown as { structured: (output: Record<string, unknown>) => { content: { text: string }[]; structuredContent: Record<string, unknown> } }).structured;
+  const structured = (Mcp.prototype as unknown as Structured).structured;
   const result = structured({ habits: 'h', names: {}, channel: 'C1', messages: [{ ts: '1', text: 'x' }], context: 1 });
   assert.deepEqual(Object.keys(result.structuredContent), ['channel', 'context', 'habits', 'messages', 'names']);
   assert.equal(result.content[0].text, JSON.stringify(result.structuredContent));
@@ -108,7 +116,7 @@ test('a result comes out with its keys sorted, the added ones included', () => {
 
 test('the keys of every input schema are sorted by code point', () => {
   for (const item of cases) {
-    const tool = new McpTool(item.host, item.push, item.session) as unknown as Record<string, () => { inputSchema?: { shape?: Record<string, unknown> } }>;
+    const tool = new McpTool(item.host, item.push, item.session) as unknown as Record<string, () => Shaped>;
     for (const name of getUsage(item).keys()) {
       const keys = Object.keys(tool[name]().inputSchema?.shape ?? {});
       assert.deepEqual(keys, [...keys].sort(), `input keys of ${name}`);
@@ -117,25 +125,30 @@ test('the keys of every input schema are sorted by code point', () => {
 });
 
 test('a result written in lines is the same JSON, a line for each item of a list', () => {
-  const structured = (Mcp.prototype as unknown as { structured: (output: Record<string, unknown>, lines: boolean) => { content: { text: string }[]; structuredContent: Record<string, unknown> } }).structured;
+  const structured = (Mcp.prototype as unknown as Structured).structured;
   const result = structured({ b: [{ x: 1 }, { x: 2 }], a: { c: 2 }, gone: undefined }, true);
   assert.deepEqual(JSON.parse(result.content[0].text), { a: { c: 2 }, b: [{ x: 1 }, { x: 2 }] });
   assert.equal(result.content[0].text.split('\n').length, 7);
 });
 
 test('a session UUID is required in Claude Desktop only, with the words of the reminder', () => {
-  type Schema = { inputSchema: { safeParse: (input: unknown) => { success: boolean; error?: { issues: { message: string; path: string[] }[] } }; shape: Record<string, unknown> } };
+  type Schema = { inputSchema: { safeParse: (input: unknown) => Parsed; shape: Record<string, unknown> } };
   for (const item of cases) {
     const tool = new McpTool(item.host, item.push, item.session) as unknown as Record<string, () => Schema>;
     for (const name of ['postMessage', 'replyToThread']) {
       const schema = tool[name]().inputSchema;
-      const issue = schema.safeParse({ channel_id: 'C1', text: 'x', thread_ts: '1.000000' }).error?.issues.find((entry) => entry.path[0] === 'uuid');
+      const issues = schema.safeParse({ channel_id: 'C1', text: 'x', thread_ts: '1.000000' }).error?.issues;
+      const issue = issues?.find((entry) => entry.path[0] === 'uuid');
       if (item.host === 'code') {
         assert.equal(issue, undefined, `${name} requires a uuid in Claude Code`);
         assert.equal(schema.shape.uuid === undefined, item.session, `${name} asks for a uuid the host gave`);
         continue;
       }
-      assert.equal(issue?.message, 'Desktop environment requires session UUID\n1. Run `echo "$CLAUDE_CODE_SESSION_ID"` in the default `Bash` tool\n2. Call the tool again with that value as `uuid`', name);
+      assert.equal(
+        issue?.message,
+        'Desktop environment requires session UUID\n1. Run `echo "$CLAUDE_CODE_SESSION_ID"` in the default `Bash` tool\n2. Call the tool again with that value as `uuid`',
+        name
+      );
     }
   }
 });
@@ -144,26 +157,41 @@ test('the words of a missing session UUID can be changed after the tools are bui
   const tool = new McpTool('desktop', false, false);
   const schema = tool.replyToThread().inputSchema;
   tool.setUuidReminder('Other words');
-  const issue = schema.safeParse({ channel_id: 'C1', text: 'x', thread_ts: '1.000000' }).error?.issues.find((entry) => entry.path[0] === 'uuid');
+  const issues = schema.safeParse({ channel_id: 'C1', text: 'x', thread_ts: '1.000000' }).error?.issues;
+  const issue = issues?.find((entry) => entry.path[0] === 'uuid');
   assert.equal(issue?.message, 'Other words');
 });
 
 test('every session UUID input says it is not for a post', () => {
-  const tool = new McpTool('desktop', false, false) as unknown as Record<string, () => { inputSchema?: { shape?: { uuid?: { description?: string } } } }>;
+  type Described = { inputSchema?: { shape?: { uuid?: { description?: string } } } };
+  const tool = new McpTool('desktop', false, false) as unknown as Record<string, () => Described>;
   for (const name of ['getAgents', 'postMessage', 'replyToThread', 'status']) {
-    assert.match(tool[name]().inputSchema?.shape?.uuid?.description ?? '', /\. It is for passing, never for posting$/, name);
+    assert.match(
+      tool[name]().inputSchema?.shape?.uuid?.description ?? '',
+      /\. It is for passing, never for posting$/,
+      name
+    );
   }
 });
 
 test('status lists each tool by name and one line, and returns one tool whole, both fit its output schema', () => {
-  const mcp = Object.create(Mcp.prototype) as unknown as { getListed: (tools: Record<string, unknown>, name?: string) => Record<string, unknown>[] };
+  const mcp = Object.create(Mcp.prototype) as unknown as {
+    getListed: (tools: Record<string, unknown>, name?: string) => Record<string,
+    unknown>[]
+  };
   const tool = new McpTool('code', true, true);
   const tools = { post_message: tool.postMessage(), status: tool.status() };
   const listed = mcp.getListed(tools);
-  assert.deepEqual(listed.map((row) => [row.name, 'usage' in row, 'inputSchema' in row]), [['status', true, false], ['post_message', false, false]]);
+  assert.deepEqual(
+    listed.map((row) => [row.name, 'usage' in row, 'inputSchema' in row]),
+    [['status', true, false], ['post_message', false, false]]
+  );
   const [one] = mcp.getListed(tools, 'post_message');
   assert.ok(Array.isArray(one.usage) && one.inputSchema);
-  assert.equal(tool.status().outputSchema.safeParse({ habits: 'h', product: 'code', tools: [one], version: '1.1.0' }).success, true);
+  assert.equal(
+    tool.status().outputSchema.safeParse({ habits: 'h', product: 'code', tools: [one], version: '1.1.0' }).success,
+    true
+  );
   assert.throws(() => mcp.getListed(tools, 'nope'), /No tool is named/);
 });
 
@@ -171,25 +199,42 @@ test('a session UUID in uppercase is taken and handed on in lowercase, and the s
   const { z } = await import('zod');
   const tool = new McpTool('desktop', false, false);
   const schema = tool.replyToThread().inputSchema;
-  const parsed = schema.safeParse({ channel_id: 'C1', text: 'x', thread_ts: '1.000000', uuid: 'ABCDEF01-2345-6789-ABCD-EF0123456789' });
+  const parsed = schema.safeParse({
+    channel_id: 'C1',
+    text: 'x',
+    thread_ts: '1.000000',
+    uuid: 'ABCDEF01-2345-6789-ABCD-EF0123456789'
+  });
   assert.equal(parsed.data?.uuid, 'abcdef01-2345-6789-abcd-ef0123456789');
   const json = z.toJSONSchema(schema, { io: 'input' }) as unknown as { properties: { uuid: { pattern: string } } };
   assert.match('ABCDEF01-2345-6789-ABCD-EF0123456789', new RegExp(json.properties.uuid.pattern));
 });
 
 test('every tool that takes a channel id or a message timestamp checks its shape and says what to pass', () => {
-  type Schema = { inputSchema: { safeParse: (input: unknown) => { error?: { issues: { message: string; path: (string | number)[] }[] } } } };
+  type Issue = { message: string; path: (string | number)[] };
+  type Schema = { inputSchema: { safeParse: (input: unknown) => { error?: { issues: Issue[] } } } };
   const tool = new McpTool('code', false, true) as unknown as Record<string, () => Schema>;
   const issues = (name: string, input: unknown) => tool[name]().inputSchema.safeParse(input).error?.issues ?? [];
   const channel = 'Pass the id of a channel, like `C048PK5TYF4`, not its name or link';
   const ts = 'Pass a message timestamp, like `1794950668.616269`';
   assert.deepEqual(issues('getMessageLink', { channel_id: 'C1', timestamps: ['1.000001', '2.000002'] }), []);
-  assert.deepEqual(issues('getMessageLink', { channel_id: '#general', timestamps: ['1.000001', 'p1000001000001'] }).map((issue) => [issue.path.join('.'), issue.message]), [['channel_id', channel], ['timestamps.1', ts]]);
+  assert.deepEqual(
+    issues('getMessageLink', { channel_id: '#general', timestamps: ['1.000001', 'p1000001000001'] }).map(
+      (issue) => [issue.path.join('.'), issue.message]
+    ),
+    [['channel_id', channel], ['timestamps.1', ts]]
+  );
   for (const name of ['getChannelHistory', 'getChannelMembers', 'postMessage', 'replyToThread', 'scheduleMessage']) {
-    assert.ok(issues(name, { channel_id: 'general' }).some((issue) => issue.path[0] === 'channel_id' && issue.message === channel), name);
+    assert.ok(
+      issues(name, { channel_id: 'general' }).some(
+        (issue) => issue.path[0] === 'channel_id' && issue.message === channel
+      ),
+      name
+    );
   }
-  assert.ok(issues('replyToThread', { channel_id: 'C1', text: 'x', thread_ts: 'yesterday' }).some((issue) => issue.path[0] === 'thread_ts' && issue.message === ts));
-  assert.ok(issues('react', { channel_id: 'C1', reaction: 'eyes', timestamp: '1794950668' }).some((issue) => issue.path[0] === 'timestamp' && issue.message === ts));
+  const said = (found: Issue[], key: string) => found.some((issue) => issue.path[0] === key && issue.message === ts);
+  assert.ok(said(issues('replyToThread', { channel_id: 'C1', text: 'x', thread_ts: 'yesterday' }), 'thread_ts'));
+  assert.ok(said(issues('react', { channel_id: 'C1', reaction: 'eyes', timestamp: '1794950668' }), 'timestamp'));
 });
 
 test('a search for only spaces is refused, and the words found are trimmed', () => {
@@ -202,8 +247,11 @@ test('a search for only spaces is refused, and the words found are trimmed', () 
 test('the statuses watch can focus on are the ones R_002 inserts, apart from available', async () => {
   const { readFileSync } = await import('node:fs');
   const sql = readFileSync(new URL('../../migrations/R_002_status.sql', import.meta.url), 'utf8');
-  const inserted = [...sql.matchAll(/^  \('(\w+)', /gm)].map((match) => match[1]).filter((name) => name !== 'available');
-  const tool = new McpTool('code', false, true) as unknown as { watch: () => { inputSchema: { shape: { type: { unwrap: () => { options: string[] } } } } } };
+  const inserted = [...sql.matchAll(/^  \('(\w+)', /gm)]
+    .map((match) => match[1])
+    .filter((name) => name !== 'available');
+  type Watch = { inputSchema: { shape: { type: { unwrap: () => { options: string[] } } } } };
+  const tool = new McpTool('code', false, true) as unknown as { watch: () => Watch };
   assert.equal(inserted.length, 8);
   assert.deepEqual([...tool.watch().inputSchema.shape.type.unwrap().options].sort(), inserted.sort());
 });
@@ -222,7 +270,8 @@ test('every tool that carries a tip gives it the same shape', () => {
 
 test('a session UUID input takes either case and is handed on in lowercase', () => {
   const tool = new McpTool('desktop') as unknown as Record<string, () => { inputSchema: { shape: { uuid: unknown } } }>;
-  const uuid = tool.whisper().inputSchema.shape.uuid as { safeParse: (value: unknown) => { data?: string; success: boolean } };
+  type Uuid = { safeParse: (value: unknown) => { data?: string; success: boolean } };
+  const uuid = tool.whisper().inputSchema.shape.uuid as Uuid;
   assert.equal(uuid.safeParse('ABCDEF12-1234-4234-8234-1234567890AB').data, 'abcdef12-1234-4234-8234-1234567890ab');
   assert.equal(uuid.safeParse('abcdef12-1234').success, false);
 });

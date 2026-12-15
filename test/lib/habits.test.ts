@@ -17,7 +17,10 @@ const before = {
 
 test('a tool whose lines changed shows the lines added and removed', () => {
   const after = { hashes: before.hashes, usage: { ...before.usage, watch: ['Add a thread', 'Focus on a thread'] } };
-  assert.deepEqual(Habits.getChanges(before, after).tools, { watch: { added: ['Focus on a thread'], removed: ['Remove a thread'] } });
+  assert.deepEqual(
+    Habits.getChanges(before, after).tools,
+    { watch: { added: ['Focus on a thread'], removed: ['Remove a thread'] } }
+  );
 });
 
 test('a tool with the same lines is left out, whatever their order', () => {
@@ -26,7 +29,10 @@ test('a tool with the same lines is left out, whatever their order', () => {
 });
 
 test('a tool that is new has all its lines added, and one that is gone has all removed', () => {
-  const after = { hashes: before.hashes, usage: { first: before.usage.first, whisper: before.usage.whisper, calendar: ['Set an event'] } };
+  const after = {
+    hashes: before.hashes,
+    usage: { first: before.usage.first, whisper: before.usage.whisper, calendar: ['Set an event'] }
+  };
   assert.deepEqual(Habits.getChanges(before, after).tools, {
     calendar: { added: ['Set an event'], removed: [] },
     watch: { added: [], removed: ['Add a thread', 'Remove a thread'] }
@@ -62,8 +68,17 @@ test('the hash of a part is 8 characters and moves with the part', () => {
 
 test('the notice names the tools that take other inputs, not a new one', () => {
   const snapshot = (inputs: Record<string, string>) => ({ hashes: {}, inputs, usage: {} });
-  assert.equal(Habits.getNotice(snapshot({ recall: 'a', remember: 'b', react: 'c' }), snapshot({ recall: 'x', remember: 'y', react: 'c', watch: 'n' })), '`recall` and `remember` take other inputs now. `status` with `tool` shows them, and the server takes a new one even if your list lacks it');
-  assert.match(Habits.getNotice(snapshot({ recall: 'a' }), snapshot({ recall: 'x' })) ?? '', /^`recall` takes other inputs now\./);
+  assert.equal(
+    Habits.getNotice(
+      snapshot({ recall: 'a', remember: 'b', react: 'c' }),
+      snapshot({ recall: 'x', remember: 'y', react: 'c', watch: 'n' })
+    ),
+    '`recall` and `remember` take other inputs now. `status` with `tool` shows them, and the server takes a new one even if your list lacks it'
+  );
+  assert.match(
+    Habits.getNotice(snapshot({ recall: 'a' }), snapshot({ recall: 'x' })) ?? '',
+    /^`recall` takes other inputs now\./
+  );
   assert.equal(Habits.getNotice(snapshot({ recall: 'a' }), snapshot({ recall: 'a', watch: 'n' })), undefined);
   assert.equal(Habits.getNotice({ hashes: {}, usage: {} }, snapshot({ recall: 'x' })), undefined);
 });

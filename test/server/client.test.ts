@@ -21,38 +21,71 @@ test('the text of a post with files is sent as a Markdown block, with no comment
     return new Response(JSON.stringify({ file: { shares }, ok: true, permalink: 'https://example.slack.com/p1' }));
   });
   const saved: unknown[][] = [];
-  mock.method(Client.prototype as unknown as Record<'setUploadNames', (...args: unknown[]) => unknown>, 'setUploadNames', async (...args: unknown[]) => {
-    saved.push(args);
-  });
+  mock.method(
+    Client.prototype as unknown as Record<'setUploadNames', (...args: unknown[]) => unknown>,
+    'setUploadNames',
+    async (...args: unknown[]) => {
+      saved.push(args);
+    }
+  );
   const text = '### Title\n\n---\nBody';
   await new Client('xoxb-test', 'T1', {} as never).postMessage('C1', text, undefined, undefined, [{ fileId: 'F1' }]);
   assert.deepEqual(sent[0].blocks, [{ text, type: 'markdown' }]);
   assert.equal('initial_comment' in sent[0], false);
-  await assert.rejects(new Client('xoxb-test', 'T1', {} as never).postMessage('C1', 'a'.repeat(4001), undefined, undefined, [{ fileId: 'F1' }]), /over what Slack keeps/);
+  await assert.rejects(
+    new Client('xoxb-test', 'T1', {} as never).postMessage(
+      'C1',
+      'a'.repeat(4001),
+      undefined,
+      undefined,
+      [{ fileId: 'F1' }]
+    ),
+    /over what Slack keeps/
+  );
   assert.equal(sent.length, 1);
-  await new Client('xoxb-test', 'T1', {} as never).postMessage('C1', text, undefined, 'Claude@0a1b2c3d', [{ fileId: 'F1' }]);
+  await new Client('xoxb-test', 'T1', {} as never).postMessage(
+    'C1',
+    text,
+    undefined,
+    'Claude@0a1b2c3d',
+    [{ fileId: 'F1' }]
+  );
   assert.deepEqual(sent[1].blocks, [{ text, type: 'markdown' }], 'nothing is written under the text of a post');
-  assert.deepEqual(saved, [[['F1'], 'Claude@0a1b2c3d']], 'the name is saved for each file, once, when there is an author');
+  assert.deepEqual(
+    saved,
+    [[['F1'], 'Claude@0a1b2c3d']],
+    'the name is saved for each file, once, when there is an author'
+  );
   mock.restoreAll();
 });
 
 test('news past the limit keeps the newest events, given oldest first', async () => {
   let query = '';
-  mock.method(Client.prototype as unknown as Record<'getPool', () => unknown>, 'getPool', () => async (strings: TemplateStringsArray) => {
+  const pool = async (strings: TemplateStringsArray) => {
     query += strings.join('?');
     return [];
-  });
+  };
+  mock.method(Client.prototype as unknown as Record<'getPool', () => unknown>, 'getPool', () => pool);
   await new Client('xoxb-test', 'T1', {} as never).getNews('00000000-1111-4222-8333-444444444444', 'Claude@00000000');
   assert.match(query, /order by e\.ts::numeric desc\s+limit \?\s+\) newest\s+order by ts::numeric/);
-  assert.match(query, /min\(e\.ts::numeric\) over \(partition by e\.channel_id, coalesce\(e\.thread_ts, ''\)\)::text as first_ts/);
+  assert.match(
+    query,
+    /min\(e\.ts::numeric\) over \(partition by e\.channel_id, coalesce\(e\.thread_ts, ''\)\)::text as first_ts/
+  );
   mock.restoreAll();
 });
 
 test('a refused auth.test is not kept as no custom names', async () => {
-  const answers = [{ body: { error: 'invalid_auth', ok: false }, scopes: '' }, { body: { ok: true }, scopes: 'chat:write.customize' }];
+  const answers = [
+    { body: { error: 'invalid_auth', ok: false }, scopes: '' },
+    { body: { ok: true }, scopes: 'chat:write.customize' }
+  ];
   mock.method(globalThis, 'fetch', async () => {
     const answer = answers.shift() ?? { body: { ok: false }, scopes: '' };
-    return new Response(JSON.stringify(answer.body), { headers: answer.scopes ? { 'x-oauth-scopes': answer.scopes } : {} });
+    return new Response(
+      JSON.stringify(answer.body),
+      { headers: answer.scopes ? { 'x-oauth-scopes': answer.scopes } : {} }
+    );
   });
   const client = new Client('xoxb-test', 'T1', {} as never) as unknown as { getCustomize: () => Promise<boolean> };
   assert.equal(await client.getCustomize(), false);
@@ -90,7 +123,8 @@ test('a search carried on with its cursor never skips a match, in one channel or
     const messages = below.slice(0, page).map((ts) => ({ text: `hit ${ts}`, ts, type: 'message', user: 'U1' }));
     return new Response(JSON.stringify({ has_more: below.length > page, messages, ok: true }));
   });
-  const names = Client.prototype as unknown as Record<'checkSettings' | 'getUserNames' | 'getSearchChannels' | 'setNames', (...args: unknown[]) => unknown>;
+  type Named = 'checkSettings' | 'getUserNames' | 'getSearchChannels' | 'setNames';
+  const names = Client.prototype as unknown as Record<Named, (...args: unknown[]) => unknown>;
   mock.method(names, 'checkSettings', async () => undefined);
   mock.method(names, 'getUserNames', async (rows: unknown) => rows);
   mock.method(names, 'setNames', async () => undefined);
@@ -124,12 +158,24 @@ test('a search carried on with its cursor never skips a match, in one channel or
 test('a configured channel that cannot be read names its id', async () => {
   mock.method(globalThis, 'fetch', async (url: string | URL) => {
     const channel = new URL(String(url)).searchParams.get('channel');
-    const body = channel === 'C2' ? { error: 'channel_not_found', ok: false } : { channel: { id: channel, is_archived: false, name: 'general' }, ok: true };
+    const body = channel === 'C2' ? { error: 'channel_not_found', ok: false } : {
+      channel: { id: channel, is_archived: false, name: 'general' },
+      ok: true
+    };
     return new Response(JSON.stringify(body));
   });
-  mock.method(Client.prototype as unknown as Record<'checkSettings', () => unknown>, 'checkSettings', async () => undefined);
+  mock.method(
+    Client.prototype as unknown as Record<'checkSettings',
+    () => unknown>,
+    'checkSettings',
+    async () => undefined
+  );
   const client = new Client('xoxb-test', 'T1', {} as never, undefined, 'C1, C2');
-  await assert.rejects(client.getChannels({ limit: 10 }), (error: Error & { code?: string }) => error.message.startsWith("Channel 'C2' of SLACK_CHANNEL_IDS not read") && error.code === 'channel_not_found');
+  await assert.rejects(
+    client.getChannels({ limit: 10 }),
+    (error: Error & { code?: string }) =>
+      error.message.startsWith("Channel 'C2' of SLACK_CHANNEL_IDS not read") && error.code === 'channel_not_found'
+  );
   mock.restoreAll();
 });
 
@@ -329,7 +375,14 @@ test('a post of this app shows the agent, its status, or the name it was sent un
 });
 
 test('the pool and a single connection share their settings, the pool adds its own two', () => {
-  const database = { host: 'db.local', name: 'slack', password: 'secret', port: 5432, schema: 'agents', user: 'claude' };
+  const database = {
+    host: 'db.local',
+    name: 'slack',
+    password: 'secret',
+    port: 5432,
+    schema: 'agents',
+    user: 'claude'
+  };
   const config = { getDatabase: () => database };
   const client = new Client('xoxb-test', 'T1', config as never, '-c work_mem=8MB');
   type Opened = { options: Record<string, unknown> & { connection: Record<string, unknown> } };
@@ -358,9 +411,17 @@ test('a reply goes under its thread, and a broadcast with files is refused befor
     };
     return new Response(JSON.stringify(answers[method] ?? { ok: true }));
   });
-  mock.method(Client.prototype as unknown as Record<'checkSettings', () => unknown>, 'checkSettings', async () => undefined);
+  mock.method(
+    Client.prototype as unknown as Record<'checkSettings',
+    () => unknown>,
+    'checkSettings',
+    async () => undefined
+  );
   const client = new Client('xoxb-test', 'T1', {} as never);
-  await assert.rejects(client.postReply('C1', '1.000100', 'hi', true, undefined, undefined, [{ fileId: 'F1' }]), /Nothing was sent/);
+  await assert.rejects(
+    client.postReply('C1', '1.000100', 'hi', true, undefined, undefined, [{ fileId: 'F1' }]),
+    /Nothing was sent/
+  );
   assert.equal(sent.length, 0);
   const result = await client.postReply('C1', '1.000100', 'hi', false);
   const post = sent.find((call) => call.method === 'chat.postMessage');
@@ -381,7 +442,12 @@ test('a message is scheduled only for a time with its offset', async () => {
     }
     return new Response(JSON.stringify({ ok: true }));
   });
-  mock.method(Client.prototype as unknown as Record<'checkSettings', () => unknown>, 'checkSettings', async () => undefined);
+  mock.method(
+    Client.prototype as unknown as Record<'checkSettings',
+    () => unknown>,
+    'checkSettings',
+    async () => undefined
+  );
   const client = new Client('xoxb-test', 'T1', {} as never);
   const options = { channelId: 'C1', postAt: '2026-11-23T11:14:00', text: 'hi' };
   await assert.rejects(client.scheduleMessage(options), /is not a time with its offset/);
@@ -411,7 +477,12 @@ test('a user search matches the user name, the real name or the display name, ov
     const body = { members: page.members, ok: true, response_metadata: { next_cursor: page.next } };
     return new Response(JSON.stringify(body));
   });
-  mock.method(Client.prototype as unknown as Record<'checkSettings', () => unknown>, 'checkSettings', async () => undefined);
+  mock.method(
+    Client.prototype as unknown as Record<'checkSettings',
+    () => unknown>,
+    'checkSettings',
+    async () => undefined
+  );
   const result = await new Client('xoxb-test', 'T1', {} as never).searchUsers({ limit: 10, text: 'dana' } as never);
   assert.deepEqual(asked, ['', 'P2'], 'the second page is read');
   assert.deepEqual(result.users.map((user) => user.id), ['U1', 'U2', 'U3']);

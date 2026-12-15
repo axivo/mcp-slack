@@ -17,7 +17,14 @@ const rows = [
 ];
 
 test('a reminder has its preamble and numbered steps, with the values filled in', () => {
-  assert.deepEqual(Reminders.build(rows, { since: '1.000001' }), { metrics: { since: '1.000001' }, preamble: ['Nothing went wrong'], steps: { 1: 'Read from `1.000001`', 2: 'Keep going' } });
+  assert.deepEqual(
+    Reminders.build(rows, { since: '1.000001' }),
+    {
+      metrics: { since: '1.000001' },
+      preamble: ['Nothing went wrong'],
+      steps: { 1: 'Read from `1.000001`', 2: 'Keep going' }
+    }
+  );
 });
 
 test('a row that names a value not given is left out, with no gap in the numbers, and no rows give nothing', () => {

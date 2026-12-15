@@ -36,13 +36,19 @@ const refused: [string, object, RegExp][] = [
 
 for (const [label, input, message] of refused) {
   test(`getEvent refuses ${label}`, () => {
-    assert.throws(() => Calendar.getEvent(input, 'UTC', now), (error: Error) => error instanceof TypeError && message.test(error.message));
+    assert.throws(
+      () => Calendar.getEvent(input, 'UTC', now),
+      (error: Error) => error instanceof TypeError && message.test(error.message)
+    );
   });
 }
 
 test('an event that rings once has no repeat, the zone of the server and the time as an instant', () => {
   const event = Calendar.getEvent(base, 'America/Toronto', now);
-  assert.deepEqual(event, { at: '2026-12-05T10:00:00.000Z', note: 'check the cluster', turn: false, zone: 'America/Toronto' });
+  assert.deepEqual(
+    event,
+    { at: '2026-12-05T10:00:00.000Z', note: 'check the cluster', turn: false, zone: 'America/Toronto' }
+  );
 });
 
 test('a repeat keeps its number and its unit, and the zone the agent named wins', () => {
@@ -72,11 +78,17 @@ test('a chime that is on time says the note is the own words of the agent, and s
 });
 
 test('a chime that is late says how late in the same line, as a whisper does', () => {
-  assert.equal(Calendar.getBody('check the cluster', 3 * 3600000), 'Your own note, due 3 hours ago.\n\ncheck the cluster');
+  assert.equal(
+    Calendar.getBody('check the cluster', 3 * 3600000),
+    'Your own note, due 3 hours ago.\n\ncheck the cluster'
+  );
 });
 
 test('a chime that rang many times before it was read says so once, with the note once', () => {
-  assert.equal(Calendar.getBody('check the cluster', 9 * 60000, 10), 'Your own note, due 9 minutes ago, rang 10 times.\n\ncheck the cluster');
+  assert.equal(
+    Calendar.getBody('check the cluster', 9 * 60000, 10),
+    'Your own note, due 9 minutes ago, rang 10 times.\n\ncheck the cluster'
+  );
 });
 
 test('a chime that rang once does not count', () => {
@@ -93,10 +105,23 @@ test('the repeat is said in words', () => {
   assert.equal(Calendar.getRepeat(10, 'minute'), 'every 10 minutes');
 });
 
-const rowOf = (over: object = {}) => ({ agent: '7ff5759c', at: '2026-12-05T05:00:00-05:00', id: 'a', note: 'x'.repeat(10), turn: false, zone: 'America/Toronto', ...over });
+const rowOf = (over: object = {}) => ({
+  agent: '7ff5759c',
+  at: '2026-12-05T05:00:00-05:00',
+  id: 'a',
+  note: 'x'.repeat(10),
+  turn: false,
+  zone: 'America/Toronto',
+  ...over
+});
 
 test('a shaped event carries the repeat in words, and mine only on an event of the caller', () => {
-  const [own, other] = Calendar.getShape([rowOf({ every: 10, unit: 'minute' }), rowOf({ agent: '0854c254' })], '7ff5759c', true, 200);
+  const [own, other] = Calendar.getShape(
+    [rowOf({ every: 10, unit: 'minute' }), rowOf({ agent: '0854c254' })],
+    '7ff5759c',
+    true,
+    200
+  );
   assert.equal(own.mine, true);
   assert.equal(own.repeat, 'every 10 minutes');
   assert.equal(other.mine, undefined);

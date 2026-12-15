@@ -52,7 +52,15 @@ describe('Attachment.getKind', () => {
     }
   });
   test('text types and the data types of text are text', () => {
-    for (const type of ['text/plain', 'text/html', 'text/markdown', 'application/json', 'application/xml', 'application/x-yaml', 'application/csv']) {
+    for (const type of [
+      'text/plain',
+      'text/html',
+      'text/markdown',
+      'application/json',
+      'application/xml',
+      'application/x-yaml',
+      'application/csv'
+    ]) {
       assert.equal(Attachment.getKind(type), 'text', type);
     }
   });

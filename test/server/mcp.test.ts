@@ -33,7 +33,11 @@ test('a mark that was left does not use up a showing of the chat line', async ()
 test('a read left empty by taking your own posts out shows no chat line', async () => {
   const mcp = Object.assign(Object.create(Mcp.prototype), {
     chatShown: new Map<string, number>(),
-    client: { getReadBy: async () => [], getThreadHistory: async () => ({ channel: 'C0', latestTs: '3.0', messages: [{ ts: '3.0' }] }), isNewcomer: async () => true },
+    client: {
+      getReadBy: async () => [],
+      getThreadHistory: async () => ({ channel: 'C0', latestTs: '3.0', messages: [{ ts: '3.0' }] }),
+      isNewcomer: async () => true
+    },
     getChanged: async () => ({}),
     getReadResult: async (result: unknown) => result,
     getTipRows: async (label: string) => label,
@@ -41,7 +45,10 @@ test('a read left empty by taking your own posts out shows no chat line', async 
     getUnsaved: () => ({}),
     getWithoutOwn: (result: object) => ({ ...result, messages: [] })
   });
-  const read = await mcp.handleGetThreadHistory({ channel_id: 'C0', since: '2.0', thread_ts: '1.0', uuid }, { mcpReq: {} });
+  const read = await mcp.handleGetThreadHistory(
+    { channel_id: 'C0', since: '2.0', thread_ts: '1.0', uuid },
+    { mcpReq: {} }
+  );
   assert.equal(read.tip, undefined);
   assert.equal(mcp.chatShown.size, 0);
 });
@@ -59,7 +66,10 @@ test('a post longer than the nudge brings a reminder with both counts, code left
 test('a thread read in Claude Desktop marks what it read for the agent of its uuid, from its since', async () => {
   const marked: unknown[] = [];
   const mcp = Object.assign(Object.create(Mcp.prototype), {
-    client: { getReadBy: async () => [], getThreadHistory: async () => ({ channel: 'C0', latestTs: '3.0', messages: [{ ts: '3.0' }] }) },
+    client: {
+      getReadBy: async () => [],
+      getThreadHistory: async () => ({ channel: 'C0', latestTs: '3.0', messages: [{ ts: '3.0' }] })
+    },
     getChanged: async () => ({}),
     getReadTip: async () => ({}),
     getReadResult: async (result: unknown) => result,
@@ -136,7 +146,10 @@ test('the habits are not loaded while the procedures could not be read, so no ro
   const error = console.error;
   console.error = () => undefined;
   try {
-    const server = new Mcp(client as never, 'desktop') as unknown as { loaded: boolean; usage: Record<string, unknown> };
+    const server = new Mcp(client as never, 'desktop') as unknown as {
+      loaded: boolean; usage: Record<string,
+      unknown>
+    };
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(server.loaded, false);
     assert.deepEqual(kept, []);
@@ -158,8 +171,14 @@ test('with the database down, only a reaction already as asked reads Already as 
   try {
     assert.deepEqual((await server.getTipRows('already_reacted')).preamble, ['Already as asked']);
     assert.deepEqual((await server.getTipRows('no_reaction')).preamble, ['Already as asked']);
-    assert.deepEqual((await server.getTipRows('long_post')).preamble, ['The tip of this answer was not read, the database did not answer']);
-    assert.deepEqual((await server.getTipRows('not_in_channel')).preamble, ['The tip of this answer was not read, the database did not answer']);
+    assert.deepEqual(
+      (await server.getTipRows('long_post')).preamble,
+      ['The tip of this answer was not read, the database did not answer']
+    );
+    assert.deepEqual(
+      (await server.getTipRows('not_in_channel')).preamble,
+      ['The tip of this answer was not read, the database did not answer']
+    );
   } finally {
     console.error = error;
   }
@@ -178,7 +197,10 @@ test('the machine id is the same for the same hostname and user, and another for
 test('with no username, the machine id is the hash of the hostname alone', async () => {
   const { createHash } = await import('node:crypto');
   const hex = createHash('sha256').update('box').digest('hex');
-  assert.equal(Mcp.getMachineId('box', null), [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20, 32)].join('-'));
+  assert.equal(
+    Mcp.getMachineId('box', null),
+    [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20, 32)].join('-')
+  );
 });
 
 test('a reply returns the unread posts of its thread without its own, and counts them as read', async () => {
@@ -187,7 +209,12 @@ test('a reply returns the unread posts of its thread without its own, and counts
   const self = {
     client: {
       getNames: async () => ({}),
-      getThreadHistory: async () => ({ count: 2, hasMore: false, latestTs: '3.000000', messages: [reply('2.000000'), reply('3.000000')] })
+      getThreadHistory: async () => ({
+        count: 2,
+        hasMore: false,
+        latestTs: '3.000000',
+        messages: [reply('2.000000'), reply('3.000000')]
+      })
     },
     getSessionId: () => '0123456789abcdef',
     getWithoutOwn: <T>(result: T) => result,
@@ -196,7 +223,8 @@ test('a reply returns the unread posts of its thread without its own, and counts
       setRead: async (...args: unknown[]) => { marks.push(args); }
     }
   };
-  const getUnread = (Mcp.prototype as unknown as { getUnread: (this: unknown, ...args: unknown[]) => Promise<{ unread?: { ts: string }[] }> }).getUnread;
+  type Unread = { getUnread: (this: unknown, ...args: unknown[]) => Promise<{ unread?: { ts: string }[] }> };
+  const getUnread = (Mcp.prototype as unknown as Unread).getUnread;
   const found = await getUnread.call(self, 'C1', '0.500000', '3.000000', undefined, new AbortController().signal);
   assert.deepEqual(found.unread?.map((message) => message.ts), ['2.000000']);
   assert.deepEqual(marks, [['C1', '3.000000', '0.500000', '01234567', '1.000000']]);
@@ -236,7 +264,15 @@ test('the sessions on this computer are the live ones, oldest first, with a sock
     const mcp = Object.create(Mcp.prototype) as { getActive: () => object[] };
     assert.deepEqual(mcp.getActive(), [
       { activity: 'unknown', id: 'bbbbbbbb', name: Message.cut(name, 80), pid: process.ppid, started: 1 },
-      { activity: 'busy', entrypoint: 'cli', id: 'aaaaaaaa', name: 'Builder', pid: process.pid, socket: '/tmp/a.sock', started: 2 },
+      {
+        activity: 'busy',
+        entrypoint: 'cli',
+        id: 'aaaaaaaa',
+        name: 'Builder',
+        pid: process.pid,
+        socket: '/tmp/a.sock',
+        started: 2
+      },
       { activity: 'unknown', id: 'dddddddd', pid: child.pid, started: 3 }
     ]);
   } finally {
@@ -250,7 +286,12 @@ test('a reminder is refused a channel or a mark that is not of a Slack shape', (
   const mcp = Object.create(Mcp.prototype) as { checkReminder: (args: object, host: string) => unknown };
   const args = { channel_id: 'C048PK5TYF4', interval: 10 };
   assert.doesNotThrow(() => mcp.checkReminder({ ...args, since: '1794950668.616269' }, 'code'));
-  for (const bad of [{ channel_id: 'c048pk5tyf4' }, { channel_id: 'C048 PK5' }, { since: '1794950668' }, { thread_ts: '1794950668.' }]) {
+  for (const bad of [
+    { channel_id: 'c048pk5tyf4' },
+    { channel_id: 'C048 PK5' },
+    { since: '1794950668' },
+    { thread_ts: '1794950668.' }
+  ]) {
     assert.throws(() => mcp.checkReminder({ ...args, ...bad }, 'code'), TypeError);
   }
 });

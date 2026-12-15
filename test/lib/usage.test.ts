@@ -35,7 +35,12 @@ function setCache(fetchedAtMs: number): void {
       utilization: {
         limits: [
           { kind: 'session', percent: 37, resets_at: '2026-12-03T18:00:00Z', severity: 'ok' },
-          { kind: 'weekly_scoped', percent: 54, resets_at: '2026-12-06T16:00:00Z', scope: { model: { display_name: 'Fable' } } }
+          {
+            kind: 'weekly_scoped',
+            percent: 54,
+            resets_at: '2026-12-06T16:00:00Z',
+            scope: { model: { display_name: 'Fable' } }
+          }
         ]
       }
     }
@@ -80,7 +85,17 @@ describe('Usage.getContext', () => {
     const path = join(home, 'transcript.jsonl');
     writeFileSync(path, [
       JSON.stringify({ message: { usage: { input_tokens: 1, output_tokens: 1 } }, type: 'assistant' }),
-      JSON.stringify({ message: { usage: { cache_creation_input_tokens: 20000, cache_read_input_tokens: 100000, input_tokens: 5000, output_tokens: 25000 } }, type: 'assistant' }),
+      JSON.stringify({
+        message: {
+          usage: {
+            cache_creation_input_tokens: 20000,
+            cache_read_input_tokens: 100000,
+            input_tokens: 5000,
+            output_tokens: 25000
+          }
+        },
+        type: 'assistant'
+      }),
       JSON.stringify({ message: { content: 'hello' }, type: 'user' }),
       'not json'
     ].join('\n'));
@@ -89,8 +104,15 @@ describe('Usage.getContext', () => {
   test('passes over an entry with no tokens, the notice Claude Code writes at a usage limit', () => {
     const path = join(home, 'limit.jsonl');
     writeFileSync(path, [
-      JSON.stringify({ message: { usage: { cache_read_input_tokens: 900000, input_tokens: 20000, output_tokens: 2000 } }, type: 'assistant' }),
-      JSON.stringify({ isApiErrorMessage: true, message: { model: '<synthetic>', usage: { input_tokens: 0, output_tokens: 0 } }, type: 'assistant' })
+      JSON.stringify({
+        message: { usage: { cache_read_input_tokens: 900000, input_tokens: 20000, output_tokens: 2000 } },
+        type: 'assistant'
+      }),
+      JSON.stringify({
+        isApiErrorMessage: true,
+        message: { model: '<synthetic>', usage: { input_tokens: 0, output_tokens: 0 } },
+        type: 'assistant'
+      })
     ].join('\n'));
     assert.deepEqual(Usage.getContext(path, 1000000), { context: 92, tokens: { total: 1000000, used: 922000 } });
   });

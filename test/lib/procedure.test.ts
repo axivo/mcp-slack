@@ -21,7 +21,10 @@ const rows: ProcedureRow[] = [
 
 test('a procedure has its preamble and its steps in order', () => {
   const [handoff] = Procedure.get('code', rows, 'handoff');
-  assert.deepEqual(handoff, { name: 'handoff', preamble: ['What is true'], steps: { '1': 'First step', '2': 'Second step' } });
+  assert.deepEqual(
+    handoff,
+    { name: 'handoff', preamble: ['What is true'], steps: { '1': 'First step', '2': 'Second step' } }
+  );
 });
 
 test('the procedure written for a host comes before the one written for both', () => {

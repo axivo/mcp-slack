@@ -24,7 +24,10 @@ const refused: [string, unknown, unknown, RegExp][] = [
 
 for (const [label, to, text, message] of refused) {
   test(`checkWhisper refuses ${label}`, () => {
-    assert.throws(() => Message.checkWhisper(to, text), (error: Error) => error instanceof TypeError && message.test(error.message));
+    assert.throws(
+      () => Message.checkWhisper(to, text),
+      (error: Error) => error instanceof TypeError && message.test(error.message)
+    );
   });
 }
 
@@ -108,7 +111,10 @@ test('getBody says when a late whisper was written', () => {
 
 test('getBody starts with the time the words were written, when it is given', () => {
   assert.equal(Message.getBody('hi', 0, '2026-12-06T22:46:00-05:00'), '2026-12-06T22:46:00-05:00 Whisper: hi');
-  assert.equal(Message.getBody('hi', 3 * 3600000, '2026-12-06T19:46:00-05:00'), '2026-12-06T19:46:00-05:00 Whisper: Written 3 hours ago.\n\nhi');
+  assert.equal(
+    Message.getBody('hi', 3 * 3600000, '2026-12-06T19:46:00-05:00'),
+    '2026-12-06T19:46:00-05:00 Whisper: Written 3 hours ago.\n\nhi'
+  );
 });
 
 test('getBody cleans the text', () => {
@@ -133,7 +139,10 @@ test('getEnvelope puts the lines in one frame that names the socket, with no sen
 
 test('getEnvelope puts the sender in from-name, after from', () => {
   const content = Message.getEnvelope('/tmp/cc-socks/3473.sock', 'words', 'id', { id: '4659f5aa' }).message.content;
-  assert.equal(content, '<cross-session-message from="uds:/tmp/cc-socks/3473.sock" from-name="Claude@4659f5aa">\nwords\n</cross-session-message>');
+  assert.equal(
+    content,
+    '<cross-session-message from="uds:/tmp/cc-socks/3473.sock" from-name="Claude@4659f5aa">\nwords\n</cross-session-message>'
+  );
 });
 
 test('getEnvelope writes no from-mode, since the host honors it only from itself', () => {
@@ -143,11 +152,12 @@ test('getEnvelope writes no from-mode, since the host honors it only from itself
   assert.ok(!content.includes('hop-chain'));
 });
 
-// The form of a frame, as Claude Code 2.1.336 reads it. It is not documented. The
-// host parses a frame with this pattern, builds it again from what it read, with the
-// tag made harmless in the body, and takes the message for one of another session
-// only when the two are the same text. If a whisper arrives as plain text after an
-// update of Claude Code, the form has changed: read it again from the binary.
+// The form of a frame, as Claude Code 2.1.336 reads it. It is not documented.
+// The host parses a frame with this pattern, builds it again from what it read,
+// with the tag made harmless in the body, and takes the message for one of
+// another session only when the two are the same text. If a whisper arrives as
+// plain text after an update of Claude Code, the form has changed: read it
+// again from the binary.
 const hostPattern = /^<cross-session-message(?: from="([A-Za-z0-9%:_/.\\-]+)")?(?: from-session="([A-Za-z0-9_-]{1,80})")?(?: hop-chain="([0-9a-f]{24}(?:,[0-9a-f]{24}){0,31})")?(?: from-name="([^"<>\n\r]+)")?(?: from-mode="(bypass|prompting)")?(?: from-plugin="([^"<>\n\r]+)")?>\n([\s\S]*)\n<\/cross-session-message>$/;
 
 const hostRebuild = (text: string): string | undefined => {
@@ -163,7 +173,8 @@ const hostRebuild = (text: string): string | undefined => {
     match[5] === undefined ? '' : ` from-mode="${match[5]}"`,
     match[6] === undefined ? '' : ` from-plugin="${match[6]}"`
   ].join('');
-  return `<cross-session-message${attributes}>\n${match[7].replace(/<(?=\/?cross-session-message)/gi, '<\\')}\n</cross-session-message>`;
+  const body = match[7].replace(/<(?=\/?cross-session-message)/gi, '<\\');
+  return `<cross-session-message${attributes}>\n${body}\n</cross-session-message>`;
 };
 
 test('the host takes a whisper for a message of another session: it builds the same frame again', () => {
@@ -173,7 +184,8 @@ test('the host takes a whisper for a message of another session: it builds the s
 });
 
 test('the host takes a push for a message of another session: it builds the same frame again', () => {
-  const frame = Message.getEnvelope('/tmp/cc-socks/3473.sock', 'Slack: 1 new in C048PK5TYF4. Use `get_thread_history` since 1796371356.899108', 'id').message.content;
+  const push = 'Slack: 1 new in C048PK5TYF4. Use `get_thread_history` since 1796371356.899108';
+  const frame = Message.getEnvelope('/tmp/cc-socks/3473.sock', push, 'id').message.content;
   assert.equal(hostRebuild(frame), frame);
 });
 
@@ -230,7 +242,14 @@ test('a read with nothing of the author comes back as it is, with nothing skippe
 });
 
 test('getReaders names an agent by its id however it is written', () => {
-  for (const text of ['Claude@1a2b3c4d: hi', '**Claude@1a2b3c4d:** hi', 'ask `1a2b3c4d` about it', 'thanks <@1a2b3c4d>', '> 1a2b3c4d said', 'by 1a2b3c4d.']) {
+  for (const text of [
+    'Claude@1a2b3c4d: hi',
+    '**Claude@1a2b3c4d:** hi',
+    'ask `1a2b3c4d` about it',
+    'thanks <@1a2b3c4d>',
+    '> 1a2b3c4d said',
+    'by 1a2b3c4d.'
+  ]) {
     assert.deepEqual(Message.getReaders(text), ['Claude@1a2b3c4d'], text);
   }
 });
@@ -238,19 +257,32 @@ test('getReaders names an agent by its id however it is written', () => {
 test('getReaders reads the role of a subagent from a plain prefix at the start of a line, or a bold one', () => {
   assert.deepEqual(Message.getReaders('Developer@3f9a1c2e: go'), ['Developer@3f9a1c2e', 'Claude@3f9a1c2e']);
   assert.deepEqual(Message.getReaders('**Developer@3f9a1c2e:** go'), ['Developer@3f9a1c2e', 'Claude@3f9a1c2e']);
-  assert.deepEqual(Message.getReaders('hello\nClaude@1a2b3c4d, Developer@3f9a1c2e: go'), ['Claude@1a2b3c4d', 'Developer@3f9a1c2e', 'Claude@3f9a1c2e']);
+  assert.deepEqual(
+    Message.getReaders('hello\nClaude@1a2b3c4d, Developer@3f9a1c2e: go'),
+    ['Claude@1a2b3c4d', 'Developer@3f9a1c2e', 'Claude@3f9a1c2e']
+  );
   assert.deepEqual(Message.getReaders('ask Developer@3f9a1c2e: about it'), ['Claude@3f9a1c2e']);
   assert.deepEqual(Message.getReaders('I asked Developer@3f9a1c2e: about it'), ['Claude@3f9a1c2e']);
 });
 
 test('getReaders leaves out a part of a longer word or of a session UUID, and a person', () => {
-  for (const text of ['1a2b3c4d-eae0-4b6e-a7d9-b85bef5e7692', 'x1a2b3c4d', '1a2b3c4d5', 'commit 9f54054', '<@U0EXAMPLE1>', 'everyones']) {
+  for (const text of [
+    '1a2b3c4d-eae0-4b6e-a7d9-b85bef5e7692',
+    'x1a2b3c4d',
+    '1a2b3c4d5',
+    'commit 9f54054',
+    '<@U0EXAMPLE1>',
+    'everyones'
+  ]) {
     assert.deepEqual(Message.getReaders(text), [], text);
   }
 });
 
 test('getReaders takes no name from a fenced code block, what is pasted calls nobody', () => {
-  assert.deepEqual(Message.getReaders('mine:\n```\n**Claude@1a2b3c4d:** from 5e6f7a8b\n```\nfor 9a8b7c6d'), ['Claude@9a8b7c6d']);
+  assert.deepEqual(
+    Message.getReaders('mine:\n```\n**Claude@1a2b3c4d:** from 5e6f7a8b\n```\nfor 9a8b7c6d'),
+    ['Claude@9a8b7c6d']
+  );
 });
 
 test('getReaders takes no word for everybody', () => {
@@ -260,17 +292,33 @@ test('getReaders takes no word for everybody', () => {
 });
 
 test('getReaders keeps a subagent by its role, each reader once', () => {
-  assert.deepEqual(Message.getReaders('**Code Reviewer@1a2b3c4d:** and 1a2b3c4d, 1a2b3c4d'), ['Code Reviewer@1a2b3c4d', 'Claude@1a2b3c4d']);
+  assert.deepEqual(
+    Message.getReaders('**Code Reviewer@1a2b3c4d:** and 1a2b3c4d, 1a2b3c4d'),
+    ['Code Reviewer@1a2b3c4d', 'Claude@1a2b3c4d']
+  );
 });
 
 test('isWorkspaceMention takes a real mention of the bot', () => {
-  for (const text of ['<@U0WORK1>', 'look <@U0WORK1> please', '<@U0WORK1|claude> hi', '&gt; old words\n<@U0WORK1> and mine']) {
+  for (const text of [
+    '<@U0WORK1>',
+    'look <@U0WORK1> please',
+    '<@U0WORK1|claude> hi',
+    '&gt; old words\n<@U0WORK1> and mine'
+  ]) {
     assert.equal(Message.isWorkspaceMention(text, 'U0WORK1'), true, text);
   }
 });
 
 test('isWorkspaceMention leaves code, quotes, names and others alone', () => {
-  for (const text of ['`<@U0WORK1>`', '```\n<@U0WORK1>\n```', '&gt; <@U0WORK1> said', '&gt;&gt;&gt; pasted\n<@U0WORK1>', '<@U0WORK12>', '<@U0OTHER>', 'Claude: hi']) {
+  for (const text of [
+    '`<@U0WORK1>`',
+    '```\n<@U0WORK1>\n```',
+    '&gt; <@U0WORK1> said',
+    '&gt;&gt;&gt; pasted\n<@U0WORK1>',
+    '<@U0WORK12>',
+    '<@U0OTHER>',
+    'Claude: hi'
+  ]) {
     assert.equal(Message.isWorkspaceMention(text, 'U0WORK1'), false, text);
   }
 });

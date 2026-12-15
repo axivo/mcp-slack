@@ -1,5 +1,5 @@
 /**
- * Tests of the inbox: held whispers and chimes, the push line and the read marks
+ * Tests of the inbox: held whispers and chimes, the push line, the read marks
  *
  * @module test/inbox
  * @author AXIVO
@@ -15,7 +15,18 @@ import { mock, test } from 'node:test';
 import { Message } from '../../dist/lib/message.js';
 import { Inbox } from '../../dist/server/inbox.js';
 
+type Chime = { id: string; late: number; note: string; rings?: number };
 type Row = { body: string; from: string; id: string; waited: number };
+type Unread = {
+  author?: string;
+  channel: string;
+  first?: string;
+  from?: string;
+  name?: string;
+  threadTs?: string;
+  to?: string[];
+  ts: string;
+};
 
 const agent = '0854c254';
 const hour = 60 * 60 * 1000;
@@ -45,13 +56,30 @@ function build(rows: Row[], known = true) {
 /**
  * Takes the time off the start of each text, it moves with the clock
  */
-const bare = <Row extends { text?: string }>(rows: Row[]): Row[] => rows.map((row) => ({ ...row, text: row.text?.replace(/^\S+[+-]\d{2}:\d{2} Whisper: /, '') }));
+const bare = <Row extends { text?: string }>(rows: Row[]): Row[] =>
+  rows.map((row) => ({ ...row, text: row.text?.replace(/^\S+[+-]\d{2}:\d{2} Whisper: /, '') }));
 
 test('a push line keeps its parts in one order and leaves out what it has not', () => {
-  const line = (entry: object) => (Inbox as unknown as { getPushLine: (entry: object) => string }).getPushLine(entry).replace(/^\S+ /, '');
-  const entry = { addressed: true, channel_id: 'C1', count: 3, forYou: 1, from: ['Floren'], latestTs: '1796696657.450119', since: '1796696657.450118', thread_ts: '1796696000.000100' };
-  assert.equal(line(entry), 'Slack: 3 new in C1 from Floren ○ 1 for you ○ Thread 1796696000.000100 ○ Use `get_thread_history` since 1796696657.450118');
-  assert.equal(line({ ...entry, addressed: false, forYou: 0, from: [], thread_ts: undefined }), 'Slack: 3 new in C1 ○ Use `get_channel_history` since 1796696657.450118, read on while `hasMore`');
+  const pushLine = (Inbox as unknown as { getPushLine: (entry: object) => string }).getPushLine;
+  const line = (entry: object) => pushLine(entry).replace(/^\S+ /, '');
+  const entry = {
+    addressed: true,
+    channel_id: 'C1',
+    count: 3,
+    forYou: 1,
+    from: ['Floren'],
+    latestTs: '1796696657.450119',
+    since: '1796696657.450118',
+    thread_ts: '1796696000.000100'
+  };
+  assert.equal(
+    line(entry),
+    'Slack: 3 new in C1 from Floren ○ 1 for you ○ Thread 1796696000.000100 ○ Use `get_thread_history` since 1796696657.450118'
+  );
+  assert.equal(
+    line({ ...entry, addressed: false, forYou: 0, from: [], thread_ts: undefined }),
+    'Slack: 3 new in C1 ○ Use `get_channel_history` since 1796696657.450118, read on while `hasMore`'
+  );
 });
 
 test('a look gives who whispered and how long it waited, and never the text', async () => {
@@ -79,7 +107,10 @@ test('a look does not use up what the read then returns', async () => {
 test('a whisper that waited a minute or more says when it was written', async () => {
   const { inbox } = build([{ body: 'late news', from: '7ff5759c', id: 'a', waited: 3 * hour }]);
   const [held] = await inbox.getWhispers(agent, false);
-  assert.match(held.text ?? '', /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2} Whisper: Written 3 hours ago\.\n\nlate news$/);
+  assert.match(
+    held.text ?? '',
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2} Whisper: Written 3 hours ago\.\n\nlate news$/
+  );
 });
 
 test('the text is cleaned like a pushed whisper, its frame made harmless', async () => {
@@ -104,10 +135,8 @@ test('an agent the server has no row for has no whispers and nothing is taken', 
   assert.equal(calls.claim + calls.peek, 0);
 });
 
-type Chime = { id: string; late: number; note: string; rings?: number };
-
 /**
- * Builds an inbox over a store that holds the given chimes and the time of the next event
+ * Builds an inbox over a store of the given chimes and of the next event time
  *
  * A claim takes every chime once, as the table does, and a look takes none.
  */
@@ -145,12 +174,18 @@ test('a read of the chimes gives the note once, and a second read finds nothing'
 
 test('a chime that is late says how late, as a whisper does', async () => {
   const { inbox } = buildChimes([{ id: 'a', late: 2 * hour, note: 'check the cluster' }]);
-  assert.deepEqual(await inbox.getChimes(agent, false), [{ text: 'Your own note, due 2 hours ago.\n\ncheck the cluster' }]);
+  assert.deepEqual(
+    await inbox.getChimes(agent, false),
+    [{ text: 'Your own note, due 2 hours ago.\n\ncheck the cluster' }]
+  );
 });
 
 test('a chime of an event that rang many times is one text with the count', async () => {
   const { inbox } = buildChimes([{ id: 'a', late: 2 * hour, note: 'check the cluster', rings: 4 }]);
-  assert.deepEqual(await inbox.getChimes(agent, false), [{ text: 'Your own note, due 2 hours ago, rang 4 times.\n\ncheck the cluster' }]);
+  assert.deepEqual(
+    await inbox.getChimes(agent, false),
+    [{ text: 'Your own note, due 2 hours ago, rang 4 times.\n\ncheck the cluster' }]
+  );
 });
 
 test('the note of a chime is cleaned, its frame made harmless', async () => {
@@ -218,22 +253,12 @@ test('a focus ends only at a time with its T, and on a day that exists', async (
   }
 });
 
-type Unread = {
-  author?: string;
-  channel: string;
-  first?: string;
-  from?: string;
-  name?: string;
-  threadTs?: string;
-  to?: string[];
-  ts: string;
-};
-
 /**
- * Builds an inbox over a store that holds the marks and the unread posts of one agent
+ * Builds an inbox over a store of the marks and the unread posts of one agent
  *
- * `setFollows` is what a mark that was kept goes through, so what it received is what was kept.
- * `asked` counts the reads of the unread posts, to show that a bad input does not make one.
+ * `setFollows` is what a mark that was kept goes through, so what it received
+ * is what was kept. `asked` counts the reads of the unread posts, to show that
+ * a bad input does not make one.
  */
 function buildMarks(unread: Unread[], marks: Record<string, string> = {}, notifyFrom?: string) {
   const kept: Record<string, string>[] = [];
@@ -353,10 +378,17 @@ test('a read that moves the mark keeps what the push pointed at', async () => {
 
 test('a channel read moves a thread only forward, from at or before its mark', async () => {
   const saved: Record<string, string>[] = [];
-  const inbox = Object.assign(new Inbox({ setFollows: async (_id: string, change: { marks: Record<string, string> }) => { saved.push(change.marks); } } as never), {
+  const store = {
+    setFollows: async (_id: string, change: { marks: Record<string, string> }) => {
+      saved.push(change.marks);
+    }
+  };
+  const inbox = Object.assign(new Inbox(store as never), {
     getId: async () => session,
     getNews: async () => [{ channel_id: 'C0', since: '1790000000.000300', thread_ts: '1790000000.000003' }],
-    getState: async () => ({ read: { 'C0:1790000000.000001': '1790000000.000500', 'C0:1790000000.000002': '1790000000.000100' } }),
+    getState: async () => ({
+      read: { 'C0:1790000000.000001': '1790000000.000500', 'C0:1790000000.000002': '1790000000.000100' }
+    }),
     wake: () => undefined
   }) as unknown as Inbox;
   await inbox.setThreadsRead('C0', [
@@ -365,7 +397,10 @@ test('a channel read moves a thread only forward, from at or before its mark', a
     { latest: '1790000000.000900', threadTs: '1790000000.000003' },
     { latest: '1790000000.000900', threadTs: '1790000000.000004' }
   ], '1790000000.000200', agent);
-  assert.deepEqual(saved, [{ 'C0:1790000000.000001': '1790000000.000900', 'C0:1790000000.000003': '1790000000.000900' }]);
+  assert.deepEqual(
+    saved,
+    [{ 'C0:1790000000.000001': '1790000000.000900', 'C0:1790000000.000003': '1790000000.000900' }]
+  );
 });
 
 test('with news cut by the limit, a thread with no mark is read from its first unread post', async () => {
@@ -399,7 +434,8 @@ test('a thread read moves the channel mark over its opener past a post the push 
 test('a post of a person that names no agent is marked open, one of an agent is not', async () => {
   const news = async (over: Partial<Unread>) => {
     const { inbox } = buildMarks([post(100, { threadTs: thread, ...over })]);
-    const [entry] = await (inbox as unknown as { getNews: (agent: string, state: object) => Promise<{ open?: boolean }[]> }).getNews('7ff5759c', { read: {} });
+    const reader = inbox as unknown as { getNews: (agent: string, state: object) => Promise<{ open?: boolean }[]> };
+    const [entry] = await reader.getNews('7ff5759c', { read: {} });
     return entry?.open;
   };
   assert.equal(await news({ from: 'U048H1HBZD4' }), true);
@@ -476,7 +512,8 @@ test('a push footer says to load reply in its first three, and never after reply
     { body: '⭐️ Slack notification', label: 'push', ord: 0, parent: 'tip' },
     { body: '⚙️ Load `reply` once, if you have not', label: 'push', ord: 1, parent: 'tip' }
   ];
-  const footer = (inbox: Inbox) => (inbox as unknown as { getFooter: (open: boolean) => Promise<string> }).getFooter(false);
+  const footer = (inbox: Inbox) =>
+    (inbox as unknown as { getFooter: (open: boolean) => Promise<string> }).getFooter(false);
   const store = { getObservations: async () => rows };
   const worn = new Inbox(store as never);
   const lines = [await footer(worn), await footer(worn), await footer(worn), await footer(worn)];
@@ -518,7 +555,7 @@ test('events that keep arriving do not put off a look past wakeMs, and a sooner 
 });
 
 /**
- * Runs one push into a socket that a test listens on, and returns what was written
+ * Runs one push into a socket that a test listens on, and returns what it wrote
  *
  * The store holds one new post in a channel, and the given rows of the footer.
  */
@@ -560,7 +597,10 @@ async function pushFrame(observations: object[]) {
 test('a push writes one frame with its lines and its footer, the shape a session reads', async () => {
   const { from, lines, message } = await pushFrame([{ body: 'Read it', label: 'push', ord: 0, parent: 'tip' }]);
   assert.equal(lines[0], `<cross-session-message from="${from}">`);
-  assert.match(lines[1], new RegExp(`Slack: 1 new in ${channel} ○ Use \`get_channel_history\` since ${before(at(100))}`));
+  assert.match(
+    lines[1],
+    new RegExp(`Slack: 1 new in ${channel} ○ Use \`get_channel_history\` since ${before(at(100))}`)
+  );
   assert.deepEqual(lines.slice(2), ['Read it', '</cross-session-message>']);
   assert.equal(message.from, from);
   assert.equal(message.message.role, 'user');
@@ -596,7 +636,12 @@ test('only a post of an agent, named Claude@ and its 8 characters, follows its t
 
 test('a channel read with a since that is not a Slack time moves no thread', async () => {
   const saved: Record<string, string>[] = [];
-  const inbox = Object.assign(new Inbox({ setFollows: async (_id: string, change: { marks: Record<string, string> }) => { saved.push(change.marks); } } as never), {
+  const store = {
+    setFollows: async (_id: string, change: { marks: Record<string, string> }) => {
+      saved.push(change.marks);
+    }
+  };
+  const inbox = Object.assign(new Inbox(store as never), {
     getId: async () => session,
     getNews: async () => [],
     getState: async () => ({ read: { 'C0:1790000000.000001': '1790000000.000100' } }),

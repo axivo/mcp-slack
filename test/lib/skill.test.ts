@@ -14,7 +14,10 @@ describe('Skill.getFiles', () => {
   test('builds one SKILL.md for each row, with its front matter', () => {
     const files = Skill.getFiles([{ body: '# Usage\n\nText.\n\n', label: 'Refresh the usage', parent: 'usage' }]);
     assert.deepEqual(Object.keys(files), ['usage/SKILL.md']);
-    assert.equal(files['usage/SKILL.md'], '---\nname: usage\ndescription: "Refresh the usage"\n---\n\n# Usage\n\nText.\n');
+    assert.equal(
+      files['usage/SKILL.md'],
+      '---\nname: usage\ndescription: "Refresh the usage"\n---\n\n# Usage\n\nText.\n'
+    );
   });
   test('joins a description written on several lines', () => {
     const files = Skill.getFiles([{ body: 'b', label: ' first line\n   second line ', parent: 's' }]);

@@ -22,20 +22,27 @@ test('the initial schema ends by recording its version', () => {
 });
 
 test('the initial schema closes every quoted string on its line', () => {
-  const open = text.split('\n').filter((line) => !line.trimStart().startsWith('--') && line.includes(' ~ ') && !/~ '\^[^']*\$'/.test(line));
+  const open = text
+    .split('\n')
+    .filter((line) => !line.trimStart().startsWith('--') && line.includes(' ~ ') && !/~ '\^[^']*\$'/.test(line));
   assert.deepEqual(open, []);
 });
 
 test('the initial schema creates pg_trgm and asks it only through node_similarity', () => {
-  assert.match(text, /create extension if not exists pg_trgm with schema %I', case when exists \(select 1 from pg_namespace where nspname = 'extensions'\) then 'extensions' else 'public' end\)/);
+  assert.match(
+    text,
+    /create extension if not exists pg_trgm with schema %I', case when exists \(select 1 from pg_namespace where nspname = 'extensions'\) then 'extensions' else 'public' end\)/
+  );
   assert.match(text, /create function %I\.node_similarity\(a text, b text\).* set search_path = %I /);
   assert.match(text, /key +text generated always as \(node_key\(name\)\) stored/);
-  assert.deepEqual(text.split('\n').filter((line) => /\bsimilarity\(/.test(line) && !line.includes('node_similarity')), []);
+  const bare = text.split('\n').filter((line) => /\bsimilarity\(/.test(line) && !line.includes('node_similarity'));
+  assert.deepEqual(bare, []);
 });
 
 test('every table is named in a grant of a role, or left out on purpose', () => {
   const tables = [...text.matchAll(/^create table (?:if not exists )?(\w+)/gm)].map((match) => match[1]);
-  const granted = [...text.matchAll(/grant [a-z ,()_]+ on ([a-z_, ]+) to %I/g)].flatMap((match) => match[1].split(', '));
+  const grants = [...text.matchAll(/grant [a-z ,()_]+ on ([a-z_, ]+) to %I/g)];
+  const granted = grants.flatMap((match) => match[1].split(', '));
   const onPurpose = ['setting'];
   assert.deepEqual([...new Set(tables)].filter((table) => !granted.includes(table) && !onPurpose.includes(table)), []);
 });
@@ -43,7 +50,8 @@ test('every table is named in a grant of a role, or left out on purpose', () => 
 test('the preamble rows of each procedure are in alphabetical order, as are reminder preambles', () => {
   const sql = readFileSync(new URL('../migrations/R_001_observation.sql', import.meta.url), 'utf8');
   const groups = new Map<string, string[]>();
-  for (const [, type, parent, label, body] of sql.matchAll(/^  \('(instruction|payload)', '(\w+)', (null|'\w+'), 0, '((?:[^']|'')*)'\)/gm)) {
+  const firstRow = /^  \('(instruction|payload)', '(\w+)', (null|'\w+'), 0, '((?:[^']|'')*)'\)/gm;
+  for (const [, type, parent, label, body] of sql.matchAll(firstRow)) {
     const key = `${type} ${parent} ${label}`;
     groups.set(key, [...(groups.get(key) ?? []), body]);
   }
@@ -55,7 +63,8 @@ test('the preamble rows of each procedure are in alphabetical order, as are remi
 
 test('every row of a procedure or reminder starts with a marker', () => {
   const sql = readFileSync(new URL('../migrations/R_001_observation.sql', import.meta.url), 'utf8');
-  const bodies = [...sql.matchAll(/^  \('(?:instruction|payload)', '\w+', (?:null|'\w+'), \d+, '((?:[^']|'')*)'\)/gm)].map((match) => match[1]);
+  const anyRow = /^  \('(?:instruction|payload)', '\w+', (?:null|'\w+'), \d+, '((?:[^']|'')*)'\)/gm;
+  const bodies = [...sql.matchAll(anyRow)].map((match) => match[1]);
   assert.ok(bodies.length > 0);
   assert.deepEqual(bodies.filter((body) => !/^(?:\p{Extended_Pictographic}|[├└│ ])/u.test(body)), []);
 });
@@ -63,7 +72,8 @@ test('every row of a procedure or reminder starts with a marker', () => {
 test('the delete of a repeatable table keeps every name its insert writes, and only those', () => {
   for (const [name, column] of [['R_002_status', 'name'], ['R_003_reaction', 'name'], ['R_004_template', 'id']]) {
     const sql = readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8');
-    const kept = [...(sql.match(new RegExp(`where ${column} not in \\(([^)]*)\\)`))?.[1] ?? '').matchAll(/'([^']+)'/g)].map((match) => match[1]);
+    const list = sql.match(new RegExp(`where ${column} not in \\(([^)]*)\\)`))?.[1] ?? '';
+    const kept = [...list.matchAll(/'([^']+)'/g)].map((match) => match[1]);
     const written = [...sql.matchAll(/^ {2}\('([^']+)', /gm)].map((match) => match[1]);
     assert.ok(written.length > 0, name);
     assert.deepEqual([...kept].sort(), [...written].sort(), name);
@@ -87,7 +97,10 @@ test('every list of rows is whole: each row ends with a comma, the last with a s
       }
       const next = lines[index + 1] ?? '';
       const last = !/^  \(/.test(next);
-      assert.ok(last ? line.endsWith(';') || next.startsWith('on conflict') : line.endsWith(','), `${name} line ${index + 1}`);
+      assert.ok(
+        last ? line.endsWith(';') || next.startsWith('on conflict') : line.endsWith(','),
+        `${name} line ${index + 1}`
+      );
     });
   }
 });
