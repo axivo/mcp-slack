@@ -311,7 +311,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'handoff', 'desktop', 0, '⭐️ A summary can miss an exact mark or a trigger id'),
   ('instruction', 'handoff', 'desktop', 0, '⭐️ Deferred tool schemas are lost'),
   ('instruction', 'handoff', 'desktop', 0, '⭐️ Recognize a pause as an interval, not an ending'),
-  ('instruction', 'handoff', 'desktop', 0, '⭐️ Recognize a scheduled task notice as no word of your collaborator'),
+  ('instruction', 'handoff', 'desktop', 0, '⭐️ Recognize a scheduled task message as no word of your collaborator'),
   ('instruction', 'handoff', 'desktop', 0, '⭐️ With `since`, your own posts are left out'),
   ('instruction', 'handoff', 'desktop', 0, '⭐️ Your `uuid`, scheduled task and read marks stay'),
   ('instruction', 'handoff', 'desktop', 0, '⭐️ Your status and calendar events stay in the database'),
