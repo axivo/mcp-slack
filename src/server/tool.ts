@@ -987,7 +987,7 @@ export class McpTool {
       ...this.getFor('desktop', 'Name that scheduled task `Session <first 8 UUID characters>: Slack Updates`'),
       ...this.getFor('desktop', 'Write in its prompt to set the next one, read with `since`, and answer your parts'),
       'Load `pause` before you answer',
-      'Call `recall` before you ask your collaborator, the workspace may know',
+      'Ask anything in the thread, `recall` holds what was decided',
       'Nobody expects you to know the ways yet, ask in the thread, a refused call changed nothing'
     ];
   }
