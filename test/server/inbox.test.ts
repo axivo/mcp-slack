@@ -180,7 +180,16 @@ test('a focus with no type is refused, so nobody is muted by a status they did n
   );
 });
 
-type Unread = { author?: string; channel: string; first?: string; from?: string; threadTs?: string; to?: string[]; ts: string };
+type Unread = {
+  author?: string;
+  channel: string;
+  first?: string;
+  from?: string;
+  name?: string;
+  threadTs?: string;
+  to?: string[];
+  ts: string;
+};
 
 /**
  * Builds an inbox over a store that holds the marks and the unread posts of one agent
@@ -362,6 +371,46 @@ test('a post of a person that names no agent is marked open, one of an agent is 
   const { inbox } = buildMarks([post(100, { from: 'U048H1HBZD4', threadTs: thread })]);
   const [listed] = await inbox.getNotifications('7ff5759c', 0, new AbortController().signal);
   assert.equal(listed !== undefined && 'open' in listed, false);
+});
+
+test('a sender is named by its agent prefix, then its cleaned name, then its Slack id', async () => {
+  const from = async (over: Partial<Unread>) => {
+    const { inbox } = buildMarks([post(100, over)]);
+    type News = { getNews: (agent: string, state: object) => Promise<{ from: string[] }[]> };
+    const news = (inbox as unknown as News).getNews;
+    const [entry] = await news.call(inbox, '7ff5759c', { read: {} });
+    return entry?.from;
+  };
+  assert.deepEqual(await from({ author: 'Claude@bdecfe5c', from: 'B092GB0BGHY', name: 'Bot' }), ['Claude@bdecfe5c']);
+  assert.deepEqual(await from({ author: 'claude@bdecfe5c', from: 'B092GB0BGHY', name: 'Bot' }), ['Bot']);
+  assert.deepEqual(await from({ from: 'U048H1HBZD4', name: '<b>Robin</b> {x}' }), ['bRobinb x']);
+  assert.deepEqual(await from({ from: 'U048H1HBZD4', name: 'R'.repeat(60) }), ['R'.repeat(40)]);
+  assert.deepEqual(await from({ from: 'U048H1HBZD4', name: '<>' }), ['U048H1HBZD4']);
+  assert.deepEqual(await from({ from: 'u048h1hbzd4' }), []);
+});
+
+test('a row of event of the wrong shape is no news', async () => {
+  const count = async (row: Unread) => {
+    const { inbox } = buildMarks([row]);
+    const news = (inbox as unknown as { getNews: (agent: string, state: object) => Promise<unknown[]> }).getNews;
+    return (await news.call(inbox, '7ff5759c', { read: {} })).length;
+  };
+  assert.equal(await count(post(100)), 1);
+  assert.equal(await count(post(100, { channel: 'c048pk5tyf4' })), 0);
+  assert.equal(await count({ ...post(100), to: 'Claude@7ff5759c' as never }), 0);
+  assert.equal(await count(post(100, { threadTs: 'not-a-time' })), 0);
+  assert.equal(await count(post(-3600, {})), 0);
+});
+
+test('a push leaves out a thread whose channel or since is not of a Slack shape', () => {
+  const inbox = new Inbox({} as never);
+  const lines = (entry: object) => (inbox as unknown as {
+    getPushLines: (news: object[], reach: string) => { keys: string[] };
+  }).getPushLines([{ addressed: true, count: 1, forYou: 1, from: [], latestTs: at(100), ...entry }], 'all').keys;
+  assert.deepEqual(lines({ channel_id: channel, since: before(at(100)) }), [channel]);
+  assert.deepEqual(lines({ channel_id: 'general', since: before(at(100)) }), []);
+  assert.deepEqual(lines({ channel_id: channel, since: 'soon' }), []);
+  assert.deepEqual(lines({ channel_id: channel, since: before(at(100)), thread_ts: 'soon' }), []);
 });
 
 test('the push of a channel starts at its first new post, not at an old mark that would page past it', async () => {

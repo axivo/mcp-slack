@@ -37,7 +37,8 @@ type AgentState = {
 };
 
 /**
- * A chime held for an agent that takes no push, an event of the calendar that rang
+ * A chime held for an agent that takes no push, an event of the calendar that
+ * rang
  *
  * A read gives the `text`, the note with a line on how late it is when it
  * waited a minute or more. A look, `peek`, gives how late it is and never
@@ -77,9 +78,38 @@ type Notification = {
 };
 
 /**
+ * What a push points at: the threads, their lines, their latest marks, and
+ * whether a thread is open to everyone
+ */
+type PushLines = {
+  keys: string[];
+  lines: string[];
+  marks: Map<string, string>;
+  unnamed: boolean;
+};
+
+/**
  * What keeps the state of the agents, the database in practice
  */
-type Store = Pick<Client, 'claimChimes' | 'claimWhispers' | 'getAgentId' | 'getAgentState' | 'getNews' | 'getNextDue' | 'getObservations' | 'getTime' | 'listen' | 'peekChimes' | 'peekWhispers' | 'releaseChimes' | 'releaseWhispers' | 'setAgentLeave' | 'setAgentState' | 'setFollows'>;
+type Store = Pick<
+  Client,
+  | 'claimChimes'
+  | 'claimWhispers'
+  | 'getAgentId'
+  | 'getAgentState'
+  | 'getNews'
+  | 'getNextDue'
+  | 'getObservations'
+  | 'getTime'
+  | 'listen'
+  | 'peekChimes'
+  | 'peekWhispers'
+  | 'releaseChimes'
+  | 'releaseWhispers'
+  | 'setAgentLeave'
+  | 'setAgentState'
+  | 'setFollows'
+>;
 
 /**
  * Notifications of the agents a server process serves
@@ -113,13 +143,17 @@ export class Inbox {
   private wakeAt = 0;
   private wakeTimer: NodeJS.Timeout | undefined;
   private whisperFailed = false;
+  private static readonly authorPattern = /^[A-Z][A-Za-z ]*@[0-9a-f]{8}$/;
   private static readonly footerHints = 3;
+  private static readonly idPattern = /^[A-Z0-9]+$/;
   private static readonly markAheadSeconds = 300;
   private static readonly maxNameChars = 40;
   private static readonly maxPushTries = 3;
   private static readonly maxPushWriters = 3;
   private static readonly maxWhispers = 10;
+  private static readonly namePattern = /[^\p{L}\p{N} ._-]/gu;
   private static readonly scanMs = 60000;
+  private static readonly stampPattern = /^\d+\.\d+$/;
   private static readonly uuidPattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
   private static readonly waitStepMs = 2000;
   private static readonly wakeMs = 500;
@@ -158,7 +192,11 @@ export class Inbox {
     const label = open ? 'push_open' : 'push';
     this.footers += 1;
     try {
-      const rows = (await this.store.getObservations('payload')).filter((row) => row.parent === 'tip' && row.label === label && !((this.replyLoaded || this.footers > Inbox.footerHints) && row.body.includes('Load `reply`')));
+      const hinted = this.replyLoaded || this.footers > Inbox.footerHints;
+      const rows = (await this.store.getObservations('payload')).filter((row) => {
+        const skip = hinted && row.body.includes('Load `reply`');
+        return row.parent === 'tip' && row.label === label && !skip;
+      });
       const reminder = Reminders.build(rows);
       return reminder ? `${Reminders.getText(reminder)}\n` : '';
     } catch (error) {
@@ -225,19 +263,30 @@ export class Inbox {
     if (!id) {
       return [];
     }
-    const prefix = /^[A-Z][A-Za-z ]*@[0-9a-f]{8}$/;
-    const stamp = /^\d+\.\d+$/;
     const own = `Claude@${agent}`;
     const news = new Map<string, Notification>();
     for (const row of await this.getRows(agent, id)) {
       const sender = Inbox.getSender(row.from);
       const key = row.threadTs ? `${row.channel}:${row.threadTs}` : row.channel;
       const read = state.read[key];
-      const before = (Number(typeof row.first === 'string' && stamp.test(row.first) ? row.first : row.ts) - 0.000001).toFixed(6);
+      const first = typeof row.first === 'string' && Inbox.stampPattern.test(row.first) ? row.first : row.ts;
+      const before = (Number(first) - 0.000001).toFixed(6);
       const since = read === undefined || Time.isNewer(before, read) ? before : read;
-      const entry = news.get(key) ?? { addressed: false, channel_id: row.channel, count: 0, forYou: 0, from: [], latestTs: row.ts, since, thread_ts: row.threadTs };
-      const named = typeof row.name === 'string' ? row.name.replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, Inbox.maxNameChars) : '';
-      const from = (typeof row.author === 'string' && prefix.test(row.author) ? row.author : undefined) ?? (named || sender);
+      const entry = news.get(key) ?? {
+        addressed: false,
+        channel_id: row.channel,
+        count: 0,
+        forYou: 0,
+        from: [],
+        latestTs: row.ts,
+        since,
+        thread_ts: row.threadTs
+      };
+      const named = typeof row.name === 'string'
+        ? row.name.replace(Inbox.namePattern, '').trim().slice(0, Inbox.maxNameChars)
+        : '';
+      const author = typeof row.author === 'string' && Inbox.authorPattern.test(row.author) ? row.author : undefined;
+      const from = author ?? (named || sender);
       const mine = row.to.includes(own) || row.to.includes(Message.workspace);
       entry.addressed = entry.addressed || mine;
       if (row.to.every((name) => name === Message.workspace) && !row.author && /^[UW]/.test(sender ?? '')) {
@@ -276,7 +325,9 @@ export class Inbox {
       `${at ? `${at} ` : ''}Slack: ${entry.count} new in ${entry.channel_id}${from}`,
       ...(entry.forYou ? [`${entry.forYou} for you`] : []),
       ...(entry.thread_ts ? [`Thread ${entry.thread_ts}`] : []),
-      entry.thread_ts ? `Use \`get_thread_history\` since ${entry.since}` : `Use \`get_channel_history\` since ${entry.since}, read on while \`hasMore\``
+      entry.thread_ts
+        ? `Use \`get_thread_history\` since ${entry.since}`
+        : `Use \`get_channel_history\` since ${entry.since}, read on while \`hasMore\``
     ];
     return parts.join(' ○ ');
   }
@@ -291,16 +342,17 @@ export class Inbox {
    * @private
    * @param {Notification[]} news - Threads with news
    * @param {string} reach - Whose posts get through, `all` or `named`
-   * @returns {{ keys: string[]; lines: string[]; marks: Map<string, string>; unnamed: boolean }} Threads, lines, their latest marks, and whether a thread is open to everyone
+   * @returns {PushLines} Threads, lines, their latest marks, and whether a thread is open to everyone
    */
-  private getPushLines(news: Notification[], reach: string) {
+  private getPushLines(news: Notification[], reach: string): PushLines {
     const keys: string[] = [];
     const lines: string[] = [];
     const marks = new Map<string, string>();
     let unnamed = false;
     for (const entry of [...news.filter((item) => item.addressed), ...news.filter((item) => !item.addressed)]) {
       const key = entry.thread_ts ? `${entry.channel_id}:${entry.thread_ts}` : entry.channel_id;
-      const known = /^[A-Z0-9]+$/.test(entry.channel_id) && [entry.thread_ts ?? entry.since, entry.since].every((ts) => /^\d+\.\d+$/.test(ts));
+      const stamps = [entry.thread_ts ?? entry.since, entry.since];
+      const known = Inbox.idPattern.test(entry.channel_id) && stamps.every((ts) => Inbox.stampPattern.test(ts));
       if (reach === 'named' && !entry.addressed) {
         continue;
       }
@@ -330,13 +382,14 @@ export class Inbox {
    * @throws {Error} When the database cannot be reached
    */
   private async getRows(agent: string, id: string): Promise<Awaited<ReturnType<Store['getNews']>>> {
-    const stamp = /^\d+\.\d+$/;
     const ahead = Date.now() / 1000 + Inbox.markAheadSeconds;
+    const isStamp = (ts: unknown) => typeof ts === 'string' && Inbox.stampPattern.test(ts) && Number(ts) <= ahead;
     return (await this.store.getNews(id, `Claude@${agent}`)).filter((row) => {
-      if (typeof row?.channel !== 'string' || !/^[A-Z0-9]+$/.test(row.channel) || typeof row.ts !== 'string' || !stamp.test(row.ts) || !Array.isArray(row.to) || Number(row.ts) > ahead) {
+      const shaped = typeof row?.channel === 'string' && Inbox.idPattern.test(row.channel) && Array.isArray(row.to);
+      if (!shaped || !isStamp(row.ts)) {
         return false;
       }
-      if (row.threadTs !== undefined && (typeof row.threadTs !== 'string' || !stamp.test(row.threadTs) || Number(row.threadTs) > ahead)) {
+      if (row.threadTs !== undefined && !isStamp(row.threadTs)) {
         return false;
       }
       return this.notifyFrom.length === 0 || this.notifyFrom.includes(Inbox.getSender(row.from) ?? '');
@@ -352,7 +405,7 @@ export class Inbox {
    * @returns {string | undefined} Id of a user or of a bot
    */
   private static getSender(from: unknown): string | undefined {
-    return typeof from === 'string' && /^[A-Z0-9]+$/.test(from) ? from : undefined;
+    return typeof from === 'string' && Inbox.idPattern.test(from) ? from : undefined;
   }
 
   /**
@@ -360,8 +413,9 @@ export class Inbox {
    *
    * A status that ended is not carried, so the lamp is never older than the
    * clock. A status that is not timed, like `hold`, ends after its minutes
-   * when it was given no end of its own. An agent with no row follows nothing, and its news
-   * starts now, so no turn starts for every event of the calendar.
+   * when it was given no end of its own. An agent with no row follows
+   * nothing, and its news starts now, so no turn starts for every event of
+   * the calendar.
    *
    * @private
    * @param {string} agent - First 8 characters of the session UUID
@@ -376,8 +430,11 @@ export class Inbox {
     }
     const until = row.until ? Date.parse(row.until) : 0;
     const status = until > Date.now() ? Status.get(row.status) : undefined;
+    const focus = status && status.name !== 'available'
+      ? { focusType: status.name, focusUntil: until, ...(row.whisper === false ? { muted: true } : {}) }
+      : {};
     return {
-      ...(status && status.name !== 'available' ? { focusType: status.name, focusUntil: until, ...(row.whisper === false ? { muted: true } : {}) } : {}),
+      ...focus,
       ...(row.interval ? { interval: row.interval } : {}),
       ...(row.left ? { left: row.left } : {}),
       ...(row.quiet ? { quietFrom: Date.parse(row.quiet) } : {}),
