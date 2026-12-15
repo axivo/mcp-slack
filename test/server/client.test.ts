@@ -553,3 +553,36 @@ test('a catch-up of a channel reads back by the cursor until it reaches a post i
   );
   assert.equal(found.more, false);
 });
+
+type MissedClient = {
+  getMissedMessages: (channel: string, thread: string | undefined, oldest: string) => Promise<{
+    messages: { ts: string }[];
+    more: boolean;
+  }>;
+  request: (method: string, verb: string, params: { cursor?: string }) => Promise<unknown>;
+};
+
+test('a catch-up of a channel stops at 10 pages when all are new, and says more waits', async () => {
+  let calls = 0;
+  const client = new Client('xoxb-test', 'T1', {} as never) as unknown as MissedClient;
+  client.request = async () => {
+    calls++;
+    return { has_more: true, messages: [{ ts: `${100 - calls}.000000` }], response_metadata: { next_cursor: 'next' } };
+  };
+  const found = await client.getMissedMessages('C1', undefined, '4.000000');
+  assert.equal(calls, 10);
+  assert.equal(found.messages.length, 10);
+  assert.equal(found.more, true);
+});
+
+test('a catch-up of a thread reads one page, and says more waits when Slack has more', async () => {
+  let calls = 0;
+  const client = new Client('xoxb-test', 'T1', {} as never) as unknown as MissedClient;
+  client.request = async () => {
+    calls++;
+    return { has_more: true, messages: [{ ts: '9.000000' }], response_metadata: { next_cursor: 'next' } };
+  };
+  const found = await client.getMissedMessages('C1', '1.000000', '4.000000');
+  assert.equal(calls, 1);
+  assert.equal(found.more, true);
+});
