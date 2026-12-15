@@ -1233,6 +1233,7 @@ export class Client {
   private static readonly maxMarks = 500;
   private static readonly maxMembers = 20;
   private static readonly maxMissed = 100;
+  private static readonly maxMissedPages = 10;
   private static readonly maxNames = 20;
   private static readonly maxObservations = 5000;
   private static readonly maxParentDays = 1;
@@ -4931,7 +4932,9 @@ export class Client {
    * so `more` means the newest are still to read. A channel comes newest first,
    * top level only, and is asked for without `oldest`: Slack would then leave
    * out an older post whose thread got a new reply, and `threads` names those,
-   * so a reply nobody heard in a thread quiet for days is still found.
+   * so a reply nobody heard in a thread quiet for days is still found. A channel
+   * with more new posts than one page holds is read back by its cursor, up to
+   * `maxMissedPages` pages, and `more` says when that was not enough.
    *
    * @param {string} channelId - Channel id
    * @param {string | undefined} threadTs - Parent message timestamp, `undefined` for the channel itself
@@ -4946,13 +4949,24 @@ export class Client {
     oldest: string,
     signal?: AbortSignal
   ): Promise<MissedRecord> {
-    const data = await this.request<SlackResponse & { messages?: SlackMessage[] }>(
-      threadTs ? 'conversations.replies' : 'conversations.history',
-      'GET',
-      { channel: channelId, limit: Client.maxMissed, ...(threadTs ? { oldest, ts: threadTs } : {}) },
-      signal
-    );
-    const all = data.messages ?? [];
+    const all: SlackMessage[] = [];
+    let cursor: string | undefined;
+    let hasMore = false;
+    for (let page = 0; page < (threadTs ? 1 : Client.maxMissedPages); page++) {
+      const data = await this.request<SlackResponse & { messages?: SlackMessage[] }>(
+        threadTs ? 'conversations.replies' : 'conversations.history',
+        'GET',
+        { channel: channelId, cursor, limit: Client.maxMissed, ...(threadTs ? { oldest, ts: threadTs } : {}) },
+        signal
+      );
+      const got = data.messages ?? [];
+      all.push(...got);
+      cursor = data.response_metadata?.next_cursor || undefined;
+      hasMore = data.has_more === true;
+      if (!hasMore || !cursor || !got.every((message) => Number(message.ts) > Number(oldest))) {
+        break;
+      }
+    }
     const messages = all
       .filter((message) => Number(message.ts) > Number(oldest))
       .map((message) => ({
@@ -4967,7 +4981,7 @@ export class Client {
     const replied = all.filter((message) => message.latest_reply && Number(message.latest_reply) > Number(oldest));
     const threads = threadTs ? [] : replied.map((message) => message.ts);
     const allNew = all.length > 0 && messages.length === all.length;
-    const more = data.has_more === true && (Boolean(threadTs) || allNew);
+    const more = hasMore && (Boolean(threadTs) || allNew);
     return { messages, more, threads };
   }
 

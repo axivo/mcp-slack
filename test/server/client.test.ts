@@ -526,3 +526,30 @@ test('the wait of a limited method is the longer of the wait from Slack and the 
   const wait = client.getRateWait('conversations.replies');
   assert.ok(wait >= 1 && wait <= 60);
 });
+
+test('a catch-up of a channel reads back by the cursor until it reaches a post it knew', async () => {
+  const pages = [
+    { has_more: true, messages: [{ ts: '9.000000' }, { ts: '8.000000' }], response_metadata: { next_cursor: 'a' } },
+    { has_more: true, messages: [{ ts: '7.000000' }, { ts: '6.000000' }], response_metadata: { next_cursor: 'b' } },
+    { has_more: true, messages: [{ ts: '5.000000' }, { ts: '2.000000' }], response_metadata: { next_cursor: 'c' } }
+  ];
+  const cursors: (string | undefined)[] = [];
+  const client = new Client('xoxb-test', 'T1', {} as never) as unknown as {
+    getMissedMessages: (channel: string, thread: string | undefined, oldest: string) => Promise<{
+      messages: { ts: string }[];
+      more: boolean;
+    }>;
+    request: (method: string, verb: string, params: { cursor?: string }) => Promise<unknown>;
+  };
+  client.request = async (_method, _verb, params) => {
+    cursors.push(params.cursor);
+    return pages[cursors.length - 1];
+  };
+  const found = await client.getMissedMessages('C1', undefined, '4.000000');
+  assert.deepEqual(cursors, [undefined, 'a', 'b']);
+  assert.deepEqual(
+    found.messages.map((message) => message.ts),
+    ['9.000000', '8.000000', '7.000000', '6.000000', '5.000000']
+  );
+  assert.equal(found.more, false);
+});
