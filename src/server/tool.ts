@@ -1898,6 +1898,7 @@ export class McpTool {
       },
       _meta: {
         usage: [
+          'A scheduled message shows no agent name, sign it in the text',
           'Keep the `scheduledMessageId`, nothing lists scheduled messages',
           'Load `write` before first use',
           'Pass `scheduled_message_id` to remove one',
