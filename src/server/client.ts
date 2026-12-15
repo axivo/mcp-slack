@@ -1129,6 +1129,32 @@ type WhisperRow = {
 };
 
 /**
+ * A whisper written: whether it waits for the recipient to look, its id,
+ * whether a nudge can start a turn of the recipient, their status and their
+ * 8 characters
+ */
+type WhisperSent = {
+  held: boolean;
+  id: string;
+  nudge: boolean;
+  status: string;
+  to: string;
+};
+
+/**
+ * The agent a whisper goes to, as its row stands
+ */
+type WhisperTarget = {
+  end_at: Date | null;
+  id: string;
+  left_step: string | null;
+  product: string | null;
+  socket: string | null;
+  status: string | null;
+  whisper: boolean;
+};
+
+/**
  * Slack API client
  *
  * Calls the Slack Web API with the bot token, one request per call, with a
@@ -6716,7 +6742,10 @@ export class Client {
     await this.getPool()`
       insert into scan (team_id, channel_id, thread_ts, scanned_ts)
       values (${teamId}, ${channel}, ${threadTs ?? ''}, ${ts ?? null})
-      on conflict (team_id, channel_id, thread_ts) do update set scanned_at = now(), scanned_ts = coalesce(excluded.scanned_ts, scan.scanned_ts)
+      on conflict (team_id, channel_id, thread_ts) do update
+      set
+        scanned_at = now(),
+        scanned_ts = coalesce(excluded.scanned_ts, scan.scanned_ts)
     `;
   }
 
@@ -6730,8 +6759,14 @@ export class Client {
    */
   async setServed(id: string, mark: string): Promise<string | undefined> {
     const rows = await this.getPool()<{ served: string | null }[]>`
-      update agent a set served = ${mark}
-      from (select id, served from agent where id = ${id} for update) as before
+      update agent a
+      set served = ${mark}
+      from (
+        select id, served
+        from agent
+        where id = ${id}
+        for update
+      ) as before
       where a.id = before.id
       returning before.served
     `;
@@ -6755,32 +6790,51 @@ export class Client {
    * @param {string} from - Session UUID of the agent that whispers
    * @param {string} to - First 8 characters of the session UUID of the recipient
    * @param {string} text - What to say, up to the limit the table checks
-   * @returns {Promise<{ held: boolean; id: string; nudge: boolean; status: string; to: string }>} Whether the whisper waits for the recipient to look, its id, whether a nudge can start a turn of the recipient, their status and their 8 characters
+   * @returns {Promise<WhisperSent>} Whether the whisper waits for the recipient to look, its id, whether a nudge can start a turn of the recipient, their status and their 8 characters
    * @throws {TypeError} When no agent, or more than one, has those characters, or when it is the caller
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
-  async setWhisper(from: string, to: string, text: string): Promise<{ held: boolean; id: string; nudge: boolean; status: string; to: string }> {
+  async setWhisper(from: string, to: string, text: string): Promise<WhisperSent> {
     if (from.startsWith(to)) {
       throw new TypeError('A whisper goes to another agent, not to yourself');
     }
     const sql = this.getQuickConnection();
     try {
       return await sql.begin(async (tx) => {
-        const found = await tx<{ end_at: Date | null; id: string; left_step: string | null; product: string | null; socket: string | null; status: string | null; whisper: boolean }[]>`select end_at, id, left_step, product, socket, status, whisper from agent where short = ${to} and type = 'agent'`;
+        const found = await tx<WhisperTarget[]>`
+          select end_at, id, left_step, product, socket, status, whisper
+          from agent
+          where short = ${to} and type = 'agent'
+        `;
         if (found.length === 0) {
           throw new TypeError(`No agent with the id ${to} is in the workspace, \`get_agents\` lists them`);
         }
         if (found.length > 1) {
           throw new TypeError(`More than one agent has the id ${to}, ask for another way to reach it`);
         }
-        await tx`insert into agent (id) values (${from}) on conflict (id) do nothing`;
-        const written = await tx<{ id: string }[]>`insert into whisper (from_agent, to_agent, body) values (${from}, ${found[0].id}, ${text}) returning id`;
+        await tx`
+          insert into agent (id)
+          values (${from})
+          on conflict (id) do nothing
+        `;
+        const written = await tx<{ id: string }[]>`
+          insert into whisper (from_agent, to_agent, body)
+          values (${from}, ${found[0].id}, ${text})
+          returning id
+        `;
         await tx`select pg_notify(${Client.eventChannel}, ${`whisper:${written[0].id}`})`;
         const { end_at: end, left_step: left, product, socket, status, whisper } = found[0];
         const until = end?.getTime() ?? 0;
         const muted = !whisper && until > Date.now();
-        const shown = Status.getTag({ ...(status && status !== 'available' ? { focusType: status, focusUntil: until } : {}), ...(left ? { left } : {}) }, Date.now(), Time.getServerZone());
-        return { held: !socket || Boolean(left) || muted, id: written[0].id, nudge: product === 'desktop' && !left && !muted, status: shown, to };
+        const focus = status && status !== 'available' ? { focusType: status, focusUntil: until } : {};
+        const shown = Status.getTag({ ...focus, ...(left ? { left } : {}) }, Date.now(), Time.getServerZone());
+        return {
+          held: !socket || Boolean(left) || muted,
+          id: written[0].id,
+          nudge: product === 'desktop' && !left && !muted,
+          status: shown,
+          to
+        };
       });
     } finally {
       await sql.end({ timeout: Client.closeTimeoutSeconds });
@@ -6791,10 +6845,12 @@ export class Client {
    * Withdraws a memory, by the agent that saved it, or by any once it has left
    *
    * An agent not seen for `memoryOwnerDays` has left, as for the owner of an
-   * ask. Only a `Claude@` saver can have left, as the read of an owner has it, so
-   * a memory saved under any other name is withdrawn by that name alone. The row stays, marked with who withdrew it, and what it had replaced
-   * stands again. A memory in the middle of a chain stays: withdrawing it would
-   * free the one before for a second correction, beside the one after it.
+   * ask. Only a `Claude@` saver can have left, as the read of an owner has
+   * it, so a memory saved under any other name is withdrawn by that name
+   * alone. The row stays, marked with who withdrew it, and what it had
+   * replaced stands again. A memory in the middle of a chain stays:
+   * withdrawing it would free the one before for a second correction, beside
+   * the one after it.
    *
    * @param {number} id - Memory to withdraw
    * @param {string} by - Reader prefix of the agent that asks
@@ -6806,14 +6862,42 @@ export class Client {
     const sql = this.getQuickConnection();
     try {
       const done = await sql`
-        update memory m set withdrawn_at = now(), withdrawn_by = ${by}, updated_at = now()
-        where m.id = ${id} and m.team_id = ${this.teamId} and m.withdrawn_at is null
-          and (m.saved_by = ${by} or (m.saved_by like 'Claude@%' and not exists (select 1 from agent a where a.short = substr(m.saved_by, 8) and a.seen_at > now() - make_interval(days => ${Client.memoryOwnerDays}))))
-          and (m.replaces is null or not exists (select 1 from memory x where x.replaces = m.id and x.withdrawn_at is null))
+        update memory m
+        set
+          withdrawn_at = now(),
+          withdrawn_by = ${by},
+          updated_at = now()
+        where m.id = ${id}
+          and m.team_id = ${this.teamId}
+          and m.withdrawn_at is null
+          and (
+            m.saved_by = ${by}
+            or (
+              m.saved_by like 'Claude@%'
+              and not exists (
+                select 1
+                from agent a
+                where a.short = substr(m.saved_by, 8)
+                  and a.seen_at > now() - make_interval(days => ${Client.memoryOwnerDays})
+              )
+            )
+          )
+          and (
+            m.replaces is null
+            or not exists (
+              select 1
+              from memory x
+              where x.replaces = m.id and x.withdrawn_at is null
+            )
+          )
         returning m.id
       `;
       if (done.length === 0) {
-        const known = await sql`select 1 from memory where id = ${id} and team_id = ${this.teamId}`;
+        const known = await sql`
+          select 1
+          from memory
+          where id = ${id} and team_id = ${this.teamId}
+        `;
         if (known.length === 0) {
           throw new TypeError(`No memory has the id ${id}, \`recall\` gives them`);
         }
