@@ -2588,6 +2588,9 @@ export class Mcp {
       return this.structured({ ...found, matches: found.matches ?? 0, type: args.type });
     }
     const { signal } = ctx.mcpReq;
+    if (args.thread_ts && (args.before || args.cursor)) {
+      throw new TypeError('A search in a thread reads the thread, pass no `before` or `cursor` with its `thread_ts`');
+    }
     const shared = { from: args.from, full: args.full, limit: args.limit, since: args.since, text: args.text };
     const searched = args.thread_ts
       ? await this.client.getThreadHistory({ channelId: args.channel_id, ...shared, threadTs: args.thread_ts }, signal)

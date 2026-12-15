@@ -14,13 +14,28 @@ const name = 'gte-small';
 const model = new Supabase.ai.Session(name);
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL') ?? '', { max: 1, prepare: false });
 
+const same = (left: string, right: string): boolean => {
+  const first = new TextEncoder().encode(left);
+  const second = new TextEncoder().encode(right);
+  if (first.length !== second.length) {
+    return false;
+  }
+  let difference = 0;
+  for (let index = 0; index < first.length; index++) {
+    difference |= first[index] ^ second[index];
+  }
+  return difference === 0;
+};
+
 Deno.serve(async (request) => {
   const { input, schema } = (await request.json().catch(() => ({}))) as { input?: unknown; schema?: unknown };
   if (!Array.isArray(input) || !input.every((text) => typeof text === 'string') || typeof schema !== 'string' || !/^[a-z_][a-z0-9_]{0,62}$/.test(schema)) {
     return Response.json({ error: 'Send `input`, a list of texts, and `schema`' }, { status: 400 });
   }
-  const [held] = await sql`select ${sql(`${schema}.get_setting`)}('SLACK_EMBED_KEY') as key`;
-  if (!held?.key || request.headers.get('authorization') !== `Bearer ${held.key}`) {
+  const held = await sql`select ${sql(`${schema}.get_setting`)}('SLACK_EMBED_KEY') as key`
+    .then((rows) => rows[0])
+    .catch(() => undefined);
+  if (!held?.key || !same(request.headers.get('authorization') ?? '', `Bearer ${held.key}`)) {
     return Response.json({ error: 'Not allowed' }, { status: 401 });
   }
   const embeddings: number[][] = [];

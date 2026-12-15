@@ -761,3 +761,11 @@ test('a reply with notify and no broadcast is refused, Slack does not call the c
     /does not call the channel from a thread/
   );
 });
+
+test('a search in a thread refuses what only a channel search reads', async () => {
+  const mcp = Object.create(Mcp.prototype) as { handleSearch: (args: object, ctx: object) => Promise<unknown> };
+  const ctx = { mcpReq: { signal: new AbortController().signal } };
+  const args = { channel_id: 'C1', text: 'x', thread_ts: '1.000000', type: 'messages' };
+  await assert.rejects(mcp.handleSearch({ ...args, before: '9.000000' }, ctx), /reads the thread/);
+  await assert.rejects(mcp.handleSearch({ ...args, cursor: 'a' }, ctx), /reads the thread/);
+});
