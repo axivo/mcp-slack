@@ -48,8 +48,18 @@ export class Settings {
     'SLACK_PUSH_NOTIFICATIONS_INTERVAL',
     'SLACK_TEAM_ID'
   ];
-  private static readonly prefixes: Record<string, string> = { SLACK_APP_TOKEN: 'xapp-', SLACK_BOT_TOKEN: 'xoxb-', SLACK_EMBED_KEY: '' };
-  private static readonly refusals = ['account_inactive', 'invalid_auth', 'not_authed', 'token_expired', 'token_revoked'];
+  private static readonly prefixes: Record<string, string> = {
+    SLACK_APP_TOKEN: 'xapp-',
+    SLACK_BOT_TOKEN: 'xoxb-',
+    SLACK_EMBED_KEY: ''
+  };
+  private static readonly refusals = [
+    'account_inactive',
+    'invalid_auth',
+    'not_authed',
+    'token_expired',
+    'token_revoked'
+  ];
 
   /**
    * Gives the row of a setting from the environment alone
@@ -225,12 +235,16 @@ export class Settings {
     if (missing.length === 0) {
       return undefined;
     }
-    const later = 'Once Slack is set up, a restart adds `watch`, `whisper`, the calendar and `get_notifications`. Nothing you did caused this.';
+    const later = 'Once Slack is set up, a restart adds `watch`, `whisper`, the calendar and `get_notifications`. ' +
+      'Nothing you did caused this.';
     if (missing.some((name) => rows[name]?.warning)) {
-      return `The database could not be read, so there is no ${missing.join(' and no ')} here. The next call asks again, and the server's log says why it failed. ${later}`;
+      return `The database could not be read, so there is no ${missing.join(' and no ')} here. ` +
+        `The next call asks again, and the server's log says why it failed. ${later}`;
     }
     const them = missing.length > 1 ? 'them' : 'it';
-    return `Slack is not set up for this server: no ${missing.join(' and no ')}. Ask your database administrator to run \`update\` with ${them} in their environment, \`update\` still works here. ${later}`;
+    return `Slack is not set up for this server: no ${missing.join(' and no ')}. ` +
+      `Ask your database administrator to run \`update\` with ${them} in their environment, ` +
+      `\`update\` still works here. ${later}`;
   }
 
   /**

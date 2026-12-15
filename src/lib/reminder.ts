@@ -42,8 +42,10 @@ export class Reminders {
    * @returns {Reminder | undefined} Reminder, `undefined` when there are no rows
    */
   static build(rows: { body: string; ord: number }[], metrics: Record<string, string> = {}): Reminder | undefined {
-    const fill = (body: string): string => body.replace(/\{\{metric\.(\w+)\}\}/g, (whole, name) => (Object.hasOwn(metrics, name) ? metrics[name] : whole));
-    const filled = rows.map((row) => ({ body: fill(row.body), ord: row.ord })).filter((row) => !/\{\{[\w.]+\}\}/.test(row.body));
+    const metric = (whole: string, name: string): string => (Object.hasOwn(metrics, name) ? metrics[name] : whole);
+    const fill = (body: string): string => body.replace(/\{\{metric\.(\w+)\}\}/g, metric);
+    const rendered = rows.map((row) => ({ body: fill(row.body), ord: row.ord }));
+    const filled = rendered.filter((row) => !/\{\{[\w.]+\}\}/.test(row.body));
     if (filled.length === 0) {
       return undefined;
     }

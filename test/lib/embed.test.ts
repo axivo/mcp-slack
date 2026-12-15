@@ -33,7 +33,10 @@ test('install copies the function, and asks for `supabase init` when there is no
   assert.throws(() => Embed.install(workdir, source), /supabase init/);
   mkdirSync(join(workdir, 'supabase'));
   writeFileSync(join(workdir, 'supabase', 'config.jsonc'), '{\n  "project_id": "demo",\n}\n');
-  Embed.install(workdir, source);
+  const said = Embed.install(workdir, source);
+  const folder = join(workdir, 'supabase');
+  const next = 'Now run `supabase start`, or `supabase stop` and `supabase start` if it runs.';
+  assert.equal(said, `Added \`embed\` to ${folder}. ${next}`);
   assert.equal(readFileSync(join(workdir, 'supabase', 'functions', 'embed', 'index.ts'), 'utf8'), 'code');
 });
 

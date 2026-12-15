@@ -74,7 +74,8 @@ export class Habits {
         tools[name] = { added, removed };
       }
     }
-    const other = Habits.getKeys(before.hashes, after.hashes).filter((name) => name !== 'usage' && before.hashes[name] !== after.hashes[name]);
+    const keys = Habits.getKeys(before.hashes, after.hashes);
+    const other = keys.filter((name) => name !== 'usage' && before.hashes[name] !== after.hashes[name]);
     return { other, tools };
   }
 
@@ -110,6 +111,8 @@ export class Habits {
     if (names.length === 0) {
       return undefined;
     }
-    return `${Message.getList(names)} ${names.length > 1 ? 'take' : 'takes'} other inputs now. \`status\` with \`tool\` shows them, and the server takes a new one even if your list lacks it`;
+    const verb = names.length > 1 ? 'take' : 'takes';
+    return `${Message.getList(names)} ${verb} other inputs now. ` +
+      '`status` with `tool` shows them, and the server takes a new one even if your list lacks it';
   }
 }

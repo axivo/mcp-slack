@@ -32,8 +32,22 @@ export type DatabaseFailure = {
  */
 export class Database {
   private static readonly outdated = ['3D000', '3F000', '42703', '42704', '42883', '42P01'];
-  private static readonly refused = ['CONNECT_TIMEOUT', 'EAI_AGAIN', 'ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'ENOTFOUND'];
-  static readonly unreachable = [...Database.refused, 'CONNECTION_CLOSED', 'CONNECTION_DESTROYED', 'CONNECTION_ENDED', 'ECONNRESET', 'ETIMEDOUT'];
+  private static readonly refused = [
+    'CONNECT_TIMEOUT',
+    'EAI_AGAIN',
+    'ECONNREFUSED',
+    'EHOSTUNREACH',
+    'ENETUNREACH',
+    'ENOTFOUND'
+  ];
+  static readonly unreachable = [
+    ...Database.refused,
+    'CONNECTION_CLOSED',
+    'CONNECTION_DESTROYED',
+    'CONNECTION_ENDED',
+    'ECONNRESET',
+    'ETIMEDOUT'
+  ];
 
   /**
    * Gets the message for an error of the database
@@ -60,13 +74,20 @@ export class Database {
       return undefined;
     }
     if (name === 'PostgresError') {
-      return `The database said: ${message} (${code}).${Database.outdated.includes(code) ? ' Run `update` to bring the schema up to date.' : ''}`;
+      const update = Database.outdated.includes(code) ? ' Run `update` to bring the schema up to date.' : '';
+      return `The database said: ${message} (${code}).${update}`;
     }
     if (!Database.unreachable.includes(code) || (port ?? errors?.[0]?.port) !== at.port) {
       return undefined;
     }
-    const advice = !change ? '' : Database.refused.includes(code) ? ` ${change}.` : ' The connection was cut, so read before you try again.';
+    let advice = '';
+    if (change) {
+      advice = Database.refused.includes(code)
+        ? ` ${change}.`
+        : ' The connection was cut, so read before you try again.';
+    }
     const after = still ? ` ${still}.` : '';
-    return `The database at ${at.host}:${at.port} is not reachable (${code}), start it or check the settings file.${advice}${after}`;
+    const reach = `The database at ${at.host}:${at.port} is not reachable (${code})`;
+    return `${reach}, start it or check the settings file.${advice}${after}`;
   }
 }

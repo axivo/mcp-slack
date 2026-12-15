@@ -7,7 +7,18 @@
  */
 
 import { spawn } from 'node:child_process';
-import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  existsSync,
+  fstatSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Time } from './time.js';
@@ -72,7 +83,18 @@ export class Usage {
   private static readonly lockName = 'claude-usage.lock';
   private static missing = false;
   private static readonly refreshAgeMs = 300000;
-  private static readonly refreshArgs = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--strict-mcp-config', '--setting-sources', '', '--no-session-persistence'];
+  private static readonly refreshArgs = [
+    '-p',
+    '--input-format',
+    'stream-json',
+    '--output-format',
+    'stream-json',
+    '--verbose',
+    '--strict-mcp-config',
+    '--setting-sources',
+    '',
+    '--no-session-persistence'
+  ];
   private static readonly refreshPollMs = 100;
   private static readonly refreshRequest = '{"type":"control_request","request_id":"usage","request":{"subtype":"get_usage","skip_behaviors":true}}';
   private static readonly refreshTimeoutMs = 15000;

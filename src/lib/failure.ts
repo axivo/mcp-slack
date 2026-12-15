@@ -29,7 +29,14 @@ export class Failure {
   };
   private static readonly maxTitle = 120;
   private static readonly ownTrouble = ['fatal_error', 'internal_error', 'request_timeout', 'service_unavailable'];
-  private static readonly unsent = ['EAI_AGAIN', 'ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'ENOTFOUND', 'UND_ERR_CONNECT_TIMEOUT'];
+  private static readonly unsent = [
+    'EAI_AGAIN',
+    'ECONNREFUSED',
+    'EHOSTUNREACH',
+    'ENETUNREACH',
+    'ENOTFOUND',
+    'UND_ERR_CONNECT_TIMEOUT'
+  ];
 
   /**
    * Gets what to know after a call that may have reached Slack
@@ -146,7 +153,9 @@ export class Failure {
     const { cause, name } = (error ?? {}) as { cause?: { code?: string }; name?: string };
     const code = cause?.code ?? (name === 'TimeoutError' ? 'timeout' : 'no answer');
     const unsent = Failure.unsent.includes(code);
-    const advice = unsent ? `${writes ? ' Nothing was sent.' : ''}${Failure.getAdvice(false)}` : Failure.getAdvice(writes);
+    const advice = unsent
+      ? `${writes ? ' Nothing was sent.' : ''}${Failure.getAdvice(false)}`
+      : Failure.getAdvice(writes);
     return `Slack could not be reached for '${endpoint}' (${code}).${advice}`;
   }
 

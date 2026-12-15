@@ -129,15 +129,22 @@ export class Calendar {
     const text = typeof input.at === 'string' ? input.at : '';
     const at = Time.parseOffsetTime(text);
     if (Number.isNaN(at)) {
-      throw new TypeError('Pass `at` as a time with its offset, like `2026-12-05T05:00:00-05:00`, from `TZ=<zone> date`');
+      throw new TypeError(
+        'Pass `at` as a time with its offset, like `2026-12-05T05:00:00-05:00`, from `TZ=<zone> date`'
+      );
     }
     if (at < now - Calendar.lateMs) {
-      throw new TypeError('Pass an `at` that is not past, an event rings at the first whole minute at or after its time');
+      throw new TypeError(
+        'Pass an `at` that is not past, an event rings at the first whole minute at or after its time'
+      );
     }
     if ((input.every === undefined) !== (input.unit === undefined)) {
-      throw new TypeError('Pass `every` and `unit` together, like 10 and `minute`, or neither for an event that rings once');
+      throw new TypeError(
+        'Pass `every` and `unit` together, like 10 and `minute`, or neither for an event that rings once'
+      );
     }
-    if (input.every !== undefined && (!Number.isInteger(input.every) || input.every < 1 || input.every > Calendar.maxEvery)) {
+    const every = input.every;
+    if (every !== undefined && (!Number.isInteger(every) || every < 1 || every > Calendar.maxEvery)) {
       throw new TypeError(`Pass \`every\` as a whole number from 1 to ${Calendar.maxEvery}`);
     }
     if (input.unit !== undefined && !Calendar.units.includes(input.unit)) {

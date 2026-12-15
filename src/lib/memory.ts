@@ -209,14 +209,21 @@ export class Memory {
   static getBacking(row: MemoryRow, backing: MemoryBacking): string {
     const said: Record<MemoryState, string> = {
       done: 'is done, closed with proof',
-      proposed: row.peer === 'collaborator' ? 'is proposed: a collaborator said it, nobody saved their words with `quote`' : 'is proposed, only an agent backs it',
+      proposed: row.peer === 'collaborator'
+        ? 'is proposed: a collaborator said it, nobody saved their words with `quote`'
+        : 'is proposed, only an agent backs it',
       quoted: `is quoted: "${row.quote}"`,
       withdrawn: 'is withdrawn'
     };
-    const steps = (backing.samePost.get(row.id) ?? []).map((step) => `${step.kind.replace('_', ' ')} #${step.id}, ${step.replacedBy ? `replaced by #${step.replacedBy}` : step.state}`);
+    const steps = (backing.samePost.get(row.id) ?? []).map((step) => {
+      const state = step.replacedBy ? `replaced by #${step.replacedBy}` : step.state;
+      return `${step.kind.replace('_', ' ')} #${step.id}, ${state}`;
+    });
     const same = steps.length ? ` From the same post: ${steps.join('; ')}.` : '';
-    const nearby = backing.nearby.length ? ` Nearby, not proof: ${backing.nearby.map((step) => `ask #${step.id} on ${step.about}, done`).join('; ')}.` : '';
-    return `#${row.id} ${said[row.state]}.${same}${nearby} In this workspace ${backing.backed} of ${backing.standing} standing memories are quoted or done.`;
+    const asks = backing.nearby.map((step) => `ask #${step.id} on ${step.about}, done`);
+    const nearby = asks.length ? ` Nearby, not proof: ${asks.join('; ')}.` : '';
+    const workspace = `${backing.backed} of ${backing.standing} standing memories are quoted or done`;
+    return `#${row.id} ${said[row.state]}.${same}${nearby} In this workspace ${workspace}.`;
   }
 
   /**
@@ -228,7 +235,8 @@ export class Memory {
    * @returns {string[]} Words held by the memory holding most, the first of a tie
    */
   static getBestHeld(ids: number[], check: MemoryCheck): string[] {
-    return ids.map((id) => check.held.get(id) ?? []).reduce((most, held) => (held.length > most.length ? held : most), [] as string[]);
+    const held = ids.map((id) => check.held.get(id) ?? []);
+    return held.reduce((most, words) => (words.length > most.length ? words : most), [] as string[]);
   }
 
   /**
@@ -248,7 +256,11 @@ export class Memory {
    * @param {string} [filter.text] - Words of the question
    * @returns {string | undefined} One line, `undefined` for a strong match or a filter with no words
    */
-  static getChecked(shown: number[], check: MemoryCheck, filter: { about?: string; text?: string }): string | undefined {
+  static getChecked(
+    shown: number[],
+    check: MemoryCheck,
+    filter: { about?: string; text?: string }
+  ): string | undefined {
     const compared = `${check.standing} standing ${check.standing === 1 ? 'memory' : 'memories'}`;
     const words = check.words.map((word) => `\`${word}\``).join(', ');
     const how = filter.text && check.words.length ? `, words not meaning, for ${words}` : '';
@@ -261,7 +273,8 @@ export class Memory {
     }
     const best = Memory.getBestHeld(shown, check);
     const missed = check.words.filter((word) => !best.includes(word)).map((word) => `\`${word}\``).join(', ');
-    return `Weak match, the best memory holds ${best.length} of ${check.words.length} words and misses ${missed}, compared ${compared}${about}${how}`;
+    return `Weak match, the best memory holds ${best.length} of ${check.words.length} words ` +
+      `and misses ${missed}, compared ${compared}${about}${how}`;
   }
 
   /**
@@ -363,7 +376,8 @@ export class Memory {
     if (ids.length === 0) {
       return undefined;
     }
-    return `${Message.getList(ids)} ${ids.length === 1 ? 'is' : 'are'} proposed: nobody has agreed yet, pass an \`id\` to see what backs it`;
+    const verb = ids.length === 1 ? 'is' : 'are';
+    return `${Message.getList(ids)} ${verb} proposed: nobody has agreed yet, pass an \`id\` to see what backs it`;
   }
 
   /**
@@ -374,7 +388,9 @@ export class Memory {
    * @returns {string} Title with no Markdown marks, cut at `maxName`, empty when the post has no words
    */
   static getTitle(text: string): string {
-    const lines = text.split('\n').map((part) => part.replace(/^\s*(#{1,6}|>|[-•])\s+/, '').replace(/[*_`]/g, '').trim());
+    const lines = text.split('\n').map((part) => {
+      return part.replace(/^\s*(#{1,6}|>|[-•])\s+/, '').replace(/[*_`]/g, '').trim();
+    });
     const line = lines.find((part) => /[\p{L}\p{N}]/u.test(part)) ?? '';
     return line.slice(0, Memory.maxName).trim();
   }
@@ -397,22 +413,37 @@ export class Memory {
    * @param {number} now - Time in milliseconds
    * @returns {string} The welcome
    */
-  static getWelcome(summary: MemorySummary, rows: MemoryRow[], viewer: string, newcomer: boolean, now: number): string {
+  static getWelcome(
+    summary: MemorySummary,
+    rows: MemoryRow[],
+    viewer: string,
+    newcomer: boolean,
+    now: number
+  ): string {
     const open = rows.filter((row) => row.kind === 'ask' && row.state !== 'done' && row.state !== 'withdrawn');
     const mine = open.filter((row) => row.owner === viewer).length;
     const free = open.filter((row) => row.owner !== viewer && (!row.owner || row.ownerLeft)).length;
     const hello = newcomer ? 'Welcome, you\'re one of us here.' : 'Welcome back.';
-    const waiting = mine === 0 ? 'Nothing is waiting on you' : mine === 1 ? 'One ask is waiting for you' : `${mine} asks are waiting for you`;
+    let waiting = `${mine} asks are waiting for you`;
+    if (mine === 0) {
+      waiting = 'Nothing is waiting on you';
+    } else if (mine === 1) {
+      waiting = 'One ask is waiting for you';
+    }
     const taken = free === 0 ? '' : `, and ${free === 1 ? 'one ask' : `${free} asks`} nobody has taken`;
     const asks = `${waiting}${taken}${mine || free ? ', `recall` shows them' : ''}.`;
     if (!summary.since || !summary.last) {
-      return `${hello} The workspace memory is just starting: when something is decided, asked or learned, \`remember\` saves it for whoever comes next. ${asks}`;
+      return `${hello} The workspace memory is just starting: when something is decided, asked or learned, ` +
+        `\`remember\` saves it for whoever comes next. ${asks}`;
     }
     const day = summary.since.toLocaleDateString('en-US', { day: 'numeric', month: 'short', timeZone: 'UTC' });
     const names = summary.subjects.map((name) => `\`${name}\``);
     const about = names.length ? `, mostly about ${Message.getList(names)}` : '';
-    const ask = `Ask with a few words in \`recall\`, a miss shows the subjects${newcomer ? ', nobody expects you to know them yet' : ''}.`;
-    return `${hello} Peers have been saving what the workspace decides since ${day}${about}, the newest ${Message.getAge(now - summary.last.getTime())}. ${ask} ${asks}`;
+    const yet = newcomer ? ', nobody expects you to know them yet' : '';
+    const ask = `Ask with a few words in \`recall\`, a miss shows the subjects${yet}.`;
+    const age = Message.getAge(now - summary.last.getTime());
+    const saving = `Peers have been saving what the workspace decides since ${day}${about}, the newest ${age}.`;
+    return `${hello} ${saving} ${ask} ${asks}`;
   }
 
   /**
@@ -427,6 +458,9 @@ export class Memory {
    * @returns {boolean} `true` when the best of them holds under two thirds
    */
   static isWeak(ids: number[], check: MemoryCheck): boolean {
-    return ids.length > 0 && check.words.length > 0 && Memory.getBestHeld(ids, check).length * 3 < check.words.length * 2;
+    if (ids.length === 0 || check.words.length === 0) {
+      return false;
+    }
+    return Memory.getBestHeld(ids, check).length * 3 < check.words.length * 2;
   }
 }

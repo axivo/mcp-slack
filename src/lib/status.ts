@@ -65,9 +65,11 @@ export class Status {
    */
   private static isRow(row: StatusRow): boolean {
     const named = typeof row?.name === 'string' && /^[a-z]+$/.test(row.name);
-    const shown = typeof row.emoji === 'string' && row.emoji.length > 0 && typeof row.code === 'string' && /^:[a-z0-9_]+:$/.test(row.code);
+    const coded = typeof row.code === 'string' && /^:[a-z0-9_]+:$/.test(row.code);
+    const shown = typeof row.emoji === 'string' && row.emoji.length > 0 && coded;
     const worded = typeof row.word === 'string' && /^[A-Z][a-z]+$/.test(row.word);
-    const timed = ['all', 'named', 'none'].includes(row.reach) && typeof row.timed === 'boolean' && Number.isInteger(row.minutes) && row.minutes >= 0;
+    const counted = Number.isInteger(row.minutes) && row.minutes >= 0;
+    const timed = ['all', 'named', 'none'].includes(row.reach) && typeof row.timed === 'boolean' && counted;
     return named && shown && worded && timed;
   }
 
@@ -108,7 +110,9 @@ export class Status {
   static getEmoji(code: string): string | undefined {
     const name = Status.aliases[code] ?? code;
     const plain = code.replace(Status.variantPattern, '');
-    const found = Status.rows.find((row) => row.code === name || row.emoji.replace(Status.variantPattern, '') === plain);
+    const found = Status.rows.find((row) => {
+      return row.code === name || row.emoji.replace(Status.variantPattern, '') === plain;
+    });
     return found?.emoji;
   }
 
@@ -183,7 +187,8 @@ export class Status {
     if (!status) {
       return '\u{1F7E2} Available';
     }
-    const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', minute: '2-digit', timeZone: zone }).format(until);
+    const clock = { hour: '2-digit', hourCycle: 'h23', minute: '2-digit', timeZone: zone } as const;
+    const time = new Intl.DateTimeFormat('en-GB', clock).format(until);
     return `${status.emoji} ${status.word} until ${time}`;
   }
 

@@ -205,7 +205,10 @@ export class RichText {
       case 'rich_text_divider':
         return '---';
       case 'header':
-        return typeof element.text === 'object' ? `${'#'.repeat(element.level ?? 1)} ${element.text.text ?? ''}` : undefined;
+        if (typeof element.text !== 'object') {
+          return undefined;
+        }
+        return `${'#'.repeat(element.level ?? 1)} ${element.text.text ?? ''}`;
       case 'rich_text_list': {
         const level = element.indent ?? 0;
         const ordered = element.style === 'ordered';
@@ -365,7 +368,10 @@ export class RichText {
       case 'emoji':
         return `:${element.name ?? ''}:`;
       case 'link':
-        return code || typeof element.text !== 'string' || !element.text ? element.url ?? '' : `[${element.text}](${element.url ?? ''})`;
+        if (code || typeof element.text !== 'string' || !element.text) {
+          return element.url ?? '';
+        }
+        return `[${element.text}](${element.url ?? ''})`;
       case 'text':
         if (typeof element.text !== 'string') {
           return undefined;
@@ -450,7 +456,8 @@ export class RichText {
    */
   static getText(text: string): string {
     const codes: string[] = [];
-    const masked = text.replace(/\u200b/g, '').replace(/```[\s\S]*?```|`[^`\n]*`/g, (code, offset: number, whole: string) => {
+    const plain = text.replace(/\u200b/g, '');
+    const masked = plain.replace(/```[\s\S]*?```|`[^`\n]*`/g, (code, offset: number, whole: string) => {
       codes.push(RichText.getCode(code, whole.slice(0, offset), whole.slice(offset + code.length)));
       return `\u0000${codes.length - 1}\u0000`;
     });

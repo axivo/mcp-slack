@@ -99,6 +99,7 @@ export class Embed {
     mkdirSync(dirname(target), { recursive: true });
     copyFileSync(source, target);
     writeFileSync(path, config);
-    return `Added \`embed\` to ${folder}. Now run \`supabase start\`, or \`supabase stop\` and \`supabase start\` if it runs.`;
+    return `Added \`embed\` to ${folder}. ` +
+      'Now run `supabase start`, or `supabase stop` and `supabase start` if it runs.';
   }
 }
