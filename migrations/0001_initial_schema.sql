@@ -315,13 +315,20 @@ create table upload (
 -- `prune()` leaves these tables alone.
 -- The key of a subject name: lower case, only letters, digits, + and # and a
 -- leading dot, a final s dropped, so `PruneJobs`, `prune-job` and `prune jobs`
--- are one subject
+-- are one subject. A name of nothing but signs keeps its own text as its key.
 create function node_key(name text) returns text
 language sql
 immutable
 parallel safe
 as $$
-  select case when ltrim(name) like '.%' then '.' else '' end || regexp_replace(regexp_replace(lower(name), '[^[:alnum:]+#]+', '', 'g'), 's$', '')
+  select coalesce(
+    nullif(
+      case when ltrim(name) like '.%' then '.' else '' end
+        || regexp_replace(regexp_replace(lower(name), '[^[:alnum:]+#]+', '', 'g'), 's$', ''),
+      ''
+    ),
+    lower(btrim(name))
+  )
 $$;
 
 create table node (

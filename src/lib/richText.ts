@@ -205,7 +205,7 @@ export class RichText {
       case 'rich_text_divider':
         return '---';
       case 'header':
-        if (typeof element.text !== 'object') {
+        if (typeof element.text !== 'object' || element.text === null) {
           return undefined;
         }
         return `${'#'.repeat(element.level ?? 1)} ${element.text.text ?? ''}`;

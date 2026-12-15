@@ -339,7 +339,7 @@ export class Memory {
       ...(row.replacedBy ? { replacedBy: row.replacedBy } : {}),
       ...(row.replaces ? { replaces: row.replaces } : {}),
       savedBy: row.savedBy,
-      source: row.link ?? `${row.repo}@${row.commit}`,
+      source: row.link ?? [row.repo, row.commit].filter(Boolean).join('@'),
       state: row.state,
       summary: row.summary
     };
