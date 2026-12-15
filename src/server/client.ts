@@ -87,7 +87,7 @@ type AgentRow = {
  */
 type AgentState = {
   created: string;
-  follows: { key: string; kind: 'followed' | 'watched' }[];
+  follows: FollowEntry[];
   interval?: number;
   left?: 'pending' | 'said';
   marks: Record<string, string>;
@@ -379,6 +379,24 @@ type FilesResult = {
   files: FileResult[];
   hasMore: boolean;
   nextFileIds: string[];
+};
+
+/**
+ * Follows to add and to remove, and read marks to move, keyed by `channel`
+ * or `channel:thread_ts`
+ */
+type FollowChange = {
+  add: FollowEntry[];
+  marks: Record<string, string>;
+  remove: FollowEntry[];
+};
+
+/**
+ * One follow of an agent, keyed by `channel` or `channel:thread_ts`
+ */
+type FollowEntry = {
+  key: string;
+  kind: 'followed' | 'watched';
 };
 
 /**
@@ -6419,34 +6437,58 @@ export class Client {
    * it is missing, since the rows hang on it.
    *
    * @param {string} id - Session UUID of the agent
-   * @param {{ add: { key: string; kind: 'followed' | 'watched' }[]; marks: Record<string, string>; remove: { key: string; kind: 'followed' | 'watched' }[] }} change - Follows to add and to remove, and marks to move, keyed by `channel` or `channel:thread_ts`
+   * @param {FollowChange} change - Follows to add and to remove, and marks to move, keyed by `channel` or `channel:thread_ts`
    * @returns {Promise<string | undefined>} Time the row of the agent was made, which changes when the table lost its rows
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
-  async setFollows(id: string, change: { add: { key: string; kind: 'followed' | 'watched' }[]; marks: Record<string, string>; remove: { key: string; kind: 'followed' | 'watched' }[] }): Promise<string | undefined> {
+  async setFollows(id: string, change: FollowChange): Promise<string | undefined> {
     const split = (key: string) => {
       const at = key.indexOf(':');
       return at < 0 ? [key, ''] : [key.slice(0, at), key.slice(at + 1)];
     };
-    const columns = (rows: { key: string; kind: 'followed' | 'watched' }[]) => ({ channels: rows.map((row) => split(row.key)[0]), kinds: rows.map((row) => row.kind as string), threads: rows.map((row) => split(row.key)[1]) });
+    const columns = (rows: FollowEntry[]) => ({
+      channels: rows.map((row) => split(row.key)[0]),
+      kinds: rows.map((row) => row.kind),
+      threads: rows.map((row) => split(row.key)[1])
+    });
     const add = columns(change.add);
     const remove = columns(change.remove);
     const marks = Object.entries(change.marks);
+    const markKeys = marks.map(([key]) => split(key));
     return this.getPool().begin(async (tx) => {
-      await tx`insert into agent (id) values (${id}) on conflict (id) do nothing`;
-      const made = await tx<{ created_at: Date }[]>`select created_at from agent where id = ${id}`;
+      await tx`
+        insert into agent (id)
+        values (${id})
+        on conflict (id) do nothing
+      `;
+      const made = await tx<{ created_at: Date }[]>`
+        select created_at
+        from agent
+        where id = ${id}
+      `;
       if (change.remove.length > 0) {
         await tx`
           delete from follow f
-          using unnest(${remove.channels}::text[], ${remove.threads}::text[], ${remove.kinds}::text[]) as gone(channel_id, thread_ts, kind)
-          where f.agent_id = ${id} and f.channel_id = gone.channel_id and f.thread_ts = gone.thread_ts and f.kind = gone.kind::thread_kind
+          using unnest(
+            ${remove.channels}::text[],
+            ${remove.threads}::text[],
+            ${remove.kinds}::text[]
+          ) as gone(channel_id, thread_ts, kind)
+          where f.agent_id = ${id}
+            and f.channel_id = gone.channel_id
+            and f.thread_ts = gone.thread_ts
+            and f.kind = gone.kind::thread_kind
         `;
       }
       if (change.add.length > 0) {
         await tx`
           insert into follow (agent_id, channel_id, thread_ts, kind)
           select ${id}, new.channel_id, new.thread_ts, new.kind::thread_kind
-          from unnest(${add.channels}::text[], ${add.threads}::text[], ${add.kinds}::text[]) as new(channel_id, thread_ts, kind)
+          from unnest(
+            ${add.channels}::text[],
+            ${add.threads}::text[],
+            ${add.kinds}::text[]
+          ) as new(channel_id, thread_ts, kind)
           on conflict do nothing
         `;
       }
@@ -6454,15 +6496,24 @@ export class Client {
         await tx`
           insert into mark (agent_id, channel_id, thread_ts, ts)
           select ${id}, new.channel_id, new.thread_ts, new.ts
-          from unnest(${marks.map(([key]) => split(key)[0])}::text[], ${marks.map(([key]) => split(key)[1])}::text[], ${marks.map(([, ts]) => ts)}::text[]) as new(channel_id, thread_ts, ts)
+          from unnest(
+            ${markKeys.map(([channel]) => channel)}::text[],
+            ${markKeys.map(([, thread]) => thread)}::text[],
+            ${marks.map(([, ts]) => ts)}::text[]
+          ) as new(channel_id, thread_ts, ts)
           on conflict (agent_id, channel_id, thread_ts) do update set ts = excluded.ts, updated_at = now()
           where excluded.ts::numeric > mark.ts::numeric
         `;
         await tx`
           delete from mark
-          where agent_id = ${id} and (channel_id, thread_ts) in (
-            select channel_id, thread_ts from mark where agent_id = ${id} order by ts::numeric desc offset ${Client.maxMarks}
-          )
+          where agent_id = ${id}
+            and (channel_id, thread_ts) in (
+              select channel_id, thread_ts
+              from mark
+              where agent_id = ${id}
+              order by ts::numeric desc
+              offset ${Client.maxMarks}
+            )
         `;
       }
       return made[0]?.created_at.toISOString();
@@ -6483,7 +6534,11 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async setHabits(product: 'code' | 'desktop', mark: string, snapshot: HabitsSnapshot): Promise<void> {
-    await this.getPool()`insert into habits (product, mark, parts) values (${product}, ${mark}, ${JSON.stringify(snapshot)}::text::jsonb) on conflict (product, mark) do nothing`;
+    await this.getPool()`
+      insert into habits (product, mark, parts)
+      values (${product}, ${mark}, ${JSON.stringify(snapshot)}::text::jsonb)
+      on conflict (product, mark) do nothing
+    `;
   }
 
   /**
@@ -6496,7 +6551,15 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async setLease(teamId: string, name: string, holder: string): Promise<void> {
-    await this.getPool()`update lease set next_at = now(), updated_at = now() where team_id = ${teamId} and name = ${name} and holder = ${holder}`;
+    await this.getPool()`
+      update lease
+      set
+        next_at = now(),
+        updated_at = now()
+      where team_id = ${teamId}
+        and name = ${name}
+        and holder = ${holder}
+    `;
   }
 
   /**
