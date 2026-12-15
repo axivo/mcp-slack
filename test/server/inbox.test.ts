@@ -667,3 +667,22 @@ test('a channel read with a since that is not a Slack time moves no thread', asy
   }
   assert.deepEqual(saved, []);
 });
+
+test('a thread not read for the days asked is dormant, and one with news never is', async () => {
+  const day = 86400;
+  const ago = (days: number) => `${Math.floor(Date.now() / 1000) - days * day}.000000`;
+  const self = {
+    getId: async () => 'id',
+    getNews: async () => [{ channel_id: 'C1', thread_ts: ago(40), since: ago(1) }],
+    getState: async () => ({
+      read: { 'C1:old': ago(30), 'C1:new': ago(2), 'C1:unread': ago(40) },
+      threads: ['C1:old', 'C1:new', 'C1:unread'],
+      watched: []
+    })
+  };
+  const getKey = (Inbox as unknown as { getKey: (channel: string, ts?: string) => string }).getKey;
+  const proto = Inbox.prototype as unknown as { getDormant: (this: unknown, agent: string, days: number) => Promise<string[]> };
+  const found = await proto.getDormant.call({ ...self, getNews: async () => [{ channel_id: 'C1', thread_ts: 'unread' }] }, 'abcd1234', 7);
+  assert.equal(getKey('C1', 'unread'), 'C1:unread');
+  assert.deepEqual(found, ['C1:old']);
+});

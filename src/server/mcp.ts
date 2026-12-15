@@ -2631,6 +2631,7 @@ export class Mcp {
     const { agent, inbox } = this.getAgent(args.uuid);
     const watch = await inbox.setWatch(agent, args.action, {
       channelId: args.channel_id,
+      days: args.days,
       interval: args.interval,
       threadTs: args.thread_ts,
       type: args.type,

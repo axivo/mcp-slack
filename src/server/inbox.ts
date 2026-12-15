@@ -123,13 +123,14 @@ type ThreadRead = {
 /**
  * What a `watch` call asks for
  */
-type WatchAction = 'add' | 'focus' | 'interval' | 'leave' | 'list' | 'next' | 'remove' | 'resume';
+type WatchAction = 'add' | 'focus' | 'interval' | 'leave' | 'list' | 'next' | 'prune' | 'remove' | 'resume';
 
 /**
  * What a `watch` call passes with its action
  */
 type WatchOptions = {
   channelId?: string;
+  days?: number;
   interval?: number;
   threadTs?: string;
   type?: string;
@@ -143,6 +144,7 @@ type WatchOptions = {
 type WatchResult = {
   holds?: string;
   interval: number;
+  removed?: number;
   status: string;
   threads?: string[];
   type?: string;
@@ -217,6 +219,29 @@ export class Inbox {
     if (sessionId) {
       this.setAgent(sessionId);
     }
+  }
+
+  /**
+   * Finds the followed threads an agent has not read for some days
+   *
+   * A thread with unread news is never dormant. The last read is the mark of
+   * the thread, and the time of the thread itself when it has none.
+   *
+   * @private
+   * @param {string} agent - First 8 characters of the session UUID
+   * @param {number} days - Days without a read after which a thread is dormant
+   * @returns {Promise<string[]>} Keys of the dormant threads, `channel:thread_ts`
+   * @throws {Error} When the database cannot be reached
+   */
+  private async getDormant(agent: string, days: number): Promise<string[]> {
+    const state = await this.getState(agent);
+    const news = await this.getNews(agent, state);
+    const unread = new Set(news.map((item) => Inbox.getKey(item.channel_id, item.thread_ts)));
+    const limit = String(Date.now() / 1000 - days * 86400);
+    return state.threads.filter((key) => {
+      const seen = state.read[key] ?? key.split(':')[1] ?? '';
+      return !unread.has(key) && Time.isNewer(limit, seen);
+    });
   }
 
   /**
@@ -1104,12 +1129,12 @@ export class Inbox {
    * @param {string} agent - First 8 characters of the session UUID
    * @param {WatchAction} action - What to do
    * @param {WatchOptions} options - Channel and thread to add or remove, or the interval in milliseconds
-   * @returns {Promise<WatchResult>} The status and the interval, and what the action asks for: the threads on a `list`, what is watched on a `list`, an `add` and a `remove`
+   * @returns {Promise<WatchResult>} The status and the interval, and what the action asks for: the threads on a `list`, what is watched on a `list`, an `add` and a `remove`, and the `removed` count of a `prune`
    * @throws {TypeError} When the action lacks what it needs
    * @throws {Error} When the database cannot be reached, or holds no status
    */
   async setWatch(agent: string, action: WatchAction, options: WatchOptions): Promise<WatchResult> {
-    const { channelId, interval, threadTs, type, until } = options;
+    const { channelId, days, interval, threadTs, type, until } = options;
     if (action === 'focus' && Status.getNames().length === 0) {
       Status.load(await this.store.getStatuses());
     }
@@ -1132,6 +1157,9 @@ export class Inbox {
     if (action === 'interval' && !interval) {
       throw new TypeError('Pass the `interval` in milliseconds');
     }
+    if (action === 'prune' && !days) {
+      throw new TypeError('Pass `days`, the days without a read after which a thread is dropped');
+    }
     if ((action === 'add' || action === 'remove') && !channelId) {
       throw new TypeError('Pass the `channel_id` to add or remove');
     }
@@ -1140,6 +1168,7 @@ export class Inbox {
       throw new TypeError('Pass your session UUID as `uuid`, the database has no row for these 8 characters');
     }
     const key = Inbox.getKey(channelId ?? '', threadTs);
+    let pruned: string[] = [];
     if (action === 'focus') {
       await this.store.setAgentState(id, {
         left: null,
@@ -1155,6 +1184,10 @@ export class Inbox {
       await this.store.setAgentState(id, { interval });
     } else if (action === 'add') {
       await this.store.setFollows(id, { add: [{ key, kind: 'watched' }], marks: {}, remove: [] });
+    } else if (action === 'prune') {
+      pruned = await this.getDormant(agent, days ?? 0);
+      const remove = pruned.map((key) => ({ key, kind: 'followed' as const }));
+      await this.store.setFollows(id, { add: [], marks: {}, remove });
     } else if (action === 'remove') {
       const remove = [
         { key, kind: 'followed' as const },
@@ -1174,6 +1207,7 @@ export class Inbox {
     };
     return {
       interval: state.interval ?? this.intervalMs,
+      ...(action === 'prune' ? { removed: pruned.length } : {}),
       ...(listed ? { threads: state.threads } : {}),
       ...(focused ? focus : {}),
       status: this.getLine(state),

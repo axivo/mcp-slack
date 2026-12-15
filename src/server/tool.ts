@@ -2119,13 +2119,16 @@ export class McpTool {
    * @returns {object} Tool configuration with description and schemas
    */
   watch() {
-    const actions = ['add', 'focus', 'interval', 'leave', 'list', 'next', 'remove', 'resume'] as const;
+    const actions = ['add', 'focus', 'interval', 'leave', 'list', 'next', 'prune', 'remove', 'resume'] as const;
     const at = z.string().optional().describe('No longer used, taken and ignored for a scheduled task prompt written before');
     const kept = this.host === 'code' ? actions.filter((action) => action !== 'next') : actions;
     const input = z.object({
       action: z.enum(kept as unknown as typeof actions).default('list').describe('What to do'),
       ...((this.host === 'code' ? {} : { at }) as { at: typeof at }),
       channel_id: McpTool.channelId.optional().describe('Channel id, needed to add or remove'),
+      days: z.number().int().min(1).max(365).optional().describe(
+        'With `prune`, days without a read that drop a thread'
+      ),
       interval: z.number().int().min(10000).max(McpTool.maxIntervalMs).optional().describe(
         'Milliseconds between two notifications, e.g. `1800000` for 30 minutes'
       ),
@@ -2142,6 +2145,7 @@ export class McpTool {
     const output = z.object({
       holds: z.string().optional().describe('What your status holds, present while you focus'),
       interval: z.number().optional().describe('Milliseconds between two notifications'),
+      removed: z.number().optional().describe('Threads no longer followed, present on a `prune`'),
       status: z.string().optional().describe('Your status, `Available` unless you focus or left'),
       threads: z.array(z.string()).optional().describe(
         'Threads you follow because you posted in them, as `channel:thread_ts`, present on a `list`'
@@ -2178,6 +2182,7 @@ export class McpTool {
             'Pass `interval` by your work, it starts the quiet at once',
             'Read held news with `get_notifications`'
           ),
+          'Pass `prune` with `days` to stop following the threads you have not read for that long',
           'Pass `remove` to stop following a thread',
           'Pass `resume` to end your status or your leave',
           'Pass `type` with `focus`, and `until` for `meeting`, `pause`, `rest` or `work`',
