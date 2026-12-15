@@ -754,6 +754,28 @@ export class Mcp {
   }
 
   /**
+   * Gives a time an agent passed with its offset
+   *
+   * An agent writes the clock time it means, like `2027-04-02T09:00`, and
+   * the offset is the one of the zone of this computer on that day, read
+   * here at the edge. A time with its offset is taken as it is.
+   *
+   * @private
+   * @static
+   * @param {string} value - Local clock time, or a time with its offset
+   * @param {string} key - Name of the input, for the refusal
+   * @returns {string} The time with its offset
+   * @throws {TypeError} When the value is not a time, or the clocks skip it that day
+   */
+  private static getOffsetTime(value: string, key: string): string {
+    const time = Time.parseLocalTime(value, Time.getServerZone());
+    if (time === undefined) {
+      throw new TypeError(`Pass \`${key}\` as a local time like \`2027-04-02T09:00\`, or with its offset`);
+    }
+    return time;
+  }
+
+  /**
    * Builds the fields both posts end with
    *
    * @private
@@ -1798,11 +1820,9 @@ export class Mcp {
    * @returns {Promise<object>} Tool response with text and structured content
    */
   private async handleGetAgents(args: Input<'getAgents'>) {
-    if (args.seen_since !== undefined && Number.isNaN(Time.parseOffsetTime(args.seen_since))) {
-      throw new TypeError('Pass `seen_since` as a time with its offset, like `2026-12-01T18:00:00-05:00`');
-    }
+    const seen = args.seen_since === undefined ? undefined : Mcp.getOffsetTime(args.seen_since, 'seen_since');
     const self = this.getSessionId(args.uuid)?.slice(0, 8);
-    const since = args.seen_since ? Date.parse(args.seen_since) : 0;
+    const since = seen ? Date.parse(seen) : 0;
     const sessions = new Map(this.getActive().map((session) => [session.id, session]));
     const listed = new Set<string>();
     const hostname = this.client.getComputer().name;
@@ -2479,8 +2499,9 @@ export class Mcp {
     if (!args.text || !args.post_at) {
       throw new TypeError('To schedule a message, pass its `text` and `post_at`');
     }
+    const postAt = Mcp.getOffsetTime(args.post_at, 'post_at');
     const added = await this.client.scheduleMessage(
-      { channelId: args.channel_id, postAt: args.post_at, text: this.getMarkdown(args.text), threadTs: args.thread_ts },
+      { channelId: args.channel_id, postAt, text: this.getMarkdown(args.text), threadTs: args.thread_ts },
       ctx.mcpReq.signal
     );
     return this.structured({ action: args.action, ...added });
@@ -2622,7 +2643,7 @@ export class Mcp {
       interval: args.interval,
       threadTs: args.thread_ts,
       type: args.type,
-      until: args.until,
+      until: args.action === 'focus' && args.until !== undefined ? Mcp.getOffsetTime(args.until, 'until') : args.until,
       whisper: args.whisper
     });
     return this.structured(watch);

@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { Message } from '../../dist/lib/message.js';
+import { Time } from '../../dist/lib/time.js';
 import { Mcp } from '../../dist/server/mcp.js';
 
 const uuid = '00000000-1111-4222-8333-444444444444';
@@ -123,12 +124,48 @@ test('a reminder plan ends at a time of the day that exists', () => {
   }
 });
 
-test('seen_since is refused without its offset, since it would be read in the zone of the server', async () => {
+test('seen_since is refused when it is no time, with or without its offset', async () => {
   const mcp = Object.create(Mcp.prototype) as { handleGetAgents: (args: object) => Promise<unknown> };
-  await assert.rejects(mcp.handleGetAgents({ seen_since: '2026-12-01T18:00:00' }), /with its offset/);
-  for (const since of ['2026-12-01 18:00:00-05:00', '2026-11-31T18:00:00-05:00']) {
-    await assert.rejects(mcp.handleGetAgents({ seen_since: since }), /as a time with its offset/, since);
+  for (const since of ['2026-12-01 18:00:00-05:00', '2026-11-31T18:00:00-05:00', '2026-11-31T18:00', '']) {
+    await assert.rejects(mcp.handleGetAgents({ seen_since: since }), /as a local time like/, since);
   }
+});
+
+test('a local time of post_at, until and seen_since reaches the client with the offset of this computer', async () => {
+  const local = '2027-04-02T09:00';
+  const offset = Time.parseLocalTime(local, Time.getServerZone());
+  const given: unknown[] = [];
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    client: {
+      getAgents: async () => [],
+      getComputer: () => ({ name: 'here' }),
+      scheduleMessage: async (options: { postAt: string }) => {
+        given.push(options.postAt);
+        return { channel: 'C0', postAt: options.postAt, scheduledMessageId: 'Q1' };
+      }
+    },
+    getActive: () => [],
+    getAgent: () => ({
+      agent: 'aaaaaaaa',
+      inbox: {
+        setWatch: async (_agent: string, _action: string, options: { until?: string }) => {
+          given.push(options.until);
+          return {};
+        }
+      }
+    }),
+    getMarkdown: (text: string) => text,
+    getSessionId: () => uuid,
+    machineId: 'HERE'
+  });
+  await mcp.handleScheduleMessage({ action: 'add', channel_id: 'C0', post_at: local, text: 'hi' }, { mcpReq: {} });
+  await mcp.handleWatch({ action: 'focus', type: 'meeting', until: local });
+  await mcp.handleWatch({ action: 'list', until: 'not a time' });
+  assert.deepEqual(given, [offset, offset, 'not a time']);
+  await mcp.handleGetAgents({ limit: 10, seen_since: local });
+  const spaced = { action: 'add', channel_id: 'C0', post_at: '2027-04-02 09:00', text: 'hi' };
+  await assert.rejects(mcp.handleScheduleMessage(spaced, { mcpReq: {} }), /`post_at` as a local time/);
+  await assert.rejects(mcp.handleWatch({ action: 'focus', type: 'meeting', until: 'soon' }), /`until` as a local time/);
 });
 
 test('the habits are not loaded while the procedures could not be read, so no row is kept for that mark', async () => {

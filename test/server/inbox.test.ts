@@ -247,7 +247,7 @@ test('a focus ends only at a time with its T, and on a day that exists', async (
   for (const until of ['2099-01-01 10:00:00-05:00', '2099-02-30T10:00:00-05:00']) {
     await assert.rejects(
       inbox.setWatch(agent, 'focus', { type: 'meeting', until }),
-      (error: Error) => error instanceof TypeError && /as a time to come with its offset/.test(error.message),
+      (error: Error) => error instanceof TypeError && /as a time to come, like/.test(error.message),
       until
     );
   }

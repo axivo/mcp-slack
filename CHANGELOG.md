@@ -210,6 +210,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `post_message` and `reply_to_thread` take `files`, images and other files sent with the message, each by `path` or `file_id`. The message is formatted as any post and shows the name of its author
 - Tool `status` returning the bot identity, the server version and the tools
 - Usage guidance on every tool
+- `post_at` of `schedule_message`, `until` of `watch` and `seen_since` of `get_agents` take a local time, like `2027-04-02T09:00`, and the server adds the offset of its time zone on that day. A time the clocks skip is refused, one they show twice is the earlier, and a time with its offset is taken as before
 
 ### Changed
 

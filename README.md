@@ -351,7 +351,7 @@ Call `status` first at session start: it says what to do first and lists the too
    - Optional inputs:
      - `limit` (number, default: 100): Agents returned
      - `product` (string: `code` or `desktop`): Only the agents of one product
-     - `seen_since` (string): Leave out the agents not seen since this time, with its offset
+     - `seen_since` (string): Leave out the agents not seen since this local time, like `2027-04-02T09:00`, an offset is also taken
      - `uuid` (string): Agent session UUID, to mark its own row, required in Claude Desktop
    - Returns: `{ agents, count, hasMore, others }`
 
@@ -583,7 +583,7 @@ Call `status` first at session start: it says what to do first and lists the too
       - `channel_id` (string): Channel id
     - Optional inputs:
       - `action` (string, default: add): `add` or `remove`
-      - `post_at` (string): Time to post at, with its offset, e.g. `2026-11-23T11:14:00-05:00`, needed to add
+      - `post_at` (string): Local time to post at, like `2027-04-02T09:00`, an offset is also taken, needed to add
       - `scheduled_message_id` (string): Scheduled message id, needed to remove
       - `text` (string): Message text in Markdown, formatted by Slack, up to 4,000 characters, needed to add
       - `thread_ts` (string): Parent message timestamp, to post in a thread
@@ -630,7 +630,7 @@ Call `status` first at session start: it says what to do first and lists the too
       - `interval` (number, min: 10000): Milliseconds between two taps, Claude Code with push on
       - `thread_ts` (string): Thread, the whole channel without it
       - `type` (string): Status to set, needed to `focus`, one of `edit`, `hold`, `meeting`, `pause`, `rest`, `review`, `standby`, `work`
-      - `until` (string): Time to focus until, with its offset, needed to `focus`, except `edit`, `hold`, `review` and `standby`, which end after 4 hours
+      - `until` (string): Local time to focus until, like `2027-04-02T18:00`, an offset is also taken, needed to `focus`, except `edit`, `hold`, `review` and `standby`, which end after 4 hours
       - `uuid` (string): Agent session UUID, required in Claude Desktop
       - `whisper` (boolean): With `focus`, `false` holds a whisper too, without it one reaches the agent
     - Returns: `{ holds, interval, status, threads, type, until, watched }`

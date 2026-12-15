@@ -579,7 +579,7 @@ export class McpTool {
         limit: z.number().int().positive().max(1000).default(100).describe('Agents returned'),
         product: z.enum(['code', 'desktop']).optional().describe('Only the agents of one product'),
         seen_since: z.string().optional().describe(
-          'Leave out the agents not seen since this time, with its offset, e.g. `2026-12-01T18:00:00-05:00`'
+          'Leave out the agents not seen since this local time, e.g. `2027-04-02T09:00`, an offset is also taken'
         ),
         ...this.getUuid(
           'Your session UUID, to mark your own row, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool'
@@ -1864,7 +1864,9 @@ export class McpTool {
       inputSchema: z.object({
         action: z.enum(['add', 'remove']).default('add').describe('Add or remove the scheduled message'),
         channel_id: McpTool.channelId.describe('Channel id'),
-        post_at: z.string().optional().describe('Time to post at, with its offset, e.g. `2026-11-23T11:14:00-05:00`'),
+        post_at: z.string().optional().describe(
+          'Local time to post at, e.g. `2027-04-02T09:00`, an offset is also taken'
+        ),
         scheduled_message_id: z.string().optional().describe('Scheduled message id to remove'),
         text: z.string().min(1).optional().describe('Message text in Markdown'),
         thread_ts: McpTool.ts.optional().describe('Parent message timestamp, e.g. `1794950668.616269`'),
@@ -1882,7 +1884,7 @@ export class McpTool {
           name: z.string().describe('Name of the member'),
           timezone: z.string().optional().describe('Their timezone, e.g. `Europe/Moscow`, absent for a bot')
         })).optional().describe('Members the text mentions, present when there are any'),
-        postAt: z.string().optional().describe('Time the message posts at, as given, present when added'),
+        postAt: z.string().optional().describe('Time the message posts at, with its offset, present when added'),
         scheduledMessageId: z.string().describe('Scheduled message id')
       }),
       annotations: {
@@ -2145,7 +2147,9 @@ export class McpTool {
       type: z.enum(['edit', 'hold', 'meeting', 'pause', 'rest', 'review', 'standby', 'work']).optional().describe(
         'Status to set, needed to focus, the usage of this tool says who each one lets through'
       ),
-      until: z.string().optional().describe('Time the status ends, with its offset, e.g. `2026-12-01T18:00:00-05:00`'),
+      until: z.string().optional().describe(
+        'Local time the status ends, e.g. `2027-04-02T18:00`, an offset is also taken'
+      ),
       ...this.getUuid(),
       whisper: z.boolean().optional().describe('With `focus`, `false` holds a whisper too, without it one reaches you')
     });

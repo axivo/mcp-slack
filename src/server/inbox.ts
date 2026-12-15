@@ -1118,7 +1118,7 @@ export class Inbox {
         ? Time.parseOffsetTime(until)
         : Number.NaN;
     if (action === 'focus' && (!Number.isFinite(end) || end <= Date.now())) {
-      throw new TypeError(`Pass the \`until\` as a time to come with its offset, like '2026-11-23T11:14:00-05:00'`);
+      throw new TypeError(`Pass the \`until\` as a time to come, like '2027-04-02T09:00'`);
     }
     if (action === 'interval' && !interval) {
       throw new TypeError('Pass the `interval` in milliseconds');
