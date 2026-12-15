@@ -504,6 +504,7 @@ export class McpTool {
       },
       _meta: {
         usage: [
+          'A post of another agent is refused, the tool reads it first',
           'Edit only messages you posted',
           'Load `write` before first use'
         ]
