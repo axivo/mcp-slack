@@ -37,6 +37,14 @@ describe('Time.parseOffsetTime', () => {
     assert.ok(Number.isNaN(Time.parseOffsetTime('2026-11-23T11:14:00')));
     assert.ok(Number.isNaN(Time.parseOffsetTime('not a time-05:00')));
   });
+  test('refuses loose words before an offset, which Date.parse would read as a date', () => {
+    assert.ok(Number.isNaN(Time.parseOffsetTime('hello 2026 9-05:00')));
+    assert.ok(Number.isNaN(Time.parseOffsetTime('Dec 25 2026 9:00-05:00')));
+  });
+  test('refuses a day or an hour that does not exist, which Date.parse would roll over', () => {
+    assert.ok(Number.isNaN(Time.parseOffsetTime('2026-02-30T09:00:00-05:00')));
+    assert.ok(Number.isNaN(Time.parseOffsetTime('2026-11-23T24:00:00-05:00')));
+  });
 });
 
 describe('Time.isMark', () => {

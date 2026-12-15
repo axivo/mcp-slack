@@ -24,9 +24,42 @@ export class Time {
   private static readonly formatters = new Map<string, Intl.DateTimeFormat>();
   private static readonly hourMs = 3600000;
   private static readonly markPattern = /^[A-Z0-9]+(:\d+\.\d+)?$/;
-  private static readonly offsetPattern = /(Z|[+-]\d{2}:\d{2})$/;
+  private static readonly offsetTimePattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+  private static readonly partsPattern = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/;
   private static readonly tsPattern = /^\d+\.\d+$/;
   private static readonly zonePattern = /^[A-Za-z][A-Za-z0-9_+\-/]*$/;
+
+  /**
+   * Says whether the day and the time of a text exist
+   *
+   * The pattern fixes the shape and `Date.parse` is lenient, so `2026-02-31`
+   * reads as March 3 and `T24:00:00` as the next day. A text is real when
+   * its year, month, day, hour, minute and second come back the same from a
+   * date made of them.
+   *
+   * @private
+   * @static
+   * @param {string} text - Time with its offset, in the shape of `offsetTimePattern`
+   * @returns {boolean} True when every part is a real one
+   */
+  private static isRealTime(text: string): boolean {
+    const match = Time.partsPattern.exec(text);
+    if (!match) {
+      return false;
+    }
+    const parts = [...match.slice(1, 6), match[6] ?? '0'].map(Number);
+    const [year, month, day, hour, minute, second] = parts;
+    const made = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
+    const back = [
+      made.getUTCFullYear(),
+      made.getUTCMonth() + 1,
+      made.getUTCDate(),
+      made.getUTCHours(),
+      made.getUTCMinutes(),
+      made.getUTCSeconds()
+    ];
+    return parts.every((part, index) => part === back[index]);
+  }
 
   /**
    * Gets the first day on which a zone has another offset than now
@@ -131,14 +164,17 @@ export class Time {
    * Reads a time that carries its offset, like `-05:00` or `Z`
    *
    * A time with no offset is refused, so the caller says which clock it means
-   * and the server never guesses a zone.
+   * and the server never guesses a zone. The whole text has the shape of
+   * `2026-12-05T05:00:00-05:00` and every part of it is real, since
+   * `Date.parse` is lenient and reads loose words before an offset as a date.
    *
    * @static
    * @param {string} value - ISO 8601 time with its offset
-   * @returns {number} Milliseconds since the epoch, `NaN` with no offset or for a value that is not a time
+   * @returns {number} Milliseconds since the epoch, `NaN` for any other text
    */
   static parseOffsetTime(value: string): number {
-    return Time.offsetPattern.test(value) ? Date.parse(value) : Number.NaN;
+    const shaped = Time.offsetTimePattern.test(value);
+    return shaped && Time.isRealTime(value) ? Date.parse(value) : Number.NaN;
   }
 
   /**

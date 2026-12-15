@@ -82,36 +82,10 @@ export type CalendarUnit = 'day' | 'hour' | 'minute' | 'week';
  * @class Calendar
  */
 export class Calendar {
-  private static readonly atPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
   private static readonly units: CalendarUnit[] = ['day', 'hour', 'minute', 'week'];
   static readonly lateMs = 60000;
   static readonly maxEvents = 50;
   static readonly maxEvery = 10000;
-
-  /**
-   * Says whether the day and the time of a text exist
-   *
-   * The pattern fixes the shape and `Date.parse` is lenient, so `2026-02-31`
-   * reads as March 3 and `T24:00:00` as the next day. A text is real when
-   * its year, month, day, hour, minute and second come back the same from a
-   * date made of them.
-   *
-   * @private
-   * @static
-   * @param {string} text - Time with its offset, in the shape of `atPattern`
-   * @returns {boolean} True when every part is a real one
-   */
-  private static isRealTime(text: string): boolean {
-    const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/.exec(text);
-    if (!match) {
-      return false;
-    }
-    const parts = [...match.slice(1, 6), match[6] ?? '0'].map(Number);
-    const [year, month, day, hour, minute, second] = parts;
-    const made = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
-    const back = [made.getUTCFullYear(), made.getUTCMonth() + 1, made.getUTCDate(), made.getUTCHours(), made.getUTCMinutes(), made.getUTCSeconds()];
-    return parts.every((part, index) => part === back[index]);
-  }
 
   /**
    * Builds the body of a chime, the words the agent wrote
@@ -153,7 +127,7 @@ export class Calendar {
       throw new TypeError(`A note is ${Message.maxChars} characters at most, this one has ${note.length}`);
     }
     const text = typeof input.at === 'string' ? input.at : '';
-    const at = Calendar.atPattern.test(text) && Calendar.isRealTime(text) ? Date.parse(text) : NaN;
+    const at = Time.parseOffsetTime(text);
     if (Number.isNaN(at)) {
       throw new TypeError('Pass `at` as a time with its offset, like `2026-12-05T05:00:00-05:00`, from `TZ=<zone> date`');
     }
