@@ -252,7 +252,7 @@ test('the statuses watch can focus on are the ones R_002 inserts, apart from ava
     .filter((name) => name !== 'available');
   type Watch = { inputSchema: { shape: { type: { unwrap: () => { options: string[] } } } } };
   const tool = new McpTool('code', false, true) as unknown as { watch: () => Watch };
-  assert.equal(inserted.length, 7);
+  assert.equal(inserted.length, 8);
   assert.deepEqual([...tool.watch().inputSchema.shape.type.unwrap().options].sort(), inserted.sort());
 });
 

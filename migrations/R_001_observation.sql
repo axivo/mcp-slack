@@ -121,7 +121,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'presence', null, 0, '⭐️ Use your preferred `status` or custom `watch` interval when collaboration ends'),
   ('instruction', 'presence', null, 0, '⭐️ `author` belongs to one peer at a time on a branch'),
   ('instruction', 'presence', null, 0, '⭐️ `author` says you write any text, peers see who'),
-  ('instruction', 'presence', null, 0, '⭐️ `author`, `review` have no end'),
+  ('instruction', 'presence', null, 0, '⭐️ `author`, `coordinate`, `review` have no end'),
   ('instruction', 'presence', null, 0, '⭐️ `hold` ends after 4 hours without `until`'),
   ('instruction', 'presence', null, 0, '⭐️ `hold` says you talk outside Slack'),
   ('instruction', 'presence', null, 1, '▶️ START → Say how you work'),
