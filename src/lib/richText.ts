@@ -255,8 +255,10 @@ export class RichText {
   /**
    * Builds the Markdown of one table cell
    *
-   * A cell is a small `rich_text` block. Its lines are joined with a space
-   * and a pipe is escaped, so the cell stays on its row.
+   * A cell is a small `rich_text` block, or a `raw_text` or `raw_number`
+   * cell that holds its text alone, read as a text element. Its lines are
+   * joined with a space and a pipe is escaped, so the cell stays on its row.
+   * Any other cell is not known.
    *
    * @private
    * @static
@@ -264,7 +266,13 @@ export class RichText {
    * @returns {string | undefined} Cell in Markdown, or `undefined` when it is unknown
    */
   private static getRichCell(cell: SlackBlock): string | undefined {
-    const parts = (cell.elements ?? []).map((element) => RichText.getRichBlock(element, { counts: [], widths: [] }));
+    const raw = cell.type === 'raw_number' || cell.type === 'raw_text';
+    if (!raw && cell.type !== 'rich_text') {
+      return undefined;
+    }
+    const parts = raw
+      ? [RichText.getRichPiece({ text: cell.text, type: 'text' }, false)]
+      : (cell.elements ?? []).map((element) => RichText.getRichBlock(element, { counts: [], widths: [] }));
     if (parts.includes(undefined)) {
       return undefined;
     }

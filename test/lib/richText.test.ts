@@ -6,6 +6,7 @@
  * @license BSD-3-Clause
  */
 
+import type { HeaderBlock, RichTextBlock, TableBlock } from '@slack/types';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { RichText, type SlackBlock } from '../../dist/lib/richText.js';
@@ -69,7 +70,7 @@ test('a header, a divider, a context and a table', () => {
   ];
   assert.equal(
     RichText.getRich(blocks),
-    "## Title\n\n---\n\nSent using <@U2>\n\n| h1 | h2 |\n| --- | --- |\n| a\\|b |  |"
+    "## Title\n\n---\n\nSent using <@U2>\n\n| h1 | h2 |\n| --- | --- |\n| a\\|b | c |"
   );
 });
 
@@ -80,6 +81,24 @@ test('a divider the composer makes, inside a rich text block, comes back as the 
     section(text('The sentence.'))
   );
   assert.equal(RichText.getRich(blocks), '**Title**\n\n---\n\nThe sentence.');
+});
+
+test('blocks typed by Slack are read, a raw cell of a table with its text', () => {
+  const header: HeaderBlock = { text: { text: 'Totals', type: 'plain_text' }, type: 'header' };
+  const cell = (value: string): RichTextBlock => ({
+    elements: [{ elements: [{ text: value, type: 'text' }], type: 'rich_text_section' }],
+    type: 'rich_text'
+  });
+  const table: TableBlock = {
+    rows: [
+      [cell('name'), { text: 'count', type: 'raw_text' }],
+      [{ text: 'a*b|c', type: 'raw_text' }, { text: '42', type: 'raw_number', value: 42 }]
+    ],
+    type: 'table'
+  };
+  const blocks: SlackBlock[] = [header, table];
+  assert.equal(RichText.getRich(blocks), '# Totals\n\n| name | count |\n| --- | --- |\n| a\\*b\\|c | 42 |');
+  assert.equal(RichText.getRich([{ rows: [[{ type: 'unknown_cell' }]], type: 'table' }]), undefined);
 });
 
 test('a message with a block that is not known is not converted, so it is read from its text', () => {
