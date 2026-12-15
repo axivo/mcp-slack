@@ -79,4 +79,25 @@ export class Reminders {
     const steps = Object.entries(reminder.steps).map(([number, body]) => `${number}. ${body}`);
     return [...reminder.preamble, ...steps].join('\n');
   }
+
+  /**
+   * Joins reminders into one, the preamble lines and then the steps of each in
+   * turn, the steps numbered again from 1
+   *
+   * @static
+   * @param {Reminder[]} reminders - Reminders to join, in the order to read them
+   * @returns {Reminder | undefined} One reminder, `undefined` when there are none
+   */
+  static merge(reminders: Reminder[]): Reminder | undefined {
+    if (reminders.length === 0) {
+      return undefined;
+    }
+    return {
+      metrics: Object.assign({}, ...reminders.map((reminder) => reminder.metrics)),
+      preamble: reminders.flatMap((reminder) => reminder.preamble),
+      steps: Object.fromEntries(
+        reminders.flatMap((reminder) => Object.values(reminder.steps)).map((body, index) => [String(index + 1), body])
+      )
+    };
+  }
 }

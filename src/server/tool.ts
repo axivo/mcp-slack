@@ -1610,13 +1610,6 @@ export class McpTool {
           'Present with `id`: its own state, the memories of its post, closed asks nearby that are not proof, and how many memories of the workspace are quoted or done'
         ),
         changed: z.string().optional().describe('Present once when tools you knew take other inputs now'),
-        checked: z.string().optional().describe(
-          'Present on an empty or weak answer, or a search by meaning, says what was compared and how to read it'
-        ),
-        cut: z.string().optional().describe('Present when not every memory fits, says how to get fewer'),
-        earlier: z.string().optional().describe(
-          'Present with `about` alone when replaced memories of the subject are left out, says how to see them'
-        ),
         memories: z.array(z.object({
           about: z.array(z.string()).describe('Subjects it is about'),
           by: z.string().optional().describe('Who said the `quote`, absent without one'),
@@ -1650,10 +1643,6 @@ export class McpTool {
         })).optional().describe(
           'Present on a miss: subjects whose name holds what was asked or is spelled alike, by spelling not meaning'
         ),
-        partial: z.string().optional().describe('Present when the memories hold only some words of `text`'),
-        proposed: z.string().optional().describe(
-          'Present when a memory shown is proposed: one line naming them, nobody has agreed to them yet'
-        ),
         related: z.array(z.object({
           memories: z.number().describe('Standing memories it shares with the subject'),
           name: z.string().describe('Subject')
@@ -1662,6 +1651,9 @@ export class McpTool {
         ),
         subjects: z.array(z.string()).optional().describe(
           'Present on a miss or a weak answer: the busiest subjects, to pass as `about`'
+        ),
+        tip: McpTool.tip.optional().describe(
+          'Present when an answer needs a word, like a weak match, a search by meaning or a proposed memory'
         )
       }),
       annotations: {

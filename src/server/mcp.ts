@@ -23,7 +23,7 @@ import { Calendar } from '../lib/calendar.js';
 import { Database } from '../lib/database.js';
 import { Failure } from '../lib/failure.js';
 import { Habits, type HabitsSnapshot } from '../lib/habits.js';
-import { Memory } from '../lib/memory.js';
+import { Memory, type MemoryTip } from '../lib/memory.js';
 import { Message } from '../lib/message.js';
 import { Procedure, type ProcedureRow } from '../lib/procedure.js';
 import { type Reminder, Reminders } from '../lib/reminder.js';
@@ -2308,7 +2308,7 @@ export class Mcp {
     const anyWord = (args.text && Memory.getAnyWord(args.text)) ?? args.text;
     const rows = await this.client.getMemories({ ...filter, rank: args.text, text: anyWord });
     let meaning: typeof rows = [];
-    let fallback = '';
+    let fallback: string | undefined;
     if (args.text && args.state !== 'withdrawn') {
       try {
         const ids = await this.client.getNearestMemories(args.text);
@@ -2320,7 +2320,7 @@ export class Mcp {
       } catch (error) {
         console.error('Search by meaning failed:', Failure.getReason(error));
         const problem = Database.getProblem(error, this.client.getAddress()) ?? Failure.getReason(error);
-        fallback = `Search by meaning failed, words only: ${problem}`;
+        fallback = problem;
       }
     }
     const shared = meaning.length ? await this.client.getMemoryCheck(args.text, rows.map((row) => row.id)) : undefined;
@@ -2343,41 +2343,46 @@ export class Mcp {
     const near = memories.length === 0 && missed ? await this.client.getNearNodes(missed) : [];
     const weak = !meaning.length && (memories.length === 0 || Boolean(args.text) && strong.length === 0);
     const subjects = weak && missed ? await this.client.getSubjects(Mcp.recallSubjects) : [];
-    let compared: string | undefined;
-    if (meaning.length && !sure.size) {
-      compared = 'No memory holds most of your words, these are only close in meaning, not proof';
-    } else if (meaning.length) {
-      compared = '`found` says how each was found, close in meaning is not proof';
-    }
     const ids = memories.map((memory) => memory.id);
     const words = check && args.state !== 'withdrawn' ? Memory.getChecked(ids, check, args) : undefined;
-    const checked = [fallback, compared ?? words].filter(Boolean).join('. ') || undefined;
+    const compared: MemoryTip | undefined = meaning.length ? { label: 'recall_close', values: {} } : words;
     const proposed = Memory.getProposed(memories);
     const paged = !args.by && !args.kind && !args.state && !args.text && memories.length;
     const page = args.about && paged ? await this.client.getNodePage(args.about) : undefined;
-    let cut: string | undefined;
-    if (memories.length && more > 0 && !meaning.length) {
-      cut = args.text
-        ? `Showing the best ${memories.length} of ${rows.length}, pass \`about\` or \`kind\` to narrow`
-        : `Showing ${memories.length} of ${items.length}, pass \`about\`, \`kind\` or \`text\` to get fewer`;
-    }
-    const one = page?.earlier === 1;
-    const earlier = page?.earlier
-      ? `${page.earlier} earlier ${one ? 'memory' : 'memories'} on this subject ${one ? 'was' : 'were'} replaced, ` +
-        'pass the `id` of a memory to see how it got here'
+    const shown = String(memories.length);
+    const cut: MemoryTip | undefined = memories.length && more > 0 && !meaning.length
+      ? {
+        label: args.text ? 'recall_cut_text' : 'recall_cut',
+        values: { shown, total: String(args.text ? rows.length : items.length) }
+      }
       : undefined;
-    const partial = !whole && memories.length && !checked;
+    const one = page?.earlier === 1;
+    const replaced = `${page?.earlier} earlier ${one ? 'memory was' : 'memories were'}`;
+    const earlier: MemoryTip | undefined = page?.earlier
+      ? { label: 'recall_earlier', values: { earlier: replaced } }
+      : undefined;
+    const partial: MemoryTip | undefined = !whole && memories.length && !fallback && !compared
+      ? { label: 'recall_partial', values: {} }
+      : undefined;
+    const wanted: (MemoryTip | undefined)[] = [
+      fallback ? { label: 'recall_failed', values: { problem: fallback } } : undefined,
+      compared,
+      cut,
+      earlier,
+      partial,
+      proposed ? { label: 'recall_proposed', values: { ids: proposed } } : undefined
+    ];
+    const tips = await Promise.all(
+      wanted.flatMap((entry) => (entry ? [this.getTipRows(entry.label, entry.values)] : []))
+    );
+    const tip = Reminders.merge(tips);
     return this.structured({
       ...(await this.getChanged(args.uuid)),
-      ...(checked ? { checked } : {}),
-      ...(cut ? { cut } : {}),
-      ...(earlier ? { earlier } : {}),
       memories,
       ...(near.length ? { near } : {}),
-      ...(partial ? { partial: 'No memory holds every word of `text`, these hold some, best first' } : {}),
-      ...(proposed ? { proposed } : {}),
       ...(page?.related.length ? { related: page.related } : {}),
-      ...(subjects.length ? { subjects } : {})
+      ...(subjects.length ? { subjects } : {}),
+      ...(tip ? { tip } : {})
     });
   }
 

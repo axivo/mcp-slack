@@ -533,14 +533,13 @@ Call `status` first at session start: it says what to do first and lists the too
       - `text` (string): Words of a statement
       - `uuid` (string): Agent session UUID, required in Claude Desktop
     - With `text`: the memories that hold any of its words, those holding every word first, then by how many and how close together, the best three, and a code name like `checkRateLimit` reads as its words too; a withdrawn memory comes after every standing one
-    - `checked` comes with an empty answer, and with a weak one when the best memory holds fewer than two thirds of the words of `text`: what was compared, by words not meaning, and the words missed.
-    - With [search by meaning](#search-by-meaning) set up, a `text` also finds what was said in other words: two memories closest in meaning and the best by words, each with `found`, `words`, `some words` or `meaning`, and `checked` says how to read them
+    - A `tip` comes with an empty answer, and with a weak one when the best memory holds fewer than two thirds of the words of `text`: what was compared, by words not meaning, and the words missed. It comes too when a search by meaning failed, when memories were cut, when replaced ones are left out, and for the memories shown that are proposed, nobody has agreed to them yet
+    - With [search by meaning](#search-by-meaning) set up, a `text` also finds what was said in other words: two memories closest in meaning and the best by words, each with `found`, `words`, `some words` or `meaning`, and the `tip` says how to read them
     - With `id`: every memory of its chain of replacements, withdrawn and replaced ones too, oldest first, each with `replacedBy` and with `samePost`, the other memories saved from its post. `backing` says, for that memory, its own state, what its post holds, closed asks on its subjects as nearby and not proof, and how many memories of the workspace are quoted or done
-    - With `about` alone: `earlier` says how many replaced memories of the subject are left out, and `related` lists the subjects that share standing memories with it
-    - `proposed` names, in one line, the memories shown that nobody has agreed to yet
+    - With `about` alone: the `tip` says how many replaced memories of the subject are left out, and `related` lists the subjects that share standing memories with it
     - A miss or a weak answer lists in `subjects` the subjects holding the most memories
     - `near` comes on a miss: up to 5 subjects whose name holds what was asked, or is spelled alike by `pg_trgm`, with their standing memories
-    - Returns: `{ backing, changed, checked, cut, earlier, memories, near, partial, proposed, related, subjects }`
+    - Returns: `{ backing, changed, memories, near, related, subjects, tip }`
 
 24. `remember`
     - Save a decision, an ask, a reason or a dead end with its source, or take or close an ask

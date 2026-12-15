@@ -100,28 +100,36 @@ describe('Memory', () => {
     );
   });
 
-  test('says what was compared on an empty or a weak answer, and nothing on a strong one', () => {
+  test('gives the tip of what was compared on an empty or a weak answer, and none on a strong one', () => {
     const check = {
       held: new Map([[2, ['delet']], [3, ['hour', 'post', 'prune']]]),
       standing: 10,
       words: ['delet', 'hour', 'post', 'prune']
     };
-    assert.equal(
+    assert.deepEqual(
       Memory.getChecked([], { ...check, held: new Map() }, { text: 'why prune posts every hour' }),
-      'Nothing found, compared 10 standing memories, words not meaning, for `delet`, `hour`, `post`, `prune`'
+      {
+        label: 'recall_empty',
+        values: { compared: '10 standing memories', words: '`delet`, `hour`, `post`, `prune`' }
+      }
     );
-    assert.equal(
+    assert.deepEqual(
       Memory.getChecked([], { ...check, standing: 1, words: [] }, { about: 'prune job' }),
-      'Nothing found, compared 1 standing memory, about `prune job` by name, case, spaces, signs and a final s aside'
+      { label: 'recall_empty', values: { about: 'prune job', compared: '1 standing memory' } }
     );
     assert.equal(Memory.getChecked([2, 3], check, { text: 'x' }), undefined);
-    assert.equal(
+    assert.deepEqual(
       Memory.getChecked([2], check, { text: 'x' }),
-      'Weak match, the best memory holds 1 of 4 words and misses `hour`, `post`, `prune`, compared 10 standing memories, words not meaning, for `delet`, `hour`, `post`, `prune`'
-    );
-    assert.equal(
-      Memory.getChecked([2], { ...check, words: ['delet', 'hour', 'x'] }, { text: 'x' }),
-      'Weak match, the best memory holds 1 of 3 words and misses `hour`, `x`, compared 10 standing memories, words not meaning, for `delet`, `hour`, `x`'
+      {
+        label: 'recall_weak',
+        values: {
+          compared: '10 standing memories',
+          held: '1',
+          missed: '`hour`, `post`, `prune`',
+          total: '4',
+          words: '`delet`, `hour`, `post`, `prune`'
+        }
+      }
     );
     assert.equal(Memory.getChecked([3], { ...check, words: ['hour', 'post', 'x'] }, { text: 'x' }), undefined);
     assert.equal(Memory.getChecked([2], check, { about: 'prune job' }), undefined);
@@ -192,20 +200,18 @@ describe('Memory', () => {
     assert.deepEqual(Memory.getFitting(items, 1).map((item) => item.id), [1]);
     assert.equal(Memory.getFitting(items, size * 10).length, 3);
   });
-  test('names the proposed memories of an answer in one line', () => {
+
+  test('names the proposed memories of an answer as one list of ids', () => {
     const item = (id: number, state: 'done' | 'proposed' | 'quoted') => ({
       ...Memory.getItem({ ...row, id }, Date.now()),
       state
     });
     assert.equal(Memory.getProposed([item(1, 'quoted'), item(2, 'done')]), undefined);
     assert.equal(Memory.getProposed([]), undefined);
-    assert.equal(
-      Memory.getProposed([item(1, 'quoted'), item(130, 'proposed')]),
-      '#130 is proposed: nobody has agreed yet, pass an `id` to see what backs it'
-    );
+    assert.equal(Memory.getProposed([item(1, 'quoted'), item(130, 'proposed')]), '#130');
     assert.equal(
       Memory.getProposed([item(130, 'proposed'), item(131, 'proposed'), item(2, 'done'), item(132, 'proposed')]),
-      '#130, #131 and #132 are proposed: nobody has agreed yet, pass an `id` to see what backs it'
+      '#130, #131 and #132'
     );
   });
 });

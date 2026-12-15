@@ -132,6 +132,14 @@ export type MemorySummary = {
 };
 
 /**
+ * The tip a search brings, by its label, and the values its words take
+ */
+export type MemoryTip = {
+  label: string;
+  values: Record<string, string>;
+};
+
+/**
  * What `recall` knows about a memory that has no database in it
  *
  * @class Memory
@@ -240,13 +248,13 @@ export class Memory {
   }
 
   /**
-   * Gets the line that says what a search compared, for an empty or a weak
+   * Gets the tip that says what a search compared, for an empty or a weak
    * answer
    *
    * A word of the question counts when the English stop words leave it in. The
    * best memory shown is the one holding most of them: under two thirds is a
-   * weak match, and the line names the words it missed. A strong match gets
-   * no line, it speaks for itself.
+   * weak match, and the tip names the words it missed. A strong match gets no
+   * tip, it speaks for itself.
    *
    * @static
    * @param {number[]} shown - Ids of the memories the answer shows
@@ -254,27 +262,35 @@ export class Memory {
    * @param {object} filter - Subject and words asked for
    * @param {string} [filter.about] - Subject, by name
    * @param {string} [filter.text] - Words of the question
-   * @returns {string | undefined} One line, `undefined` for a strong match or a filter with no words
+   * @returns {MemoryTip | undefined} The label of the tip and its values, `undefined` for a strong match or a filter with no words
    */
   static getChecked(
     shown: number[],
     check: MemoryCheck,
     filter: { about?: string; text?: string }
-  ): string | undefined {
-    const compared = `${check.standing} standing ${check.standing === 1 ? 'memory' : 'memories'}`;
-    const words = check.words.map((word) => `\`${word}\``).join(', ');
-    const how = filter.text && check.words.length ? `, words not meaning, for ${words}` : '';
-    const about = filter.about ? `, about \`${filter.about}\` by name, case, spaces, signs and a final s aside` : '';
+  ): MemoryTip | undefined {
+    const quoted = (words: string[]) => words.map((word) => `\`${word}\``).join(', ');
+    const values: Record<string, string> = {
+      compared: `${check.standing} standing ${check.standing === 1 ? 'memory' : 'memories'}`,
+      ...(filter.about ? { about: filter.about } : {}),
+      ...(filter.text && check.words.length ? { words: quoted(check.words) } : {})
+    };
     if (shown.length === 0) {
-      return `Nothing found, compared ${compared}${about}${how}`;
+      return { label: 'recall_empty', values };
     }
     if (!filter.text || check.words.length === 0 || !Memory.isWeak(shown, check)) {
       return undefined;
     }
     const best = Memory.getBestHeld(shown, check);
-    const missed = check.words.filter((word) => !best.includes(word)).map((word) => `\`${word}\``).join(', ');
-    return `Weak match, the best memory holds ${best.length} of ${check.words.length} words ` +
-      `and misses ${missed}, compared ${compared}${about}${how}`;
+    return {
+      label: 'recall_weak',
+      values: {
+        ...values,
+        held: String(best.length),
+        missed: quoted(check.words.filter((word) => !best.includes(word))),
+        total: String(check.words.length)
+      }
+    };
   }
 
   /**
@@ -362,22 +378,18 @@ export class Memory {
   }
 
   /**
-   * Gets the one line that names the proposed memories of an answer
+   * Gets the ids of the proposed memories of an answer, for one tip
    *
    * Said once per answer, not on each row, so a proposed memory never reads
-   * as agreed and the line costs few tokens.
+   * as agreed and the tip costs few tokens.
    *
    * @static
    * @param {MemoryItem[]} items - The memories shown
-   * @returns {string | undefined} The line, `undefined` when none is proposed
+   * @returns {string | undefined} The ids as a list, like `#130 and #131`, `undefined` when none is proposed
    */
   static getProposed(items: MemoryItem[]): string | undefined {
     const ids = items.filter((item) => item.state === 'proposed').map((item) => `#${item.id}`);
-    if (ids.length === 0) {
-      return undefined;
-    }
-    const verb = ids.length === 1 ? 'is' : 'are';
-    return `${Message.getList(ids)} ${verb} proposed: nobody has agreed yet, pass an \`id\` to see what backs it`;
+    return ids.length === 0 ? undefined : Message.getList(ids);
   }
 
   /**

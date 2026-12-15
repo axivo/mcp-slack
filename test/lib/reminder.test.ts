@@ -42,3 +42,14 @@ test('a refusal that is a limit has a label, any other has none', () => {
 test('the text of a reminder is its preamble, then its steps', () => {
   assert.equal(Reminders.getText({ metrics: {}, preamble: ['a'], steps: { 1: 'b' } }), 'a\n1. b');
 });
+
+test('reminders are joined with their preamble first and their steps numbered again, and none give nothing', () => {
+  const first = { metrics: { a: '1' }, preamble: ['one'], steps: { 1: 'step a', 2: 'step b' } };
+  const second = { metrics: { b: '2' }, preamble: ['two'], steps: { 1: 'step c' } };
+  assert.deepEqual(Reminders.merge([first, second]), {
+    metrics: { a: '1', b: '2' },
+    preamble: ['one', 'two'],
+    steps: { 1: 'step a', 2: 'step b', 3: 'step c' }
+  });
+  assert.equal(Reminders.merge([]), undefined);
+});
