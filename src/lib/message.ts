@@ -7,13 +7,21 @@
  */
 
 /**
+ * A message read, with its author and the replies of its thread
+ */
+export type Authored = {
+  from?: string;
+  replies?: { from?: string }[];
+};
+
+/**
  * One line the Claude Code session of an agent takes at its inbox socket
  */
 export type MessageEnvelope = {
   from: string;
   message: { content: string; role: 'user' };
-  msg_id: string;
   msgV: 1;
+  msg_id: string;
   priority: 'next';
   type: 'user';
 };
@@ -48,6 +56,7 @@ export type MessageSender = {
  * @class Message
  */
 export class Message {
+  private static readonly boldPattern = /\*{1,2}([^*\n]{1,200}?):\*{1,2}/g;
   private static readonly controlPattern = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
   private static readonly fencePattern = /```[\s\S]*?```/g;
   private static readonly framePattern = /<(\/?)cross-session-message/gi;
@@ -56,6 +65,7 @@ export class Message {
   private static readonly nameShape = '[A-Z][a-z]*(?: [A-Z][a-z]*)*@[0-9a-f]{8}';
   private static readonly readerLine = new RegExp(`^[ \\t]*(${Message.nameShape}(?:, ?${Message.nameShape})*):`, 'gm');
   private static readonly readerPattern = new RegExp(`^${Message.nameShape}$`);
+  private static readonly shortIdPattern = /(?<![0-9A-Za-z-])[0-9a-f]{8}(?![0-9A-Za-z-])/g;
   static readonly lateMs = 60000;
   static readonly maxChars = 4000;
   static readonly workspace = 'Workspace';
@@ -191,11 +201,12 @@ export class Message {
   static getEnvelope(socketPath: string, content: string, id: string, sender?: MessageSender): MessageEnvelope {
     const from = `uds:${socketPath}`;
     const name = sender ? ` from-name="${Message.getName(sender)}"` : '';
+    const frame = `<cross-session-message from="${from}"${name}>\n${content}\n</cross-session-message>`;
     return {
       from,
-      message: { content: `<cross-session-message from="${from}"${name}>\n${content}\n</cross-session-message>`, role: 'user' },
-      msg_id: id,
+      message: { content: frame, role: 'user' },
       msgV: 1,
+      msg_id: id,
       priority: 'next',
       type: 'user'
     };
@@ -279,13 +290,13 @@ export class Message {
    */
   static getReaders(text: string): string[] {
     const prose = text.replace(Message.fencePattern, ' ');
-    const bold = [...prose.matchAll(/\*{1,2}([^*\n]{1,200}?):\*{1,2}/g)];
+    const bold = [...prose.matchAll(Message.boldPattern)];
     const plain = [...prose.matchAll(Message.readerLine)];
     const parts = [...bold, ...plain]
       .flatMap((match) => match[1].split(','))
       .map((name) => name.trim())
       .filter((name) => Message.readerPattern.test(name));
-    const ids = [...prose.matchAll(/(?<![0-9A-Za-z-])[0-9a-f]{8}(?![0-9A-Za-z-])/g)].map((match) => Message.getLabel(match[0]));
+    const ids = [...prose.matchAll(Message.shortIdPattern)].map((match) => Message.getLabel(match[0]));
     return [...new Set([...parts, ...ids])].slice(0, Message.maxReaders);
   }
 
@@ -302,7 +313,7 @@ export class Message {
    * @param {string} label - Reader prefix of the author to leave out, like `Claude@7ff5759c`
    * @returns {{ messages: T[]; skipped: number }} What stays, and how many messages were left out
    */
-  static getWithoutAuthor<T extends { from?: string; replies?: { from?: string }[] }>(messages: T[], label: string): { messages: T[]; skipped: number } {
+  static getWithoutAuthor<T extends Authored>(messages: T[], label: string): { messages: T[]; skipped: number } {
     let skipped = 0;
     const kept = messages.flatMap((row) => {
       const all = row.replies ?? [];

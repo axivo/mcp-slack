@@ -58,4 +58,12 @@ describe('Failure', () => {
     assert.equal(Failure.isOutage('http', 404), false);
     assert.equal(Failure.isOutage('channel_not_found'), false);
   });
+
+  test('a closed pipe is known by its code or by its message, and only on an error', () => {
+    assert.equal(Failure.isPipeClosed(Object.assign(new Error('write failed'), { code: 'EPIPE' })), true);
+    assert.equal(Failure.isPipeClosed(new Error('write EPIPE')), true);
+    assert.equal(Failure.isPipeClosed(new Error('socket hang up')), false);
+    assert.equal(Failure.isPipeClosed('EPIPE'), false);
+    assert.equal(Failure.isPipeClosed(undefined), false);
+  });
 });

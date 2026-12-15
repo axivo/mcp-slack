@@ -26,8 +26,9 @@ import { Mcp } from './server/mcp.js';
 /**
  * Main entry point for the Slack MCP Server
  *
- * Validates the environment, builds the client, loads the skills and serves the MCP server
- * over stdio for both the 2025-era and the 2026-07-28 protocol revisions.
+ * Validates the environment, builds the client, loads the skills and
+ * serves the MCP server over stdio for both the 2025-era and the 2026-07-28
+ * protocol revisions.
  *
  * @async
  * @function main
@@ -36,24 +37,36 @@ import { Mcp } from './server/mcp.js';
  */
 async function main(): Promise<void> {
   if (process.argv[2] === 'embed') {
-    console.log(Embed.install(process.env.SUPABASE_WORKDIR || process.cwd(), fileURLToPath(new URL('../supabase/functions/embed/index.ts', import.meta.url))));
+    const source = fileURLToPath(new URL('../supabase/functions/embed/index.ts', import.meta.url));
+    console.log(Embed.install(process.env.SUPABASE_WORKDIR || process.cwd(), source));
     return;
   }
-  process.on('uncaughtException', (error: NodeJS.ErrnoException) => {
-    if (error.message.includes('EPIPE') || error.code === 'EPIPE') {
+  process.on('uncaughtException', (error) => {
+    if (Failure.isPipeClosed(error)) {
       process.exit(0);
     }
     console.error('Fatal error:', error);
     process.exit(1);
   });
   process.on('unhandledRejection', (reason, promise) => {
-    if (reason instanceof Error && ((reason as NodeJS.ErrnoException).code === 'EPIPE' || reason.message.includes('EPIPE'))) {
+    if (Failure.isPipeClosed(reason)) {
       process.exit(0);
     }
     console.error('Unhandled rejection at:', promise, 'reason:', reason);
   });
-  const environment = Object.fromEntries(Settings.getNames().map((name) => [name, process.env[name] ?? '']).filter(([, value]) => value));
-  const client = new Client(environment.SLACK_BOT_TOKEN ?? '', environment.SLACK_TEAM_ID ?? '', Config.load(process.env.SLACK_CONFIG_PATH), process.env.SLACK_DB_OPTIONS, environment.SLACK_CHANNEL_IDS, process.env.SLACK_FILES_DIR);
+  const environment = Object.fromEntries(
+    Settings.getNames()
+      .map((name) => [name, process.env[name] ?? ''])
+      .filter(([, value]) => value)
+  );
+  const client = new Client(
+    environment.SLACK_BOT_TOKEN ?? '',
+    environment.SLACK_TEAM_ID ?? '',
+    Config.load(process.env.SLACK_CONFIG_PATH),
+    process.env.SLACK_DB_OPTIONS,
+    environment.SLACK_CHANNEL_IDS,
+    process.env.SLACK_FILES_DIR
+  );
   const settings = await client.loadSettings(environment);
   const teamId = settings.SLACK_TEAM_ID.value ?? '';
   const unset = Settings.getUnset(settings);
@@ -89,7 +102,8 @@ async function main(): Promise<void> {
         set: (record) => client.setEvent(teamId, record)
       }
     });
-    const push = settings.SLACK_PUSH_NOTIFICATIONS.value === 'true' ? process.env.CLAUDE_CODE_MESSAGING_SOCKET : undefined;
+    const pushing = settings.SLACK_PUSH_NOTIFICATIONS.value === 'true';
+    const push = pushing ? process.env.CLAUDE_CODE_MESSAGING_SOCKET : undefined;
     const interval = Number(settings.SLACK_PUSH_NOTIFICATIONS_INTERVAL.value || 60000);
     client.getStatus().catch((error) => {
       console.error('Status not read:', Failure.getReason(error));
@@ -110,12 +124,20 @@ async function main(): Promise<void> {
       process.on('SIGINT', stop);
       process.on('SIGTERM', stop);
     } catch (error) {
-      listener.stop().catch((error) => console.error('Listener did not stop:', Failure.getReason(error)));
+      listener.stop().catch((failure) => console.error('Listener did not stop:', Failure.getReason(failure)));
       inbox = undefined;
       console.error('Notifications are off:', Failure.getReason(error));
     }
   }
-  const mcp = new Mcp(client, process.env.CLAUDECODE ? 'code' : 'desktop', sessionId, inbox, pushed, undefined, settings.SLACK_POST_NUDGE.value);
+  const mcp = new Mcp(
+    client,
+    process.env.CLAUDECODE ? 'code' : 'desktop',
+    sessionId,
+    inbox,
+    pushed,
+    undefined,
+    settings.SLACK_POST_NUDGE.value
+  );
   await mcp.loadSkills();
   serveStdio(() => mcp.createServer());
 }

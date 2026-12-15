@@ -176,4 +176,20 @@ export class Failure {
   static isOutage(code: string, status?: number): boolean {
     return code === 'unreachable' || (code === 'http' && (status ?? 0) >= 500) || Failure.ownTrouble.includes(code);
   }
+
+  /**
+   * Gets whether a failure is the pipe to the client that closed
+   *
+   * The client went away, so the server has nobody left to answer.
+   *
+   * @static
+   * @param {unknown} error - What was thrown or rejected
+   * @returns {boolean} True for an error with the code or the message `EPIPE`
+   */
+  static isPipeClosed(error: unknown): boolean {
+    if (!(error instanceof Error)) {
+      return false;
+    }
+    return (error as NodeJS.ErrnoException).code === 'EPIPE' || error.message.includes('EPIPE');
+  }
 }
