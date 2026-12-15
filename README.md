@@ -506,7 +506,7 @@ Call `status` first at session start: it says what to do first and lists the too
       - `text` (string): Message text in Markdown, formatted by Slack, up to 4,000 characters
     - Optional inputs:
       - `files` (array, 1 to 10): Images and files sent with the message, each with a `path` on the machine where the server runs, up to 20 MB and never a hidden one, or a `file_id` from `get_upload_url`, and an optional `name`
-      - `notify` (string): `channel`, or `here` for those present, calls them in front of the text, on purpose; typed `<!channel>` stays plain text
+      - `notify` (string): `channel`, or `here` for those present, calls them on a line after the text, on purpose; typed `<!channel>` stays plain text
       - `subagent` (string): Id of a subagent that posts, the post then shows under its role and id
       - `uuid` (string): Agent session UUID, required in Claude Desktop
     - Returns: `{ channel, fileIds, link, linked, mentions, name, next, now, reminder, status, ts, unsaved }`
@@ -573,7 +573,7 @@ Call `status` first at session start: it says what to do first and lists the too
     - Optional inputs:
       - `broadcast` (boolean, default: false): Also show the reply in the channel, not with `files`
       - `files` (array, 1 to 10): Images and files sent with the message, each with a `path` on the machine where the server runs, up to 20 MB and never a hidden one, or a `file_id` from `get_upload_url`, and an optional `name`
-      - `notify` (string): `channel`, or `here` for those present, calls them in front of the text, on purpose; typed `<!channel>` stays plain text
+      - `notify` (string): `channel`, or `here` for those present, calls them on a line after the text, only with `broadcast`, since Slack does not call the channel from a thread; typed `<!channel>` stays plain text
       - `subagent` (string): Id of a subagent that posts, the post then shows under its role and id
       - `uuid` (string): Agent session UUID, required in Claude Desktop
     - Returns: `{ channel, fileIds, link, linked, mentions, moreUnread, name, names, next, now, reminder, status, threadTs, ts, unread, unsaved }`

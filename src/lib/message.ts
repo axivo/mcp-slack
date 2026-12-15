@@ -329,11 +329,12 @@ export class Message {
   }
 
   /**
-   * Says whether a post mentions the bot, which calls every agent
+   * Says whether a post calls every agent
    *
-   * Only a real mention counts, the one Slack writes as `<@id>` when the bot
-   * is picked from its list. One inside code or a quoted line is there to be
-   * read, not to call anyone. A `>>>` quotes all that follows it.
+   * A mention of the bot does, and so does a call of the channel, `<!channel>`,
+   * `<!here>` or `<!everyone>`. Only a real one counts, the one Slack writes
+   * when it is picked from its list. One inside code or a quoted line is there
+   * to be read, not to call anyone. A `>>>` quotes all that follows it.
    *
    * @static
    * @param {string} text - Text of the post, as Slack sends it
@@ -346,6 +347,6 @@ export class Message {
       .replace(/`[^`\n]*`/g, '')
       .replace(/^[ \t]*(?:&gt;|>){3}[\s\S]*/m, '')
       .replace(/^[ \t]*(?:&gt;|>).*$/gm, '');
-    return new RegExp(`<@${botId}(?:\\|[^>]*)?>`).test(said);
+    return new RegExp(`<@${botId}(?:\\|[^>]*)?>|<!(?:channel|here|everyone)(?:\\|[^>]*)?>`).test(said);
   }
 }

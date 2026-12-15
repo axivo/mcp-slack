@@ -1478,7 +1478,7 @@ export class McpTool {
           path: z.string().min(1).optional().describe('Path of a file on the machine where the server runs')
         })).min(1).max(10).optional().describe('Images and files sent with the message, each by `path` or `file_id`'),
         notify: z.enum(['channel', 'here']).optional().describe(
-          'Calls the channel, or `here` those present, in front of the text, on purpose'
+          'Calls the channel, or `here` those present, after the text, on purpose'
         ),
         subagent: z.string().regex(/^[0-9a-f]{8}$/).optional().describe(
           'Id of a subagent that posts, it then shows under its role and id'
@@ -1775,7 +1775,7 @@ export class McpTool {
           path: z.string().min(1).optional().describe('Path of a file on the machine where the server runs')
         })).min(1).max(10).optional().describe('Images and files sent with the message, each by `path` or `file_id`'),
         notify: z.enum(['channel', 'here']).optional().describe(
-          'Calls the channel, or `here` those present, in front of the text, on purpose'
+          'Calls the channel, or `here` those present, after the text, on purpose, only with `broadcast`'
         ),
         subagent: z.string().regex(/^[0-9a-f]{8}$/).optional().describe(
           'Id of a subagent that posts, it then shows under its role and id'
@@ -1836,7 +1836,7 @@ export class McpTool {
           'Load `pause` when unsure, a reaction can be the answer',
           'Load `write` before you post more than once',
           'Pass `broadcast` to show the reply in the channel too',
-          'Pass `notify` to call the channel, once, when you mean it',
+          'Pass `notify` with `broadcast` to call the channel, once, when you mean it',
           'Pass the parent `thread_ts`',
           'Put one ask first, keep it short',
           'Read `unread`, the posts that arrived in the thread, they count as read, `moreUnread` says more wait',

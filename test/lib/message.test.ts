@@ -344,3 +344,12 @@ test('a comma separated list gives its trimmed entries, none when blank or unset
   assert.deepEqual(Message.getEntries(''), []);
   assert.deepEqual(Message.getEntries(undefined), []);
 });
+
+test('isWorkspaceMention takes a real call of the channel, and not one written as text or in code', () => {
+  for (const text of ['<!channel> look', 'look <!here>', '<!everyone>', '<!here|here> now']) {
+    assert.equal(Message.isWorkspaceMention(text, 'U0WORK1'), true, text);
+  }
+  for (const text of ['&lt;!channel> look', '`<!here>`', '> <!channel>', '```\n<!everyone>\n```']) {
+    assert.equal(Message.isWorkspaceMention(text, 'U0WORK1'), false, text);
+  }
+});

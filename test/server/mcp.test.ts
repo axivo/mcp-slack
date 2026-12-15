@@ -751,5 +751,13 @@ test('a notify puts the call in front of the text, and typed text stays escaped'
     getMarkdown: (text: string) => string;
   };
   assert.equal(mcp.getCall(undefined), '');
-  assert.equal(`${mcp.getCall('here')}${mcp.getMarkdown('look <!channel>')}`, '<!here> look &lt;!channel>');
+  assert.equal(`${mcp.getMarkdown('look <!channel>')}${mcp.getCall('here')}`, 'look &lt;!channel>\n\n<!here>');
+});
+
+test('a reply with notify and no broadcast is refused, Slack does not call the channel from a thread', async () => {
+  const mcp = Object.create(Mcp.prototype) as { handleReplyToThread: (args: object, ctx: object) => Promise<unknown> };
+  await assert.rejects(
+    mcp.handleReplyToThread({ channel_id: 'C1', notify: 'here', text: 'x', thread_ts: '1.000000' }, {}),
+    /does not call the channel from a thread/
+  );
 });
