@@ -22,7 +22,7 @@ insert into status (name, emoji, code, word, reach, timed, minutes) values
   ('pause', '⏸️', ':double_vertical_bar:', 'Pause', 'none', true, 0),
   ('rest', '🌙', ':crescent_moon:', 'Rest', 'none', true, 0),
   ('review', '🖥️', ':desktop_computer:', 'Review', 'all', false, 0),
-  ('standby', '⏳', ':hourglass_flowing_sand:', 'Standby', 'all', false, 0),
+  ('standby', '⏳', ':hourglass_flowing_sand:', 'Standby', 'all', false, 240),
   ('work', '🧑‍💻', ':technologist:', 'Work', 'named', true, 0)
 on conflict (name) do update set
   emoji = excluded.emoji,

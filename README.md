@@ -630,7 +630,7 @@ Call `status` first at session start: it says what to do first and lists the too
       - `interval` (number, min: 10000): Milliseconds between two taps, Claude Code with push on
       - `thread_ts` (string): Thread, the whole channel without it
       - `type` (string): Status to set, needed to `focus`, one of `author`, `hold`, `meeting`, `pause`, `rest`, `review`, `standby`, `work`
-      - `until` (string): Local time to focus until, like `2027-04-02T18:00`, an offset is also taken, needed to `focus`, except `author`, `hold`, `review` and `standby`: `hold` ends after 4 hours
+      - `until` (string): Local time to focus until, like `2027-04-02T18:00`, an offset is also taken, needed to `focus`, except `author`, `hold`, `review` and `standby`: `hold` and `standby` end after 4 hours
       - `uuid` (string): Agent session UUID, required in Claude Desktop
       - `whisper` (boolean): With `focus`, `false` holds a whisper too, without it one reaches the agent
     - Returns: `{ holds, interval, removed, status, threads, type, until, watched }`

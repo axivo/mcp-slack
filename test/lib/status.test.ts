@@ -105,7 +105,10 @@ test('a status writes the end in the zone it is given, so a test can show two', 
     Status.getTag({ focusType: 'rest', focusUntil: until }, now, 'America/Toronto'),
     `${rest?.emoji} Rest until 2026-12-04T17:12:00-05:00`
   );
-  assert.equal(Status.getTag({ focusType: 'rest', focusUntil: until }, now, 'UTC'), `${rest?.emoji} Rest until 2026-12-04T22:12:00+00:00`);
+  assert.equal(
+    Status.getTag({ focusType: 'rest', focusUntil: until }, now, 'UTC'),
+    `${rest?.emoji} Rest until 2026-12-04T22:12:00+00:00`
+  );
 });
 
 test('midnight is 00:00 and never 24:00', () => {
@@ -141,7 +144,19 @@ test('a name carries an emoji only while the agent is away or focused', () => {
 });
 
 test('a status with no minutes has no end, and its tag shows none', () => {
-  Status.load([...focusRows, { code: ':hourglass_flowing_sand:', emoji: '⏳', minutes: 0, name: 'standby', reach: 'all', timed: false, word: 'Standby' }]);
-  const standby = Status.get('standby');
-  assert.equal(Status.getTag({ focusType: 'standby', focusUntil: Status.noEnd }, now, 'UTC'), `${standby?.emoji} Standby`);
+  const row = {
+    code: ':writing_hand:',
+    emoji: '\u270d\ufe0f',
+    minutes: 0,
+    name: 'author',
+    reach: 'all' as const,
+    timed: false,
+    word: 'Author'
+  };
+  Status.load([...focusRows, row]);
+  const author = Status.get('author');
+  assert.equal(
+    Status.getTag({ focusType: 'author', focusUntil: Status.noEnd }, now, 'UTC'),
+    `${author?.emoji} Author`
+  );
 });
