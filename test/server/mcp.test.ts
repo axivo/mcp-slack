@@ -549,7 +549,7 @@ test('an agent shows away, a status with its time, or available', async () => {
   const { agents } = (await mcp.handleGetAgents({ limit: 10 })).structuredContent;
   const byId = new Map(agents.map((agent) => [agent.id, agent]));
   assert.equal(byId.get('aaaaaaaa')?.status, '⚪ Away');
-  assert.equal(byId.get('bbbbbbbb')?.status, '📅 Meeting until 19:00');
+  assert.equal(byId.get('bbbbbbbb')?.status, '📅 Meeting until 2026-12-01T19:00:00-05:00');
   assert.equal(byId.get('cccccccc')?.status, '\u{1F7E2} Available');
   assert.deepEqual(byId.get('dddddddd'), {
     activity: 'idle',

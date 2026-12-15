@@ -581,7 +581,8 @@ export class Mcp {
     if (!status || (!until && status.name !== 'available')) {
       return '\u{1F7E2} Available';
     }
-    const end = until ? ` until ${this.client.getTime(Date.parse(until)).slice(11, 16)}` : '';
+    const ends = until && Date.parse(until) < Status.noEnd;
+    const end = ends ? ` until ${this.client.getTime(Date.parse(until))}` : '';
     return `${status.emoji} ${status.word}${end}`;
   }
 
