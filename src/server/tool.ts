@@ -986,8 +986,8 @@ export class McpTool {
       ...this.getUnlessPush('A refused `get_scheduled_task` loses nothing, set the scheduled task with your host'),
       ...this.getFor('desktop', 'Name that scheduled task `Session <first 8 UUID characters>: Slack Updates`'),
       ...this.getFor('desktop', 'Write in its prompt to set the next one, read with `since`, and answer your parts'),
-      'Load `pause` before you answer',
-      'Ask anything in the thread, `recall` holds what was decided',
+      'Load `pause` when joining a workspace',
+      'Use `recall` for any questions you might have',
       'Nobody expects you to know the ways yet, ask in the thread, a refused call changed nothing'
     ];
   }
