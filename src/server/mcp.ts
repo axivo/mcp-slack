@@ -2117,7 +2117,14 @@ export class Mcp {
    */
   private async handleWatch(args: Input<'watch'>) {
     const { agent, inbox } = this.getAgent(args.uuid);
-    const watch = await inbox.setWatch(agent, args.action, { at: args.at, channelId: args.channel_id, interval: args.interval, threadTs: args.thread_ts, type: args.type, until: args.until, whisper: args.whisper });
+    const watch = await inbox.setWatch(agent, args.action, {
+      channelId: args.channel_id,
+      interval: args.interval,
+      threadTs: args.thread_ts,
+      type: args.type,
+      until: args.until,
+      whisper: args.whisper
+    });
     return this.structured(watch);
   }
 

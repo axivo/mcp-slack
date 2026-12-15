@@ -561,3 +561,34 @@ test('a push with no footer closes its frame right after its lines, with no empt
   assert.equal(lines.length, 3);
   assert.equal(lines[2], '</cross-session-message>');
 });
+
+test('only a post of an agent, named Claude@ and its 8 characters, follows its thread', async () => {
+  const added: unknown[] = [];
+  const store = {
+    getAgentId: async () => session,
+    setFollows: async (_id: string, change: { add: unknown[] }) => {
+      added.push(...change.add);
+    }
+  };
+  const inbox = new Inbox(store as never);
+  for (const author of [undefined, `Floren@${agent}`, `Claude@${agent}x`, `Claude@${agent.slice(1)}`]) {
+    await inbox.setThread(author, channel, at(100));
+  }
+  assert.deepEqual(added, []);
+  await inbox.setThread(`Claude@${agent}`, channel, at(100));
+  assert.deepEqual(added, [{ key: `${channel}:${at(100)}`, kind: 'followed' }]);
+});
+
+test('a channel read with a since that is not a Slack time moves no thread', async () => {
+  const saved: Record<string, string>[] = [];
+  const inbox = Object.assign(new Inbox({ setFollows: async (_id: string, change: { marks: Record<string, string> }) => { saved.push(change.marks); } } as never), {
+    getId: async () => session,
+    getNews: async () => [],
+    getState: async () => ({ read: { 'C0:1790000000.000001': '1790000000.000100' } }),
+    wake: () => undefined
+  }) as unknown as Inbox;
+  for (const since of ['', 'now', '1790000000']) {
+    await inbox.setThreadsRead('C0', [{ latest: '1790000000.000900', threadTs: '1790000000.000001' }], since, agent);
+  }
+  assert.deepEqual(saved, []);
+});
