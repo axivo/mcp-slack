@@ -1454,7 +1454,11 @@ export class Client {
     }
     const admin = this.connect('postgres', false);
     try {
-      const rows = await admin<{ datname: string }[]>`select datname from pg_database where datname = ${name}`;
+      const rows = await admin<{ datname: string }[]>`
+        select datname
+        from pg_database
+        where datname = ${name}
+      `;
       if (rows.length === 0) {
         await admin.unsafe(`create database ${Client.getQuoted(name)}`).catch((error: { code?: string }) => {
           if (!Client.existsCodes.includes(error.code ?? '')) {
@@ -6023,7 +6027,11 @@ export class Client {
       return;
     }
     const sql = this.getPool();
-    await sql`update chime set delivered_at = null where id in ${sql(ids)}`;
+    await sql`
+      update chime
+      set delivered_at = null
+      where id in ${sql(ids)}
+    `;
   }
 
   /**
@@ -6041,7 +6049,11 @@ export class Client {
       return;
     }
     const sql = this.getPool();
-    await sql`update whisper set delivered_at = null where id in ${sql(ids)}`;
+    await sql`
+      update whisper
+      set delivered_at = null
+      where id in ${sql(ids)}
+    `;
   }
 
   /**
@@ -6364,10 +6376,21 @@ export class Client {
       updated_at: new Date()
     };
     await this.getPool().begin(async (tx) => {
-      await tx`insert into agent (id) values (${id}) on conflict (id) do nothing`;
-      await tx`update agent set ${tx(columns)} where id = ${id}`;
+      await tx`
+        insert into agent (id)
+        values (${id})
+        on conflict (id) do nothing
+      `;
+      await tx`
+        update agent
+        set ${tx(columns)}
+        where id = ${id}
+      `;
       if (change.left === 'pending') {
-        await tx`delete from follow where agent_id = ${id}`;
+        await tx`
+          delete from follow
+          where agent_id = ${id}
+        `;
       }
     });
   }
@@ -6441,7 +6464,11 @@ export class Client {
     const sql = this.getQuickConnection();
     try {
       return await sql.begin(async (tx) => {
-        const known = await tx`select 1 from pg_timezone_names where name = ${event.zone}`;
+        const known = await tx`
+          select 1
+          from pg_timezone_names
+          where name = ${event.zone}
+        `;
         if (known.length === 0) {
           throw new TypeError(`The database does not know the time zone ${event.zone}`);
         }
