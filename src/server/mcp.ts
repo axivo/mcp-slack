@@ -1354,8 +1354,10 @@ export class Mcp {
   /**
    * The posts of a thread its agent has not read, returned with its reply
    *
-   * They count as read, unless there were more than one read returns. A read
-   * that fails is logged and returns nothing, the reply was sent.
+   * They count as read up to the last one returned, and `moreUnread` says more
+   * wait for the next reply, so a catch-up of many posts moves on and never
+   * shows the same ones twice. A read that fails is logged and returns
+   * nothing, the reply was sent.
    *
    * @private
    * @param {string} channelId - Channel id
@@ -1381,9 +1383,7 @@ export class Mcp {
       const read = await this.client.getThreadHistory({ channelId, limit: Mcp.threadReplies, since, threadTs }, signal);
       const unread = this.getWithoutOwn(read, true, uuid).messages.filter((message) => message.ts !== ownTs);
       const names = await this.client.getNames(unread, signal);
-      if (!read.hasMore) {
-        await this.inbox?.setRead(channelId, read.latestTs, threadTs, agent, since);
-      }
+      await this.inbox?.setRead(channelId, read.latestTs, threadTs, agent, since);
       return unread.length > 0 ? { ...(read.hasMore ? { moreUnread: true } : {}), names, unread } : {};
     } catch (error) {
       console.error('Unread posts not read:', Failure.getReason(error));

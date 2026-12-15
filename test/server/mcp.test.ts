@@ -276,6 +276,32 @@ test('a reply returns the unread posts of its thread without its own, and counts
   assert.deepEqual(marks, [['C1', '3.000000', '0.500000', '01234567', '1.000000']]);
 });
 
+test('a reply with more unread posts than it returns moves the mark to the last one returned', async () => {
+  const marks: unknown[][] = [];
+  const self = {
+    client: {
+      getNames: async () => ({}),
+      getThreadHistory: async () => ({
+        count: 2,
+        hasMore: true,
+        latestTs: '3.000000',
+        messages: [{ text: 'a', ts: '2.000000' }, { text: 'b', ts: '3.000000' }]
+      })
+    },
+    getSessionId: () => '0123456789abcdef',
+    getWithoutOwn: <T>(result: T) => result,
+    inbox: {
+      getStart: async () => '1.000000',
+      setRead: async (...args: unknown[]) => { marks.push(args); }
+    }
+  };
+  type Unread = { getUnread: (this: unknown, ...args: unknown[]) => Promise<{ moreUnread?: boolean }> };
+  const getUnread = (Mcp.prototype as unknown as Unread).getUnread;
+  const found = await getUnread.call(self, 'C1', '0.500000', '9.000000', undefined, new AbortController().signal);
+  assert.equal(found.moreUnread, true);
+  assert.deepEqual(marks, [['C1', '3.000000', '0.500000', '01234567', '1.000000']]);
+});
+
 test('the sessions on this computer are the live ones, oldest first, with a socket only when it is safe to share', () => {
   const home = mkdtempSync(join(tmpdir(), 'mcp-home-'));
   const dir = join(home, '.claude', 'sessions');

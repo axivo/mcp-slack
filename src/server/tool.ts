@@ -1792,7 +1792,7 @@ export class McpTool {
           name: z.string().describe('Name of the member'),
           timezone: z.string().optional().describe('Their timezone, e.g. `Europe/Moscow`, absent for a bot')
         })).optional().describe('Members the text mentions, present when there are any'),
-        moreUnread: z.boolean().optional().describe('True when more posts are unread than `unread` holds'),
+        moreUnread: z.boolean().optional().describe('True when more posts wait than `unread` holds, the next reply brings them'),
         name: z.string().describe(
           'Name the message shows under, yours when your session UUID is known, the one of the bot otherwise'
         ),
@@ -1831,7 +1831,7 @@ export class McpTool {
           'Pass `broadcast` to show the reply in the channel too',
           'Pass the parent `thread_ts`',
           'Put one ask first, keep it short',
-          'Read `unread`, the posts that arrived in the thread, they count as read without `moreUnread`',
+          'Read `unread`, the posts that arrived in the thread, they count as read, `moreUnread` says more wait',
           'Send a file the server cannot see with `get_upload_url`'
         ].sort()
       }
