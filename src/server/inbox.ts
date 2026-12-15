@@ -100,6 +100,7 @@ type Store = Pick<
   | 'getNews'
   | 'getNextDue'
   | 'getObservations'
+  | 'getStatuses'
   | 'getTime'
   | 'listen'
   | 'peekChimes'
@@ -1096,17 +1097,25 @@ export class Inbox {
    * Removing a thread also stops following it. Setting an interval starts a
    * quiet spell of that length, so nothing interrupts until it ends. A `next`
    * is taken and does nothing: a reminder prompt written before still sends
-   * it at each turn, and a refused call there would stop an agent.
+   * it at each turn, and a refused call there would stop an agent. A focus
+   * reads the statuses when the server started without them, as it does with
+   * the database down, so the names it asks for are never an empty list.
    *
    * @param {string} agent - First 8 characters of the session UUID
    * @param {WatchAction} action - What to do
    * @param {WatchOptions} options - Channel and thread to add or remove, or the interval in milliseconds
    * @returns {Promise<WatchResult>} The status and the interval, and what the action asks for: the threads on a `list`, what is watched on a `list`, an `add` and a `remove`
    * @throws {TypeError} When the action lacks what it needs
-   * @throws {Error} When the database cannot be reached
+   * @throws {Error} When the database cannot be reached, or holds no status
    */
   async setWatch(agent: string, action: WatchAction, options: WatchOptions): Promise<WatchResult> {
     const { channelId, interval, threadTs, type, until } = options;
+    if (action === 'focus' && Status.getNames().length === 0) {
+      Status.load(await this.store.getStatuses());
+    }
+    if (action === 'focus' && Status.getNames().length === 0) {
+      throw new Error('The `status` table holds no status to focus on, run `update`');
+    }
     const status = Status.get(type);
     if (action === 'focus' && (!status || status.name === 'available')) {
       throw new TypeError(`Pass the \`type\` as one of ${Status.getNames().join(', ')}, and \`resume\` to be available again`);

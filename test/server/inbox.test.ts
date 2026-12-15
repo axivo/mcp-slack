@@ -230,11 +230,26 @@ test('no next event is nothing', async () => {
   assert.equal(await inbox.getNextDue(agent), undefined);
 });
 
+test('a focus with the database down fails with the database error, not with an empty list of names', async () => {
+  const down = new Error('connect ECONNREFUSED 127.0.0.1:5432');
+  const inbox = new Inbox({ getStatuses: async () => Promise.reject(down) } as never);
+  await assert.rejects(inbox.setWatch(agent, 'focus', { type: 'rest' }), down);
+});
+
+test('a focus over a status table with no row says so, and names no empty list', async () => {
+  const inbox = new Inbox({ getStatuses: async () => [] } as never);
+  await assert.rejects(
+    inbox.setWatch(agent, 'focus', { type: 'rest' }),
+    (error: Error) => !(error instanceof TypeError) && /holds no status to focus on, run `update`/.test(error.message)
+  );
+});
+
 test('a focus with no type is refused, so nobody is muted by a status they did not choose', async () => {
-  const inbox = new Inbox({} as never);
+  const rest = { code: ':crescent_moon:', emoji: '🌙', minutes: 60, name: 'rest', reach: 'none', timed: false };
+  const inbox = new Inbox({ getStatuses: async () => [{ ...rest, word: 'Rest' }] } as never);
   await assert.rejects(
     inbox.setWatch(agent, 'focus', { until: '2099-01-01T10:00:00-05:00' }),
-    (error: Error) => error instanceof TypeError && /Pass the `type`/.test(error.message)
+    (error: Error) => error instanceof TypeError && /Pass the `type` as one of rest, and `resume`/.test(error.message)
   );
 });
 
