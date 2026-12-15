@@ -329,7 +329,7 @@ Call `status` first at session start: it says what to do first and lists the too
    - Returns: `{ action, canvasId, note }`
 
 4. `edit_message`
-   - Edit a message the agent posted
+   - Edit a message the agent posted, the post of another agent is refused, one of a subagent of the same session goes on
    - Required inputs:
      - `channel_id` (string): Channel id
      - `text` (string): New message text in Markdown, formatted by Slack
