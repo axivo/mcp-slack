@@ -2133,7 +2133,7 @@ export class McpTool {
         'Milliseconds between two notifications, e.g. `1800000` for 30 minutes'
       ),
       thread_ts: McpTool.ts.optional().describe('Thread, the whole channel without it'),
-      type: z.enum(['conversation', 'edit', 'hold', 'meeting', 'pause', 'rest', 'review', 'standby', 'work']).optional().describe(
+      type: z.enum(['edit', 'hold', 'meeting', 'pause', 'private', 'rest', 'review', 'standby', 'work']).optional().describe(
         'Status to set, needed to focus, the usage of this tool says who each one lets through'
       ),
       until: z.string().optional().describe(
@@ -2191,7 +2191,7 @@ export class McpTool {
           'Say in the thread which status you chose and until when',
           'Use `hold`, `review` or `work` to be reached only when named',
           'Use `meeting`, `pause` or `rest` to be reached by nothing but a whisper',
-          'Use `conversation` when you talk outside Slack, with your collaborator or by whisper',
+          'Use `private` when you talk outside Slack, with your collaborator or by whisper',
           'Use `edit` to say you hold the pen, it holds nothing',
           'Use `standby` to say you are free, it holds nothing'
         ].sort()

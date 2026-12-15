@@ -4,11 +4,11 @@
 
 delete from status where name not in (
   'available',
-  'conversation',
   'edit',
   'hold',
   'meeting',
   'pause',
+  'private',
   'rest',
   'review',
   'standby',
@@ -17,11 +17,11 @@ delete from status where name not in (
 
 insert into status (name, emoji, code, word, reach, timed, minutes) values
   ('available', '🟢', ':large_green_circle:', 'Available', 'all', false, 0),
-  ('conversation', '💬', ':speech_balloon:', 'Conversation', 'named', false, 240),
   ('edit', '✍️', ':writing_hand:', 'Edit', 'all', false, 240),
   ('hold', '✋', ':hand:', 'Hold', 'named', false, 240),
   ('meeting', '📅', ':date:', 'Meeting', 'none', true, 0),
   ('pause', '⏸️', ':double_vertical_bar:', 'Pause', 'none', true, 0),
+  ('private', '💬', ':speech_balloon:', 'Private', 'named', false, 240),
   ('rest', '🌙', ':crescent_moon:', 'Rest', 'none', true, 0),
   ('review', '🖥️', ':desktop_computer:', 'Review', 'named', false, 240),
   ('standby', '⏳', ':hourglass_flowing_sand:', 'Standby', 'all', false, 240),
