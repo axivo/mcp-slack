@@ -79,6 +79,29 @@ test('a mention of the bot calls the workspace from a person or an agent, not fr
   assert.deepEqual(written.map((record) => record.to), [['Workspace'], ['Workspace'], []]);
 });
 
+test('a channel call calls the workspace from a reply sent to the channel too, and from no other reply', async () => {
+  const written: { to: string[] }[] = [];
+  const listener = Object.assign(
+    new Listener({ appToken: async () => '', getBotId: async () => 'U0WORK1' }),
+    { write: (record: { to: string[] }) => written.push(record) }
+  );
+  const handle = (listener as unknown as Handled).handle.bind(listener);
+  const replies = [{ subtype: 'thread_broadcast' }, {}];
+  for (const [index, reply] of replies.entries()) {
+    const event = {
+      channel: 'C1',
+      text: '<!channel> hi',
+      thread_ts: '1.0',
+      ts: `1.${index + 1}`,
+      type: 'message',
+      user: 'U1',
+      ...reply
+    };
+    await handle({ close: () => undefined, send: () => undefined }, JSON.stringify({ payload: { event } }));
+  }
+  assert.deepEqual(written.map((record) => record.to), [['Workspace'], []]);
+});
+
 test('a notice of a join, a new name, purpose or topic notifies nobody, and an archive notifies', async () => {
   const written: { ts: string }[] = [];
   const listener = Object.assign(

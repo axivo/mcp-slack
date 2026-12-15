@@ -410,7 +410,7 @@ export class Listener {
     const readers = Message.getReaders(text);
     const named = this.getNamed?.(event.username, event.bot_id);
     const caller = named !== undefined || (event.user !== undefined && !event.bot_id);
-    const threaded = Boolean(event.thread_ts && event.thread_ts !== ts);
+    const threaded = Boolean(event.thread_ts && event.thread_ts !== ts && event.subtype !== 'thread_broadcast');
     const called = caller && this.botId && Message.isWorkspaceMention(text, this.botId, threaded);
     const to = called ? [Message.workspace, ...readers] : readers;
     return {
