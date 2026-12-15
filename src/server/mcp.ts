@@ -83,6 +83,11 @@ type Identity = {
 type Input<K extends ToolName> = z.output<ReturnType<McpTool[K]>['inputSchema']>;
 
 /**
+ * Input schema of a registered tool, as the SDK keeps it
+ */
+type InputSchema = { '~standard'?: { jsonSchema: { input: (options: { target: 'draft-2020-12' }) => unknown } } };
+
+/**
  * Result of a tool, inferred from its Zod output schema
  */
 type Output<K extends ToolName> = z.output<ReturnType<McpTool[K]>['outputSchema']>;
@@ -107,6 +112,11 @@ type ReminderPlan = {
   until?: string;
   who: string;
 };
+
+/**
+ * Result of a tool, with its text and its structured content
+ */
+type Structured<T> = { content: { type: 'text'; text: string }[]; structuredContent: T };
 
 /**
  * Names of the tools that take input
@@ -2409,7 +2419,8 @@ export class Mcp {
       source,
       statement: args.statement
     });
-    const alike = (await this.client.getAlike(args.statement, saved.id)).filter((memory) => memory.id !== args.replaces);
+    const similar = await this.client.getAlike(args.statement, saved.id);
+    const alike = similar.filter((memory) => memory.id !== args.replaces);
     const near = await this.client.getNearNames(saved.fresh, saved.about);
     return this.structured({
       about: saved.about,
@@ -2461,7 +2472,8 @@ export class Mcp {
       if (!args.scheduled_message_id) {
         throw new TypeError('To remove a scheduled message, pass its `scheduled_message_id`');
       }
-      const removed = await this.client.unscheduleMessage(args.channel_id, args.scheduled_message_id, ctx.mcpReq.signal);
+      const { channel_id: channel, scheduled_message_id: scheduled } = args;
+      const removed = await this.client.unscheduleMessage(channel, scheduled, ctx.mcpReq.signal);
       return this.structured({ action: args.action, ...removed });
     }
     if (!args.text || !args.post_at) {
@@ -2491,7 +2503,8 @@ export class Mcp {
       if (!args.text) {
         throw new TypeError('A search for users takes a `text`, a name or a part of one');
       }
-      const found = await this.client.searchUsers({ cursor: args.cursor, limit: args.limit, text: args.text }, ctx.mcpReq.signal);
+      const users = { cursor: args.cursor, limit: args.limit, text: args.text };
+      const found = await this.client.searchUsers(users, ctx.mcpReq.signal);
       return this.structured({ ...found, matches: found.matches ?? 0, type: args.type });
     }
     if (!args.text && !args.from) {
@@ -2501,12 +2514,30 @@ export class Mcp {
       if (args.thread_ts) {
         throw new TypeError('A search in a thread takes the `channel_id` of the thread');
       }
-      const found = await this.client.searchMessages({ before: args.before, cursor: args.cursor, from: args.from, full: args.full, limit: args.limit, since: args.since, text: args.text, threads: args.threads }, ctx.mcpReq.signal);
+      const messages = {
+        before: args.before,
+        cursor: args.cursor,
+        from: args.from,
+        full: args.full,
+        limit: args.limit,
+        since: args.since,
+        text: args.text,
+        threads: args.threads
+      };
+      const found = await this.client.searchMessages(messages, ctx.mcpReq.signal);
       return this.structured({ ...found, matches: found.matches ?? 0, type: args.type });
     }
+    const { signal } = ctx.mcpReq;
+    const shared = { from: args.from, full: args.full, limit: args.limit, since: args.since, text: args.text };
     const result = args.thread_ts
-      ? await this.client.getThreadHistory({ channelId: args.channel_id, from: args.from, full: args.full, limit: args.limit, since: args.since, text: args.text, threadTs: args.thread_ts }, ctx.mcpReq.signal)
-      : await this.client.getChannelHistory({ before: args.before, channelId: args.channel_id, cursor: args.cursor, from: args.from, full: args.full, limit: args.limit, since: args.since, text: args.text, threads: args.threads }, ctx.mcpReq.signal);
+      ? await this.client.getThreadHistory({ channelId: args.channel_id, ...shared, threadTs: args.thread_ts }, signal)
+      : await this.client.getChannelHistory({
+        before: args.before,
+        channelId: args.channel_id,
+        cursor: args.cursor,
+        ...shared,
+        threads: args.threads
+      }, signal);
     return this.structured({ ...result, matches: result.matches ?? 0, type: args.type });
   }
 
@@ -2525,14 +2556,21 @@ export class Mcp {
    */
   private async handleStatus(tools: Record<string, RegisteredTool>, args: Input<'status'>, ctx: ServerContext) {
     if (args.tool !== undefined) {
-      return this.structured({ habits: this.habits, product: this.host, tools: this.getListed(tools, args.tool), version: this.client.getVersion() }, true);
+      const listed = this.getListed(tools, args.tool);
+      const version = this.client.getVersion();
+      return this.structured({ habits: this.habits, product: this.host, tools: listed, version }, true);
     }
     if (args.role && !args.subagent) {
-      throw new TypeError('A subagent passes the `subagent` id its agent gave it with its `role`, the agent gets one from `get_agent_profile` with the `role`');
+      throw new TypeError(
+        'A subagent passes the `subagent` id its agent gave it with its `role`, ' +
+        'the agent gets one from `get_agent_profile` with the `role`'
+      );
     }
     const status = (await this.client.getSetup()) ?? (await this.client.getStatus(ctx.mcpReq.signal));
     const sessionId = this.getSessionId(args.uuid);
-    const role = sessionId && args.subagent !== undefined ? await this.getSubagentRole(sessionId, args.subagent) : undefined;
+    const role = sessionId && args.subagent !== undefined
+      ? await this.getSubagentRole(sessionId, args.subagent)
+      : undefined;
     if (sessionId && args.subagent !== undefined && !role) {
       throw new TypeError(this.getUnknownSubagent(args.subagent));
     }
@@ -2542,7 +2580,18 @@ export class Mcp {
     const database = { database: await this.client.getDatabase() };
     const appTokenWarning = this.client.getAppTokenWarning();
     const welcome = args.subagent === undefined ? await this.getWelcome(sessionId) : undefined;
-    return this.structured({ ...(appTokenWarning ? { setup: appTokenWarning } : {}), ...database, first: this.tool.getFirstSteps(args.subagent !== undefined), habits: this.habits, hostname: this.client.getComputer().name, ...identity, product: this.host, ...status, tools: this.getListed(tools, args.tool), ...(welcome ? { welcome } : {}) }, true);
+    return this.structured({
+      ...(appTokenWarning ? { setup: appTokenWarning } : {}),
+      ...database,
+      first: this.tool.getFirstSteps(args.subagent !== undefined),
+      habits: this.habits,
+      hostname: this.client.getComputer().name,
+      ...identity,
+      product: this.host,
+      ...status,
+      tools: this.getListed(tools, args.tool),
+      ...(welcome ? { welcome } : {})
+    }, true);
   }
 
   /**
@@ -2589,7 +2638,7 @@ export class Mcp {
    * @private
    * @param {object} args - Tool arguments
    * @returns {Promise<object>} Tool response with text and structured content
-   * @throws {TypeError} When the recipient or the text is refused, or the session of the caller is not known
+   * @throws {TypeError} When the recipient, the text or the session is refused
    */
   private async handleWhisper(args: Input<'whisper'>) {
     Message.checkWhisper(args.to, args.text);
@@ -2599,17 +2648,24 @@ export class Mcp {
     }
     const result = await this.client.setWhisper(sessionId, args.to, args.text);
     const tip = result.nudge ? await this.getTipRows('whisper_desktop', { agent: result.to }) : undefined;
-    return this.structured({ held: result.held, id: result.id, ...(tip ? { tip } : {}), state: 'stored' as const, status: result.status, to: result.to });
+    return this.structured({
+      held: result.held,
+      id: result.id,
+      ...(tip ? { tip } : {}),
+      state: 'stored' as const,
+      status: result.status,
+      to: result.to
+    });
   }
 
   /**
-   * Tells whether a call comes from a Claude Code session running on this machine
+   * Tells whether a call comes from a Claude Code session on this machine
    *
    * Only in the server of Claude Desktop, whose callers are agents on Desktop
    * and the sessions of the Code section of its app. The caller is known by the
-   * `uuid` it passes, and a Claude
-   * Code session is one whose UUID is in `~/.claude/sessions` with a live process.
-   * A subagent, and any failure, count as not.
+   * `uuid` it passes, and a Claude Code session is one whose UUID is in
+   * `~/.claude/sessions` with a live process. A subagent, and any failure,
+   * count as not.
    *
    * @private
    * @param {unknown} args - Arguments of the call
@@ -2640,56 +2696,148 @@ export class Mcp {
    * @param {ToolCallback} handler - Handler of the tool
    * @returns {RegisteredTool} Handle of the registered tool
    */
-  private register<Args extends StandardSchemaWithJSON | undefined, Result extends StandardSchemaWithJSON>(server: McpServer, name: string, config: { inputSchema?: Args; outputSchema: Result }, handler: ToolCallback<Args, Result>): RegisteredTool {
-    return server.registerTool(name, config, this.guard(name, handler as (...args: unknown[]) => unknown) as ToolCallback<Args, Result>);
+  private register<Args extends StandardSchemaWithJSON | undefined, Result extends StandardSchemaWithJSON>(
+    server: McpServer,
+    name: string,
+    config: { inputSchema?: Args; outputSchema: Result },
+    handler: ToolCallback<Args, Result>
+  ): RegisteredTool {
+    const guarded = this.guard(name, handler as (...args: unknown[]) => unknown) as ToolCallback<Args, Result>;
+    return server.registerTool(name, config, guarded);
   }
 
   /**
    * Registers every tool with a McpServer registry
    *
-   * Each call wires a tool definition from `McpTool` to its handler and
-   * keeps the returned handle, which the `status` tool reads. The `habits`
-   * mark is computed here, by `setHabits()`, so any change to what the agents
-   * of this host are told moves it, and the lines are kept for
-   * `get_reminder`, which tells an agent with an old mark what changed since. The SDK
-   * validates incoming arguments against the tool's `inputSchema` and the
-   * tool's response against its `outputSchema`.
+   * Each call wires a tool definition from `McpTool` to its handler and keeps
+   * the returned handle, which the `status` tool reads. The `habits` mark is
+   * computed here, by `setHabits()`, so any change to what the agents of this
+   * host are told moves it, and the lines are kept for `get_reminder`, which
+   * tells an agent with an old mark what changed since. The SDK validates
+   * incoming arguments against the tool's `inputSchema` and the tool's response
+   * against its `outputSchema`.
    *
    * @private
    * @param {McpServer} server - Server to register the tools on
    */
   private registerAll(server: McpServer): void {
     const tools: Record<string, RegisteredTool> = {};
-    tools.delete_canvas = this.register(server, 'delete_canvas', this.tool.deleteCanvas(), this.handleDeleteCanvas.bind(this));
+    tools.delete_canvas = this.register(
+      server,
+      'delete_canvas',
+      this.tool.deleteCanvas(),
+      this.handleDeleteCanvas.bind(this)
+    );
     tools.edit_canvas = this.register(server, 'edit_canvas', this.tool.editCanvas(), this.handleEditCanvas.bind(this));
-    tools.edit_message = this.register(server, 'edit_message', this.tool.editMessage(), this.handleEditMessage.bind(this));
-    tools.get_agent_profile = this.register(server, 'get_agent_profile', this.tool.getAgentProfile(), this.handleGetAgentProfile.bind(this));
+    tools.edit_message = this.register(
+      server,
+      'edit_message',
+      this.tool.editMessage(),
+      this.handleEditMessage.bind(this)
+    );
+    tools.get_agent_profile = this.register(
+      server,
+      'get_agent_profile',
+      this.tool.getAgentProfile(),
+      this.handleGetAgentProfile.bind(this)
+    );
     tools.load = this.register(server, 'load', this.tool.load(), this.handleLoad.bind(this));
     tools.get_agents = this.register(server, 'get_agents', this.tool.getAgents(), this.handleGetAgents.bind(this));
     tools.get_canvas = this.register(server, 'get_canvas', this.tool.getCanvas(), this.handleGetCanvas.bind(this));
-    tools.get_channel_history = this.register(server, 'get_channel_history', this.tool.getChannelHistory(), this.handleGetChannelHistory.bind(this));
-    tools.get_channel_members = this.register(server, 'get_channel_members', this.tool.getChannelMembers(), this.handleGetChannelMembers.bind(this));
-    tools.get_channels = this.register(server, 'get_channels', this.tool.getChannels(), this.handleGetChannels.bind(this));
+    tools.get_channel_history = this.register(
+      server,
+      'get_channel_history',
+      this.tool.getChannelHistory(),
+      this.handleGetChannelHistory.bind(this)
+    );
+    tools.get_channel_members = this.register(
+      server,
+      'get_channel_members',
+      this.tool.getChannelMembers(),
+      this.handleGetChannelMembers.bind(this)
+    );
+    tools.get_channels = this.register(
+      server,
+      'get_channels',
+      this.tool.getChannels(),
+      this.handleGetChannels.bind(this)
+    );
     tools.get_files = this.register(server, 'get_files', this.tool.getFiles(), this.handleGetFiles.bind(this));
-    tools.get_message_link = this.register(server, 'get_message_link', this.tool.getMessageLink(), this.handleGetMessageLink.bind(this));
-    tools.get_reminder = this.register(server, 'get_reminder', this.tool.getReminder(), this.handleGetReminder.bind(this));
-    tools.get_thread_history = this.register(server, 'get_thread_history', this.tool.getThreadHistory(), this.handleGetThreadHistory.bind(this));
-    tools.get_upload_url = this.register(server, 'get_upload_url', this.tool.getUploadUrl(), this.handleGetUploadUrl.bind(this));
-    tools.get_user_profile = this.register(server, 'get_user_profile', this.tool.getUserProfile(), this.handleGetUserProfile.bind(this));
+    tools.get_message_link = this.register(
+      server,
+      'get_message_link',
+      this.tool.getMessageLink(),
+      this.handleGetMessageLink.bind(this)
+    );
+    tools.get_reminder = this.register(
+      server,
+      'get_reminder',
+      this.tool.getReminder(),
+      this.handleGetReminder.bind(this)
+    );
+    tools.get_thread_history = this.register(
+      server,
+      'get_thread_history',
+      this.tool.getThreadHistory(),
+      this.handleGetThreadHistory.bind(this)
+    );
+    tools.get_upload_url = this.register(
+      server,
+      'get_upload_url',
+      this.tool.getUploadUrl(),
+      this.handleGetUploadUrl.bind(this)
+    );
+    tools.get_user_profile = this.register(
+      server,
+      'get_user_profile',
+      this.tool.getUserProfile(),
+      this.handleGetUserProfile.bind(this)
+    );
     tools.get_users = this.register(server, 'get_users', this.tool.getUsers(), this.handleGetUsers.bind(this));
-    tools.post_message = this.register(server, 'post_message', this.tool.postMessage(), this.handlePostMessage.bind(this));
+    tools.post_message = this.register(
+      server,
+      'post_message',
+      this.tool.postMessage(),
+      this.handlePostMessage.bind(this)
+    );
     tools.recall = this.register(server, 'recall', this.tool.recall(), this.handleRecall.bind(this));
     tools.remember = this.register(server, 'remember', this.tool.remember(), this.handleRemember.bind(this));
     tools.react = this.register(server, 'react', this.tool.react(), this.handleReact.bind(this));
-    tools.reply_to_thread = this.register(server, 'reply_to_thread', this.tool.replyToThread(), this.handleReplyToThread.bind(this));
-    tools.schedule_message = this.register(server, 'schedule_message', this.tool.scheduleMessage(), this.handleScheduleMessage.bind(this));
+    tools.reply_to_thread = this.register(
+      server,
+      'reply_to_thread',
+      this.tool.replyToThread(),
+      this.handleReplyToThread.bind(this)
+    );
+    tools.schedule_message = this.register(
+      server,
+      'schedule_message',
+      this.tool.scheduleMessage(),
+      this.handleScheduleMessage.bind(this)
+    );
     tools.search = this.register(server, 'search', this.tool.search(), this.handleSearch.bind(this));
-    tools.status = server.registerTool('status', this.tool.status(), this.guard('status', (args: Input<'status'>, ctx: ServerContext) => this.handleStatus(tools, args, ctx)));
+    const status = (args: Input<'status'>, ctx: ServerContext) => this.handleStatus(tools, args, ctx);
+    tools.status = server.registerTool('status', this.tool.status(), this.guard('status', status));
     tools.update = this.register(server, 'update', this.tool.update(), this.handleUpdate.bind(this));
     if (this.inbox) {
-      tools.edit_calendar = this.register(server, 'edit_calendar', this.tool.editCalendar(), this.handleEditCalendar.bind(this));
-      tools.get_calendar = this.register(server, 'get_calendar', this.tool.getCalendar(), this.handleGetCalendar.bind(this));
-      tools.get_notifications = this.register(server, 'get_notifications', this.tool.getNotifications(), this.handleGetNotifications.bind(this));
+      tools.edit_calendar = this.register(
+        server,
+        'edit_calendar',
+        this.tool.editCalendar(),
+        this.handleEditCalendar.bind(this)
+      );
+      tools.get_calendar = this.register(
+        server,
+        'get_calendar',
+        this.tool.getCalendar(),
+        this.handleGetCalendar.bind(this)
+      );
+      tools.get_notifications = this.register(
+        server,
+        'get_notifications',
+        this.tool.getNotifications(),
+        this.handleGetNotifications.bind(this)
+      );
       tools.watch = this.register(server, 'watch', this.tool.watch(), this.handleWatch.bind(this));
       tools.whisper = this.register(server, 'whisper', this.tool.whisper(), this.handleWhisper.bind(this));
     }
@@ -2700,7 +2848,7 @@ export class Mcp {
     }
     this.usage = usage;
     this.inputs = Object.fromEntries(Object.keys(tools).sort().flatMap((name) => {
-      const schema = tools[name].inputSchema as { '~standard'?: { jsonSchema: { input: (options: { target: 'draft-2020-12' }) => unknown } } } | undefined;
+      const schema = tools[name].inputSchema as InputSchema | undefined;
       return schema?.['~standard'] ? [[name, schema['~standard'].jsonSchema.input({ target: 'draft-2020-12' })]] : [];
     }));
     this.setHabits();
@@ -2711,10 +2859,10 @@ export class Mcp {
    *
    * The first steps, the usage lines and input schemas of every tool, the
    * identity texts, the reminder, the reactions and the procedures `load`
-   * returns for this host, hashed into 8 characters. It is computed again each time the procedures of the table
-   * are read, at start, at each `load` and every `procedureMs`, so a
-   * procedure changed in the table moves the mark without a restart, as a
-   * changed line does with one.
+   * returns for this host, hashed into 8 characters. It is computed again each
+   * time the procedures of the table are read, at start, at each `load` and
+   * every `procedureMs`, so a procedure changed in the table moves the mark
+   * without a restart, as a changed line does with one.
    *
    * What the mark was made of is kept in the table `habits`, once for each
    * mark of a product, so a later `get_reminder` with this mark can say what
@@ -2771,10 +2919,11 @@ export class Mcp {
    * back. A row is written `rowMs` apart at most for one agent, with the id of
    * this computer, its hostname, the owner its settings file gives, empty by
    * default, and for a Claude Code session running here the name Claude Code
-   * gave it and the socket of the session. The write moves `seen_at`, so `seen` is the last call of the
-   * agent. The status is not written here, `watch` writes it. It needs the
-   * whole session UUID, the key of the row, so an agent known only by the 8
-   * characters of a name has no row until a call passes its `uuid`.
+   * gave it and the socket of the session. The write moves `seen_at`, so `seen`
+   * is the last call of the agent. The status is not written here, `watch`
+   * writes it. It needs the whole session UUID, the key of the row, so an agent
+   * known only by the 8 characters of a name has no row until a call passes its
+   * `uuid`.
    *
    * @private
    * @param {string} [sessionId] - Session UUID of the agent
@@ -2794,7 +2943,16 @@ export class Mcp {
     const session = this.getActive().find((entry) => entry.id === id.slice(0, 8));
     const computer = this.client.getComputer();
     this.client
-      .setAgent({ hostname: computer.name, id, machineId, ...(session?.name ? { name: session.name } : {}), owner: computer.owner, product: session ? 'code' : this.host, ...(this.push && session?.socket ? { socket: session.socket } : {}), version: this.client.getVersion() })
+      .setAgent({
+        hostname: computer.name,
+        id,
+        machineId,
+        ...(session?.name ? { name: session.name } : {}),
+        owner: computer.owner,
+        product: session ? 'code' : this.host,
+        ...(this.push && session?.socket ? { socket: session.socket } : {}),
+        version: this.client.getVersion()
+      })
       .then(() => {
         if (this.rowFailed) {
           this.rowFailed = false;
@@ -2823,7 +2981,8 @@ export class Mcp {
       return;
     }
     try {
-      const rows = (await this.client.getObservations('payload')).filter((row) => row.parent === 'tip' && row.label === 'no_uuid');
+      const payload = await this.client.getObservations('payload');
+      const rows = payload.filter((row) => row.parent === 'tip' && row.label === 'no_uuid');
       const built = Reminders.build(rows);
       if (built) {
         this.tool.setUuidReminder(Reminders.getText(built));
@@ -2838,10 +2997,10 @@ export class Mcp {
    *
    * @private
    * @param {object} output - Structured output payload
-   * @param {boolean} [lines] - Whether to break the text into a line for each key and list item, for a result a host saves to a file
+   * @param {boolean} [lines] - Whether to put each key and item on its own line
    * @returns {object} CallToolResult with both text content and structuredContent
    */
-  private structured<T extends Record<string, unknown>>(output: T, lines = false): { content: { type: 'text'; text: string }[]; structuredContent: T } {
+  private structured<T extends Record<string, unknown>>(output: T, lines = false): Structured<T> {
     const sorted = Object.fromEntries(Object.entries(output).sort(([a], [b]) => (a < b ? -1 : 1))) as T;
     return {
       content: [{ type: 'text', text: lines ? Mcp.getLines(sorted) : JSON.stringify(sorted) }],
@@ -2860,7 +3019,8 @@ export class Mcp {
    */
   createServer(): McpServer {
     const instructions = this.tool.getInstructions().map((line) => `- ${line}`).join('\n');
-    const server = new McpServer({ name: 'slack', version: this.client.getVersion() }, { capabilities: { tools: {} }, instructions });
+    const info = { name: 'slack', version: this.client.getVersion() };
+    const server = new McpServer(info, { capabilities: { tools: {} }, instructions });
     this.registerAll(server);
     this.skills?.attach(server);
     return server;

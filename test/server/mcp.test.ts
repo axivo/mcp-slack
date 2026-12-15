@@ -539,3 +539,35 @@ test('post and reply end with the same tail, in order', async () => {
   const tail = ['tip', 'unsaved', 'changes', 'now', 'status', 'unread', 'next'];
   assert.deepEqual(reply, ['channel', 'ts', 'threadTs', ...tail]);
 });
+
+test('every tool is registered in the same order, and status gets the registered tools', async () => {
+  const names: string[] = [];
+  const seen: unknown[] = [];
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    guard: (_name: string, handler: (...args: unknown[]) => unknown) => handler,
+    handleStatus: (tools: object, args: object) => seen.push([Object.keys(tools).length, args]),
+    inbox: {},
+    setHabits: () => undefined,
+    tool: new Proxy({}, {
+      get: (_target, key) => (key === 'getFirstSteps' ? () => [] : () => ({ _meta: { usage: [String(key)] } }))
+    })
+  }) as { registerAll: (server: object) => void };
+  const server = {
+    registerTool: (name: string, config: object, handler: (...args: unknown[]) => unknown) => {
+      names.push(name);
+      if (name === 'status') {
+        handler({ tool: 'x' }, {});
+      }
+      return config;
+    }
+  };
+  mcp.registerAll(server);
+  assert.deepEqual(names, [
+    'delete_canvas', 'edit_canvas', 'edit_message', 'get_agent_profile', 'load', 'get_agents', 'get_canvas',
+    'get_channel_history', 'get_channel_members', 'get_channels', 'get_files', 'get_message_link', 'get_reminder',
+    'get_thread_history', 'get_upload_url', 'get_user_profile', 'get_users', 'post_message', 'recall', 'remember',
+    'react', 'reply_to_thread', 'schedule_message', 'search', 'status', 'update', 'edit_calendar', 'get_calendar',
+    'get_notifications', 'watch', 'whisper'
+  ]);
+  assert.deepEqual(seen, [[24, { tool: 'x' }]]);
+});
