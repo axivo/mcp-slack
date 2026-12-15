@@ -547,6 +547,16 @@ type MemoryRecord = {
 };
 
 /**
+ * A memory saved: its id, the names of its subjects as stored, and those it
+ * made
+ */
+type MemorySaved = {
+  about: string[];
+  fresh: string[];
+  id: number;
+};
+
+/**
  * Where a memory comes from: a post of the workspace, or a commit
  */
 type MemorySource = {
@@ -3190,6 +3200,48 @@ export class Client {
     for (const message of bare) {
       message.username = names.get(message.files?.[0].id ?? '');
     }
+  }
+
+  /**
+   * Finds the subject of a memory, or makes it when it is new
+   *
+   * A subject whose key is the key of a known one is the known one, the one
+   * with the same name first. A subject another save made in between is read
+   * again, since the unique index on the name keeps one row of each name.
+   *
+   * @private
+   * @param {TransactionSql} tx - Transaction to write in
+   * @param {string} name - Name of the subject as written
+   * @returns {Promise<{ added: boolean; id: string; name: string }>} The subject as stored, and whether it was made
+   */
+  private async setNode(tx: TransactionSql, name: string): Promise<{ added: boolean; id: string; name: string }> {
+    const known = await tx<{ id: string; name: string }[]>`
+      select id, name
+      from node
+      where team_id = ${this.teamId}
+        and (lower(name) = lower(${name}) or (key <> '' and key = node_key(${name})))
+      order by lower(name) = lower(${name}) desc, id
+      limit 1
+    `;
+    if (known[0]) {
+      return { added: false, ...known[0] };
+    }
+    const added = await tx<{ id: string; name: string }[]>`
+      insert into node (team_id, name)
+      values (${this.teamId}, ${name})
+      on conflict do nothing
+      returning id, name
+    `;
+    if (added[0]) {
+      return { added: true, ...added[0] };
+    }
+    const taken = await tx<{ id: string; name: string }[]>`
+      select id, name
+      from node
+      where team_id = ${this.teamId}
+        and lower(name) = lower(${name})
+    `;
+    return { added: false, ...taken[0] };
   }
 
   /**
@@ -6569,23 +6621,34 @@ export class Client {
    * so `prune jobs` joins `prune job` and never splits it.
    *
    * @param {MemoryEntry} entry - Memory, already checked
-   * @returns {Promise<{ about: string[]; fresh: string[]; id: number }>} Id of the memory, the names of its subjects as stored, and those it made
+   * @returns {Promise<MemorySaved>} Id of the memory, the names of its subjects as stored, and those it made
    * @throws {TypeError} When the memory it replaces is not known, or is replaced already
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
-  async setMemory(entry: MemoryEntry): Promise<{ about: string[]; fresh: string[]; id: number }> {
+  async setMemory(entry: MemoryEntry): Promise<MemorySaved> {
     const sql = this.getQuickConnection();
     try {
       return await sql.begin(async (tx) => {
         if (entry.replaces) {
-          const known = await tx<{ kind: MemoryKind }[]>`select kind from memory where withdrawn_at is null and id = ${entry.replaces} and team_id = ${this.teamId}`;
+          const known = await tx<{ kind: MemoryKind }[]>`
+            select kind
+            from memory
+            where withdrawn_at is null
+              and id = ${entry.replaces}
+              and team_id = ${this.teamId}
+          `;
           if (known.length === 0) {
             throw new TypeError(`No standing memory has the id ${entry.replaces}, a withdrawn one is not replaced, \`recall\` gives them`);
           }
           if (known[0].kind === 'ask' && entry.kind !== 'ask') {
             throw new TypeError(`Memory ${entry.replaces} is an ask, correct it with another \`ask\`, or \`close\` it`);
           }
-          const taken = await tx<{ id: string }[]>`select id from memory where replaces = ${entry.replaces} and withdrawn_at is null`;
+          const taken = await tx<{ id: string }[]>`
+            select id
+            from memory
+            where replaces = ${entry.replaces}
+              and withdrawn_at is null
+          `;
           if (taken.length > 0) {
             throw new TypeError(`Memory ${entry.replaces} is replaced by ${taken[0].id} already, replace that one`);
           }
@@ -6593,25 +6656,33 @@ export class Client {
         const source = await this.setSource(tx, entry.source);
         const made = await tx<{ id: string }[]>`
           insert into memory (team_id, kind, body, quote, author, peer, saved_by, owner, source, replaces)
-          values (${this.teamId}, ${entry.kind}, ${entry.statement}, ${entry.quote ?? null}, ${entry.author}, ${entry.peer}, ${entry.savedBy}, ${entry.owner ?? null}, ${source}, ${entry.replaces ?? null})
+          values (
+            ${this.teamId},
+            ${entry.kind},
+            ${entry.statement},
+            ${entry.quote ?? null},
+            ${entry.author},
+            ${entry.peer},
+            ${entry.savedBy},
+            ${entry.owner ?? null},
+            ${source},
+            ${entry.replaces ?? null}
+          )
           returning id
         `;
         const about: string[] = [];
         const fresh: string[] = [];
         for (const name of entry.about) {
-          const known = await tx<{ id: string; name: string }[]>`
-            select id, name from node
-            where team_id = ${this.teamId} and (lower(name) = lower(${name}) or (key <> '' and key = node_key(${name})))
-            order by lower(name) = lower(${name}) desc, id
-            limit 1
+          const node = await this.setNode(tx, name);
+          await tx`
+            insert into memory_node (memory, node)
+            values (${made[0].id}, ${node.id})
+            on conflict do nothing
           `;
-          const added = known.length ? [] : await tx<{ id: string; name: string }[]>`insert into node (team_id, name) values (${this.teamId}, ${name}) on conflict do nothing returning id, name`;
-          const node = known[0] ?? added[0] ?? (await tx<{ id: string; name: string }[]>`select id, name from node where team_id = ${this.teamId} and lower(name) = lower(${name})`)[0];
-          await tx`insert into memory_node (memory, node) values (${made[0].id}, ${node.id}) on conflict do nothing`;
           if (!about.includes(node.name)) {
             about.push(node.name);
           }
-          if (added.length) {
+          if (node.added) {
             fresh.push(node.name);
           }
         }
