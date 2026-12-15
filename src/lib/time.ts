@@ -167,6 +167,8 @@ export class Time {
    * and the server never guesses a zone. The whole text has the shape of
    * `2026-12-05T05:00:00-05:00` and every part of it is real, since
    * `Date.parse` is lenient and reads loose words before an offset as a date.
+   * The `T` is required, the form the server prints, so a space in its place
+   * is refused, though RFC 3339 allows it.
    *
    * @static
    * @param {string} value - ISO 8601 time with its offset

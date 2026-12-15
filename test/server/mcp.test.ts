@@ -116,6 +116,9 @@ test('a reminder plan ends at a time of the day that exists', () => {
 test('seen_since is refused without its offset, since it would be read in the zone of the server', async () => {
   const mcp = Object.create(Mcp.prototype) as { handleGetAgents: (args: object) => Promise<unknown> };
   await assert.rejects(mcp.handleGetAgents({ seen_since: '2026-12-01T18:00:00' }), /with its offset/);
+  for (const since of ['2026-12-01 18:00:00-05:00', '2026-11-31T18:00:00-05:00']) {
+    await assert.rejects(mcp.handleGetAgents({ seen_since: since }), /as a time with its offset/, since);
+  }
 });
 
 test('the habits are not loaded while the procedures could not be read, so no row is kept for that mark', async () => {

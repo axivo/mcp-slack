@@ -385,6 +385,9 @@ test('a message is scheduled only for a time with its offset', async () => {
   const client = new Client('xoxb-test', 'T1', {} as never);
   const options = { channelId: 'C1', postAt: '2026-11-23T11:14:00', text: 'hi' };
   await assert.rejects(client.scheduleMessage(options), /is not a time with its offset/);
+  for (const postAt of ['2026-11-23 11:14:00-05:00', '2026-02-30T11:14:00-05:00']) {
+    await assert.rejects(client.scheduleMessage({ ...options, postAt }), /is not a time with its offset/, postAt);
+  }
   assert.equal(sent.length, 0);
   const result = await client.scheduleMessage({ ...options, postAt: '2026-11-23T11:14:00-05:00' });
   assert.equal(sent[0].post_at, Date.parse('2026-11-23T16:14:00Z') / 1000);

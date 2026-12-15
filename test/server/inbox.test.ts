@@ -203,6 +203,21 @@ test('a focus with no type is refused, so nobody is muted by a status they did n
   );
 });
 
+test('a focus ends only at a time with its T, and on a day that exists', async () => {
+  const { Status } = await import('../../dist/lib/status.js');
+  Status.load([
+    { code: ':date:', emoji: '📅', minutes: 0, name: 'meeting', reach: 'none', timed: true, word: 'Meeting' }
+  ]);
+  const inbox = new Inbox({} as never);
+  for (const until of ['2099-01-01 10:00:00-05:00', '2099-02-30T10:00:00-05:00']) {
+    await assert.rejects(
+      inbox.setWatch(agent, 'focus', { type: 'meeting', until }),
+      (error: Error) => error instanceof TypeError && /as a time to come with its offset/.test(error.message),
+      until
+    );
+  }
+});
+
 type Unread = {
   author?: string;
   channel: string;
