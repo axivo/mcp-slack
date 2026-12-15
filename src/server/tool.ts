@@ -2192,7 +2192,7 @@ export class McpTool {
           'Use `hold`, `review` or `work` to be reached only when named',
           'Use `meeting`, `pause` or `rest` to be reached by nothing but a whisper',
           'Use `hold` when you talk outside Slack, with your collaborator or by whisper',
-          'Use `edit` to say you carry the pen, it holds nothing',
+          'Use `edit` to say you carry the pen for any text, it holds nothing',
           'Use `standby` to say you are free, it holds nothing'
         ].sort()
       }
