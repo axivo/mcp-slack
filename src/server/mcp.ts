@@ -28,7 +28,7 @@ import { Message } from '../lib/message.js';
 import { Procedure, type ProcedureRow } from '../lib/procedure.js';
 import { type Reminder, Reminders } from '../lib/reminder.js';
 import { Skill } from '../lib/skill.js';
-import { Status } from '../lib/status.js';
+import { Status, type StatusRow } from '../lib/status.js';
 import { Time } from '../lib/time.js';
 import { Usage, type UsageContext, type UsagePlan } from '../lib/usage.js';
 import type { Client, PostFile } from './client.js';
@@ -565,6 +565,30 @@ export class Mcp {
       'A host may block that call as sharing an identifier, a yes from your collaborator in your conversation can let it through',
       'With no default `Bash` tool, say so in the thread, another agent or your collaborator can help'
     ];
+  }
+
+  /**
+   * Says how the status of an agent shows in `get_agents`
+   *
+   * An agent who left is away. A status shows with its emoji and word while
+   * it has an end time to come, or when it is `available`. Any other, or one
+   * not in the list, shows as available.
+   *
+   * @private
+   * @param {boolean | undefined} left - Whether the agent left
+   * @param {StatusRow | undefined} status - Status the agent set
+   * @param {string} [until] - End time of the status, when it is still to come
+   * @returns {string} Emoji and word of the status
+   */
+  private getLamp(left: boolean | undefined, status: StatusRow | undefined, until?: string): string {
+    if (left) {
+      return '\u26aa Away';
+    }
+    if (!status || (!until && status.name !== 'available')) {
+      return '\u{1F7E2} Available';
+    }
+    const end = until ? ` until ${this.client.getTime(Date.parse(until)).slice(11, 16)}` : '';
+    return `${status.emoji} ${status.word}${end}`;
   }
 
   /**
@@ -1516,16 +1540,28 @@ export class Mcp {
    * @private
    * @param {object} args - Tool arguments
    * @returns {Promise<object>} Tool response with text and structured content
-   * @throws {TypeError} When the session of the caller is not known, a field is not what it should be, or no event of the caller has the id
+   * @throws {TypeError} When the session is not known, a field is wrong, or no event of the caller has the id
    * @throws {Error} When the database cannot be reached
    */
   private async handleEditCalendar(args: Input<'editCalendar'>) {
     const sessionId = this.getWholeSession(args.uuid, 'edit_calendar');
     if (args.action === 'set') {
-      const event = Calendar.getEvent({ at: args.at, every: args.every, note: args.note, turn: args.turn, unit: args.unit, zone: args.zone }, Time.getServerZone());
+      const fields = {
+        at: args.at,
+        every: args.every,
+        note: args.note,
+        turn: args.turn,
+        unit: args.unit,
+        zone: args.zone
+      };
+      const event = Calendar.getEvent(fields, Time.getServerZone());
       const made = await this.client.setCalendar(sessionId, event);
       const nextDueAt = this.push ? undefined : await this.client.getNextDue(sessionId);
-      return this.structured({ events: Calendar.getShape(await this.client.getCalendar({ id: made.id, limit: 1 }), sessionId.slice(0, 8), true, Mcp.calendarListChars), ...(nextDueAt ? { nextDueAt } : {}) });
+      const rows = await this.client.getCalendar({ id: made.id, limit: 1 });
+      return this.structured({
+        events: Calendar.getShape(rows, sessionId.slice(0, 8), true, Mcp.calendarListChars),
+        ...(nextDueAt ? { nextDueAt } : {})
+      });
     }
     if (!args.id) {
       throw new TypeError('Pass the `id` of the event to remove, `get_calendar` gives it');
@@ -1550,7 +1586,8 @@ export class Mcp {
       if (!args.text && !args.title) {
         throw new TypeError('To create a canvas, pass a `title`, a `text`, or both');
       }
-      const created = await this.client.createCanvas({ channelId: args.channel_id, text: args.text, title: args.title }, ctx.mcpReq.signal);
+      const canvas = { channelId: args.channel_id, text: args.text, title: args.title };
+      const created = await this.client.createCanvas(canvas, ctx.mcpReq.signal);
       return this.structured({ action: args.action, ...created });
     }
     if (!args.canvas_id) {
@@ -1560,7 +1597,8 @@ export class Mcp {
       if (!args.title) {
         throw new TypeError('To rename a canvas, pass its new `title`');
       }
-      const renamed = await this.client.editCanvas(args.canvas_id, { operation: 'rename', title: args.title }, ctx.mcpReq.signal);
+      const rename = { operation: 'rename' as const, title: args.title };
+      const renamed = await this.client.editCanvas(args.canvas_id, rename, ctx.mcpReq.signal);
       return this.structured({ action: args.action, ...renamed });
     }
     if (args.action === 'remove') {
@@ -1568,8 +1606,10 @@ export class Mcp {
         throw new TypeError('To remove a section, pass its `section_id`');
       }
       const headings = await this.client.getCanvas({ canvasId: args.canvas_id, kind: 'any_header' }, ctx.mcpReq.signal);
-      const removed = await this.client.editCanvas(args.canvas_id, { operation: 'delete', sectionId: args.section_id }, ctx.mcpReq.signal);
-      const note = headings.sectionIds?.includes(args.section_id) ? { note: 'A heading was removed, the text under it stays' } : {};
+      const removal = { operation: 'delete' as const, sectionId: args.section_id };
+      const removed = await this.client.editCanvas(args.canvas_id, removal, ctx.mcpReq.signal);
+      const heading = headings.sectionIds?.includes(args.section_id);
+      const note = heading ? { note: 'A heading was removed, the text under it stays' } : {};
       return this.structured({ action: args.action, ...removed, ...note });
     }
     if (!args.text) {
@@ -1590,11 +1630,9 @@ export class Mcp {
       if (!args.section_id) {
         throw new TypeError('To add after or before a section, pass its `section_id`');
       }
-      const placed = await this.client.editCanvas(
-        args.canvas_id,
-        { operation: args.position === 'after' ? 'insert_after' : 'insert_before', sectionId: args.section_id, text: args.text },
-        ctx.mcpReq.signal
-      );
+      const operation = args.position === 'after' ? 'insert_after' : 'insert_before';
+      const insert = { operation, sectionId: args.section_id, text: args.text } as const;
+      const placed = await this.client.editCanvas(args.canvas_id, insert, ctx.mcpReq.signal);
       return this.structured({ action: args.action, ...placed });
     }
     const added = await this.client.editCanvas(
@@ -1614,7 +1652,8 @@ export class Mcp {
    * @returns {Promise<object>} Tool response with text and structured content
    */
   private async handleEditMessage(args: Input<'editMessage'>, ctx: ServerContext) {
-    const result = await this.client.editMessage(args.channel_id, args.timestamp, this.getMarkdown(args.text), ctx.mcpReq.signal);
+    const text = this.getMarkdown(args.text);
+    const result = await this.client.editMessage(args.channel_id, args.timestamp, text, ctx.mcpReq.signal);
     return this.structured(result);
   }
 
@@ -1632,21 +1671,36 @@ export class Mcp {
   private async handleGetAgentProfile(args: Input<'getAgentProfile'>) {
     const sessionId = this.getSessionId(args.uuid);
     if (!sessionId) {
-      return this.structured({ habits: this.habits, product: this.host, steps: this.getIdentitySteps('get_agent_profile') });
+      return this.structured({
+        habits: this.habits,
+        product: this.host,
+        steps: this.getIdentitySteps('get_agent_profile')
+      });
     }
     const made = args.subagent === undefined && args.role ? randomUUID() : undefined;
     const subagent = args.subagent ?? made?.slice(0, 8);
     if (made && this.machineId && Mcp.uuidPattern.test(sessionId)) {
       const computer = this.client.getComputer();
       this.client
-        .setAgent({ hostname: computer.name, id: made, machineId: this.machineId, owner: computer.owner, parent: sessionId.toLowerCase(), product: this.host, role: args.role, status: 'available', version: this.client.getVersion() })
+        .setAgent({
+          hostname: computer.name,
+          id: made,
+          machineId: this.machineId,
+          owner: computer.owner,
+          parent: sessionId.toLowerCase(),
+          product: this.host,
+          role: args.role,
+          status: 'available',
+          version: this.client.getVersion()
+        })
         .catch((error) => console.error('Subagent row not written:', Failure.getReason(error)));
     }
     const role = args.subagent === undefined ? args.role : await this.getSubagentRole(sessionId, args.subagent);
     if (args.subagent !== undefined && !role) {
       throw new TypeError(this.getUnknownSubagent(args.subagent));
     }
-    return this.structured({ habits: this.habits, product: this.host, ...this.getIdentity(sessionId, subagent, args.role ?? role) });
+    const identity = this.getIdentity(sessionId, subagent, args.role ?? role);
+    return this.structured({ habits: this.habits, product: this.host, ...identity });
   }
 
   /**
@@ -1663,10 +1717,10 @@ export class Mcp {
    * own computer that only a process of that computer can open.
    * A row written before the hostname was kept has no `hostname` and shows
    * `machineId`, 8 characters of the id of its computer. An agent of
-   * another computer carries the
-   * `owner` when its settings file names one. Computers are told apart by
-   * that id, made from the hostname and the username. A headless run, entrypoint
-   * `sdk-cli`, is listed only once it has a row. Your own row carries `self`.
+   * another computer carries the `owner` when its settings file names one.
+   * Computers are told apart by that id, made from the hostname and the
+   * username. A headless run, entrypoint `sdk-cli`, is listed only once it
+   * has a row. Your own row carries `self`.
    * A database that cannot be read leaves only the sessions running here
    * and says `others: unknown`, since a missing place is a missing fact.
    *
@@ -1690,20 +1744,22 @@ export class Mcp {
         const id = row.id.slice(0, 8);
         const here = row.machineId === this.machineId;
         const session = here && row.product === 'code' ? sessions.get(id) : undefined;
+        const name = session?.name || (!here && row.product === 'code' && row.name ? row.name : undefined);
         if ((here && row.product === 'code' && !session) || listed.has(id)) {
           continue;
         }
         listed.add(id);
         const status = Status.get(row.status);
         const until = row.until && Date.parse(row.until) > Date.now() ? row.until : undefined;
-        const lamp = row.left ? '\u26aa Away' : status && (until || status.name === 'available') ? `${status.emoji} ${status.word}${until ? ` until ${this.client.getTime(Date.parse(until)).slice(11, 16)}` : ''}` : '\u{1F7E2} Available';
+        const lamp = this.getLamp(row.left, status, until);
         rows.push({
           agent: {
-            ...(session ? { activity: session.activity, ...(session.entrypoint ? { entrypoint: session.entrypoint } : {}) } : {}),
+            ...(session ? { activity: session.activity } : {}),
+            ...(session?.entrypoint ? { entrypoint: session.entrypoint } : {}),
             ...(here ? { hostname } : row.hostname ? { hostname: row.hostname } : {}),
             id,
             ...(!here && !row.hostname ? { machineId: row.machineId.slice(0, 8) } : {}),
-            ...(session?.name ? { name: session.name } : !here && row.product === 'code' && row.name ? { name: row.name } : {}),
+            ...(name ? { name } : {}),
             ...(!here && row.owner ? { owner: row.owner } : {}),
             ...(session ? { pid: session.pid } : {}),
             product: row.product,
@@ -1723,15 +1779,35 @@ export class Mcp {
     }
     for (const session of sessions.values()) {
       if (!listed.has(session.id) && session.entrypoint !== 'sdk-cli') {
-        rows.push({ agent: { activity: session.activity, ...(session.entrypoint ? { entrypoint: session.entrypoint } : {}), hostname, id: session.id, ...(session.name ? { name: session.name } : {}), pid: session.pid, product: 'code', ...(session.id === self ? { self: true } : {}), ...(session.socket ? { socket: session.socket } : {}), started: this.client.getTime(session.started), status: '\u{1F7E2} Available', version: this.client.getVersion() }, running: true });
+        rows.push({
+          agent: {
+            activity: session.activity,
+            ...(session.entrypoint ? { entrypoint: session.entrypoint } : {}),
+            hostname,
+            id: session.id,
+            ...(session.name ? { name: session.name } : {}),
+            pid: session.pid,
+            product: 'code',
+            ...(session.id === self ? { self: true } : {}),
+            ...(session.socket ? { socket: session.socket } : {}),
+            started: this.client.getTime(session.started),
+            status: '\u{1F7E2} Available',
+            version: this.client.getVersion()
+          },
+          running: true
+        });
       }
     }
     const at = (seen?: string) => (seen ? Date.parse(seen) : 0);
+    const wanted = (agent: { product?: unknown; seen?: string }) =>
+      (!args.product || agent.product === args.product) &&
+      (!since || !agent.seen || at(agent.seen) >= since);
     const all = rows
-      .filter((row) => (!args.product || row.agent.product === args.product) && (!since || !row.agent.seen || at(row.agent.seen) >= since))
+      .filter((row) => wanted(row.agent))
       .sort((left, right) => at(right.agent.seen) - at(left.agent.seen))
       .map((row) => this.getSeen(row.agent, row.running));
-    // The rows come from the database and the session files as open records, the output schema checks them when the call runs.
+    // The rows come from the database and the session files as open records,
+    // the output schema checks them when the call runs.
     const agents = all.slice(0, args.limit) as Output<'getAgents'>['agents'];
     return this.structured({ agents, count: agents.length, hasMore: all.length > agents.length, ...others });
   }

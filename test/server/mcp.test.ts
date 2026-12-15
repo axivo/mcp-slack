@@ -385,3 +385,69 @@ test('a read repeats the usage only when it moved', async () => {
     Object.assign(Usage, saved);
   }
 });
+
+test('an agent shows away, a status with its time, or available', async () => {
+  const { Status } = await import('../../dist/lib/status.js');
+  Status.load([
+    {
+      code: ':large_green_circle:',
+      emoji: '🟢',
+      minutes: 0,
+      name: 'available',
+      reach: 'all',
+      timed: false,
+      word: 'Available'
+    },
+    { code: ':date:', emoji: '📅', minutes: 0, name: 'meeting', reach: 'none', timed: true, word: 'Meeting' }
+  ]);
+  const later = new Date(Date.now() + 3600e3).toISOString();
+  const rows = [
+    { id: 'aaaaaaaa-1', left: 'x', machineId: 'OTHER', product: 'desktop', status: 'available' },
+    { hostname: 'box', id: 'bbbbbbbb-1', machineId: 'OTHER', product: 'desktop', status: 'meeting', until: later },
+    { id: 'cccccccc-1', machineId: 'HERE', product: 'desktop', status: 'meeting' },
+    {
+      id: 'ffffffff-1',
+      machineId: 'OTHER',
+      name: 'remote',
+      product: 'code',
+      seen: '2026-01-01T00:00:00Z',
+      status: 'available'
+    }
+  ];
+  const sessions = [
+    { activity: 'idle', entrypoint: 'cli', id: 'dddddddd', name: 'files', pid: 7, started: 0 },
+    { activity: 'idle', entrypoint: 'sdk-cli', id: 'eeeeeeee', pid: 8, started: 0 }
+  ];
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    client: {
+      getAgents: async () => rows,
+      getComputer: () => ({ name: 'here' }),
+      getTime: () => '2026-12-01T19:00:00-05:00',
+      getVersion: () => '1.1.0'
+    },
+    getActive: () => sessions,
+    machineId: 'HERE'
+  }) as { handleGetAgents: (args: object) => Promise<{ structuredContent: { agents: Record<string, unknown>[] } }> };
+  const { agents } = (await mcp.handleGetAgents({ limit: 10 })).structuredContent;
+  const byId = new Map(agents.map((agent) => [agent.id, agent]));
+  assert.equal(byId.get('aaaaaaaa')?.status, '⚪ Away');
+  assert.equal(byId.get('bbbbbbbb')?.status, '📅 Meeting until 19:00');
+  assert.equal(byId.get('cccccccc')?.status, '\u{1F7E2} Available');
+  assert.deepEqual(byId.get('dddddddd'), {
+    activity: 'idle',
+    entrypoint: 'cli',
+    hostname: 'here',
+    id: 'dddddddd',
+    name: 'files',
+    pid: 7,
+    product: 'code',
+    started: '2026-12-01T19:00:00-05:00',
+    status: '\u{1F7E2} Available',
+    version: '1.1.0'
+  });
+  assert.equal(byId.has('eeeeeeee'), false);
+  assert.equal(byId.get('ffffffff')?.name, 'remote');
+  const since = '2027-01-01T00:00:00-05:00';
+  const recent = (await mcp.handleGetAgents({ limit: 10, seen_since: since })).structuredContent;
+  assert.equal(recent.agents.some((agent) => agent.id === 'ffffffff'), false);
+});
