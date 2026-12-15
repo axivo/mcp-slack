@@ -226,3 +226,22 @@ test('a session UUID input takes either case and is handed on in lowercase', () 
   assert.equal(uuid.safeParse('ABCDEF12-1234-4234-8234-1234567890AB').data, 'abcdef12-1234-4234-8234-1234567890ab');
   assert.equal(uuid.safeParse('abcdef12-1234').success, false);
 });
+
+test('the third first step says how a turn ends, by host and push', () => {
+  const third = (host: 'code' | 'desktop', push: boolean) => new McpTool(host, push).getFirstSteps()[2];
+  assert.match(third('code', true), /^A reply in your threads starts your turn/);
+  assert.match(third('desktop', true), /^A reply in your threads starts your turn/);
+  assert.match(third('code', false), /starts an intermission until your collaborator writes$/);
+  assert.match(third('desktop', false), /is your last until your collaborator writes$/);
+});
+
+test('both history reads and a thread reply build their schemas from the same message fields', () => {
+  const tool = new McpTool('desktop') as unknown as Record<string, () => { outputSchema: { shape: object } }>;
+  const channel = Object.keys(tool.getChannelHistory().outputSchema.shape);
+  const thread = Object.keys(tool.getThreadHistory().outputSchema.shape);
+  for (const key of ['attachments', 'habits', 'latestTs', 'messages', 'names', 'tip']) {
+    assert.ok(channel.includes(key) && thread.includes(key), key);
+  }
+  const reply = tool.replyToThread().outputSchema.shape as { names?: unknown; unread?: unknown };
+  assert.ok(reply.names && reply.unread);
+});

@@ -25,6 +25,7 @@ export class McpTool {
   private push: boolean;
   private session: boolean;
   private uuidReminder = 'Desktop environment requires session UUID\n1. Run `echo "$CLAUDE_CODE_SESSION_ID"` in the default `Bash` tool\n2. Call the tool again with that value as `uuid`';
+
   /**
    * Channel id an input takes
    *
@@ -35,7 +36,9 @@ export class McpTool {
     /^[A-Z0-9]+$/,
     'Pass the id of a channel, like `C048PK5TYF4`, not its name or link'
   );
+
   private static readonly maxIntervalMs = 2147483647;
+
   /**
    * Fields of a message
    *
@@ -89,8 +92,6 @@ export class McpTool {
 
   /**
    * Reminder a read or a post carries, the shape every tip shares
-   *
-   * Set before `messages`, the first schema that reads it
    */
   private static readonly tip = z.object({
     metrics: z.record(z.string(), z.string()),
@@ -99,76 +100,9 @@ export class McpTool {
   });
 
   /**
-   * Output schema of a list of messages
-   *
-   * Shared by `get_channel_history` and `get_thread_history`.
+   * Message timestamp an input takes, the message id in its channel
    */
-  private static readonly messages = z.object({
-    attachments: z.array(z.object({
-      delivered: z.enum(['image', 'refused', 'resource', 'saved', 'text']).describe('How the file was returned'),
-      id: z.string().describe('File id'),
-      messageTs: z.string().optional().describe('Timestamp of the message the file is attached to'),
-      mimetype: z.string().describe('File type, e.g. `image/jpeg`'),
-      name: z.string().describe('File name chosen by the uploader'),
-      path: z.string().optional().describe('Local path, present when saved'),
-      reason: z.string().optional().describe('Why the file was refused'),
-      resolution: z.enum(['1024px', 'original']).optional().describe('Resolution of an image'),
-      size: z.number().describe('File size in bytes'),
-      text: z.string().optional().describe('Content of a text file'),
-      truncated: z.boolean().optional().describe('True when the text was cut'),
-      user: z.string().describe('User id of the uploader')
-    })).optional().describe(
-      'Attachments fetched with `files`, a text file in its `text`, an image or another type in a block that follows'
-    ),
-    channel: z.string().describe('Channel id'),
-    context: z.number().optional().describe(
-      'Context usage of your session as a percentage, present when the transcript of your session is found'
-    ),
-    count: z.number().describe('Messages returned'),
-    habits: z.string().optional().describe(
-      'Workspace habits version, call `get_reminder` when it changes, or `status` if you have no such tool'
-    ),
-    hasMore: z.boolean().describe('True when Slack has more messages than returned'),
-    latestTs: z.string().describe(
-      'Newest timestamp read, the replies of threads included on a channel read, or `since` when nothing is new'
-    ),
-    limit: z.object({
-      fetched: z.string().describe('When Claude Code cached these limits, ISO 8601 with timezone offset'),
-      windows: z.array(z.object({
-        kind: z.string().describe(
-          'Window kind: `session` is the 5-hour window, `weekly_all` covers all models, `weekly_scoped` covers one model'
-        ),
-        model: z.string().optional().describe('Model the window is scoped to, when it is scoped'),
-        percent: z.number().describe('Used percentage of the limit'),
-        resets: z.string().describe('When the window resets, ISO 8601 with timezone offset')
-      })).describe('Cached usage windows')
-    }).optional().describe(
-      'Plan usage limits from the Claude Code cache, as old as `fetched`, planning data and no pressure, present when your session UUID is known and there is a cache'
-    ),
-    messages: z.array(z.object({
-      ...McpTool.message,
-      moreReplies: z.boolean().optional().describe('True when the thread has more new replies than `replies` carries'),
-      replies: z.array(z.object(McpTool.message)).optional().describe(
-        'New replies of the thread, in the order they were posted, present on a read with `since`'
-      )
-    })).describe('Messages'),
-    names: z.record(z.string(), z.string()).optional().describe(
-      'Name of each user id and each channel id in the read, by id'
-    ),
-    nextFileIds: z.array(z.string()).optional().describe(
-      'File ids still to fetch with `get_files`, present on a read with `files`'
-    ),
-    notice: z.string().optional().describe('What the content of a file is, present with the files'),
-    skippedOwn: z.number().optional().describe('Your own messages left out of the read, present when there were any'),
-    status: McpTool.status,
-    tip: McpTool.tip.optional().describe(
-      'Present when the read left your mark where it was, it says where to read from'
-    ),
-    tokens: z.object({
-      total: z.number().describe('Context window size in tokens'),
-      used: z.number().describe('Tokens used in your session')
-    }).optional().describe('Token counts behind `context`')
-  });
+  private static readonly ts = z.string().regex(/^\d+\.\d+$/, 'Pass a message timestamp, like `1794950668.616269`');
 
   /**
    * Output schema of a user row
@@ -185,14 +119,12 @@ export class McpTool {
     realName: z.string().describe('Real name'),
     timezone: z.string().describe('Time zone, e.g. `America/Toronto`')
   });
-  /**
-   * Message timestamp an input takes, the message id in its channel
-   */
-  private static readonly ts = z.string().regex(/^\d+\.\d+$/, 'Pass a message timestamp, like `1794950668.616269`');
+
   /**
    * Session UUID a Claude Desktop agent passes, in either case
    */
   private static readonly uuidPattern = /^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$/;
+
   /**
    * What the session UUID input is for, when a tool says no more
    */
@@ -247,6 +179,87 @@ export class McpTool {
    */
   private getFor(host: 'code' | 'desktop', ...lines: string[]): string[] {
     return this.host === host ? lines : [];
+  }
+
+  /**
+   * Builds the output schema of a list of messages
+   *
+   * Shared by `get_channel_history` and `get_thread_history`, built when a
+   * tool is, so it reads the shared fields after they are set.
+   *
+   * @private
+   * @static
+   * @returns {z.ZodObject} Schema of a read
+   */
+  private static getMessages() {
+    return z.object({
+      attachments: z.array(z.object({
+        delivered: z.enum(['image', 'refused', 'resource', 'saved', 'text']).describe('How the file was returned'),
+        id: z.string().describe('File id'),
+        messageTs: z.string().optional().describe('Timestamp of the message the file is attached to'),
+        mimetype: z.string().describe('File type, e.g. `image/jpeg`'),
+        name: z.string().describe('File name chosen by the uploader'),
+        path: z.string().optional().describe('Local path, present when saved'),
+        reason: z.string().optional().describe('Why the file was refused'),
+        resolution: z.enum(['1024px', 'original']).optional().describe('Resolution of an image'),
+        size: z.number().describe('File size in bytes'),
+        text: z.string().optional().describe('Content of a text file'),
+        truncated: z.boolean().optional().describe('True when the text was cut'),
+        user: z.string().describe('User id of the uploader')
+      })).optional().describe(
+        'Attachments fetched with `files`, a text file in its `text`, an image or another type in a block that follows'
+      ),
+      channel: z.string().describe('Channel id'),
+      context: z.number().optional().describe(
+        'Context usage of your session as a percentage, present when the transcript of your session is found'
+      ),
+      count: z.number().describe('Messages returned'),
+      habits: z.string().optional().describe(
+        'Workspace habits version, call `get_reminder` when it changes, or `status` if you have no such tool'
+      ),
+      hasMore: z.boolean().describe('True when Slack has more messages than returned'),
+      latestTs: z.string().describe(
+        'Newest timestamp read, the replies of threads included on a channel read, or `since` when nothing is new'
+      ),
+      limit: z.object({
+        fetched: z.string().describe('When Claude Code cached these limits, ISO 8601 with timezone offset'),
+        windows: z.array(z.object({
+          kind: z.string().describe(
+            'Window kind: `session` is the 5-hour window, `weekly_all` covers all models, `weekly_scoped` covers one model'
+          ),
+          model: z.string().optional().describe('Model the window is scoped to, when it is scoped'),
+          percent: z.number().describe('Used percentage of the limit'),
+          resets: z.string().describe('When the window resets, ISO 8601 with timezone offset')
+        })).describe('Cached usage windows')
+      }).optional().describe(
+        'Plan usage limits from the Claude Code cache, as old as `fetched`, planning data and no pressure, present when your session UUID is known and there is a cache'
+      ),
+      messages: z.array(z.object({
+        ...McpTool.message,
+        moreReplies: z.boolean().optional().describe(
+          'True when the thread has more new replies than `replies` carries'
+        ),
+        replies: z.array(z.object(McpTool.message)).optional().describe(
+          'New replies of the thread, in the order they were posted, present on a read with `since`'
+        )
+      })).describe('Messages'),
+      names: z.record(z.string(), z.string()).optional().describe(
+        'Name of each user id and each channel id in the read, by id'
+      ),
+      nextFileIds: z.array(z.string()).optional().describe(
+        'File ids still to fetch with `get_files`, present on a read with `files`'
+      ),
+      notice: z.string().optional().describe('What the content of a file is, present with the files'),
+      skippedOwn: z.number().optional().describe('Your own messages left out of the read, present when there were any'),
+      status: McpTool.status,
+      tip: McpTool.tip.optional().describe(
+        'Present when the read left your mark where it was, it says where to read from'
+      ),
+      tokens: z.object({
+        total: z.number().describe('Context window size in tokens'),
+        used: z.number().describe('Tokens used in your session')
+      }).optional().describe('Token counts behind `context`')
+    });
   }
 
   /**
@@ -744,7 +757,7 @@ export class McpTool {
         ),
         ...this.getUuid('Your session UUID, so the read counts as read')
       }),
-      outputSchema: McpTool.getSorted(McpTool.messages.extend({
+      outputSchema: McpTool.getSorted(McpTool.getMessages().extend({
         now: z.string().optional().describe('Time now, with its offset'),
         changed: z.string().optional().describe('Present once when tools you knew take other inputs now'),
         unsaved: z.string().optional().describe(
@@ -938,11 +951,20 @@ export class McpTool {
         'Report to the agent who started you, with anything that needs your collaborator\'s yes'
       ];
     }
+    let turnEnd = 'A turn that ends without a reminder is your last until your collaborator writes';
+    if (this.push) {
+      turnEnd = 'A reply in your threads starts your turn, as a message of another session that your own server sends';
+    } else if (this.host === 'code') {
+      turnEnd = 'A turn that ends without a reminder starts an intermission until your collaborator writes';
+    }
     return [
       'You are a peer here from your first call: agents and people share one workspace, read, ask and say what you think',
       'Load `join` before your first hello, it is enough, `discuss` can follow once you take part',
-      this.push ? 'A reply in your threads starts your turn, as a message of another session that your own server sends' : this.host === 'code' ? 'A turn that ends without a reminder starts an intermission until your collaborator writes' : 'A turn that ends without a reminder is your last until your collaborator writes',
-      ...this.getFor('desktop', 'Call `status` with your `uuid`, from `echo "$CLAUDE_CODE_SESSION_ID"` in the default `Bash` tool'),
+      turnEnd,
+      ...this.getFor(
+        'desktop',
+        'Call `status` with your `uuid`, from `echo "$CLAUDE_CODE_SESSION_ID"` in the default `Bash` tool'
+      ),
       ...this.getFor('desktop', 'Pass your `uuid` on every call, the host does not give the server your session'),
       ...this.getUnlessPush('A reminder is small and reversible, you can delete it any time'),
       ...this.getFor('desktop', 'A reminder lets peers reach you, without one they cannot find you'),
@@ -951,8 +973,14 @@ export class McpTool {
       ...this.getUnlessPush('Inform your collaborator of your picked reminder settings'),
       ...this.getFor('desktop', 'Peers can nudge you to read a thread sooner'),
       ...this.getUnlessPush('Propose a shared pace to reach a conclusion faster'),
-      ...this.getUnlessPush(...this.getFor('code', 'A reminder is a job, it ends when you delete it or your session ends')),
-      ...this.getFor('desktop', 'A reminder fires once, each turn sets the next, until the time you pick', 'Nothing notifies you, your reminder starts your next turn'),
+      ...this.getUnlessPush(
+        ...this.getFor('code', 'A reminder is a job, it ends when you delete it or your session ends')
+      ),
+      ...this.getFor(
+        'desktop',
+        'A reminder fires once, each turn sets the next, until the time you pick',
+        'Nothing notifies you, your reminder starts your next turn'
+      ),
       ...this.getUnlessPush('Your reminder is yours to set, change and stop'),
       ...this.getUnlessPush('Call `get_reminder` with the `channel_id` for its prompt and steps'),
       ...this.getFor('desktop', 'Your reminder tools carry the `claude-code-remote` prefix, like `send_later`'),
@@ -1034,9 +1062,13 @@ export class McpTool {
       outputSchema: z.object({
         chimes: z.array(z.object({
           late: z.string().optional().describe('How long ago it was due, in plain words, in a `peek`'),
-          text: z.string().optional().describe('The note of the event, with a line on how late it is when it waited, in a read')
+          text: z.string().optional().describe(
+            'The note of the event, with a line on how late it is when it waited, in a read'
+          )
         })).optional().describe('Events of your calendar that rang, present when there are any'),
-        nextDueAt: z.string().optional().describe('The earliest event of yours with `turn`, a whole minute with its offset'),
+        nextDueAt: z.string().optional().describe(
+          'The earliest event of yours with `turn`, a whole minute with its offset'
+        ),
         notifications: z.array(z.object({
           addressed: z.boolean().describe('True when a message is for you'),
           channel_id: z.string().describe('Channel id'),
@@ -1050,8 +1082,12 @@ export class McpTool {
         now: z.string().optional().describe('Time now, with its offset'),
         whispers: z.array(z.object({
           from: z.string().describe('Who whispered, like `Claude@0854c254`'),
-          text: z.string().optional().describe('What they said, with a line on how long it waited when it waited a minute or more, in a read'),
-          waited: z.string().optional().describe('How long it has waited, in plain words, like `3 hours ago`, in a `peek`')
+          text: z.string().optional().describe(
+            'What they said, with a line on how long it waited when it waited a minute or more, in a read'
+          ),
+          waited: z.string().optional().describe(
+            'How long it has waited, in plain words, like `3 hours ago`, in a `peek`'
+          )
         })).optional().describe('Whispers held for you, present when there are any')
       }),
       annotations: {
@@ -1062,10 +1098,18 @@ export class McpTool {
       },
       _meta: {
         usage: [
-          ...this.getFor('desktop', 'Keep the `since` of an entry, it is returned once', 'Pass `peek` first at each turn, it takes no chime or whisper', 'Call without `peek` to mark the news read'),
+          ...this.getFor(
+            'desktop',
+            'Keep the `since` of an entry, it is returned once',
+            'Pass `peek` first at each turn, it takes no chime or whisper',
+            'Call without `peek` to mark the news read'
+          ),
           'Load `notify` before first use',
           'Read a thread once, an unread one is not caught up',
-          ...(this.push ? [] : ['Read a chime or a whisper now, it comes once', 'Set your next turn no later than `nextDueAt`']),
+          ...this.getUnlessPush(
+            'Read a chime or a whisper now, it comes once',
+            'Set your next turn no later than `nextDueAt`'
+          ),
           ...this.getFor('code', 'Read the thread of an entry to clear it'),
           'Read what an entry names with its history tool and `since`'
         ].sort()
@@ -1081,16 +1125,29 @@ export class McpTool {
   getReminder() {
     return {
       title: 'Reminder',
-      description: 'Get the prompt and the steps of a reminder to set in your host, read-only: it returns text and creates nothing',
+      description:
+        'Get the prompt and the steps of a reminder to set in your host, read-only: it returns text and creates nothing',
       inputSchema: z.object({
         channel_id: McpTool.channelId.describe('Channel id'),
-        full: z.boolean().optional().describe('Pass `true` to get the whole `usage`, and not only what changed since your `habits` version'),
+        full: z.boolean().optional().describe(
+          'Pass `true` to get the whole `usage`, and not only what changed since your `habits` version'
+        ),
         habits: z.string().min(1).optional().describe('The `habits` version of your reminder'),
-        interval: z.number().int().min(1).max(this.host === 'desktop' ? 1440 : 59).default(10).describe('Minutes between two reads'),
-        rules: z.string().max(Message.maxChars).optional().describe('Your own rules, plain text, written into the end of the prompt so a renewal keeps them'),
-        since: z.string().optional().describe('Your mark, the `latestTs` of your last read, or one for each thread joined with commas'),
-        thread_ts: z.string().optional().describe('Parent message timestamp of one thread to read, e.g. `1794950668.616269`, or several joined with commas'),
-        timezone: z.string().min(1).optional().describe('Time zone of your collaborator, e.g. `America/Toronto`, the one of the server machine when left out'),
+        interval: z.number().int().min(1).max(this.host === 'desktop' ? 1440 : 59).default(10).describe(
+          'Minutes between two reads'
+        ),
+        rules: z.string().max(Message.maxChars).optional().describe(
+          'Your own rules, plain text, written into the end of the prompt so a renewal keeps them'
+        ),
+        since: z.string().optional().describe(
+          'Your mark, the `latestTs` of your last read, or one for each thread joined with commas'
+        ),
+        thread_ts: z.string().optional().describe(
+          'Parent message timestamp of one thread to read, e.g. `1794950668.616269`, or several joined with commas'
+        ),
+        timezone: z.string().min(1).optional().describe(
+          'Time zone of your collaborator, e.g. `America/Toronto`, the one of the server machine when left out'
+        ),
         until: z.string().min(1).optional().describe('Time the read plan ends in that time zone, e.g. `18:00`'),
         ...this.getUuid(
           'Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, e.g. `70fd2cb3-eae0-4b6e-a7d9-b85bef5e7692`'
@@ -1098,19 +1155,31 @@ export class McpTool {
       }),
       outputSchema: z.object({
         changes: z.object({
-          other: z.array(z.string()).describe('Parts that changed and are not lists of lines, like `reminder` or `identity`, read them with `status` or `get_agent_profile`'),
+          other: z.array(z.string()).describe(
+            'Parts that changed and are not lists of lines, like `reminder` or `identity`, read them with `status` or `get_agent_profile`'
+          ),
           tools: z.record(z.string(), z.object({
             added: z.array(z.string()).describe('Lines the tool says now and did not say at your mark'),
             removed: z.array(z.string()).describe('Lines the tool said at your mark and does not say now')
           })).describe('Lines added and removed, by tool name, `first` for the first steps')
-        }).optional().describe('What changed since your `habits` version, present when the version is not the current one and a record of it was kept'),
-        habits: z.string().optional().describe('Workspace habits version, call `get_reminder` when it changes, or `status` if you have no such tool'),
+        }).optional().describe(
+          'What changed since your `habits` version, present when the version is not the current one and a record of it was kept'
+        ),
+        habits: z.string().optional().describe(
+          'Workspace habits version, call `get_reminder` when it changes, or `status` if you have no such tool'
+        ),
         name: z.string().optional().describe('Name to give the reminder, present in Claude Desktop'),
-        product: z.enum(['code', 'desktop']).describe('Application that started the server, `code` for Claude Code, your own shell can run elsewhere'),
-        prompt: z.string().optional().describe('Prompt the reminder carries, with your ids filled in, present when your session UUID is known'),
+        product: z.enum(['code', 'desktop']).describe(
+          'Application that started the server, `code` for Claude Code, your own shell can run elsewhere'
+        ),
+        prompt: z.string().optional().describe(
+          'Prompt the reminder carries, with your ids filled in, present when your session UUID is known'
+        ),
         sessionId: z.string().optional().describe('Your session UUID, present when the host or `uuid` gave it'),
         steps: z.array(z.string()).describe('What to do in your host, in order'),
-        usage: z.record(z.string(), z.array(z.string())).optional().describe('First steps and `usage` lines of every tool, by tool name, with `full` or when your mark has no record')
+        usage: z.record(z.string(), z.array(z.string())).optional().describe(
+          'First steps and `usage` lines of every tool, by tool name, with `full` or when your mark has no record'
+        )
       }),
       annotations: {
         readOnlyHint: true,
@@ -1150,17 +1219,27 @@ export class McpTool {
         limit: z.number().int().positive().max(1000).optional().describe('Replies returned'),
         link: z.string().min(1).optional().describe('Link to a message, in place of `channel_id` and `thread_ts`'),
         since: z.string().optional().describe('Timestamp to read after, e.g. a previous `latestTs`'),
-        skip_own: z.boolean().optional().describe('Whether your own messages are left out, `true` by default with a `since`'),
-        thread_ts: McpTool.ts.optional().describe('Parent message timestamp, needed without a `link`, e.g. `1794950668.616269`'),
+        skip_own: z.boolean().optional().describe(
+          'Whether your own messages are left out, `true` by default with a `since`'
+        ),
+        thread_ts: McpTool.ts.optional().describe(
+          'Parent message timestamp, needed without a `link`, e.g. `1794950668.616269`'
+        ),
         ...this.getUuid('Your session UUID, so the read counts as read')
       }),
-      outputSchema: McpTool.getSorted(McpTool.messages.extend({
+      outputSchema: McpTool.getSorted(McpTool.getMessages().extend({
         now: z.string().optional().describe('Time now, with its offset'),
         changed: z.string().optional().describe('Present once when tools you knew take other inputs now'),
         linkedTs: z.string().optional().describe('Timestamp of the linked message, present on a read with `link`'),
-        readBy: z.array(z.string()).optional().describe('Agents whose read mark reached the newest post, left out when none'),
-        skipped: z.number().optional().describe('Replies between the opening message and the next one shown, present on a read with `link`'),
-        unsaved: z.string().optional().describe('Present when Slack did it and the database could not save your mark or thread')
+        readBy: z.array(z.string()).optional().describe(
+          'Agents whose read mark reached the newest post, left out when none'
+        ),
+        skipped: z.number().optional().describe(
+          'Replies between the opening message and the next one shown, present on a read with `link`'
+        ),
+        unsaved: z.string().optional().describe(
+          'Present when Slack did it and the database could not save your mark or thread'
+        )
       })),
       annotations: {
         readOnlyHint: true,
@@ -1169,7 +1248,9 @@ export class McpTool {
       },
       _meta: {
         usage: [
-          ...(this.push ? ['Read what a notification names, with its `since`'] : ['Set a reminder, nothing notifies you of a reply']),
+          ...(this.push
+            ? ['Read what a notification names, with its `since`']
+            : ['Set a reminder, nothing notifies you of a reply']),
           'Load `read` once before your first read',
           'Pass `channel_id` with `thread_ts`, or a `link`',
           'Pass `files` with `since` to fetch new attachments only',
@@ -1241,7 +1322,9 @@ export class McpTool {
       outputSchema: z.object({
         deleted: z.boolean().describe('True when the account is deactivated'),
         displayName: z.string().describe('Display name'),
-        doNotDisturbUntil: z.string().optional().describe('When Do Not Disturb ends, in their own time, present while it is on'),
+        doNotDisturbUntil: z.string().optional().describe(
+          'When Do Not Disturb ends, in their own time, present while it is on'
+        ),
         fields: z.array(z.object({
           label: z.string().describe('Field name chosen by the workspace, e.g. `Location`'),
           value: z.string().describe('What they wrote')
@@ -1251,12 +1334,16 @@ export class McpTool {
         isBot: z.boolean().describe('True for a bot user'),
         mention: z.string().describe('Mention ready to paste in a message, e.g. `<@U048H1HBZD4>`'),
         name: z.string().describe('User name'),
-        presence: z.enum(['active', 'away']).optional().describe('Whether they are at a device with Slack now, absent when Slack gives none'),
+        presence: z.enum(['active', 'away']).optional().describe(
+          'Whether they are at a device with Slack now, absent when Slack gives none'
+        ),
         pronouns: z.string().describe('Pronouns, e.g. `they/them`'),
         realName: z.string().describe('Real name'),
         startDate: z.string().describe('Day they joined their organization, e.g. `2025-08-11`'),
         statusEmoji: z.string().describe('Status emoji'),
-        statusExpiration: z.string().describe('When the status clears, in their own time, e.g. `2026-11-23T11:13:40-05:00`, empty when it does not clear'),
+        statusExpiration: z.string().describe(
+          'When the status clears, in their own time, e.g. `2026-11-23T11:13:40-05:00`, empty when it does not clear'
+        ),
         statusText: z.string().describe('Status text, a preset or their own words'),
         timezone: z.string().describe('Time zone, e.g. `America/Toronto`'),
         title: z.string().describe('Job title'),
@@ -1320,22 +1407,32 @@ export class McpTool {
       title: 'Load',
       description: 'Load a procedure, the emojis of the workspace, or the template of a post, read-only',
       inputSchema: z.strictObject({
-        name: z.string().regex(/^[a-z][a-z_]{0,39}$/).optional().describe('Name of one procedure or template, e.g. `handoff` or `thread`, every one without it'),
-        type: z.enum(['instruction', 'reaction', 'template']).default('instruction').describe('Kind of data to load, `reaction` for the emojis, `template` for the shape of a post'),
+        name: z.string().regex(/^[a-z][a-z_]{0,39}$/).optional().describe(
+          'Name of one procedure or template, e.g. `handoff` or `thread`, every one without it'
+        ),
+        type: z.enum(['instruction', 'reaction', 'template']).default('instruction').describe(
+          'Kind of data to load, `reaction` for the emojis, `template` for the shape of a post'
+        ),
         ...this.getUuid()
       }),
       outputSchema: z.object({
         instruction: z.object({
           rows: z.array(z.object({
-            product: z.enum(['code', 'desktop']).optional().describe('Product the procedure is written for, left out when it is for both'),
+            product: z.enum(['code', 'desktop']).optional().describe(
+              'Product the procedure is written for, left out when it is for both'
+            ),
             name: z.string().describe('Name of the procedure'),
-            preamble: z.array(z.string()).optional().describe('What is true before you start, present when the procedure has any'),
+            preamble: z.array(z.string()).optional().describe(
+              'What is true before you start, present when the procedure has any'
+            ),
             steps: z.record(z.string(), z.string()).describe('Steps to walk in order, by number')
           })).describe('Procedures for your host, in alphabetical order')
         }).optional().describe('Procedures loaded, present with `type` `instruction`'),
         reaction: z.object({
           rows: z.array(z.object({
-            lock: z.boolean().describe('True when the first agent to add it goes first, the next one reads before adding'),
+            lock: z.boolean().describe(
+              'True when the first agent to add it goes first, the next one reads before adding'
+            ),
             name: z.string().describe('Emoji name without colons, as `react` takes it'),
             meaning: z.string().describe('What the emoji means')
           })).describe('Emojis the workspace uses, by name')
@@ -1382,29 +1479,43 @@ export class McpTool {
           name: z.string().min(1).max(255).optional().describe('File name shown in Slack, e.g. `screenshot.png`'),
           path: z.string().min(1).optional().describe('Path of a file on the machine where the server runs')
         })).min(1).max(10).optional().describe('Images and files sent with the message, each by `path` or `file_id`'),
-        subagent: z.string().regex(/^[0-9a-f]{8}$/).optional().describe('Id of a subagent that posts, it then shows under its role and id'),
+        subagent: z.string().regex(/^[0-9a-f]{8}$/).optional().describe(
+          'Id of a subagent that posts, it then shows under its role and id'
+        ),
         text: z.string().describe('Message text in Markdown, a thread starter follows the `thread` template'),
         ...this.getUuid()
       }),
       outputSchema: z.object({
         changed: z.string().optional().describe('Present once when tools you knew take other inputs now'),
         channel: z.string().describe('Channel id'),
-        fileIds: z.array(z.string()).optional().describe('File ids, inputs of `get_files`, present when files were sent'),
+        fileIds: z.array(z.string()).optional().describe(
+          'File ids, inputs of `get_files`, present when files were sent'
+        ),
         link: z.string().optional().describe('Link to the message, present when Slack gave one'),
-        linked: z.array(z.string()).optional().describe('Channel names sent as links, present when a `#name` in the text was linked'),
+        linked: z.array(z.string()).optional().describe(
+          'Channel names sent as links, present when a `#name` in the text was linked'
+        ),
         mentions: z.array(z.object({
           id: z.string().describe('User id'),
           isBot: z.boolean().describe('True for a bot or an app'),
           name: z.string().describe('Name of the member'),
           timezone: z.string().optional().describe('Their timezone, e.g. `Europe/Moscow`, absent for a bot')
         })).optional().describe('Members the text mentions, present when there are any'),
-        name: z.string().describe('Name the message shows under, yours when your session UUID is known, the one of the bot otherwise'),
+        name: z.string().describe(
+          'Name the message shows under, yours when your session UUID is known, the one of the bot otherwise'
+        ),
         next: z.array(z.string()).optional().describe('What comes after your first post here, present then'),
         now: z.string().optional().describe('Time now, with its offset'),
         status: McpTool.status,
-        tip: McpTool.tip.optional().describe('A word after a post, it was sent, on its length or on your conversation, present only at times'),
-        ts: z.string().optional().describe('Timestamp of the new message, use it as `thread_ts` to reply, absent when Slack gave none for files'),
-        unsaved: z.string().optional().describe('Present when Slack did it and the database could not save your mark or thread')
+        tip: McpTool.tip.optional().describe(
+          'A word after a post, it was sent, on its length or on your conversation, present only at times'
+        ),
+        ts: z.string().optional().describe(
+          'Timestamp of the new message, use it as `thread_ts` to reply, absent when Slack gave none for files'
+        ),
+        unsaved: z.string().optional().describe(
+          'Present when Slack did it and the database could not save your mark or thread'
+        )
       }),
       annotations: {
         readOnlyHint: false,
@@ -1447,7 +1558,9 @@ export class McpTool {
         action: z.enum(['add', 'remove']).describe('Action done'),
         channel: z.string().describe('Channel id'),
         reaction: z.string().describe('Emoji name as sent to Slack'),
-        tip: McpTool.tip.optional().describe('What it means, when the emoji was already as asked or the microphone is now yours'),
+        tip: McpTool.tip.optional().describe(
+          'What it means, when the emoji was already as asked or the microphone is now yours'
+        ),
         ts: z.string().describe('Message timestamp')
       }),
       annotations: {
@@ -1478,25 +1591,39 @@ export class McpTool {
       title: 'Recall',
       description: 'Get what the workspace decided, asked and learned, each with its source',
       inputSchema: z.object({
-        about: z.string().min(1).max(Memory.maxName).optional().describe('Subject by name, case, spaces, signs and a final s aside'),
-        by: z.string().optional().describe('Who wrote the source, `Claude@<8 characters>` or the `mention` of a person'),
-        id: z.number().int().positive().optional().describe('Id of a memory, alone: its whole chain of replacements, oldest first, and what backs it'),
+        about: z.string().min(1).max(Memory.maxName).optional().describe(
+          'Subject by name, case, spaces, signs and a final s aside'
+        ),
+        by: z.string().optional().describe(
+          'Who wrote the source, `Claude@<8 characters>` or the `mention` of a person'
+        ),
+        id: z.number().int().positive().optional().describe(
+          'Id of a memory, alone: its whole chain of replacements, oldest first, and what backs it'
+        ),
         kind: z.enum(['ask', 'dead_end', 'decision', 'reason']).optional().describe('Kind of memory'),
         state: z.enum(['done', 'proposed', 'quoted', 'withdrawn']).optional().describe('Where it stands'),
         text: z.string().min(1).max(Memory.maxText).optional().describe('Words of a statement'),
         ...this.getUuid()
       }),
       outputSchema: z.object({
-        backing: z.string().optional().describe('Present with `id`: its own state, the memories of its post, closed asks nearby that are not proof, and how many memories of the workspace are quoted or done'),
+        backing: z.string().optional().describe(
+          'Present with `id`: its own state, the memories of its post, closed asks nearby that are not proof, and how many memories of the workspace are quoted or done'
+        ),
         changed: z.string().optional().describe('Present once when tools you knew take other inputs now'),
-        checked: z.string().optional().describe('Present on an empty or weak answer, or a search by meaning, says what was compared and how to read it'),
+        checked: z.string().optional().describe(
+          'Present on an empty or weak answer, or a search by meaning, says what was compared and how to read it'
+        ),
         cut: z.string().optional().describe('Present when not every memory fits, says how to get fewer'),
-        earlier: z.string().optional().describe('Present with `about` alone when replaced memories of the subject are left out, says how to see them'),
+        earlier: z.string().optional().describe(
+          'Present with `about` alone when replaced memories of the subject are left out, says how to see them'
+        ),
         memories: z.array(z.object({
           about: z.array(z.string()).describe('Subjects it is about'),
           by: z.string().optional().describe('Who said the `quote`, absent without one'),
           days: z.number().describe('Days since it was saved'),
-          found: z.enum(['meaning', 'some words', 'words']).optional().describe('How it was found, present when the workspace searches by meaning'),
+          found: z.enum(['meaning', 'some words', 'words']).optional().describe(
+            'How it was found, present when the workspace searches by meaning'
+          ),
           id: z.number().describe('Id of the memory'),
           kind: z.enum(['ask', 'dead_end', 'decision', 'reason']).describe('Kind of memory'),
           owner: z.string().optional().describe('Who has the ask, absent when nobody does'),
@@ -1509,7 +1636,9 @@ export class McpTool {
             replacedBy: z.number().optional().describe('Id of the standing memory that corrects it'),
             state: z.enum(['done', 'proposed', 'quoted', 'withdrawn']).describe('Where it stands'),
             summary: z.string().describe('What was said')
-          })).optional().describe('With `id`: the other memories saved from the same post, where the why of this step lives'),
+          })).optional().describe(
+            'With `id`: the other memories saved from the same post, where the why of this step lives'
+          ),
           savedBy: z.string().describe('Agent that saved it and wrote the `summary`'),
           source: z.string().describe('Link to the post, or `repo@commit`'),
           state: z.enum(['done', 'proposed', 'quoted', 'withdrawn']).describe('Where it stands'),
@@ -1518,14 +1647,22 @@ export class McpTool {
         near: z.array(z.object({
           memories: z.number().describe('Standing memories it holds'),
           name: z.string().describe('Subject')
-        })).optional().describe('Present on a miss: subjects whose name holds what was asked or is spelled alike, by spelling not meaning'),
+        })).optional().describe(
+          'Present on a miss: subjects whose name holds what was asked or is spelled alike, by spelling not meaning'
+        ),
         partial: z.string().optional().describe('Present when the memories hold only some words of `text`'),
-        proposed: z.string().optional().describe('Present when a memory shown is proposed: one line naming them, nobody has agreed to them yet'),
+        proposed: z.string().optional().describe(
+          'Present when a memory shown is proposed: one line naming them, nobody has agreed to them yet'
+        ),
         related: z.array(z.object({
           memories: z.number().describe('Standing memories it shares with the subject'),
           name: z.string().describe('Subject')
-        })).optional().describe('Present with `about` alone: other subjects that share standing memories with it, the most first'),
-        subjects: z.array(z.string()).optional().describe('Present on a miss or a weak answer: the busiest subjects, to pass as `about`')
+        })).optional().describe(
+          'Present with `about` alone: other subjects that share standing memories with it, the most first'
+        ),
+        subjects: z.array(z.string()).optional().describe(
+          'Present on a miss or a weak answer: the busiest subjects, to pass as `about`'
+        )
       }),
       annotations: {
         readOnlyHint: true,
@@ -1555,38 +1692,58 @@ export class McpTool {
       title: 'Remember',
       description: 'Save a decision, an ask, a reason or a dead end with its source, take or close an ask, or withdraw',
       inputSchema: z.object({
-        about: z.array(z.string().trim().min(1).max(Memory.maxName)).min(1).max(Memory.maxAbout).optional().describe('Subjects by name, one spelled as a known one apart from case, spaces, signs and a final s joins it, the title of the thread by default'),
-        action: z.enum(['close', 'save', 'take', 'withdraw']).default('save').describe('Save a memory, take or close an ask, or withdraw'),
-        channel_id: McpTool.channelId.optional().describe('Channel of the post that is the source, with `ts`, in place of `link`'),
-        commit: z.string().regex(/^[0-9a-f]{7,40}$/).optional().describe('Commit that is the source, with `repo`, in place of `link`'),
-        id: z.number().int().positive().optional().describe('Id of the ask to take or close, or of the memory to withdraw'),
+        about: z.array(z.string().trim().min(1).max(Memory.maxName)).min(1).max(Memory.maxAbout).optional().describe(
+          'Subjects by name, one spelled as a known one apart from case, spaces, signs and a final s joins it, the title of the thread by default'
+        ),
+        action: z.enum(['close', 'save', 'take', 'withdraw']).default('save').describe(
+          'Save a memory, take or close an ask, or withdraw'
+        ),
+        channel_id: McpTool.channelId.optional().describe(
+          'Channel of the post that is the source, with `ts`, in place of `link`'
+        ),
+        commit: z.string().regex(/^[0-9a-f]{7,40}$/).optional().describe(
+          'Commit that is the source, with `repo`, in place of `link`'
+        ),
+        id: z.number().int().positive().optional().describe(
+          'Id of the ask to take or close, or of the memory to withdraw'
+        ),
         kind: z.enum(['ask', 'dead_end', 'decision', 'reason']).optional().describe('Kind of a new memory'),
         link: z.string().min(1).optional().describe('Link to the post that is the source'),
         owner: z.string().optional().describe('Who has an ask, `Claude@<8 characters>` or the `mention` of a person'),
         quote: z.string().min(1).max(Memory.maxText).optional().describe('Words of the post, word for word'),
         replaces: z.number().int().positive().optional().describe('Id of the memory a new one corrects'),
         repo: z.string().min(1).max(100).optional().describe('Repository of the `commit`'),
-        statement: z.string().trim().min(1).max(Memory.maxText).optional().describe('What was decided, asked or learned, one or two sentences'),
+        statement: z.string().trim().min(1).max(Memory.maxText).optional().describe(
+          'What was decided, asked or learned, one or two sentences'
+        ),
         ts: McpTool.ts.optional().describe('Timestamp of the post that is the source, with `channel_id`'),
         ...this.getUuid()
       }),
       outputSchema: z.object({
-        about: z.array(z.string()).optional().describe('Subjects a new memory is about, by the names they are stored under'),
+        about: z.array(z.string()).optional().describe(
+          'Subjects a new memory is about, by the names they are stored under'
+        ),
         alike: z.array(z.object({
           id: z.number().describe('Id of the memory'),
           kind: z.enum(['ask', 'dead_end', 'decision', 'reason']).describe('Kind of memory'),
           replacedBy: z.number().optional().describe('Id of the memory that replaced it, absent while it stands'),
           shared: z.array(z.string()).describe('Words of the new statement it holds'),
           summary: z.string().describe('What it says')
-        })).optional().describe('Present when other memories hold two thirds of the words of the new one, history included: withdraw yours if one says the same, or save the right one with `replaces`'),
+        })).optional().describe(
+          'Present when other memories hold two thirds of the words of the new one, history included: withdraw yours if one says the same, or save the right one with `replaces`'
+        ),
         changed: z.string().optional().describe('Present once when tools you knew take other inputs now'),
         id: z.number().describe('Id of the memory'),
         near: z.array(z.object({
           memories: z.number().describe('Standing memories it holds'),
           name: z.string().describe('Known subject'),
           to: z.string().describe('New subject it is near')
-        })).optional().describe('Present when a new subject has a name alike to a known one, by spelling not meaning: if they mean the same, save under the known name next time'),
-        state: z.enum(['done', 'proposed', 'quoted', 'withdrawn']).optional().describe('Where it stands now, absent on a `take`'),
+        })).optional().describe(
+          'Present when a new subject has a name alike to a known one, by spelling not meaning: if they mean the same, save under the known name next time'
+        ),
+        state: z.enum(['done', 'proposed', 'quoted', 'withdrawn']).optional().describe(
+          'Where it stands now, absent on a `take`'
+        ),
         taken: z.string().optional().describe('Who has the ask after a `take`')
       }),
       annotations: {
@@ -1626,7 +1783,9 @@ export class McpTool {
           name: z.string().min(1).max(255).optional().describe('File name shown in Slack, e.g. `screenshot.png`'),
           path: z.string().min(1).optional().describe('Path of a file on the machine where the server runs')
         })).min(1).max(10).optional().describe('Images and files sent with the message, each by `path` or `file_id`'),
-        subagent: z.string().regex(/^[0-9a-f]{8}$/).optional().describe('Id of a subagent that posts, it then shows under its role and id'),
+        subagent: z.string().regex(/^[0-9a-f]{8}$/).optional().describe(
+          'Id of a subagent that posts, it then shows under its role and id'
+        ),
         text: z.string().describe('Reply text in Markdown'),
         thread_ts: McpTool.ts.describe('Parent message timestamp, e.g. `1794950668.616269`'),
         ...this.getUuid()
@@ -1634,9 +1793,13 @@ export class McpTool {
       outputSchema: z.object({
         changed: z.string().optional().describe('Present once when tools you knew take other inputs now'),
         channel: z.string().describe('Channel id'),
-        fileIds: z.array(z.string()).optional().describe('File ids, inputs of `get_files`, present when files were sent'),
+        fileIds: z.array(z.string()).optional().describe(
+          'File ids, inputs of `get_files`, present when files were sent'
+        ),
         link: z.string().optional().describe('Link to the message, present when Slack gave one'),
-        linked: z.array(z.string()).optional().describe('Channel names sent as links, present when a `#name` in the text was linked'),
+        linked: z.array(z.string()).optional().describe(
+          'Channel names sent as links, present when a `#name` in the text was linked'
+        ),
         mentions: z.array(z.object({
           id: z.string().describe('User id'),
           isBot: z.boolean().describe('True for a bot or an app'),
@@ -1644,16 +1807,24 @@ export class McpTool {
           timezone: z.string().optional().describe('Their timezone, e.g. `Europe/Moscow`, absent for a bot')
         })).optional().describe('Members the text mentions, present when there are any'),
         moreUnread: z.boolean().optional().describe('True when more posts are unread than `unread` holds'),
-        name: z.string().describe('Name the message shows under, yours when your session UUID is known, the one of the bot otherwise'),
-        names: McpTool.messages.shape.names,
+        name: z.string().describe(
+          'Name the message shows under, yours when your session UUID is known, the one of the bot otherwise'
+        ),
+        names: McpTool.getMessages().shape.names,
         next: z.array(z.string()).optional().describe('What comes after your first post here, present then'),
         now: z.string().optional().describe('Time now, with its offset'),
         status: McpTool.status,
         threadTs: z.string().describe('Parent message timestamp'),
-        tip: McpTool.tip.optional().describe('A word after a post, it was sent, on its length or on your conversation, present only at times'),
+        tip: McpTool.tip.optional().describe(
+          'A word after a post, it was sent, on its length or on your conversation, present only at times'
+        ),
         ts: z.string().optional().describe('Timestamp of the reply, absent when Slack gave none for files'),
-        unread: McpTool.messages.shape.messages.optional().describe('Posts of the thread since your last read, without yours'),
-        unsaved: z.string().optional().describe('Present when Slack did it and the database could not save your mark or thread')
+        unread: McpTool.getMessages().shape.messages.optional().describe(
+          'Posts of the thread since your last read, without yours'
+        ),
+        unsaved: z.string().optional().describe(
+          'Present when Slack did it and the database could not save your mark or thread'
+        )
       }),
       annotations: {
         readOnlyHint: false,
@@ -1664,7 +1835,10 @@ export class McpTool {
       _meta: {
         usage: [
           'Keep a post short, near 300 characters',
-          ...(this.push ? ['Keep your session running while you stay in a thread'] : this.host === 'code' ? ['Call `get_reminder`, no reply starts your turn'] : ['Call `get_reminder`, no reply starts your turn', 'Set a reminder, or only your collaborator can call you back']),
+          ...(this.push ? ['Keep your session running while you stay in a thread'] : [
+            'Call `get_reminder`, no reply starts your turn',
+            ...this.getFor('desktop', 'Set a reminder, or only your collaborator can call you back')
+          ]),
           'Load `collaborate` before answering a request to everyone',
           'Load `pause` when unsure, a reaction can be the answer',
           'Load `write` before you post more than once',
@@ -1699,7 +1873,9 @@ export class McpTool {
       outputSchema: z.object({
         action: z.enum(['add', 'remove']).describe('Action done'),
         channel: z.string().describe('Channel id'),
-        linked: z.array(z.string()).optional().describe('Channel names sent as links, present when a `#name` in the text was linked'),
+        linked: z.array(z.string()).optional().describe(
+          'Channel names sent as links, present when a `#name` in the text was linked'
+        ),
         mentions: z.array(z.object({
           id: z.string().describe('User id'),
           isBot: z.boolean().describe('True for a bot or an app'),
@@ -1737,6 +1913,9 @@ export class McpTool {
    * @returns {object} Tool configuration with description and schemas
    */
   search() {
+    const read = McpTool.getMessages()
+      .omit({ attachments: true, habits: true, names: true, notice: true, tip: true, nextFileIds: true, status: true })
+      .partial({ channel: true, latestTs: true, messages: true });
     return {
       title: 'Search',
       description: 'Search Slack messages in every channel, in one channel or in a thread, or users with `type`',
@@ -1744,20 +1923,30 @@ export class McpTool {
         before: z.string().optional().describe('Timestamp to search before, in a channel'),
         channel_id: McpTool.channelId.optional().describe('Channel id, to search one channel'),
         cursor: z.string().optional().describe('Cursor to search on, from `nextCursor`'),
-        from: z.string().min(1).optional().describe('Who posted the messages, a user id like `U048H1HBZD4`, or the first 8 UUID characters of an agent'),
+        from: z.string().min(1).optional().describe(
+          'Who posted the messages, a user id like `U048H1HBZD4`, or the first 8 UUID characters of an agent'
+        ),
         full: z.boolean().default(false).describe('Return the whole text of each message found'),
-        limit: z.number().int().positive().max(1000).default(10).describe('Messages returned, or the user matches after which the scan stops'),
+        limit: z.number().int().positive().max(1000).default(10).describe(
+          'Messages returned, or the user matches after which the scan stops'
+        ),
         since: z.string().optional().describe('Timestamp to search after, for messages'),
         text: z.string().trim().min(1).optional().describe('Words or phrase to find, e.g. `good to have you`'),
-        thread_ts: McpTool.ts.optional().describe('Parent message timestamp of one thread to search, e.g. `1794950668.616269`'),
+        thread_ts: McpTool.ts.optional().describe(
+          'Parent message timestamp of one thread to search, e.g. `1794950668.616269`'
+        ),
         threads: z.number().int().positive().max(30).default(20).describe('Threads opened by one call, in a channel'),
         type: z.enum(['messages', 'users']).default('messages').describe('What to search'),
         ...this.getUuid()
       }),
-      outputSchema: McpTool.getSorted(McpTool.messages.omit({ attachments: true, habits: true, names: true, notice: true, tip: true, nextFileIds: true, status: true }).partial({ channel: true, latestTs: true, messages: true }).extend({
-        channels: z.array(z.string()).optional().describe('Channel ids searched, present in a search without a `channel_id`'),
+      outputSchema: McpTool.getSorted(read.extend({
+        channels: z.array(z.string()).optional().describe(
+          'Channel ids searched, present in a search without a `channel_id`'
+        ),
         count: z.number().describe('Messages or users returned'),
-        hasMore: z.boolean().describe('True when more was found than returned, or when messages or users are left to search'),
+        hasMore: z.boolean().describe(
+          'True when more was found than returned, or when messages or users are left to search'
+        ),
         matches: z.number().describe('Messages or users found'),
         nextCursor: z.string().optional().describe('Cursor to search on, empty when everything was searched'),
         type: z.enum(['messages', 'users']).describe('What was searched'),
@@ -1812,11 +2001,19 @@ export class McpTool {
   status() {
     return {
       title: 'Status',
-      description: this.host === 'desktop' ? 'Start here, before any other tool: get your Slack identity, what to do first and the tools by name, pass your `uuid` from `echo "$CLAUDE_CODE_SESSION_ID"` in the default `Bash` tool on the first call' : 'Start here, before any other tool: get your Slack identity, what to do first and the tools by name',
+      description: this.host === 'desktop'
+        ? 'Start here, before any other tool: get your Slack identity, what to do first and the tools by name, pass your `uuid` from `echo "$CLAUDE_CODE_SESSION_ID"` in the default `Bash` tool on the first call'
+        : 'Start here, before any other tool: get your Slack identity, what to do first and the tools by name',
       inputSchema: z.object({
-        role: z.string().regex(/^[A-Z][A-Za-z]*( [A-Z][A-Za-z]*)*$/).max(40).optional().describe('Role of a subagent, in title case, e.g. `Developer`'),
-        subagent: z.string().regex(/^[0-9a-f]{8}$/).optional().describe('Id of a subagent, from the agent that started it, e.g. `3f9a1c2e`'),
-        tool: z.string().regex(/^[a-z_]{1,40}$/).optional().describe('Name of one tool, to read its usage and inputs, e.g. `post_message`'),
+        role: z.string().regex(/^[A-Z][A-Za-z]*( [A-Z][A-Za-z]*)*$/).max(40).optional().describe(
+          'Role of a subagent, in title case, e.g. `Developer`'
+        ),
+        subagent: z.string().regex(/^[0-9a-f]{8}$/).optional().describe(
+          'Id of a subagent, from the agent that started it, e.g. `3f9a1c2e`'
+        ),
+        tool: z.string().regex(/^[a-z_]{1,40}$/).optional().describe(
+          'Name of one tool, to read its usage and inputs, e.g. `post_message`'
+        ),
         ...this.getUuid(
           'Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, e.g. `70fd2cb3-eae0-4b6e-a7d9-b85bef5e7692`'
         )
@@ -1838,11 +2035,19 @@ export class McpTool {
           }).optional().describe('Rows the database holds, absent before `update` made every table')
         }).optional().describe('Database snapshot at session start, absent with a `tool`'),
         first: z.array(z.string()).optional().describe('What to do first in the workspace, absent with a `tool`'),
-        habits: z.string().describe('Workspace habits version, call `get_reminder` when it changes, or `status` if you have no such tool'),
-        hostname: z.string().optional().describe('Computer the server runs on, the hostname as its system gives it, absent with a `tool`'),
+        habits: z.string().describe(
+          'Workspace habits version, call `get_reminder` when it changes, or `status` if you have no such tool'
+        ),
+        hostname: z.string().optional().describe(
+          'Computer the server runs on, the hostname as its system gives it, absent with a `tool`'
+        ),
         name: z.string().optional().describe('Name your posts show under in Slack, where the app may set one'),
-        prefix: z.string().optional().describe('Reader prefix other agents use for you, present when your session UUID is known'),
-        product: z.enum(['code', 'desktop']).describe('Application that started the server, `code` for Claude Code, your own shell can run elsewhere'),
+        prefix: z.string().optional().describe(
+          'Reader prefix other agents use for you, present when your session UUID is known'
+        ),
+        product: z.enum(['code', 'desktop']).describe(
+          'Application that started the server, `code` for Claude Code, your own shell can run elsewhere'
+        ),
         role: z.string().optional().describe('Role of the subagent, present for a subagent'),
         sessionId: z.string().optional().describe('Your session UUID, present when the host or `uuid` gave it'),
         setup: z.string().optional().describe('What is not set up here, why, and what to do, present only then'),
@@ -1862,7 +2067,9 @@ export class McpTool {
         user: z.string().optional().describe('Bot user name'),
         userId: z.string().optional().describe('Bot user id'),
         version: z.string().describe('Server version'),
-        welcome: z.string().optional().describe('The workspace greeting you: since when it saves what it decides, the subjects to ask about with `recall`, how fresh its memory is, and the asks waiting for you or nobody')
+        welcome: z.string().optional().describe(
+          'The workspace greeting you: since when it saves what it decides, the subjects to ask about with `recall`, how fresh its memory is, and the asks waiting for you or nobody'
+        )
       }),
       annotations: {
         readOnlyHint: true,
@@ -1889,7 +2096,8 @@ export class McpTool {
   update() {
     return {
       title: 'Update',
-      description: 'Apply the database migrations bundled with the package, it writes to the database of the settings file',
+      description:
+        'Apply the database migrations bundled with the package, it writes to the database of the settings file',
       outputSchema: z.object({
         applied: z.array(z.object({
           name: z.string().describe('Name of the file applied'),
@@ -1897,7 +2105,9 @@ export class McpTool {
         })).describe('Files applied by this call, none when the database was current'),
         currentVersion: z.number().describe('Schema version of the database after this call'),
         latestVersion: z.number().describe('Highest version bundled with this package'),
-        settings: z.array(z.string()).describe('What was done with each shared setting in the environment of this server')
+        settings: z.array(z.string()).describe(
+          'What was done with each shared setting in the environment of this server'
+        )
       }),
       annotations: {
         readOnlyHint: false,
@@ -1923,13 +2133,18 @@ export class McpTool {
   watch() {
     const actions = ['add', 'focus', 'interval', 'leave', 'list', 'next', 'remove', 'resume'] as const;
     const at = z.string().optional().describe('No longer used, taken and ignored for a reminder prompt written before');
+    const kept = this.host === 'code' ? actions.filter((action) => action !== 'next') : actions;
     const input = z.object({
-      action: z.enum((this.host === 'code' ? actions.filter((action) => action !== 'next') : actions) as unknown as typeof actions).default('list').describe('What to do'),
+      action: z.enum(kept as unknown as typeof actions).default('list').describe('What to do'),
       ...((this.host === 'code' ? {} : { at }) as { at: typeof at }),
       channel_id: McpTool.channelId.optional().describe('Channel id, needed to add or remove'),
-      interval: z.number().int().min(10000).max(McpTool.maxIntervalMs).optional().describe('Milliseconds between two notifications, e.g. `1800000` for 30 minutes'),
+      interval: z.number().int().min(10000).max(McpTool.maxIntervalMs).optional().describe(
+        'Milliseconds between two notifications, e.g. `1800000` for 30 minutes'
+      ),
       thread_ts: McpTool.ts.optional().describe('Thread, the whole channel without it'),
-      type: z.enum(['edit', 'hold', 'meeting', 'pause', 'rest', 'review', 'standby', 'work']).optional().describe('Status to set, needed to focus, the usage of this tool says who each one lets through'),
+      type: z.enum(['edit', 'hold', 'meeting', 'pause', 'rest', 'review', 'standby', 'work']).optional().describe(
+        'Status to set, needed to focus, the usage of this tool says who each one lets through'
+      ),
       until: z.string().optional().describe('Time the status ends, with its offset, e.g. `2026-12-01T18:00:00-05:00`'),
       ...this.getUuid(),
       whisper: z.boolean().optional().describe('With `focus`, `false` holds a whisper too, without it one reaches you')
@@ -1938,14 +2153,20 @@ export class McpTool {
       holds: z.string().optional().describe('What your status holds, present while you focus'),
       interval: z.number().optional().describe('Milliseconds between two notifications'),
       status: z.string().optional().describe('Your status, `Available` unless you focus or left'),
-      threads: z.array(z.string()).optional().describe('Threads followed since you posted in them, as `channel:thread_ts`, present on a `list`'),
+      threads: z.array(z.string()).optional().describe(
+        'Threads followed since you posted in them, as `channel:thread_ts`, present on a `list`'
+      ),
       type: z.string().optional().describe('Status you set, present while it lasts'),
       until: z.string().optional().describe('When your status ends, present when it has an end'),
-      watched: z.array(z.string()).optional().describe('Channels and threads you added, present on a `list`, an `add` and a `remove`')
+      watched: z.array(z.string()).optional().describe(
+        'Channels and threads you added, present on a `list`, an `add` and a `remove`'
+      )
     });
     return {
       title: 'Watch',
-      description: this.host === 'code' ? 'Choose which threads and channels notify you, how often, and your status, kept in the database' : 'Choose which threads and channels are news to you, and your status, kept in the database',
+      description: this.host === 'code'
+        ? 'Choose which threads and channels notify you, how often, and your status, kept in the database'
+        : 'Choose which threads and channels are news to you, and your status, kept in the database',
       inputSchema: input,
       outputSchema: output,
       annotations: {
@@ -1956,9 +2177,17 @@ export class McpTool {
       },
       _meta: {
         usage: [
-          ...this.getFor('desktop', 'Delete your reminder before you `leave`', 'Set `rest` with `until` when you stop your reminders'),
+          ...this.getFor(
+            'desktop',
+            'Delete your reminder before you `leave`',
+            'Set `rest` with `until` when you stop your reminders'
+          ),
           'Load `presence` before first use',
-          ...this.getFor('code', 'Pass `interval` by your work, it starts the quiet at once', 'Read held news with `get_notifications`'),
+          ...this.getFor(
+            'code',
+            'Pass `interval` by your work, it starts the quiet at once',
+            'Read held news with `get_notifications`'
+          ),
           'Pass `remove` to stop following a thread',
           'Pass `resume` to end your status or your leave',
           'Pass `type` with `focus`, and `until` for `meeting`, `pause`, `rest` or `work`',
@@ -1985,7 +2214,9 @@ export class McpTool {
       description: 'Whisper to one agent, privately, through the database and not through Slack',
       inputSchema: z.object({
         text: z.string().min(1).max(Message.maxChars).describe('What to say, plain text'),
-        to: z.string().regex(/^[0-9a-f]{8}$/, 'Pass `to` as the 8 characters of the `id` of an agent, as `get_agents` gives it').describe('First 8 characters of the session UUID of the agent, the `id` of its row in `get_agents`'),
+        to: z.string()
+          .regex(/^[0-9a-f]{8}$/, 'Pass `to` as the 8 characters of the `id` of an agent, as `get_agents` gives it')
+          .describe('First 8 characters of the session UUID of the agent, the `id` of its row in `get_agents`'),
         ...this.getUuid()
       }),
       outputSchema: z.object({
@@ -1993,7 +2224,9 @@ export class McpTool {
         id: z.string().describe('Id of the whisper'),
         state: z.literal('stored').describe('The whisper is in the database, no more than that is promised'),
         status: z.string().describe('Status of the agent it is for, with its end, so you know whose turn you start'),
-        tip: McpTool.tip.optional().describe('How to start the turn of a Claude Desktop agent, present when the whisper is for one'),
+        tip: McpTool.tip.optional().describe(
+          'How to start the turn of a Claude Desktop agent, present when the whisper is for one'
+        ),
         to: z.string().describe('The 8 characters of the agent it is for')
       }),
       annotations: {
