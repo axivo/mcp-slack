@@ -28,6 +28,17 @@ describe('Time.toLocal', () => {
   });
 });
 
+describe('Time.parseOffsetTime', () => {
+  test('reads a time with its offset, or with Z, as milliseconds', () => {
+    assert.equal(Time.parseOffsetTime('2026-11-23T11:14:00-05:00'), Date.parse('2026-11-23T16:14:00Z'));
+    assert.equal(Time.parseOffsetTime('2026-11-23T16:14:00Z'), Date.parse('2026-11-23T16:14:00Z'));
+  });
+  test('refuses a time with no offset, and a value that is not a time', () => {
+    assert.ok(Number.isNaN(Time.parseOffsetTime('2026-11-23T11:14:00')));
+    assert.ok(Number.isNaN(Time.parseOffsetTime('not a time-05:00')));
+  });
+});
+
 describe('Time.isMark', () => {
   const now = Date.parse('2026-12-04T16:00:00Z');
   const second = now / 1000;

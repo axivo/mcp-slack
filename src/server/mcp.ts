@@ -1462,7 +1462,7 @@ export class Mcp {
    * @returns {Promise<object>} Tool response with text and structured content
    */
   private async handleGetAgents(args: Input<'getAgents'>) {
-    if (args.seen_since !== undefined && (!/(Z|[+-]\d{2}:\d{2})$/.test(args.seen_since) || Number.isNaN(Date.parse(args.seen_since)))) {
+    if (args.seen_since !== undefined && Number.isNaN(Time.parseOffsetTime(args.seen_since))) {
       throw new TypeError('Pass `seen_since` as a time with its offset, like `2026-12-01T18:00:00-05:00`');
     }
     const self = this.getSessionId(args.uuid)?.slice(0, 8);

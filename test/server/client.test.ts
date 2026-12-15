@@ -346,3 +346,48 @@ test('the pool and a single connection share their settings, the pool adds its o
   assert.equal(typeof pool.connection.statement_timeout, 'number');
   assert.equal(typeof pool.idle_timeout, 'number');
 });
+
+test('a reply goes under its thread, and a broadcast with files is refused before anything is sent', async () => {
+  const sent: { body: Record<string, unknown>; method: string }[] = [];
+  mock.method(globalThis, 'fetch', async (url: string | URL, init?: RequestInit) => {
+    const method = new URL(String(url)).pathname.split('/').at(-1) ?? '';
+    sent.push({ body: init?.body ? JSON.parse(String(init.body)) : {}, method });
+    const answers: Record<string, unknown> = {
+      'chat.getPermalink': { ok: true, permalink: 'https://example.slack.com/p2' },
+      'chat.postMessage': { channel: 'C1', message: { thread_ts: '1.000100' }, ok: true, ts: '2.000100' }
+    };
+    return new Response(JSON.stringify(answers[method] ?? { ok: true }));
+  });
+  mock.method(Client.prototype as unknown as Record<'checkSettings', () => unknown>, 'checkSettings', async () => undefined);
+  const client = new Client('xoxb-test', 'T1', {} as never);
+  await assert.rejects(client.postReply('C1', '1.000100', 'hi', true, undefined, undefined, [{ fileId: 'F1' }]), /Nothing was sent/);
+  assert.equal(sent.length, 0);
+  const result = await client.postReply('C1', '1.000100', 'hi', false);
+  const post = sent.find((call) => call.method === 'chat.postMessage');
+  assert.equal(post?.body.thread_ts, '1.000100');
+  assert.equal('reply_broadcast' in (post?.body ?? {}), false, 'a reply that is not a broadcast sends no flag');
+  assert.equal(result.link, 'https://example.slack.com/p2');
+  assert.equal(result.threadTs, '1.000100');
+  assert.equal(result.ts, '2.000100');
+  mock.restoreAll();
+});
+
+test('a message is scheduled only for a time with its offset', async () => {
+  const sent: Record<string, unknown>[] = [];
+  mock.method(globalThis, 'fetch', async (url: string | URL, init?: RequestInit) => {
+    if (String(url).includes('chat.scheduleMessage')) {
+      sent.push(JSON.parse(String(init?.body)));
+      return new Response(JSON.stringify({ channel: 'C1', ok: true, scheduled_message_id: 'Q1' }));
+    }
+    return new Response(JSON.stringify({ ok: true }));
+  });
+  mock.method(Client.prototype as unknown as Record<'checkSettings', () => unknown>, 'checkSettings', async () => undefined);
+  const client = new Client('xoxb-test', 'T1', {} as never);
+  const options = { channelId: 'C1', postAt: '2026-11-23T11:14:00', text: 'hi' };
+  await assert.rejects(client.scheduleMessage(options), /is not a time with its offset/);
+  assert.equal(sent.length, 0);
+  const result = await client.scheduleMessage({ ...options, postAt: '2026-11-23T11:14:00-05:00' });
+  assert.equal(sent[0].post_at, Date.parse('2026-11-23T16:14:00Z') / 1000);
+  assert.deepEqual(result, { channel: 'C1', postAt: '2026-11-23T11:14:00-05:00', scheduledMessageId: 'Q1' });
+  mock.restoreAll();
+});

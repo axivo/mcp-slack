@@ -24,6 +24,7 @@ export class Time {
   private static readonly formatters = new Map<string, Intl.DateTimeFormat>();
   private static readonly hourMs = 3600000;
   private static readonly markPattern = /^[A-Z0-9]+(:\d+\.\d+)?$/;
+  private static readonly offsetPattern = /(Z|[+-]\d{2}:\d{2})$/;
   private static readonly tsPattern = /^\d+\.\d+$/;
   private static readonly zonePattern = /^[A-Za-z][A-Za-z0-9_+\-/]*$/;
 
@@ -124,6 +125,20 @@ export class Time {
     } catch {
       return false;
     }
+  }
+
+  /**
+   * Reads a time that carries its offset, like `-05:00` or `Z`
+   *
+   * A time with no offset is refused, so the caller says which clock it means
+   * and the server never guesses a zone.
+   *
+   * @static
+   * @param {string} value - ISO 8601 time with its offset
+   * @returns {number} Milliseconds since the epoch, `NaN` with no offset or for a value that is not a time
+   */
+  static parseOffsetTime(value: string): number {
+    return Time.offsetPattern.test(value) ? Date.parse(value) : Number.NaN;
   }
 
   /**

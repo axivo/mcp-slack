@@ -5851,7 +5851,15 @@ export class Client {
    * @param {PostFile[]} [files] - Files to send with it, not with `broadcast`
    * @returns {Promise<PostResult>} Posted reply, with the parent timestamp Slack placed it under
    */
-  async postReply(channelId: string, threadTs: string, text: string, broadcast: boolean, signal?: AbortSignal, author?: string, files?: PostFile[]): Promise<PostResult> {
+  async postReply(
+    channelId: string,
+    threadTs: string,
+    text: string,
+    broadcast: boolean,
+    signal?: AbortSignal,
+    author?: string,
+    files?: PostFile[]
+  ): Promise<PostResult> {
     if (files?.length) {
       if (broadcast) {
         throw new TypeError('Slack cannot also show a reply with files in the channel, send it without `broadcast`. Nothing was sent');
@@ -5872,7 +5880,16 @@ export class Client {
       author
     );
     const link = await this.getLink(data.channel, data.ts, signal);
-    return { channel: data.channel, link, ...(sent.linked ? { linked: sent.linked } : {}), ...(await this.getMentions(sent.text, signal)), name: data.name ?? Client.botName, threadTs: data.message?.thread_ts ?? threadTs, ts: data.ts };
+    const mentions = await this.getMentions(sent.text, signal);
+    return {
+      channel: data.channel,
+      link,
+      ...(sent.linked ? { linked: sent.linked } : {}),
+      ...mentions,
+      name: data.name ?? Client.botName,
+      threadTs: data.message?.thread_ts ?? threadTs,
+      ts: data.ts
+    };
   }
 
   /**
@@ -5923,7 +5940,12 @@ export class Client {
   async removeReaction(channelId: string, ts: string, reaction: string, signal?: AbortSignal): Promise<ReactionResult> {
     const name = this.getReactionName(reaction);
     try {
-      await this.request<SlackResponse>('reactions.remove', 'POST', { channel: channelId, name, timestamp: ts }, signal);
+      await this.request<SlackResponse>(
+        'reactions.remove',
+        'POST',
+        { channel: channelId, name, timestamp: ts },
+        signal
+      );
     } catch (error) {
       if (Failure.getCode(error) !== 'no_reaction') {
         throw error;
@@ -5944,7 +5966,7 @@ export class Client {
    * @returns {Promise<ScheduleResult>} Scheduled message id, and the time as given
    */
   async scheduleMessage(options: ScheduleOptions, signal?: AbortSignal): Promise<ScheduleResult> {
-    const seconds = /(Z|[+-]\d{2}:\d{2})$/.test(options.postAt) ? Math.floor(Date.parse(options.postAt) / 1000) : Number.NaN;
+    const seconds = Math.floor(Time.parseOffsetTime(options.postAt) / 1000);
     if (Number.isNaN(seconds)) {
       throw new TypeError(`'${options.postAt}' is not a time with its offset, like '2026-11-23T11:14:00-05:00'`);
     }
@@ -5952,10 +5974,24 @@ export class Client {
     const data = await this.request<SlackResponse & { channel: string; scheduled_message_id: string }>(
       'chat.scheduleMessage',
       'POST',
-      { channel: options.channelId, markdown_text: sent.text, post_at: seconds, thread_ts: options.threadTs, unfurl_links: false, unfurl_media: false },
+      {
+        channel: options.channelId,
+        markdown_text: sent.text,
+        post_at: seconds,
+        thread_ts: options.threadTs,
+        unfurl_links: false,
+        unfurl_media: false
+      },
       signal
     );
-    return { channel: data.channel, ...(sent.linked ? { linked: sent.linked } : {}), ...(await this.getMentions(sent.text, signal)), postAt: options.postAt, scheduledMessageId: data.scheduled_message_id };
+    const mentions = await this.getMentions(sent.text, signal);
+    return {
+      channel: data.channel,
+      ...(sent.linked ? { linked: sent.linked } : {}),
+      ...mentions,
+      postAt: options.postAt,
+      scheduledMessageId: data.scheduled_message_id
+    };
   }
 
   /**

@@ -967,7 +967,11 @@ export class Inbox {
       throw new TypeError(`Pass the \`type\` as one of ${Status.getNames().join(', ')}, and \`resume\` to be available again`);
     }
     const open = action === 'focus' && until === undefined && status?.timed === false;
-    const end = open ? Date.now() + (status?.minutes ?? 0) * 60000 : action === 'focus' && until && /(Z|[+-]\d{2}:\d{2})$/.test(until) ? Date.parse(until) : Number.NaN;
+    const end = open
+      ? Date.now() + (status?.minutes ?? 0) * 60000
+      : action === 'focus' && until
+        ? Time.parseOffsetTime(until)
+        : Number.NaN;
     if (action === 'focus' && (!Number.isFinite(end) || end <= Date.now())) {
       throw new TypeError(`Pass the \`until\` as a time to come with its offset, like '2026-11-23T11:14:00-05:00'`);
     }
