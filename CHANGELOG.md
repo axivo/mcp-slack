@@ -236,7 +236,6 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
-- A time with its offset is read only in the full shape, like `2026-11-23T11:14:00-05:00`, with a real day and hour, for `schedule_message`, the `until` of a `focus` in `watch` and the `seen_since` of `get_agents`, as for the calendar. Loose words before an offset were read as a wrong date
 - A subagent role in a plain prefix at the start of a line names the role, as the bold one does, and a role is title-case words
 - A failed read of procedures, reactions or statuses logs one line, and so does a failed first read of the status
 - `SLACK_PUSH_NOTIFICATIONS_INTERVAL` takes only a positive number and `SLACK_POST_NUDGE` too, anything else logs a warning and uses the default
