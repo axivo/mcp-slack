@@ -655,7 +655,7 @@ export class Inbox {
     } catch (error) {
       if (!this.whisperFailed) {
         this.whisperFailed = true;
-        console.error('Whispers and chimes skipped, the news goes on:', Failure.getReason(error));
+        console.error('Whispers and chimes skipped, the unread posts go on:', Failure.getReason(error));
       }
     }
   }
@@ -1242,7 +1242,7 @@ export class Inbox {
           this.listening = false;
           if (!this.listenFailed) {
             this.listenFailed = true;
-            console.error('Push not listening, news waits for the scan of each minute:', Failure.getReason(error));
+            console.error('Push not listening, unread posts wait for the scan of each minute:', Failure.getReason(error));
           }
         });
       }

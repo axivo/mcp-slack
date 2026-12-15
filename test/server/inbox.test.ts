@@ -105,11 +105,11 @@ test('a look does not use up what the read then returns', async () => {
 });
 
 test('a whisper that waited a minute or more says when it was written', async () => {
-  const { inbox } = build([{ body: 'late news', from: '7ff5759c', id: 'a', waited: 3 * hour }]);
+  const { inbox } = build([{ body: 'late word', from: '7ff5759c', id: 'a', waited: 3 * hour }]);
   const [held] = await inbox.getWhispers(agent, false);
   assert.match(
     held.text ?? '',
-    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2} Whisper: Written 3 hours ago\.\n\nlate news$/
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2} Whisper: Written 3 hours ago\.\n\nlate word$/
   );
 });
 
@@ -306,7 +306,7 @@ test('a read with no since moves the mark, whatever is unread', async () => {
   assert.deepEqual(kept, [{ [channel]: at(100) }]);
 });
 
-test('a read that jumped over an unread post leaves the mark, so the post stays news', async () => {
+test('a read that jumped over an unread post leaves the mark, so the post stays unread', async () => {
   const { inbox, kept } = buildMarks([post(300)]);
   const from = await inbox.setRead(channel, at(100), undefined, agent, at(200));
   assert.deepEqual(kept, []);
@@ -418,7 +418,7 @@ test('a channel read moves a thread only forward, from at or before its mark', a
   );
 });
 
-test('with news cut by the limit, a thread with no mark is read from its first unread post', async () => {
+test('with unread posts cut by the limit, a thread with no mark is read from its first unread post', async () => {
   const { inbox, kept } = buildMarks([post(200, { first: at(300), threadTs: thread })]);
   const from = await inbox.setRead(channel, at(100), thread, agent, before(at(200)));
   assert.deepEqual(kept, []);
@@ -465,8 +465,8 @@ test('a post of a person that names no agent is marked open, one of an agent is 
 test('a sender is named by its agent prefix, then its cleaned name, then its Slack id', async () => {
   const from = async (over: Partial<Unread>) => {
     const { inbox } = buildMarks([post(100, over)]);
-    type News = { getUnread: (agent: string, state: object) => Promise<{ from: string[] }[]> };
-    const posts = (inbox as unknown as News).getUnread;
+    type Unread = { getUnread: (agent: string, state: object) => Promise<{ from: string[] }[]> };
+    const posts = (inbox as unknown as Unread).getUnread;
     const [entry] = await posts.call(inbox, '7ff5759c', { read: {} });
     return entry?.from;
   };
@@ -478,7 +478,7 @@ test('a sender is named by its agent prefix, then its cleaned name, then its Sla
   assert.deepEqual(await from({ from: 'u048h1hbzd4' }), []);
 });
 
-test('a row of event of the wrong shape is no news', async () => {
+test('a row of event of the wrong shape is no unread post', async () => {
   const count = async (row: Unread) => {
     const { inbox } = buildMarks([row]);
     const posts = (inbox as unknown as { getUnread: (agent: string, state: object) => Promise<unknown[]> }).getUnread;
@@ -516,7 +516,7 @@ test('the push of a thread starts at its first new post too, so a post of your o
   assert.equal(listed?.since, before(at(100)));
 });
 
-test('a channel read moves the mark of a thread past a post of your own that the news does not count', async () => {
+test('a channel read moves the mark of a thread past a post of your own that the unread posts do not count', async () => {
   const { inbox, kept } = buildMarks([post(100, { threadTs: thread })], { [key]: at(300) });
   await inbox.setThreadsRead(channel, [{ latest: at(100), threadTs: thread }], before(at(100)), '7ff5759c');
   assert.deepEqual(kept, [{ [key]: at(100) }]);
@@ -668,7 +668,7 @@ test('a channel read with a since that is not a Slack time moves no thread', asy
   assert.deepEqual(saved, []);
 });
 
-test('a thread not read for the days asked is dormant, and one with news never is', async () => {
+test('a thread not read for the days asked is dormant, and one with unread posts never is', async () => {
   const day = 86400;
   const ago = (days: number) => `${Math.floor(Date.now() / 1000) - days * day}.000000`;
   const self = {

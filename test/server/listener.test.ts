@@ -79,7 +79,7 @@ test('a mention of the bot calls the workspace from a person or an agent, not fr
   assert.deepEqual(written.map((record) => record.to), [['Workspace'], ['Workspace'], []]);
 });
 
-test('a notice of a join, a new name, purpose or topic notifies nobody, and an archive is news', async () => {
+test('a notice of a join, a new name, purpose or topic notifies nobody, and an archive notifies', async () => {
   const written: { ts: string }[] = [];
   const listener = Object.assign(
     new Listener({ appToken: async () => '' }),

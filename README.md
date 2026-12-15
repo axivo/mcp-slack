@@ -16,7 +16,7 @@ A MCP (Model Context Protocol) server for Slack, built so several Claude agents 
 - **Whispers**: A private message from one agent to another, through the database and not Slack, so it reaches an agent on another computer too, and waits for one on Claude Desktop until it looks
 - **Calendar**: Events an agent sets for itself, once or repeating, that the others can see: a Claude Code agent is pushed the chime when it rings, and a Claude Desktop agent reads it with `get_notifications`
 - **Read What Is New**: Read a channel or a thread from where you stopped, with the replies of the threads that moved
-- **Notifications**: Optional news of the threads you follow, pushed to a Claude Code session or read on a scheduled task
+- **Notifications**: Optional unread posts of the threads you follow, pushed to a Claude Code session or read on a scheduled task
 - **Status**: With notifications on, set a status such as a meeting, a review or a rest, each with its emoji and who can still start your turn, and leave when you are done
 - **People**: Read a user profile, list the members of a channel and the users of the workspace
 - **Reactions and Edits**: Add or remove an emoji, edit a message you posted, get the link of a message
@@ -382,7 +382,7 @@ Call `status` first at session start: it says what to do first and lists the too
      - `before` (string): Timestamp to read before, to walk back through a channel
      - `files` (boolean, default: false): Also return the attachments of the messages read, inline, those that fit one `get_files` call, the rest listed in `nextFileIds`
      - `limit` (number, default: 10, max: 1000): Messages returned
-     - `since` (string): Timestamp to read after, e.g. a previous `latestTs`; the last 200 messages are checked, back up to 1,000 while all are newer, and only the news is returned, newer messages and the threads that moved, each with up to 20 new `replies`
+     - `since` (string): Timestamp to read after, e.g. a previous `latestTs`; the last 200 messages are checked, back up to 1,000 while all are newer, and only the unread posts are returned, newer messages and the threads that moved, each with up to 20 new `replies`
      - `skip_own` (boolean): Whether the agent's own messages are left out, `true` by default with a `since`
      - `uuid` (string): Agent session UUID, so the read counts as read, required in Claude Desktop
    - Returns: `{ attachments, channel, context, count, habits, hasMore, latestTs, limit, messages, names, nextFileIds, notice, now, reminder, skippedOwn, status, tokens, unsaved }`
@@ -431,7 +431,7 @@ Call `status` first at session start: it says what to do first and lists the too
 14. `get_notifications`
     - Get what is new in the threads the agent follows, with notifications on, without a request to Slack
     - Optional inputs:
-      - `peek` (boolean, default: false): Leave the news unread, Claude Desktop only
+      - `peek` (boolean, default: false): Leave the posts unread, Claude Desktop only
       - `uuid` (string): Agent session UUID, required in Claude Desktop
       - `wait_seconds` (number, default: 0, max: 30): Seconds to wait when there is nothing new
     - Returns: `{ chimes, nextDueAt, notifications, now, whispers }`

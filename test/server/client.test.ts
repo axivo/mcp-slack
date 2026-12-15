@@ -59,7 +59,7 @@ test('the text of a post with files is sent as a Markdown block, with no comment
   mock.restoreAll();
 });
 
-test('news past the limit keeps the newest events, given oldest first', async () => {
+test('unread posts past the limit keep the newest events, given oldest first', async () => {
   let query = '';
   const pool = async (strings: TemplateStringsArray) => {
     query += strings.join('?');

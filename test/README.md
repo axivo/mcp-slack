@@ -55,7 +55,7 @@ The part of `src/server/` that needs no database, with a store that is made up i
 
 | File                      | What it checks                                                                                                                                  |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `server/client.test.ts`   | A post with files carries its text as Markdown, news past the limit keeps the newest                                                            |
+| `server/client.test.ts`   | A post with files carries its text as Markdown, unread posts past the limit keep the newest                                                            |
 | `server/config.test.ts`   | Where the settings file is found, `~/` and the default file included, and a schema name that is not a lowercase name is refused                 |
 | `server/inbox.test.ts`    | A whisper or a chime held for an agent with no socket is looked at, read once, cleaned, and a channel read moves the threads it returned whole  |
 | `server/listener.test.ts` | A first message waits for the name of its member, and not for long, who can call the workspace                                                  |
@@ -66,7 +66,7 @@ The part of `src/server/` that needs no database, with a store that is made up i
 
 Two files stand beside the folders: `migrations.test.ts` checks the shape of the migrations, and `readme.test.ts` that the tool list of the README matches the tools.
 
-`Client` is tested only for a post with files and the query of its news, `Listener` only the name of a first message and the workspace mention, `Mcp` only the reminders of a read and a post, and `Inbox` the held whispers, the push line and the read marks. They need a database or Slack, so they are checked by hand against a running server. A test that needs a database belongs in `test/server/`.
+`Client` is tested only for a post with files and the query of its unread posts, `Listener` only the name of a first message and the workspace mention, `Mcp` only the reminders of a read and a post, and `Inbox` the held whispers, the push line and the read marks. They need a database or Slack, so they are checked by hand against a running server. A test that needs a database belongs in `test/server/`.
 
 ### Adding a Test
 
