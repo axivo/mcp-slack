@@ -36,7 +36,7 @@ type ListenerOptions = {
   appToken: () => Promise<string>;
   channelIds?: string;
   getBotId?: () => Promise<string | undefined>;
-  getMissedMessages?: (channelId: string, threadTs: string | undefined, oldest: string) => Promise<{ messages: SlackEvent[]; more: boolean; threads?: string[] }>;
+  getMissedMessages?: (channelId: string, threadTs: string | undefined, oldest: string) => Promise<MissedMessages>;
   getName?: (userId: string) => Promise<string | undefined>;
   getNamed?: (username?: string, botId?: string) => string | undefined;
   getUploadNames?: (fileIds: string[]) => Promise<Map<string, string>>;
@@ -45,11 +45,29 @@ type ListenerOptions = {
 };
 
 /**
+ * What a catch-up read of a channel or a thread gives
+ */
+type MissedMessages = {
+  messages: SlackEvent[];
+  more: boolean;
+  threads?: string[];
+};
+
+/**
+ * A channel or a thread the relay plans to scan, from the place to read after
+ */
+type PlanRow = {
+  channel: string;
+  oldest: string;
+  threadTs?: string;
+};
+
+/**
  * What passes records between computers, a database in practice
  */
 type Relay = {
   lease: () => Promise<boolean>;
-  plan: () => Promise<{ channel: string; oldest: string; threadTs?: string }[] | undefined>;
+  plan: () => Promise<PlanRow[] | undefined>;
   release: () => Promise<void>;
   scanned: (channel: string, threadTs?: string, ts?: string) => Promise<void>;
   set: (record: EventRecord) => Promise<void>;
@@ -61,6 +79,7 @@ type Relay = {
 type SlackEvent = {
   bot_id?: string;
   channel?: string;
+  files?: { id: string }[];
   subtype?: string;
   text?: string;
   thread_ts?: string;
@@ -68,7 +87,6 @@ type SlackEvent = {
   type?: string;
   user?: string;
   username?: string;
-  files?: { id: string }[];
 };
 
 /**
@@ -91,14 +109,14 @@ export class Listener {
   private asking = new Map<string, Promise<void>>();
   private beating = false;
   private botId: string | undefined;
-  private botIdWarned: boolean = false;
+  private botIdWarned = false;
   private catchUpDelay: number;
   private catching = false;
   private channelIds: string[];
   private connecting = false;
   private cutKeys = new Set<string>();
   private getBotId: (() => Promise<string | undefined>) | undefined;
-  private getMissedMessages: ((channelId: string, threadTs: string | undefined, oldest: string) => Promise<{ messages: SlackEvent[]; more: boolean; threads?: string[] }>) | undefined;
+  private getMissedMessages: ListenerOptions['getMissedMessages'];
   private getName: ((userId: string) => Promise<string | undefined>) | undefined;
   private getNamed: ((username?: string, botId?: string) => string | undefined) | undefined;
   private getUploadNames: ((fileIds: string[]) => Promise<Map<string, string>>) | undefined;
@@ -120,6 +138,7 @@ export class Listener {
   private static readonly beatMs = 10000;
   private static readonly catchUpMs = 5 * 60 * 1000;
   private static readonly catchUpOverlapSeconds = 120;
+  private static readonly idPattern = /^[A-Z0-9]+$/;
   private static readonly maxCatchUpKeys = 20;
   private static readonly maxCatchUpMs = 30 * 60 * 1000;
   private static readonly maxNameChars = 40;
@@ -129,8 +148,15 @@ export class Listener {
   private static readonly nameWaitMs = 2000;
   private static readonly relayAheadSeconds = 300;
   private static readonly relayMs = 60 * 1000;
-  private static readonly skipped = ['channel_join', 'channel_leave', 'message_changed', 'message_deleted', 'message_replied'];
+  private static readonly skipped = [
+    'channel_join',
+    'channel_leave',
+    'message_changed',
+    'message_deleted',
+    'message_replied'
+  ];
   private static readonly staleMs = 30000;
+  private static readonly stampPattern = /^\d+\.\d+$/;
 
   /**
    * Creates a new Listener instance
@@ -255,7 +281,7 @@ export class Listener {
       const planned = targets.length;
       let failed = 0;
       for (const { channel, key, oldest, threadTs } of targets) {
-        let missed: { messages: SlackEvent[]; more: boolean; threads?: string[] };
+        let missed: MissedMessages;
         try {
           missed = await this.getMissedMessages(channel, threadTs, oldest);
         } catch (error) {
@@ -273,8 +299,10 @@ export class Listener {
         }
         const { messages, more } = missed;
         for (const thread of threadTs ? [] : missed.threads ?? []) {
-          if (/^\d+\.\d+$/.test(thread) && targets.length < planned + Listener.maxCatchUpKeys && !targets.some((target) => target.channel === channel && target.threadTs === thread)) {
-            targets.push({ channel, key: `${channel}:${thread}`, oldest, threadTs: thread });
+          const room = targets.length < planned + Listener.maxCatchUpKeys;
+          const listed = targets.some((target) => target.channel === channel && target.threadTs === thread);
+          if (Listener.stampPattern.test(thread) && room && !listed) {
+            targets.push({ channel, key: Listener.getKey(channel, thread), oldest, threadTs: thread });
           }
         }
         if (more && !threadTs && !this.cutKeys.has(key)) {
@@ -331,6 +359,18 @@ export class Listener {
     } finally {
       this.connecting = false;
     }
+  }
+
+  /**
+   * Key of a thread, or of a channel when no thread is given
+   *
+   * @private
+   * @param {string} channelId - Channel id
+   * @param {string} [threadTs] - Thread
+   * @returns {string} `channel:thread`, or the channel alone
+   */
+  private static getKey(channelId: string, threadTs?: string): string {
+    return threadTs ? `${channelId}:${threadTs}` : channelId;
   }
 
   /**
@@ -428,13 +468,17 @@ export class Listener {
       if (!plan) {
         return null;
       }
-      const stamp = /^\d+\.\d+$/;
       const ahead = Date.now() / 1000 + Listener.relayAheadSeconds;
       return plan
-        .filter((row) => typeof row?.channel === 'string' && /^[A-Z0-9]+$/.test(row.channel) && typeof row.oldest === 'string' && stamp.test(row.oldest) && Number(row.oldest) <= ahead && (row.threadTs === undefined || (typeof row.threadTs === 'string' && stamp.test(row.threadTs))))
+        .filter((row) => Listener.isPlanRow(row, ahead))
         .filter((row) => this.channelIds.length === 0 || this.channelIds.includes(row.channel))
         .slice(0, Listener.maxCatchUpKeys)
-        .map((row) => ({ channel: row.channel, key: row.threadTs ? `${row.channel}:${row.threadTs}` : row.channel, oldest: row.oldest, threadTs: row.threadTs }));
+        .map((row) => ({
+          channel: row.channel,
+          key: Listener.getKey(row.channel, row.threadTs),
+          oldest: row.oldest,
+          threadTs: row.threadTs
+        }));
     } catch (error) {
       this.setRelayState(true, error);
       return undefined;
@@ -475,6 +519,27 @@ export class Listener {
     } catch (error) {
       console.error('Listener event skipped:', Failure.getReason(error));
     }
+  }
+
+  /**
+   * Whether a row of the plan holds a channel and Slack times
+   *
+   * A row comes from the database, so it is checked like input, and a place
+   * to read after that lies ahead of now is refused.
+   *
+   * @private
+   * @param {PlanRow} row - Row of the plan
+   * @param {number} ahead - Latest place taken, in seconds
+   * @returns {boolean} `true` when the row can be scanned
+   */
+  private static isPlanRow(row: PlanRow, ahead: number): boolean {
+    if (typeof row?.channel !== 'string' || !Listener.idPattern.test(row.channel)) {
+      return false;
+    }
+    if (typeof row.oldest !== 'string' || !Listener.stampPattern.test(row.oldest) || Number(row.oldest) > ahead) {
+      return false;
+    }
+    return row.threadTs === undefined || (typeof row.threadTs === 'string' && Listener.stampPattern.test(row.threadTs));
   }
 
   /**

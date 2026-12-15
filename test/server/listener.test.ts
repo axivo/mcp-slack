@@ -116,3 +116,48 @@ test('a catch-up whose write failed keeps its place, and the next one writes the
   assert.match(places[1] ?? '', /^\d+\.\d{6}$/, 'the place moves once it is');
   assert.deepEqual(written, ['5.000100']);
 });
+
+test('a row of the plan is checked like input, and only a channel or thread of a Slack shape is scanned', async () => {
+  const now = Math.floor(Date.now() / 1000);
+  const rows = [
+    { channel: 'C1', oldest: `${now}.000100` },
+    { channel: 'C2', oldest: `${now}.000100`, threadTs: `${now - 60}.000200` },
+    { channel: 'c3', oldest: `${now}.000100` },
+    { channel: 'C4', oldest: 'yesterday' },
+    { channel: 'C5', oldest: `${now + 3600}.000100` },
+    { channel: 'C6', oldest: `${now}.000100`, threadTs: 'x' },
+    { channel: 7, oldest: `${now}.000100` },
+    null
+  ];
+  const relay = {
+    lease: async () => true,
+    plan: async () => rows,
+    release: async () => undefined,
+    scanned: async () => undefined,
+    set: async () => undefined
+  };
+  const listener = new Listener({ appToken: async () => '', relay: relay as never });
+  const getShared = (listener as unknown as { getShared: () => Promise<unknown> }).getShared.bind(listener);
+  assert.deepEqual(await getShared(), [
+    { channel: 'C1', key: 'C1', oldest: `${now}.000100`, threadTs: undefined },
+    { channel: 'C2', key: `C2:${now - 60}.000200`, oldest: `${now}.000100`, threadTs: `${now - 60}.000200` }
+  ]);
+});
+
+test('a catch-up scans the threads a channel read names only when each is a Slack time', async () => {
+  const calls: (string | undefined)[] = [];
+  const relay = {
+    lease: async () => true,
+    plan: async () => [{ channel: 'C1', oldest: '1.000000' }],
+    release: async () => undefined,
+    scanned: async () => undefined,
+    set: async () => undefined
+  };
+  const getMissedMessages = async (_channel: string, threadTs?: string) => {
+    calls.push(threadTs);
+    return { messages: [], more: false, threads: threadTs ? [] : ['soon', '5.000200'] };
+  };
+  const listener = Object.assign(new Listener({ appToken: async () => '', getMissedMessages, relay }), { owner: true });
+  await (listener as unknown as { catchUp: () => Promise<void> }).catchUp.call(listener);
+  assert.deepEqual(calls, [undefined, '5.000200']);
+});
