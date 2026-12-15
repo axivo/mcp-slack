@@ -1965,6 +1965,7 @@ export class McpTool {
       },
       _meta: {
         usage: [
+          'A reply can come twice across pages, none is skipped',
           'Load `search` before first use',
           'Pass `before` to reach further back',
           'Pass `channel_id` to search one channel, with `thread_ts` for one thread',
