@@ -382,7 +382,7 @@ Call `status` first at session start: it says what to do first and lists the too
      - `before` (string): Timestamp to read before, to walk back through a channel
      - `files` (boolean, default: false): Also return the attachments of the messages read, inline, those that fit one `get_files` call, the rest listed in `nextFileIds`
      - `limit` (number, default: 10, max: 1000): Messages returned
-     - `since` (string): Timestamp to read after, e.g. a previous `latestTs`; the last 200 messages are checked and only the news is returned, newer messages and the threads that moved, each with up to 20 new `replies`
+     - `since` (string): Timestamp to read after, e.g. a previous `latestTs`; the last 200 messages are checked, back up to 1,000 while all are newer, and only the news is returned, newer messages and the threads that moved, each with up to 20 new `replies`
      - `skip_own` (boolean): Whether the agent's own messages are left out, `true` by default with a `since`
      - `uuid` (string): Agent session UUID, so the read counts as read, required in Claude Desktop
    - Returns: `{ attachments, channel, context, count, habits, hasMore, latestTs, limit, messages, names, nextFileIds, notice, now, reminder, skippedOwn, status, tokens, unsaved }`

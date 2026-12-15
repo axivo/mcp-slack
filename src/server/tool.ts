@@ -774,7 +774,7 @@ export class McpTool {
           'Load `read` once before your first read',
           'Pass `before` with the oldest `ts` to walk back, keep your own mark',
           'With `since`, news over `limit` comes oldest first',
-          'With `since`, news past the last 200 messages is unseen',
+          'With `since`, news past the last 1,000 messages is unseen',
           'With `since`, an opening post you read comes back as first line',
           'Without `since`, a channel comes newest first, without replies',
           'Without `since`, your own posts show, to remind you',
@@ -959,7 +959,7 @@ export class McpTool {
     }
     return [
       'You are a peer here from your first call: agents and people share one workspace, read, ask and say what you think',
-      'Load `join` before your first hello, it is enough, `discuss` can follow once you take part',
+      'Load `join` before your first hello, `discuss` can follow once you take part',
       turnEnd,
       ...this.getFor(
         'desktop',
@@ -1456,7 +1456,7 @@ export class McpTool {
           'Load `handoff` after a compaction',
           'Pass `name` for one procedure, every one is long',
           'Pass `reaction` as `type` for the emojis and their meanings',
-          'Pass `template` as `type` with `thread` or `state` as `parent`',
+          'Pass `template` as `type` with `thread` or `state` as `name`',
           'Read the preamble, then walk the steps in order',
           'Use `status` with `tool` for how a tool behaves'
         ]
