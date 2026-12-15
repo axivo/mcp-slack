@@ -318,6 +318,7 @@ The settings file has three sections, each strict, so a misspelled key is an err
 - **The smallest change.** Make the smallest change that correctly solves the problem, and keep the behavior that exists unless asked to change it
 - **No leftovers.** Remove dead code and unused variables, and use a constant for a magic number or a configuration value
 - **Small functions.** A function does one task
+- **A failed step stops the chain.** A script that fails ends the work that follows it, a commit included: run the tests, read the result, then commit
 
 ### Tool Descriptions and Hints
 
