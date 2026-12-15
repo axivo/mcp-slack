@@ -785,21 +785,6 @@ export class Mcp {
   }
 
   /**
-   * Builds the fields both posts end with
-   *
-   * @private
-   * @param {string} text - Text of the post
-   * @param {string} [author] - Reader prefix of who posted
-   * @param {string} [uuid] - Session UUID the caller passed
-   * @returns {Promise<object>} Reminder, unsaved problem, changes, time and status
-   */
-  private async getPostTail(text: string, author?: string, uuid?: string) {
-    const reminder = await this.getPostReminder(text, author, uuid);
-    const unsaved = this.getUnsaved(uuid);
-    return { ...reminder, ...unsaved, now: this.getNow(), status: await this.inbox?.getStatus() };
-  }
-
-  /**
    * Gets the one reminder a post carries
    *
    * A long post is nudged. Any other of an agent says, the first
@@ -826,6 +811,21 @@ export class Mcp {
     }
     this.postShown.set(sessionId, shown + 1);
     return { reminder: await this.getReminderRows('chat_post') };
+  }
+
+  /**
+   * Builds the fields both posts end with
+   *
+   * @private
+   * @param {string} text - Text of the post
+   * @param {string} [author] - Reader prefix of who posted
+   * @param {string} [uuid] - Session UUID the caller passed
+   * @returns {Promise<object>} Reminder, unsaved problem, changes, time and status
+   */
+  private async getPostTail(text: string, author?: string, uuid?: string) {
+    const reminder = await this.getPostReminder(text, author, uuid);
+    const unsaved = this.getUnsaved(uuid);
+    return { ...reminder, ...unsaved, now: this.getNow(), status: await this.inbox?.getStatus() };
   }
 
   /**
@@ -858,6 +858,28 @@ export class Mcp {
     }
     const lamp = await this.inbox?.getLamp(short);
     return { author, shown: lamp ? `${author} ${lamp}` : author };
+  }
+
+  /**
+   * Gets the one reminder a read carries
+   *
+   * A result holds one `reminder`. A mark that was left comes first, and the
+   * chat line waits for another read, without counting as shown.
+   *
+   * @private
+   * @param {string | undefined} left - Where the mark was left, when it was
+   * @param {number} count - Messages the read gives, your own left out when they are
+   * @param {string} [since] - Where the read started
+   * @param {string} [uuid] - Session UUID the caller passed
+   * @returns {Promise<{ reminder?: Reminder }>} Field for the result, none for most reads
+   */
+  private async getReadReminder(
+    left: string | undefined,
+    count: number,
+    since?: string,
+    uuid?: string
+  ): Promise<{ reminder?: Reminder }> {
+    return left ? this.getLeftReminder(left) : this.getChatReminder(count, since, uuid);
   }
 
   /**
@@ -928,28 +950,6 @@ export class Mcp {
   }
 
   /**
-   * Gets the one reminder a read carries
-   *
-   * A result holds one `reminder`. A mark that was left comes first, and the
-   * chat line waits for another read, without counting as shown.
-   *
-   * @private
-   * @param {string | undefined} left - Where the mark was left, when it was
-   * @param {number} count - Messages the read gives, your own left out when they are
-   * @param {string} [since] - Where the read started
-   * @param {string} [uuid] - Session UUID the caller passed
-   * @returns {Promise<{ reminder?: Reminder }>} Field for the result, none for most reads
-   */
-  private async getReadReminder(
-    left: string | undefined,
-    count: number,
-    since?: string,
-    uuid?: string
-  ): Promise<{ reminder?: Reminder }> {
-    return left ? this.getLeftReminder(left) : this.getChatReminder(count, since, uuid);
-  }
-
-  /**
    * Answers `recall` with an `id`: the chain of a memory and what backs it
    *
    * @private
@@ -987,6 +987,37 @@ export class Mcp {
       ...(memories.length < items.length ? { cut } : {}),
       memories
     });
+  }
+
+  /**
+   * Reads the reminder of a label
+   *
+   * A database that does not answer still gives a line, so a refusal is never
+   * left without a word: a reaction already as asked says so, and any other
+   * label says its reminder could not be read, never a line meant for another.
+   *
+   * @private
+   * @param {string} label - Label of the rows
+   * @param {Record<string, string>} [values] - Values of the placeholders
+   * @returns {Promise<Reminder>} Reminder
+   */
+  private async getReminderRows(label: string, values?: Record<string, string>): Promise<Reminder> {
+    try {
+      const isReminder = (row: { body: string; label?: string; parent: string }) =>
+        row.parent === 'reminder' &&
+        row.label === label &&
+        !(this.replyLoaded && row.body.includes('Load `reply`'));
+      const rows = (await this.client.getObservations('payload')).filter(isReminder);
+      const built = Reminders.build(rows, values);
+      if (built) {
+        return built;
+      }
+    } catch (error) {
+      console.error('Reminder not read:', Failure.getReason(error));
+    }
+    const settled = ['already_reacted', 'lock_taken', 'mic_taken', 'no_reaction'].includes(label);
+    const preamble = settled ? 'Already as asked' : 'The reminder of this answer was not read, the database did not answer';
+    return { metrics: values ?? {}, preamble: [preamble], steps: {} };
   }
 
   /**
@@ -1292,37 +1323,6 @@ export class Mcp {
       console.error('Role of a subagent not read:', Failure.getReason(error));
       return 'Subagent';
     });
-  }
-
-  /**
-   * Reads the reminder of a label
-   *
-   * A database that does not answer still gives a line, so a refusal is never
-   * left without a word: a reaction already as asked says so, and any other
-   * label says its reminder could not be read, never a line meant for another.
-   *
-   * @private
-   * @param {string} label - Label of the rows
-   * @param {Record<string, string>} [values] - Values of the placeholders
-   * @returns {Promise<Reminder>} Reminder
-   */
-  private async getReminderRows(label: string, values?: Record<string, string>): Promise<Reminder> {
-    try {
-      const isReminder = (row: { body: string; label?: string; parent: string }) =>
-        row.parent === 'reminder' &&
-        row.label === label &&
-        !(this.replyLoaded && row.body.includes('Load `reply`'));
-      const rows = (await this.client.getObservations('payload')).filter(isReminder);
-      const built = Reminders.build(rows, values);
-      if (built) {
-        return built;
-      }
-    } catch (error) {
-      console.error('Reminder not read:', Failure.getReason(error));
-    }
-    const settled = ['already_reacted', 'lock_taken', 'mic_taken', 'no_reaction'].includes(label);
-    const preamble = settled ? 'Already as asked' : 'The reminder of this answer was not read, the database did not answer';
-    return { metrics: values ?? {}, preamble: [preamble], steps: {} };
   }
 
   /**
