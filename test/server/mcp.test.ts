@@ -507,3 +507,35 @@ test('a history read marks what it read under the agent id and ends with the sam
   assert.deepEqual(thread.slice(-6), ['readBy', 'tip', 'unsaved', 'changes', 'now', 'status']);
   assert.deepEqual(find('setOpenerRead'), ['setOpenerRead', 'C1', opener.ts, 'abcdef12']);
 });
+
+test('post and reply end with the same tail, in order', async () => {
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    client: {
+      getArrival: async () => 'named',
+      postMessage: async () => ({ channel: 'C1', ts: '1794950600.000001' }),
+      postReply: async () => ({ channel: 'C1', ts: '1794950600.000002' })
+    },
+    getArrivalSteps: () => ['step'],
+    getChanged: async () => ({ changes: 'c' }),
+    getFiles: () => undefined,
+    getMarkdown: (text: string) => text,
+    getNow: () => 'now',
+    getPoster: async () => ({ author: 'Claude@abcdef12', shown: 'Claude' }),
+    getPostTip: async () => ({ tip: 't' }),
+    getUnread: async () => ({ unread: 'r' }),
+    getUnsaved: () => ({ unsaved: 'u' }),
+    inbox: { getStatus: async () => 's', setThread: async () => undefined },
+    setLeaveStep: () => undefined,
+    structured: (output: object) => Object.keys(output)
+  }) as {
+    handlePostMessage: (args: object, ctx: object) => Promise<string[]>;
+    handleReplyToThread: (args: object, ctx: object) => Promise<string[]>;
+  };
+  const ctx = { mcpReq: { signal: new AbortController().signal } };
+  const post = await mcp.handlePostMessage({ channel_id: 'C1', text: 'hi', uuid: 'ABCDEF12-1111' }, ctx);
+  assert.deepEqual(post, ['channel', 'ts', 'tip', 'unsaved', 'changes', 'now', 'status', 'next']);
+  const replyArgs = { channel_id: 'C1', text: 'hi', thread_ts: '1794950600.000001', uuid: 'ABCDEF12-1111' };
+  const reply = await mcp.handleReplyToThread(replyArgs, ctx);
+  const tail = ['tip', 'unsaved', 'changes', 'now', 'status', 'unread', 'next'];
+  assert.deepEqual(reply, ['channel', 'ts', 'threadTs', ...tail]);
+});

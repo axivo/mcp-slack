@@ -744,6 +744,22 @@ export class Mcp {
   }
 
   /**
+   * Builds the fields both posts end with
+   *
+   * @private
+   * @param {string} text - Text of the post
+   * @param {string} [author] - Reader prefix of who posted
+   * @param {string} [uuid] - Session UUID the caller passed
+   * @returns {Promise<object>} Tip, unsaved problem, changes, time and status
+   */
+  private async getPostTail(text: string, author?: string, uuid?: string) {
+    const tip = await this.getPostTip(text, author, uuid);
+    const unsaved = this.getUnsaved(uuid);
+    const changed = await this.getChanged(uuid);
+    return { ...tip, ...unsaved, ...changed, now: this.getNow(), status: await this.inbox?.getStatus() };
+  }
+
+  /**
    * Gets the one reminder a post carries
    *
    * A long post is nudged. Any other of an agent says, the first
@@ -2183,14 +2199,22 @@ export class Mcp {
    */
   private async handlePostMessage(args: Input<'postMessage'>, ctx: ServerContext) {
     const { author, shown } = await this.getPoster(args.uuid, args.subagent);
-    const result = await this.client.postMessage(args.channel_id, this.getMarkdown(args.text), ctx.mcpReq.signal, shown, this.getFiles(args.files));
-    const arrived = result.ts ? await this.client.getArrival(result.channel, author, result.ts, undefined, ctx.mcpReq.signal) : undefined;
+    const text = this.getMarkdown(args.text);
+    const files = this.getFiles(args.files);
+    const result = await this.client.postMessage(args.channel_id, text, ctx.mcpReq.signal, shown, files);
+    const arrived = result.ts
+      ? await this.client.getArrival(result.channel, author, result.ts, undefined, ctx.mcpReq.signal)
+      : undefined;
     this.setLeaveStep(author);
     if (result.ts) {
       await this.inbox?.setThread(author, result.channel, result.ts);
     }
-    const next = [...(arrived && result.ts ? this.getArrivalSteps(result.channel, result.ts, true) : []), ...(author ? [] : ['Pass your `uuid` to show your name above your post'])];
-    return this.structured({ ...result, ...(await this.getPostTip(args.text, author, args.uuid)), ...this.getUnsaved(args.uuid), ...(await this.getChanged(args.uuid)), now: this.getNow(), status: await this.inbox?.getStatus(), ...(next.length ? { next } : {}) });
+    const next = [
+      ...(arrived && result.ts ? this.getArrivalSteps(result.channel, result.ts, true) : []),
+      ...(author ? [] : ['Pass your `uuid` to show your name above your post'])
+    ];
+    const tail = await this.getPostTail(args.text, author, args.uuid);
+    return this.structured({ ...result, ...tail, ...(next.length ? { next } : {}) });
   }
 
   /**
@@ -2207,7 +2231,12 @@ export class Mcp {
       : await this.client.addReaction(args.channel_id, args.timestamp, args.reaction, ctx.mcpReq.signal);
     const { settled, ...reaction } = result;
     const won = !settled && args.action === 'add' && reaction.reaction === 'microphone';
-    const tip = settled ? await this.getSettledTip(args.action, reaction.reaction) : won ? await this.getTipRows('mic_yours') : undefined;
+    let tip: Reminder | undefined;
+    if (settled) {
+      tip = await this.getSettledTip(args.action, reaction.reaction);
+    } else if (won) {
+      tip = await this.getTipRows('mic_yours');
+    }
     return this.structured({ action: args.action, ...(tip ? { tip } : {}), ...reaction });
   }
 
@@ -2227,26 +2256,35 @@ export class Mcp {
       return this.getRecallHistory(args, viewer);
     }
     const filter = { about: args.about, by: args.by, kind: args.kind, state: args.state, text: args.text, viewer };
-    const rows = await this.client.getMemories({ ...filter, rank: args.text, text: (args.text && Memory.getAnyWord(args.text)) ?? args.text });
+    const anyWord = (args.text && Memory.getAnyWord(args.text)) ?? args.text;
+    const rows = await this.client.getMemories({ ...filter, rank: args.text, text: anyWord });
     let meaning: typeof rows = [];
     let fallback = '';
     if (args.text && args.state !== 'withdrawn') {
       try {
         const ids = await this.client.getNearestMemories(args.text);
         if (ids?.length) {
-          const found = await this.client.getMemories({ about: args.about, by: args.by, ids, kind: args.kind, state: args.state, viewer });
+          const near = { about: args.about, by: args.by, ids, kind: args.kind, state: args.state, viewer };
+          const found = await this.client.getMemories(near);
           meaning = found.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
         }
       } catch (error) {
         console.error('Search by meaning failed:', Failure.getReason(error));
-        fallback = `Search by meaning failed, words only: ${Database.getProblem(error, this.client.getAddress()) ?? Failure.getReason(error)}`;
+        const problem = Database.getProblem(error, this.client.getAddress()) ?? Failure.getReason(error);
+        fallback = `Search by meaning failed, words only: ${problem}`;
       }
     }
     const shared = meaning.length ? await this.client.getMemoryCheck(args.text, rows.map((row) => row.id)) : undefined;
     const sure = new Set(shared ? rows.filter((row) => !Memory.isWeak([row.id], shared)).map((row) => row.id) : []);
-    const best = meaning.length ? Memory.getMerged(meaning, rows, sure) : args.text ? rows.slice(0, Mcp.recallBest) : rows;
+    let best = rows;
+    if (meaning.length) {
+      best = Memory.getMerged(meaning, rows, sure);
+    } else if (args.text) {
+      best = rows.slice(0, Mcp.recallBest);
+    }
     const filtered = Boolean(args.about || args.by || args.kind || args.state || args.text);
-    const check = !meaning.length && filtered && args.state !== 'withdrawn' && (best.length === 0 || args.text) ? await this.client.getMemoryCheck(args.text, best.map((row) => row.id)) : undefined;
+    const checking = !meaning.length && filtered && args.state !== 'withdrawn' && (best.length === 0 || args.text);
+    const check = checking ? await this.client.getMemoryCheck(args.text, best.map((row) => row.id)) : undefined;
     const whole = !args.text || best.length === 0 || (check?.held.get(best[0].id)?.length ?? 0) === check?.words.length;
     const strong = args.text && check ? best.filter((row) => !Memory.isWeak([row.id], check)) : best;
     const items = (strong.length ? strong : best.slice(0, 1)).map((row) => Memory.getItem(row, Date.now()));
@@ -2256,18 +2294,38 @@ export class Mcp {
     const near = memories.length === 0 && missed ? await this.client.getNearNodes(missed) : [];
     const weak = !meaning.length && (memories.length === 0 || Boolean(args.text) && strong.length === 0);
     const subjects = weak && missed ? await this.client.getSubjects(Mcp.recallSubjects) : [];
-    const compared = meaning.length && !sure.size ? 'No memory holds most of your words, these are only close in meaning, not proof' : meaning.length ? '`found` says how each was found, close in meaning is not proof' : undefined;
-    const checked = [fallback, compared ?? (check && args.state !== 'withdrawn' ? Memory.getChecked(memories.map((memory) => memory.id), check, args) : undefined)].filter(Boolean).join('. ') || undefined;
+    let compared: string | undefined;
+    if (meaning.length && !sure.size) {
+      compared = 'No memory holds most of your words, these are only close in meaning, not proof';
+    } else if (meaning.length) {
+      compared = '`found` says how each was found, close in meaning is not proof';
+    }
+    const ids = memories.map((memory) => memory.id);
+    const words = check && args.state !== 'withdrawn' ? Memory.getChecked(ids, check, args) : undefined;
+    const checked = [fallback, compared ?? words].filter(Boolean).join('. ') || undefined;
     const proposed = Memory.getProposed(memories);
-    const page = args.about && !args.by && !args.kind && !args.state && !args.text && memories.length ? await this.client.getNodePage(args.about) : undefined;
+    const paged = !args.by && !args.kind && !args.state && !args.text && memories.length;
+    const page = args.about && paged ? await this.client.getNodePage(args.about) : undefined;
+    let cut: string | undefined;
+    if (memories.length && more > 0 && !meaning.length) {
+      cut = args.text
+        ? `Showing the best ${memories.length} of ${rows.length}, pass \`about\` or \`kind\` to narrow`
+        : `Showing ${memories.length} of ${items.length}, pass \`about\`, \`kind\` or \`text\` to get fewer`;
+    }
+    const one = page?.earlier === 1;
+    const earlier = page?.earlier
+      ? `${page.earlier} earlier ${one ? 'memory' : 'memories'} on this subject ${one ? 'was' : 'were'} replaced, ` +
+        'pass the `id` of a memory to see how it got here'
+      : undefined;
+    const partial = !whole && memories.length && !checked;
     return this.structured({
       ...(await this.getChanged(args.uuid)),
       ...(checked ? { checked } : {}),
-      ...(memories.length && more > 0 && !meaning.length ? { cut: args.text ? `Showing the best ${memories.length} of ${rows.length}, pass \`about\` or \`kind\` to narrow` : `Showing ${memories.length} of ${items.length}, pass \`about\`, \`kind\` or \`text\` to get fewer` } : {}),
-      ...(page?.earlier ? { earlier: `${page.earlier} earlier ${page.earlier === 1 ? 'memory' : 'memories'} on this subject ${page.earlier === 1 ? 'was' : 'were'} replaced, pass the \`id\` of a memory to see how it got here` } : {}),
+      ...(cut ? { cut } : {}),
+      ...(earlier ? { earlier } : {}),
       memories,
       ...(near.length ? { near } : {}),
-      ...(!whole && memories.length && !checked ? { partial: 'No memory holds every word of `text`, these hold some, best first' } : {}),
+      ...(partial ? { partial: 'No memory holds every word of `text`, these hold some, best first' } : {}),
       ...(proposed ? { proposed } : {}),
       ...(page?.related.length ? { related: page.related } : {}),
       ...(subjects.length ? { subjects } : {})
@@ -2285,7 +2343,7 @@ export class Mcp {
    * @param {object} args - Tool arguments
    * @param {ServerContext} ctx - Request context
    * @returns {Promise<object>} Tool response with text and structured content
-   * @throws {TypeError} When the session of the caller is not known, or an input the action needs is missing or wrong
+   * @throws {TypeError} When the session is not known, or an input the action needs is wrong
    * @throws {Error} When the database or Slack cannot be reached
    */
   private async handleRemember(args: Input<'remember'>, ctx: ServerContext) {
@@ -2307,11 +2365,16 @@ export class Mcp {
     }
     const message = args.channel_id && args.ts ? { channelId: args.channel_id, ts: args.ts } : undefined;
     const at = args.link ?? message;
-    if ([args.link, message, args.commit].filter(Boolean).length !== 1 || Boolean(args.channel_id) !== Boolean(args.ts) || Boolean(args.commit) !== Boolean(args.repo)) {
+    const sources = [args.link, message, args.commit].filter(Boolean).length;
+    const halfPost = Boolean(args.channel_id) !== Boolean(args.ts);
+    const halfCommit = Boolean(args.commit) !== Boolean(args.repo);
+    if (sources !== 1 || halfPost || halfCommit) {
       throw new TypeError('Pass one source: the `link` of a post, its `channel_id` and `ts`, or a `commit` with its `repo`');
     }
     const post = at ? await this.client.getMemoryPost(at, ctx.mcpReq.signal) : undefined;
-    const source = post ? { channelId: post.channelId, link: post.link, ts: post.ts } : { commit: args.commit, repo: args.repo };
+    const source = post
+      ? { channelId: post.channelId, link: post.link, ts: post.ts }
+      : { commit: args.commit, repo: args.repo };
     if (args.action === 'close') {
       if (!args.id) {
         throw new TypeError('Pass the `id` of the ask, `recall` gives it');
@@ -2334,10 +2397,28 @@ export class Mcp {
       throw new TypeError('Pass `about`, this source gives no subject');
     }
     const peer = post?.peer ?? 'agent';
-    const saved = await this.client.setMemory({ about, author: post?.author ?? savedBy, kind: args.kind, owner, peer, quote, replaces: args.replaces, savedBy, source, statement: args.statement });
+    const saved = await this.client.setMemory({
+      about,
+      author: post?.author ?? savedBy,
+      kind: args.kind,
+      owner,
+      peer,
+      quote,
+      replaces: args.replaces,
+      savedBy,
+      source,
+      statement: args.statement
+    });
     const alike = (await this.client.getAlike(args.statement, saved.id)).filter((memory) => memory.id !== args.replaces);
     const near = await this.client.getNearNames(saved.fresh, saved.about);
-    return this.structured({ about: saved.about, ...(alike.length ? { alike } : {}), ...(await this.getChanged(args.uuid)), id: saved.id, ...(near.length ? { near } : {}), state: peer === 'collaborator' && quote ? 'quoted' as const : 'proposed' as const });
+    return this.structured({
+      about: saved.about,
+      ...(alike.length ? { alike } : {}),
+      ...(await this.getChanged(args.uuid)),
+      id: saved.id,
+      ...(near.length ? { near } : {}),
+      state: peer === 'collaborator' && quote ? 'quoted' as const : 'proposed' as const
+    });
   }
 
   /**
@@ -2350,13 +2431,21 @@ export class Mcp {
    */
   private async handleReplyToThread(args: Input<'replyToThread'>, ctx: ServerContext) {
     const { author, shown } = await this.getPoster(args.uuid, args.subagent);
-    const result = await this.client.postReply(args.channel_id, args.thread_ts, this.getMarkdown(args.text), args.broadcast, ctx.mcpReq.signal, shown, this.getFiles(args.files));
-    const arrived = result.ts ? await this.client.getArrival(result.channel, author, result.ts, result.threadTs ?? args.thread_ts, ctx.mcpReq.signal) : undefined;
+    const text = this.getMarkdown(args.text);
+    const files = this.getFiles(args.files);
+    const { signal } = ctx.mcpReq;
+    const { broadcast, channel_id: channel, thread_ts: thread } = args;
+    const result = await this.client.postReply(channel, thread, text, broadcast, signal, shown, files);
+    const threadTs = result.threadTs ?? args.thread_ts;
+    const arrived = result.ts
+      ? await this.client.getArrival(result.channel, author, result.ts, threadTs, signal)
+      : undefined;
     this.setLeaveStep(author);
-    const unread = args.subagent ? {} : await this.getUnread(result.channel, result.threadTs ?? args.thread_ts, result.ts, args.uuid, ctx.mcpReq.signal);
-    await this.inbox?.setThread(author, result.channel, result.threadTs ?? args.thread_ts);
-    const next = [...(arrived ? this.getArrivalSteps(result.channel, result.threadTs ?? args.thread_ts, arrived === 'named') : [])];
-    return this.structured({ ...result, threadTs: result.threadTs ?? args.thread_ts, ...(await this.getPostTip(args.text, author, args.uuid)), ...this.getUnsaved(args.uuid), ...(await this.getChanged(args.uuid)), now: this.getNow(), status: await this.inbox?.getStatus(), ...unread, ...(next.length ? { next } : {}) });
+    const unread = args.subagent ? {} : await this.getUnread(result.channel, threadTs, result.ts, args.uuid, signal);
+    await this.inbox?.setThread(author, result.channel, threadTs);
+    const next = [...(arrived ? this.getArrivalSteps(result.channel, threadTs, arrived === 'named') : [])];
+    const tail = await this.getPostTail(args.text, author, args.uuid);
+    return this.structured({ ...result, threadTs, ...tail, ...unread, ...(next.length ? { next } : {}) });
   }
 
   /**
