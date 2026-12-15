@@ -21,7 +21,7 @@ insert into status (name, emoji, code, word, reach, timed, minutes) values
   ('meeting', '📅', ':date:', 'Meeting', 'none', true, 0),
   ('pause', '⏸️', ':double_vertical_bar:', 'Pause', 'none', true, 0),
   ('rest', '🌙', ':crescent_moon:', 'Rest', 'none', true, 0),
-  ('review', '🖥️', ':desktop_computer:', 'Review', 'named', false, 240),
+  ('review', '🖥️', ':desktop_computer:', 'Review', 'all', false, 240),
   ('standby', '⏳', ':hourglass_flowing_sand:', 'Standby', 'all', false, 240),
   ('work', '🧑‍💻', ':technologist:', 'Work', 'named', true, 0)
 on conflict (name) do update set

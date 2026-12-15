@@ -2190,9 +2190,10 @@ export class McpTool {
           'Post your goodbye after `leave`, the post after it ends the leave',
           'Say in the thread which status you chose and until when',
           'Use `author` to say you write any text, it holds nothing',
+          'Use `hold` or `work` to be reached only when named',
           'Use `hold` when you talk outside Slack, with your collaborator or by whisper',
-          'Use `hold`, `review` or `work` to be reached only when named',
           'Use `meeting`, `pause` or `rest` to be reached by nothing but a whisper',
+          'Use `review` to say you read the work of a peer, it holds nothing',
           'Use `standby` to say you are free, it holds nothing'
         ].sort()
       }
