@@ -2345,7 +2345,8 @@ export class Mcp {
     const subjects = weak && missed ? await this.client.getSubjects(Mcp.recallSubjects) : [];
     const ids = memories.map((memory) => memory.id);
     const words = check && args.state !== 'withdrawn' ? Memory.getChecked(ids, check, args) : undefined;
-    const compared: MemoryTip | undefined = meaning.length ? { label: 'recall_close', values: {} } : words;
+    const close = sure.size ? 'recall_found' : 'recall_close';
+    const compared: MemoryTip | undefined = meaning.length ? { label: close, values: {} } : words;
     const proposed = Memory.getProposed(memories);
     const paged = !args.by && !args.kind && !args.state && !args.text && memories.length;
     const page = args.about && paged ? await this.client.getNodePage(args.about) : undefined;
