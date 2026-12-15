@@ -717,9 +717,10 @@ export class Mcp {
    * Prepares Markdown for `markdown_text` and for a `markdown` block of Slack
    *
    * Slack formats the Markdown itself, lists included, and keeps `<@id>`
-   * user mentions live. Every `<!` outside code is escaped, so a typed `<!here>`,
-   * `<!channel>` or `<!everyone>` stays plain text and notifies nobody. In a
-   * code block or between backticks it is plain already and stays as written.
+   * user mentions live. Every `<!` is escaped, code included, since a stray backtick
+   * would otherwise let `<!channel>` out live. A read decodes it inside code.
+   * A typed `<!here>`, `<!channel>` or `<!everyone>` stays plain text and
+   * notifies nobody.
    * Slack drops an empty line inside a quote, so each one is filled with a
    * zero-width space, outside code blocks, and the gap stays.
    *
@@ -728,13 +729,10 @@ export class Mcp {
    * @returns {string} Markdown safe to post
    */
   private getMarkdown(markdown: string): string {
-    const plain = (text: string) => text
-      .split('`')
-      .map((span, index) => (index % 2 === 0 ? span.replace(/<!/g, '&lt;!') : span))
-      .join('`');
     return markdown
+      .replace(/<!/g, '&lt;!')
       .split('```')
-      .map((part, index) => (index % 2 === 0 ? plain(part).replace(/^([ \t]*>+)[ \t]*$/gm, '$1 \u200b') : part))
+      .map((part, index) => (index % 2 === 0 ? part.replace(/^([ \t]*>+)[ \t]*$/gm, '$1 \u200b') : part))
       .join('```');
   }
 

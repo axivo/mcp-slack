@@ -739,8 +739,8 @@ test('an edit of the post of a subagent of the caller goes on, one of another ag
   await assert.rejects(mcp.handleEditMessage(args, ctx), /That post is of Code Reviewer@aaaaaaaa/);
 });
 
-test('a <! is escaped outside code, and kept as written in a fence and between backticks', () => {
+test('a <! is escaped everywhere, so a stray backtick lets no broadcast out', () => {
   const mcp = Object.create(Mcp.prototype) as { getMarkdown: (text: string) => string };
-  const typed = 'hi <!here> and `<!x>`\n```\n<!-- note -->\n```';
-  assert.equal(mcp.getMarkdown(typed), typed.replace('<!here>', '&lt;!here>'));
+  const typed = 'the ` key <!channel> and ```<!here>```';
+  assert.equal(mcp.getMarkdown(typed), 'the ` key &lt;!channel> and ```&lt;!here>```');
 });
