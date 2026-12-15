@@ -296,7 +296,7 @@ export class Settings {
     const problem = Settings.getProblem(name, answer);
     if (!problem) {
       const value = 'failed' in answer ? undefined : answer.value;
-      return value ? { source: 'database', value, ...(local.warning ? { warning: local.warning } : {}) } : local;
+      return value ? { source: 'database', value, ...(local.warning ? { warning: local.warning.replace('the default is used', 'the value of the database is used') } : {}) } : local;
     }
     if (kept) {
       return { source: 'kept', value: kept, warning: `${problem}, the value that last worked is used` };

@@ -149,7 +149,7 @@ test('a wrong number in the environment is dropped with a warning, so the defaul
   ]) {
     const row = Settings.resolve(name, value);
     assert.equal(row.value, undefined, `${name} ${value}`);
-    assert.match(row.warning ?? '', /not understood/);
+    assert.match(row.warning ?? '', /not understood.*the value of the database is used/);
   }
   assert.deepEqual(Settings.resolve('SLACK_POST_NUDGE', '300'), { source: 'environment', value: '300' });
 });
@@ -166,5 +166,5 @@ test('an environment value that is not understood leaves the database value to b
   const row = Settings.resolve('SLACK_POOL_STATEMENT_TIMEOUT', 'soon', { value: '5000' });
   assert.equal(row.value, '5000');
   assert.equal(row.source, 'database');
-  assert.match(row.warning ?? '', /not understood/);
+  assert.match(row.warning ?? '', /not understood.*the value of the database is used/);
 });
