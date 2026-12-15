@@ -468,7 +468,7 @@ test('a read repeats the usage only when it moved', async () => {
     refresh: Usage.refresh
   };
   let context = 40;
-  let windows: object[] = [{ name: 'week', used: 10 }];
+  let windows: object[] = [{ kind: 'weekly_all', percent: 10, resets: 'a' }];
   Object.assign(Usage, {
     getContext: () => ({ context, tokens: { used: context } }),
     getLimit: () => ({ windows }),
@@ -488,7 +488,9 @@ test('a read repeats the usage only when it moved', async () => {
     assert.deepEqual(Object.keys(await mcp.getUsage(uuid)), ['context', 'tokens']);
     context = 51;
     assert.deepEqual(Object.keys(await mcp.getUsage(uuid)), ['context', 'tokens']);
-    windows = [{ name: 'week', used: 20 }];
+    windows = [{ kind: 'weekly_all', percent: 12, resets: 'a' }];
+    assert.deepEqual(await mcp.getUsage(uuid), {});
+    windows = [{ kind: 'weekly_all', percent: 20, resets: 'a' }];
     assert.deepEqual(Object.keys(await mcp.getUsage(uuid)), ['limit']);
     context = 81;
     assert.deepEqual(Object.keys(await mcp.getUsage(uuid)), ['context', 'tokens']);

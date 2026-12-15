@@ -1435,7 +1435,16 @@ export class Mcp {
     const limit = Usage.getLimit(Time.getServerZone());
     const last = this.sentUsage.get(sessionId);
     const windows = JSON.stringify(limit.windows);
-    const showLimit = limit.windows.length > 0 && windows !== last?.limit;
+    const before: { kind: string; model?: string; percent: number; resets: string }[] = last?.limit
+      ? JSON.parse(last.limit)
+      : [];
+    const showLimit = limit.windows.length > 0 && limit.windows.some((window) => {
+      const old = before.find((item) => item.kind === window.kind && item.model === window.model);
+      return !old
+        || old.resets !== window.resets && window.percent < old.percent
+        || Math.abs(window.percent - old.percent) >= Mcp.usageStep
+        || window.percent >= Mcp.usageAlert && window.percent !== old.percent;
+    });
     const moved = (context: number) =>
       !last ||
       Math.abs(context - last.context) >= Mcp.usageStep ||
