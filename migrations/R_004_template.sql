@@ -71,4 +71,7 @@ Use when you answer in the thread with `reply_to_thread`:
 1. {{question}}
 ```
 $thread_template_body$)
-on conflict (id) do update set body = excluded.body, updated_at = now();
+on conflict (id) do update set
+  body = excluded.body,
+  updated_at = now()
+where template.body is distinct from excluded.body;

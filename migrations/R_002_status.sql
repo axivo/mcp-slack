@@ -31,4 +31,6 @@ on conflict (name) do update set
   reach = excluded.reach,
   timed = excluded.timed,
   minutes = excluded.minutes,
-  updated_at = now();
+  updated_at = now()
+where (status.emoji, status.code, status.word, status.reach, status.timed, status.minutes)
+  is distinct from (excluded.emoji, excluded.code, excluded.word, excluded.reach, excluded.timed, excluded.minutes);

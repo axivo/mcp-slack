@@ -80,6 +80,20 @@ test('the delete of a repeatable table keeps every name its insert writes, and o
   }
 });
 
+test('the upsert of a repeatable table stamps a row only when one of its values changed', () => {
+  for (const name of ['R_002_status', 'R_003_reaction', 'R_004_template']) {
+    const sql = readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8');
+    const upsert = sql.slice(sql.lastIndexOf('on conflict'));
+    const [set, where = ''] = upsert.split(/\nwhere /);
+    const assigned = [...set.matchAll(/(\w+) = excluded\.\1/g)].map((match) => match[1]);
+    const compared = [...where.matchAll(/excluded\.(\w+)/g)].map((match) => match[1]);
+    assert.match(set, /updated_at = now\(\)/, name);
+    assert.match(where, /is distinct from/, name);
+    assert.ok(assigned.length > 0, name);
+    assert.deepEqual([...compared].sort(), [...assigned].sort(), name);
+  }
+});
+
 test('calendar_due drops an event only for an unknown zone, any other error keeps it with a warning', () => {
   const sql = readFileSync(new URL('../migrations/0001_initial_schema.sql', import.meta.url), 'utf8');
   const body = sql.slice(sql.indexOf('create function calendar_due()'));

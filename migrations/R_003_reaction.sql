@@ -79,4 +79,5 @@ insert into reaction (name, meaning, is_lock) values
 on conflict (name) do update set
   meaning = excluded.meaning,
   is_lock = excluded.is_lock,
-  updated_at = now();
+  updated_at = now()
+where (reaction.meaning, reaction.is_lock) is distinct from (excluded.meaning, excluded.is_lock);
