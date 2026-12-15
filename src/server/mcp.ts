@@ -1710,10 +1710,15 @@ export class Mcp {
       if (!args.section_id) {
         throw new TypeError('To remove a section, pass its `section_id`');
       }
-      const headings = await this.client.getCanvas({ canvasId: args.canvas_id, kind: 'any_header' }, ctx.mcpReq.signal);
+      const headings = await this.client
+        .getCanvas({ canvasId: args.canvas_id, kind: 'any_header' }, ctx.mcpReq.signal)
+        .catch((error) => {
+          console.error('Headings not read, the section is removed without the note:', Failure.getReason(error));
+          return undefined;
+        });
       const removal = { operation: 'delete' as const, sectionId: args.section_id };
       const removed = await this.client.editCanvas(args.canvas_id, removal, ctx.mcpReq.signal);
-      const heading = headings.sectionIds?.includes(args.section_id);
+      const heading = headings?.sectionIds?.includes(args.section_id);
       const note = heading ? { note: 'A heading was removed, the text under it stays' } : {};
       return this.structured({ action: args.action, ...removed, ...note });
     }
