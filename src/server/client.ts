@@ -2960,8 +2960,8 @@ export class Client {
    */
   private static getWarnings(data: SlackResponse): string[] {
     const quiet = ['missing_charset', 'superfluous_charset'];
-    return [data.warning, ...(data.response_metadata?.warnings ?? []), ...(data.response_metadata?.messages ?? [])]
-      .flatMap((warning) => (warning ? warning.split(',') : []))
+    const named = data.warning ? data.warning.split(',') : [];
+    return [...named, ...(data.response_metadata?.warnings ?? []), ...(data.response_metadata?.messages ?? [])]
       .map((warning) => warning.trim())
       .filter((warning) => warning !== '' && !quiet.includes(warning));
   }
