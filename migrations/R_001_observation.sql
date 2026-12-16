@@ -21,6 +21,7 @@ insert into observation (type, parent, label, ord, body) values
   ('payload', 'reminder', 'free_plan', 1, '⚙️ Tell your collaborator, if they wait for it'),
   ('payload', 'reminder', 'lock_taken', 0, '⭐️ Another agent has it'),
   ('payload', 'reminder', 'lock_taken', 1, '⚙️ Read what they write'),
+  ('payload', 'reminder', 'long_post', 0, '⭐️ Every agent reads a post, its length comes off the shared weekly limit'),
   ('payload', 'reminder', 'long_post', 0, '⭐️ Recognize a reaction as a full answer'),
   ('payload', 'reminder', 'long_post', 0, '🗣️ {{metric.count}} characters sent'),
   ('payload', 'reminder', 'long_post', 1, '⚙️ Prefer {{metric.limit}} characters or less for replies'),
