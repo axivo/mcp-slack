@@ -177,6 +177,24 @@ test('a local time of post_at, until and seen_since reaches the client with the 
   await assert.rejects(mcp.handleWatch({ action: 'focus', type: 'meeting', until: 'soon' }), /`until` as a local time/);
 });
 
+test('a watch answer carries the status_set reminder only when the status changed', async () => {
+  const answers: unknown[] = [];
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    getAgent: () => ({
+      agent: 'aaaaaaaa',
+      inbox: { setWatch: async () => ({ changed: answers.length === 0, interval: 60000, status: 'Rest' }) }
+    }),
+    getReminderRows: async (label: string) => ({ label }),
+    structured: (value: unknown) => value
+  });
+  answers.push(await mcp.handleWatch({ action: 'focus', type: 'rest', until: '2099-01-01T10:00:00-05:00' }));
+  answers.push(await mcp.handleWatch({ action: 'focus', type: 'rest', until: '2099-01-01T10:00:00-05:00' }));
+  assert.deepEqual(answers, [
+    { interval: 60000, reminder: { label: 'status_set' }, status: 'Rest' },
+    { interval: 60000, status: 'Rest' }
+  ]);
+});
+
 test('the habits are not loaded while the procedures could not be read, so no row is kept for that mark', async () => {
   const kept: string[] = [];
   const client = {

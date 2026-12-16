@@ -253,6 +253,34 @@ test('a focus with no type is refused, so nobody is muted by a status they did n
   );
 });
 
+test('a focus says it changed the status only when the line moved', async () => {
+  const { Status } = await import('../../dist/lib/status.js');
+  Status.load([
+    { code: ':crescent_moon:', emoji: '🌙', minutes: 0, name: 'rest', reach: 'none', timed: true, word: 'Rest' }
+  ]);
+  const row = {
+    created: '2020-01-01T00:00:00Z',
+    follows: [],
+    marks: {},
+    status: null as string | null,
+    until: null as string | null
+  };
+  const store = {
+    getAgentId: async () => session,
+    getAgentState: async () => row,
+    getTime: (ms: number) => new Date(ms).toISOString(),
+    setAgentState: async (_id: string, state: { status: string | null; until: string | null }) => {
+      row.status = state.status;
+      row.until = state.until;
+    }
+  };
+  const inbox = new Inbox(store as never);
+  const options = { type: 'rest', until: '2099-01-01T10:00:00-05:00' };
+  assert.equal((await inbox.setWatch(agent, 'focus', options)).changed, true);
+  assert.equal((await inbox.setWatch(agent, 'focus', options)).changed, false);
+  assert.equal((await inbox.setWatch(agent, 'list', {})).changed, false);
+});
+
 test('a focus ends only at a time with its T, and on a day that exists', async () => {
   const { Status } = await import('../../dist/lib/status.js');
   Status.load([

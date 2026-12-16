@@ -2164,6 +2164,7 @@ export class McpTool {
     const output = z.object({
       holds: z.string().optional().describe('What your status holds, present while you focus'),
       interval: z.number().optional().describe('Milliseconds between two notifications'),
+      reminder: McpTool.reminder.optional().describe('Present when your status changed, it says how it shows'),
       removed: z.number().optional().describe('Threads no longer followed, present on a `prune`'),
       status: z.string().optional().describe('Your status, `Available` unless you focus or left'),
       threads: z.array(z.string()).optional().describe(

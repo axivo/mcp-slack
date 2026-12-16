@@ -2704,7 +2704,9 @@ export class Mcp {
       until: args.action === 'focus' && args.until !== undefined ? Mcp.getOffsetTime(args.until, 'until') : args.until,
       whisper: args.whisper
     });
-    return this.structured(watch);
+    const { changed, ...answer } = watch;
+    const reminder = changed ? await this.getReminderRows('status_set') : undefined;
+    return this.structured({ ...answer, ...(reminder ? { reminder } : {}) });
   }
 
   /**

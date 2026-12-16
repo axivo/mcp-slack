@@ -142,6 +142,7 @@ type WatchOptions = {
  * What a `watch` call gives back
  */
 type WatchResult = {
+  changed: boolean;
   holds?: string;
   interval: number;
   removed?: number;
@@ -1170,6 +1171,7 @@ export class Inbox {
       throw new TypeError('Pass your session UUID as `uuid`, the database has no row for these 8 characters');
     }
     const key = Inbox.getKey(channelId ?? '', threadTs);
+    const before = action === 'focus' ? this.getLine(await this.getState(agent)) : undefined;
     let pruned: string[] = [];
     if (action === 'focus') {
       await this.store.setAgentState(id, {
@@ -1207,12 +1209,14 @@ export class Inbox {
       type: focusType,
       ...((state.focusUntil ?? 0) >= Status.noEnd ? {} : { until: this.store.getTime(state.focusUntil ?? 0) })
     };
+    const line = this.getLine(state);
     return {
+      changed: before !== undefined && before !== line,
       interval: state.interval ?? this.intervalMs,
       ...(action === 'prune' ? { removed: pruned.length } : {}),
       ...(listed ? { threads: state.threads } : {}),
       ...(focused ? focus : {}),
-      status: this.getLine(state),
+      status: line,
       ...(listed || action === 'add' || action === 'remove' ? { watched: state.watched } : {})
     };
   }
