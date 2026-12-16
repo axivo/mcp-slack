@@ -15,7 +15,7 @@ const rows: ProcedureRow[] = [
   { body: 'First step', ord: 1, parent: 'handoff' },
   { body: 'What is true', ord: 0, parent: 'handoff' },
   { body: 'Desktop step', label: 'desktop', ord: 1, parent: 'handoff' },
-  { body: 'Code only', label: 'code', ord: 1, parent: 'wake' },
+  { body: 'Code only', label: 'code', ord: 1, parent: 'wait' },
   { body: 'Read it whole', ord: 1, parent: 'inspect' }
 ];
 
@@ -33,7 +33,7 @@ test('the procedure written for a host comes before the one written for both', (
 });
 
 test('a host gets no procedure written for the other one', () => {
-  assert.deepEqual(Procedure.get('code', rows).map((entry) => entry.name), ['handoff', 'inspect', 'wake']);
+  assert.deepEqual(Procedure.get('code', rows).map((entry) => entry.name), ['handoff', 'inspect', 'wait']);
   assert.deepEqual(Procedure.get('desktop', rows).map((entry) => entry.name), ['handoff', 'inspect']);
 });
 

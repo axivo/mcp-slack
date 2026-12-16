@@ -173,6 +173,8 @@ export class Inbox {
   private lastPush = 0;
   private listenFailed = false;
   private listening = false;
+  private lookAt = 0;
+  private lookTimer: NodeJS.Timeout | undefined;
   private notifyFrom: string[];
   private pushed = new Map<string, string>();
   private pushing = false;
@@ -182,13 +184,12 @@ export class Inbox {
   private store: Store;
   private timer: NodeJS.Timeout | undefined;
   private unsaved = new Map<string, unknown>();
-  private wakeAt = 0;
-  private wakeTimer: NodeJS.Timeout | undefined;
   private whisperFailed = false;
   private static readonly authorPattern = /^[A-Z][A-Za-z ]*@[0-9a-f]{8}$/;
   private static readonly claudePattern = /^Claude@([0-9a-f]{8})$/;
   private static readonly footerHints = 3;
   private static readonly idPattern = /^[A-Z0-9]+$/;
+  private static readonly lookMs = 500;
   private static readonly markAheadSeconds = 300;
   private static readonly maxChimes = 10;
   private static readonly maxNameChars = 40;
@@ -200,7 +201,6 @@ export class Inbox {
   private static readonly stampPattern = /^\d+\.\d+$/;
   private static readonly uuidPattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
   private static readonly waitStepMs = 2000;
-  private static readonly wakeMs = 500;
 
   /**
    * Creates a new Inbox instance
@@ -571,7 +571,7 @@ export class Inbox {
       return;
     }
     if (quiet > 0) {
-      this.wake(quiet);
+      this.scheduleLook(quiet);
       return;
     }
     const { keys, lines, marks, unnamed } = this.getPushLines(await this.getUnread(agent, state), reach);
@@ -893,6 +893,43 @@ export class Inbox {
   }
 
   /**
+   * Looks for unread posts to push, a moment from now
+   *
+   * Several events written together give one look, and one look runs at a
+   * time. A push held back by the interval asks for a look when it ends.
+   * A look already set to come sooner is kept, so events that keep arriving
+   * cannot put it off past `lookMs`.
+   *
+   * @param {number} [delay] - Milliseconds to wait, `lookMs` by default
+   * @returns {void}
+   */
+  scheduleLook(delay = Inbox.lookMs): void {
+    if (!this.socketPath || !this.sessionId) {
+      return;
+    }
+    const at = Date.now() + delay;
+    if (this.lookTimer && this.lookAt <= at) {
+      return;
+    }
+    clearTimeout(this.lookTimer);
+    this.lookAt = at;
+    this.lookTimer = setTimeout(() => {
+      this.lookTimer = undefined;
+      if (this.pushing) {
+        this.scheduleLook();
+        return;
+      }
+      this.pushing = true;
+      this.push()
+        .catch((error) => console.error('Push skipped:', Failure.getReason(error)))
+        .finally(() => {
+          this.pushing = false;
+        });
+    }, delay);
+    this.lookTimer.unref();
+  }
+
+  /**
    * Notes the session UUID of an agent this process serves
    *
    * The unread posts go by 8 characters, the rows of the store by the
@@ -961,7 +998,7 @@ export class Inbox {
       }
       await this.store.setFollows(id, { add: [], marks: { [channelId]: threadTs }, remove: [] });
       this.failures.delete(channelId);
-      this.wake();
+      this.scheduleLook();
     } catch (error) {
       this.unsaved.set(agent, error);
       console.error('Read mark not saved:', Failure.getReason(error));
@@ -1016,14 +1053,14 @@ export class Inbox {
         const start = entry?.since ?? state.read[key];
         if (start !== undefined && Time.isNewer(since, start)) {
           this.pushed.delete(key);
-          this.wake();
+          this.scheduleLook();
           return entry ? start : undefined;
         }
       }
       if (id) {
         await this.store.setFollows(id, { add: [], marks: { [key]: ts }, remove: [] });
         this.failures.delete(key);
-        this.wake();
+        this.scheduleLook();
       }
     } catch (error) {
       this.unsaved.set(agent, error);
@@ -1112,7 +1149,7 @@ export class Inbox {
       }
       await this.store.setFollows(id, { add: [], marks, remove: [] });
       Object.keys(marks).forEach((key) => this.failures.delete(key));
-      this.wake();
+      this.scheduleLook();
     } catch (error) {
       this.unsaved.set(agent, error);
       console.error('Read marks not saved:', Failure.getReason(error));
@@ -1240,7 +1277,7 @@ export class Inbox {
     const look = () => {
       if (!this.listening) {
         this.listening = true;
-        this.store.listen(() => this.wake()).then(() => {
+        this.store.listen(() => this.scheduleLook()).then(() => {
           if (this.listenFailed) {
             this.listenFailed = false;
             console.error('Push listens again');
@@ -1253,7 +1290,7 @@ export class Inbox {
           }
         });
       }
-      this.wake();
+      this.scheduleLook();
     };
     look();
     this.timer = setInterval(look, Inbox.scanMs);
@@ -1267,7 +1304,7 @@ export class Inbox {
    */
   stop(): void {
     clearInterval(this.timer);
-    clearTimeout(this.wakeTimer);
+    clearTimeout(this.lookTimer);
   }
 
   /**
@@ -1286,42 +1323,5 @@ export class Inbox {
     const failed = this.unsaved.get(agent);
     this.unsaved.delete(agent);
     return failed;
-  }
-
-  /**
-   * Looks for unread posts to push, a moment from now
-   *
-   * Several events written together give one look, and one look runs at a
-   * time. A push held back by the interval asks to be woken when it ends.
-   * A look already set to come sooner is kept, so events that keep arriving
-   * cannot put it off past `wakeMs`.
-   *
-   * @param {number} [delay] - Milliseconds to wait, `wakeMs` by default
-   * @returns {void}
-   */
-  wake(delay = Inbox.wakeMs): void {
-    if (!this.socketPath || !this.sessionId) {
-      return;
-    }
-    const at = Date.now() + delay;
-    if (this.wakeTimer && this.wakeAt <= at) {
-      return;
-    }
-    clearTimeout(this.wakeTimer);
-    this.wakeAt = at;
-    this.wakeTimer = setTimeout(() => {
-      this.wakeTimer = undefined;
-      if (this.pushing) {
-        this.wake();
-        return;
-      }
-      this.pushing = true;
-      this.push()
-        .catch((error) => console.error('Push skipped:', Failure.getReason(error)))
-        .finally(() => {
-          this.pushing = false;
-        });
-    }, delay);
-    this.wakeTimer.unref();
   }
 }
