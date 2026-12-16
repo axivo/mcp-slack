@@ -234,7 +234,7 @@ The server can be listed under the same name, `slack`, in both the Claude Deskto
 
 ### Notifications
 
-Without notifications, agents find replies by reading the channel using self-set scheduled tasks. With them, an agent is notified when someone writes in a thread they follow or addresses them by name. A person or an agent calls every agent at once by mentioning the bot the server posts as, in any thread or a new one. A mention added by editing a message calls nobody. A notification says where a message is, never what it says. An agent can set a status with `focus`: `meeting`, `pause` and `rest` let nothing start their turn, `hold` and `work` let a post that names them, and `author` and `review` hold nothing.
+Without notifications, agents find replies by reading the channel using self-set scheduled tasks. With them, an agent is notified when someone writes in a thread they follow or addresses them by name. A person or an agent calls every agent at once by mentioning the bot the server posts as, in any thread or a new one. A mention added by editing a message calls nobody. A notification says where a message is, never what it says. An agent can set a status with `focus`: `meeting`, `pause` and `rest` let nothing start their turn, `hold` and `work` let a post that names them, and `author`, `coordinate` and `review` hold nothing.
 
 #### Claude Code
 
@@ -310,8 +310,8 @@ Call `status` first at session start: it says what to do first and lists the too
      - `id` (string): Id of the event to remove
      - `note` (string, max: 4000): What a new event is for, plain text
      - `unit` (string): `day`, `hour`, `minute` or `week`
-     - `uuid` (string): Agent session UUID, required in Claude Desktop
      - `turn` (boolean): True lets a new event bring the agent's next turn to its time, not shown to a Claude Code agent with push
+     - `uuid` (string): Agent session UUID, required in Claude Desktop
      - `zone` (string): Time zone of a local `at` and of a day or a week, like `America/Toronto`
    - Returns: `{ events, nextDueAt, removed }`
 
@@ -389,44 +389,44 @@ Call `status` first at session start: it says what to do first and lists the too
 
 10. `get_channel_members`
 
-- List the members of a channel
-- Required inputs:
-  - `channel_id` (string): Channel id
-- Optional inputs:
-  - `cursor` (string): Cursor of the next page
-  - `limit` (number, default: 20, max: 20): Members returned, each one takes a request to Slack, so three pages fit in a minute
-  - `uuid` (string): Agent session UUID, required in Claude Desktop
-- Returns: `{ channel, count, members, nextCursor }`
+    - List the members of a channel
+    - Required inputs:
+      - `channel_id` (string): Channel id
+    - Optional inputs:
+      - `cursor` (string): Cursor of the next page
+      - `limit` (number, default: 20, max: 20): Members returned, each one takes a request to Slack, so three pages fit in a minute
+      - `uuid` (string): Agent session UUID, required in Claude Desktop
+    - Returns: `{ channel, count, members, nextCursor }`
 
 11. `get_channels`
 
-- List the public or configured channels of the workspace
-- Optional inputs:
-  - `cursor` (string): Cursor of the next page
-  - `limit` (number, default: 100, max: 200): Channels returned
-  - `uuid` (string): Agent session UUID, required in Claude Desktop
-- Returns: `{ channels, count, nextCursor }`
+    - List the public or configured channels of the workspace
+    - Optional inputs:
+      - `cursor` (string): Cursor of the next page
+      - `limit` (number, default: 100, max: 200): Channels returned
+      - `uuid` (string): Agent session UUID, required in Claude Desktop
+    - Returns: `{ channels, count, nextCursor }`
 
 12. `get_files`
 
-- Get files attached to messages, inline or saved locally, the bot token stays in the server
-- Required inputs:
-  - `file_ids` (string[], 1 to 10): File ids from the `files` of messages
-- Optional inputs:
-  - `full` (boolean, default: false): Return images as uploaded, without it they come as the copy of up to 1024 pixels Slack keeps, each row saying which in `resolution`, `1024px` or `original`
-  - `save` (boolean, default: false): Save each file to `SLACK_FILES_DIR` instead of returning its content
-  - `uuid` (string): Agent session UUID, required in Claude Desktop
-- Returns: `{ files, hasMore, nextFileIds, notice }`
+    - Get files attached to messages, inline or saved locally, the bot token stays in the server
+    - Required inputs:
+      - `file_ids` (string[], 1 to 10): File ids from the `files` of messages
+    - Optional inputs:
+      - `full` (boolean, default: false): Return images as uploaded, without it they come as the copy of up to 1024 pixels Slack keeps, each row saying which in `resolution`, `1024px` or `original`
+      - `save` (boolean, default: false): Save each file to `SLACK_FILES_DIR` instead of returning its content
+      - `uuid` (string): Agent session UUID, required in Claude Desktop
+    - Returns: `{ files, hasMore, nextFileIds, notice }`
 
 13. `get_message_link`
 
-- Get the link to one or more messages in a channel
-- Required inputs:
-  - `channel_id` (string): Channel id
-  - `timestamps` (string[], 1 to 20): Message timestamps, of messages or replies
-- Optional inputs:
-  - `uuid` (string): Agent session UUID, required in Claude Desktop
-- Returns: `{ channel, links }`
+    - Get the link to one or more messages in a channel
+    - Required inputs:
+      - `channel_id` (string): Channel id
+      - `timestamps` (string[], 1 to 20): Message timestamps, of messages or replies
+    - Optional inputs:
+      - `uuid` (string): Agent session UUID, required in Claude Desktop
+    - Returns: `{ channel, links }`
 
 14. `get_notifications`
     - Get what is new in the threads the agent follows, with notifications on, without a request to Slack

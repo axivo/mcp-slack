@@ -84,7 +84,7 @@ async function main(): Promise<void> {
   let inbox: Inbox | undefined;
   let pushed = false;
   if (appToken) {
-    const lease = `listener:${Mcp.getMachineId() ?? 'unknown'}`;
+    const lease = `listener:${Mcp.getMachineId()}`;
     const listener = new Listener({
       appToken: () => client.getAppToken(),
       channelIds: settings.SLACK_CHANNEL_IDS.value,
