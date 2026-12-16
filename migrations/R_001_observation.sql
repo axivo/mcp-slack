@@ -588,7 +588,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'write', null, 22, '⚙️ Read your post back once with `get_thread_history`, as Slack stored it'),
   ('instruction', 'write', null, 23, '⁉️ Does a peer wait for it?'),
   ('instruction', 'write', null, 24, '└── ⚙️ If `true` → Say when you will post'),
-  ('instruction', 'write', null, 24, '⏹️ END');
+  ('instruction', 'write', null, 25, '⏹️ END');
 
 insert into observation (type, parent, label, ord, body) values
   ('skill', 'setup', 'Set up Claude Code for the shared Slack workspace, so it can nudge Claude Desktop agents. Use when a nudge is refused, when a peer cannot find your session, or when your collaborator asks to set up the workspace.', 0, $skill$# Slack Workspace Setup

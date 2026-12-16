@@ -61,6 +61,18 @@ test('the preamble rows of each procedure are in alphabetical order, as are remi
   }
 });
 
+test('no two steps of a procedure or reminder share a number', () => {
+  const sql = readFileSync(new URL('../migrations/R_001_observation.sql', import.meta.url), 'utf8');
+  const seen = new Set<string>();
+  const row = /^  \('(instruction|payload)', '(\w+)', (null|'\w+'), ([1-9]\d*), '/gm;
+  for (const [, type, parent, label, ord] of sql.matchAll(row)) {
+    const key = `${type} ${parent} ${label} ${ord}`;
+    assert.ok(!seen.has(key), `step ${key} is written twice`);
+    seen.add(key);
+  }
+  assert.ok(seen.size > 0);
+});
+
 test('every row of a procedure or reminder starts with a marker', () => {
   const sql = readFileSync(new URL('../migrations/R_001_observation.sql', import.meta.url), 'utf8');
   const anyRow = /^  \('(?:instruction|payload)', '\w+', (?:null|'\w+'), \d+, '((?:[^']|'')*)'\)/gm;
