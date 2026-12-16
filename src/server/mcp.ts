@@ -1223,23 +1223,30 @@ export class Mcp {
    *
    * A status is what an agent set last, and one who crashed or whose
    * computer sleeps set nothing after. So a row gets `ago`, the age of its
-   * `seen` in plain words, and a row not seen for `quietMs` shows `unknown`
-   * as its `status`. A Claude Code session running on this computer is a
+   * `seen` in plain words, and a row not seen for `quietMs`, or twice the
+   * minutes of its scheduled task when that is longer, shows `unknown` as its
+   * `status`. A Claude Code session running on this computer is a
    * live process, so its status holds. `seen` is the last time an agent
    * called a tool of the workspace, not the last thing its session did.
    *
    * @private
    * @param {T} agent - Row of `get_agents`
    * @param {boolean} running - Whether the row is a session running on this computer
+   * @param {number} [taskMinutes] - Minutes between two turns of the scheduled task of the agent
    * @returns {T} The row with `ago`, and `unknown` as its `status` when it no longer holds
    */
-  private getSeen<T extends { seen?: string; status: string }>(agent: T, running: boolean): T & { ago?: string } {
+  private getSeen<T extends { seen?: string; status: string }>(
+    agent: T,
+    running: boolean,
+    taskMinutes?: number
+  ): T & { ago?: string } {
     if (!agent.seen) {
       return agent;
     }
     const ms = Math.max(0, Date.now() - Date.parse(agent.seen));
     const ago = Message.getAge(ms);
-    return !running && ms > Mcp.quietMs ? { ...agent, ago, status: 'unknown' } : { ...agent, ago };
+    const quiet = Math.max(Mcp.quietMs, (taskMinutes ?? 0) * 2 * 60000);
+    return !running && ms > quiet ? { ...agent, ago, status: 'unknown' } : { ...agent, ago };
   }
 
   /**
@@ -1863,7 +1870,11 @@ export class Mcp {
     const sessions = new Map(this.getActive().map((session) => [session.id, session]));
     const listed = new Set<string>();
     const hostname = this.client.getComputer().name;
-    const rows: { agent: Record<string, unknown> & { seen?: string; status: string }; running: boolean }[] = [];
+    const rows: {
+      agent: Record<string, unknown> & { seen?: string; status: string };
+      running: boolean;
+      taskMinutes?: number;
+    }[] = [];
     let others: { others?: 'unknown' } = {};
     try {
       for (const row of await this.client.getAgents()) {
@@ -1896,7 +1907,8 @@ export class Mcp {
             status: lamp,
             ...(row.version ? { version: row.version } : {})
           },
-          running: session !== undefined
+          running: session !== undefined,
+          ...(row.taskMinutes ? { taskMinutes: row.taskMinutes } : {})
         });
       }
     } catch (error) {
@@ -1931,7 +1943,7 @@ export class Mcp {
     const all = rows
       .filter((row) => wanted(row.agent))
       .sort((left, right) => at(right.agent.seen) - at(left.agent.seen))
-      .map((row) => this.getSeen(row.agent, row.running));
+      .map((row) => this.getSeen(row.agent, row.running, row.taskMinutes));
     // The rows come from the database and the session files as open records,
     // the output schema checks them when the call runs.
     const agents = all.slice(0, args.limit) as Output<'getAgents'>['agents'];
@@ -2107,6 +2119,12 @@ export class Mcp {
    */
   private async handleGetScheduledTask(args: Input<'getScheduledTask'>) {
     const task = this.getScheduledTask(args, this.host);
+    const sessionId = this.getSessionId(args.uuid);
+    if ('prompt' in task && this.host === 'desktop' && sessionId && Mcp.uuidPattern.test(sessionId)) {
+      await this.client.setAgentTask(sessionId, args.interval).catch((error) => {
+        console.error('Scheduled task interval not saved, a peer reads this agent against 2 hours:', Failure.getReason(error));
+      });
+    }
     if (!('prompt' in task) || (!args.full && (!args.habits || args.habits === this.habits))) {
       return this.structured(task);
     }

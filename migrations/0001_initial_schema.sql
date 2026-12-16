@@ -130,6 +130,7 @@ create table agent (
   end_at            timestamptz,
   left_step         leave_step,
   push_interval_ms  int check (push_interval_ms is null or push_interval_ms >= 10000),
+  task_minutes      int check (task_minutes is null or task_minutes > 0),
   created_at        timestamptz not null default now(),
   quiet_at          timestamptz,
   seen_at           timestamptz not null default now(),

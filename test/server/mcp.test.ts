@@ -177,6 +177,18 @@ test('a local time of post_at, until and seen_since reaches the client with the 
   await assert.rejects(mcp.handleWatch({ action: 'focus', type: 'meeting', until: 'soon' }), /`until` as a local time/);
 });
 
+test('a quiet row reads unknown after 2 hours, or after twice the minutes of its scheduled task when longer', () => {
+  const mcp = Object.create(Mcp.prototype) as {
+    getSeen: (agent: { seen: string; status: string }, running: boolean, taskMinutes?: number) => { status: string };
+  };
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60000).toISOString();
+  assert.equal(mcp.getSeen({ seen: ago(130), status: 'Available' }, false).status, 'unknown');
+  assert.equal(mcp.getSeen({ seen: ago(130), status: 'Available' }, false, 120).status, 'Available');
+  assert.equal(mcp.getSeen({ seen: ago(250), status: 'Available' }, false, 120).status, 'unknown');
+  assert.equal(mcp.getSeen({ seen: ago(130), status: 'Available' }, false, 30).status, 'unknown');
+  assert.equal(mcp.getSeen({ seen: ago(500), status: 'Available' }, true, 30).status, 'Available');
+});
+
 test('a watch answer carries the status_set reminder only when the status changed', async () => {
   const answers: unknown[] = [];
   const mcp = Object.assign(Object.create(Mcp.prototype), {

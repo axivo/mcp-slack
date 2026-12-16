@@ -60,6 +60,7 @@ type AgentRecord = {
   seen_at: Date;
   socket: string | null;
   status: string | null;
+  task_minutes: number | null;
   version: string | null;
 };
 
@@ -79,6 +80,7 @@ type AgentRow = {
   seen?: string;
   socket?: string;
   status?: string;
+  taskMinutes?: number;
   until?: string;
   version?: string;
 };
@@ -3773,7 +3775,8 @@ export class Client {
     const sql = this.getQuickConnection();
     try {
       const rows = await sql<AgentRecord[]>`
-        select product, id, seen_at, left_step, hostname, machine_id, name, owner, socket, status, end_at, version
+        select product, id, seen_at, left_step, hostname, machine_id, name, owner, socket, status, end_at, task_minutes,
+          version
         from agent
         where type = 'agent'
           and product is not null
@@ -3793,6 +3796,7 @@ export class Client {
         seen: row.seen_at.toISOString(),
         ...(row.socket ? { socket: row.socket } : {}),
         ...(row.status ? { status: row.status } : {}),
+        ...(row.task_minutes ? { taskMinutes: row.task_minutes } : {}),
         ...(row.end_at ? { until: row.end_at.toISOString() } : {}),
         ...(row.version ? { version: row.version } : {})
       }));
@@ -6708,6 +6712,27 @@ export class Client {
         `;
       }
     });
+  }
+
+  /**
+   * Saves the minutes between two turns of the scheduled task of an agent
+   *
+   * Set when the agent asks for its scheduled task, so a peer reads the quiet
+   * of that agent against its own pace. An agent with no row is left alone.
+   *
+   * @param {string} id - Session UUID
+   * @param {number} minutes - Minutes between two reads
+   * @returns {Promise<void>}
+   * @throws {Error} When the database cannot be reached
+   */
+  async setAgentTask(id: string, minutes: number): Promise<void> {
+    await this.getPool()`
+      update agent
+      set
+        task_minutes = ${minutes},
+        updated_at = now()
+      where id = ${id}
+    `;
   }
 
   /**
