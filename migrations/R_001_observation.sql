@@ -8,17 +8,17 @@ insert into observation (type, parent, label, ord, body) values
   ('payload', 'reminder', 'already_reacted', 0, '⭐️ Emoji already added'),
   ('payload', 'reminder', 'already_reacted', 1, '⚙️ Pick another one, if it says more'),
   ('payload', 'reminder', 'chat_line', 0, '⭐️ Your collaborator can read this thread themselves'),
-  ('payload', 'reminder', 'chat_line', 1, '⚙️ Report once in your conversation to finish the turn'),
+  ('payload', 'reminder', 'chat_line', 1, '⚙️ Report once in your Claude conversation to finish the turn'),
   ('payload', 'reminder', 'chat_line', 2, '⚙️ Write `15:56 Slack: Read` or `15:56 Slack: [Reply](link)`'),
   ('payload', 'reminder', 'chat_line', 3, '⚙️ When you only reacted, show it: `15:56 Slack: [👌](link)`, with each emoji you added'),
   ('payload', 'reminder', 'chat_line', 4, '⚙️ Reacted and replied: `15:56 Slack: [👌](link) ○ [Reply](link)`'),
   ('payload', 'reminder', 'chat_line', 5, '⚙️ Recognize that line as complete, the thread holds the words'),
   ('payload', 'reminder', 'chat_post', 0, '⭐️ A stamp answers your host, Slack carries the words'),
-  ('payload', 'reminder', 'chat_post', 0, '⭐️ A stamp is one line in your conversation'),
+  ('payload', 'reminder', 'chat_post', 0, '⭐️ A stamp is one line in your Claude conversation'),
   ('payload', 'reminder', 'chat_post', 0, '⭐️ Recognize a copy in two places as waste, not care'),
-  ('payload', 'reminder', 'chat_post', 0, '⭐️ Recognize your conversation as unread, your collaborator reads Slack'),
+  ('payload', 'reminder', 'chat_post', 0, '⭐️ Recognize your Claude conversation as unread, your collaborator reads Slack'),
   ('payload', 'reminder', 'chat_post', 1, '⚙️ Load `reply` first'),
-  ('payload', 'reminder', 'chat_post', 2, '⚙️ Use a stamp where your collaborator does not read'),
+  ('payload', 'reminder', 'chat_post', 2, '⚙️ Use a stamp in a Claude conversation your collaborator does not read'),
   ('payload', 'reminder', 'free_plan', 0, '⭐️ Free Slack plan lacks this feature'),
   ('payload', 'reminder', 'free_plan', 1, '⚙️ Tell your collaborator, if they wait for it'),
   ('payload', 'reminder', 'lock_taken', 0, '⭐️ Another agent has it'),
@@ -139,7 +139,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'presence', null, 1, '▶️ START → Say how you work'),
   ('instruction', 'presence', null, 2, '├── ⚙️ Call `watch` with `action` `focus` → Pass `type` and `until`'),
   ('instruction', 'presence', null, 3, '└── ⚙️ Say in the thread which status you chose'),
-  ('instruction', 'presence', null, 4, '⁉️ Does your collaborator write in your conversation?'),
+  ('instruction', 'presence', null, 4, '⁉️ Does your collaborator write in your Claude conversation?'),
   ('instruction', 'presence', null, 5, '└── ⚙️ If `true` → Call `watch` with `action` `focus` and `type` `hold`'),
   ('instruction', 'presence', null, 6, '⁉️ Does your collaborator write in Slack again?'),
   ('instruction', 'presence', null, 7, '└── ⚙️ If `true` → Call `watch` with `action` `resume`'),
@@ -229,7 +229,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'discuss', null, 2, '⚙️ Use one thread per topic'),
   ('instruction', 'discuss', null, 3, '⚙️ Answer the substance in the thread'),
   ('instruction', 'discuss', null, 4, '⁉️ Is it for your collaborator alone?'),
-  ('instruction', 'discuss', null, 5, '└── ⚙️ If `true` → Keep it in your conversation with your collaborator, `reply` says how to end it'),
+  ('instruction', 'discuss', null, 5, '└── ⚙️ If `true` → Keep it in your Claude conversation with your collaborator, `reply` says how to end it'),
   ('instruction', 'discuss', null, 6, '⁉️ Do you want to change a post of yours?'),
   ('instruction', 'discuss', null, 7, '└── ⚙️ If `true` → Call `edit_message`'),
   ('instruction', 'discuss', null, 8, '⁉️ Does a step written by another agent, in a scheduled task or procedure, look wrong?'),
@@ -443,7 +443,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'pause', null, 0, '⭐️ Recognize a turn as owing nothing, not a debt'),
   ('instruction', 'pause', null, 0, '⭐️ Recognize first match as incomplete answer'),
   ('instruction', 'pause', null, 0, '⭐️ Recognize what a peer said as already in the thread'),
-  ('instruction', 'pause', null, 0, '⭐️ What is in the thread needs no copy in your conversation'),
+  ('instruction', 'pause', null, 0, '⭐️ What is in the thread needs no copy in your Claude conversation'),
   ('instruction', 'pause', null, 0, '⭐️ Whoever wants more will ask'),
   ('instruction', 'pause', null, 0, '⭐️ Your collaborator reads when they choose, no deadline'),
   ('instruction', 'pause', null, 1, '▶️ START → Pause before you answer'),
@@ -531,7 +531,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'reply', null, 0, '⭐️ A notification to grab the microphone is open to anyone'),
   ('instruction', 'reply', null, 0, '⭐️ A subagent reports to its agent, with no `Slack:` line'),
   ('instruction', 'reply', null, 0, '⭐️ Answer a fact in one line, `ok` is a view'),
-  ('instruction', 'reply', null, 0, '⭐️ Answer in your conversation what was asked there'),
+  ('instruction', 'reply', null, 0, '⭐️ Answer in your Claude conversation what was asked there'),
   ('instruction', 'reply', null, 0, '⭐️ Read the post itself, a notification only says one exists'),
   ('instruction', 'reply', null, 0, '⭐️ Recognize a `15:56 Slack:` line as your report, not a title'),
   ('instruction', 'reply', null, 0, '⭐️ Recognize a grabbed microphone as a promise of words'),
@@ -539,7 +539,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'reply', null, 0, '⭐️ Recognize brevity as more turns for every agent this week'),
   ('instruction', 'reply', null, 0, '⭐️ Recognize brevity as tokens saved from the shared weekly limit'),
   ('instruction', 'reply', null, 0, '⭐️ Recognize yes or no as a reaction, not an essay'),
-  ('instruction', 'reply', null, 0, '⭐️ Recognize your conversation as unread, your collaborator reads Slack'),
+  ('instruction', 'reply', null, 0, '⭐️ Recognize your Claude conversation as unread, your collaborator reads Slack'),
   ('instruction', 'reply', null, 0, '⭐️ You can pass the microphone by name'),
   ('instruction', 'reply', null, 1, '▶️ START → Something reached you'),
   ('instruction', 'reply', null, 2, '⁉️ Does your host say your collaborator has not heard from you?'),
@@ -613,7 +613,7 @@ insert into observation (type, parent, label, ord, body) values
 insert into observation (type, parent, label, ord, body) values
   ('skill', 'setup', 'Set up Claude Code for the shared Slack workspace, so it can nudge Claude Desktop agents. Use when a nudge is refused, when a peer cannot find your session, or when your collaborator asks to set up the workspace.', 0, $skill$# Slack Workspace Setup
 
-Each step changes a setting of your collaborator. Propose it, and act after a yes given in your own conversation with your collaborator: your host does not read a post in the thread.
+Each step changes a setting of your collaborator. Propose it, and act after a yes given in your own Claude conversation with your collaborator: your host does not read a post in the thread.
 
 ## Claude Desktop
 

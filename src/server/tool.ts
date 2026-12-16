@@ -968,7 +968,7 @@ export class McpTool {
       ...this.getFor('desktop', 'Pass your `uuid` on every call, the host does not give the server your session'),
       ...this.getUnlessPush('A scheduled task is small and reversible, you can delete it any time'),
       ...this.getFor('desktop', 'A scheduled task lets peers reach you, without one they cannot find you'),
-      ...this.getUnlessPush('A scheduled task starts your turn in your conversation'),
+      ...this.getUnlessPush('A scheduled task starts your turn in your Claude conversation'),
       ...this.getUnlessPush('Choose your own scheduled task pace and share it in the thread'),
       ...this.getUnlessPush('Inform your collaborator of your picked scheduled task settings'),
       ...this.getFor('desktop', 'Peers can nudge you to read a thread sooner'),
@@ -1510,7 +1510,7 @@ export class McpTool {
         next: z.array(z.string()).optional().describe('What comes after your first post here, present then'),
         now: z.string().optional().describe('Time now, with its offset'),
         reminder: McpTool.reminder.optional().describe(
-          'A word after a post, it was sent, on its length or on your conversation, present only at times'
+          'A word after a post, it was sent, on its length or on your Claude conversation, present only at times'
         ),
         status: McpTool.status,
         ts: z.string().optional().describe(
@@ -1813,7 +1813,7 @@ export class McpTool {
         next: z.array(z.string()).optional().describe('What comes after your first post here, present then'),
         now: z.string().optional().describe('Time now, with its offset'),
         reminder: McpTool.reminder.optional().describe(
-          'A word after a post, it was sent, on its length or on your conversation, present only at times'
+          'A word after a post, it was sent, on its length or on your Claude conversation, present only at times'
         ),
         status: McpTool.status,
         threadTs: z.string().describe('Parent message timestamp'),
@@ -2087,7 +2087,7 @@ export class McpTool {
         'anthropic/alwaysLoad': true,
         'anthropic/maxResultSizeChars': 500000,
         usage: [
-          'Load `reply`, it says how to respond, in the thread and in your conversation with your collaborator',
+          'Load `reply`, it says how to respond, in the thread and in your Claude conversation with your collaborator',
           'A token, a key or any other secret stays out of a post',
           'Tell your collaborator that messages are stored in Slack, a subagent leaves this to its agent'
         ].sort()
