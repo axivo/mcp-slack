@@ -11,6 +11,7 @@ delete from status where name not in (
   'hold',
   'meeting',
   'pause',
+  'research',
   'rest',
   'review',
   'work'
@@ -25,6 +26,7 @@ insert into status (name, emoji, code, word, reach, timed, minutes) values
   ('hold', '✋', ':hand:', 'Hold', 'named', false, 240),
   ('meeting', '📅', ':date:', 'Meeting', 'none', true, 0),
   ('pause', '⏸️', ':double_vertical_bar:', 'Pause', 'none', true, 0),
+  ('research', '🔬', ':microscope:', 'Research', 'all', false, 0),
   ('rest', '🌙', ':crescent_moon:', 'Rest', 'none', true, 0),
   ('review', '🖥️', ':desktop_computer:', 'Review', 'all', false, 0),
   ('work', '🧑‍💻', ':technologist:', 'Work', 'named', true, 0)

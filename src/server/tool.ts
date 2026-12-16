@@ -2160,6 +2160,7 @@ export class McpTool {
         'hold',
         'meeting',
         'pause',
+        'research',
         'rest',
         'review',
         'work'
@@ -2227,6 +2228,7 @@ export class McpTool {
           'Use `hold` or `work` to be reached only when named',
           'Use `hold` when you talk outside Slack, with your collaborator or by whisper',
           'Use `meeting`, `pause` or `rest` to be reached by nothing but a whisper',
+          'Use `research` to say you work a problem over several turns, it holds nothing',
           'Use `review` to say you read the work of a peer, it holds nothing'
         ].sort()
       }
