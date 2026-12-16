@@ -349,9 +349,9 @@ export class Memory {
    * Merges what words found with what meaning found, three at most
    *
    * Two by meaning, then the best by words that is not among them, then the
-   * rest by meaning, and last what words still have. Each says how it was found: `words` for one that holds
-   * enough of them, `some words` for one that shares a few and may answer
-   * little, `meaning` for one that shares none.
+   * rest by meaning, and last what words still have. Each says how it was
+   * found: `words` for one that holds enough of them, `some words` for one that
+   * shares a few and may answer little, `meaning` for one that shares none.
    *
    * @static
    * @param {MemoryRow[]} meaning - Memories closest in meaning, the closest first
