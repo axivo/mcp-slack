@@ -2,7 +2,7 @@
  * Notifications of one agent, read from the `event` table
  *
  * Reads what each agent follows and has read from the tables, and tells
- * which events are unread posts to them. In Claude Code it can also
+ * which events are unread posts for them. In Claude Code it can also
  * post a pointer to the session's own inbox socket.
  *
  * @module server/inbox
@@ -248,7 +248,8 @@ export class Inbox {
    * Builds the reminder that ends a push, from the rows of the `push` reminder
    *
    * A push with a post of a person for anyone takes `push_open`, which says to
-   * grab the microphone. With the rows not read, the push goes without a reminder.
+   * grab the microphone. With the rows not read, the push goes without a
+   * reminder.
    *
    * @private
    * @param {boolean} open - Whether such a post is in the push
@@ -357,7 +358,7 @@ export class Inbox {
    * name the agent when only a post that names it gets through.
    *
    * @private
-   * @param {Notification[]} unread posts - Threads with unread posts
+   * @param {Notification[]} posts - Threads with unread posts
    * @param {string} reach - Whose posts get through, `all` or `named`
    * @returns {PushLines} Threads, lines, their latest marks, and whether a thread is open to everyone
    */
@@ -429,10 +430,10 @@ export class Inbox {
    * Reads the state of an agent from its rows
    *
    * A status that ended is not carried, so the lamp is never older than the
-   * clock. A status that is not timed, like `hold`, ends after its minutes
-   * when it was given no end of its own, and one with no minutes never ends. An agent with no row follows
-   * nothing, and its unread posts start now, so no turn starts for every event of
-   * the calendar.
+   * clock. A status that is not timed, like `hold`, ends after its minutes when
+   * it was given no end of its own, and one with no minutes never ends. An
+   * agent with no row follows nothing, and its unread posts start now, so no
+   * turn starts for every event of the calendar.
    *
    * @private
    * @param {string} agent - First 8 characters of the session UUID
@@ -535,17 +536,17 @@ export class Inbox {
   }
 
   /**
-   * Posts one message to the session's inbox socket, pointing at the unread posts
+   * Posts one message to the session's inbox socket, pointing at the unread
+   * posts
    *
-   * Unread posts after a quiet spell goes at once, then nothing for the interval,
-   * the one the agent chose or `intervalMs`, and the next message has one
-   * line for each thread with unread posts. Choosing an interval starts the quiet. A
+   * Unread posts after a quiet spell go at once, then nothing for the interval,
+   * the one the agent chose or `intervalMs`, and the next message has one line
+   * for each thread with unread posts. Choosing an interval starts the quiet. A
    * thread is pointed at once for what it holds, and again when a newer post
-   * arrives, read or not, so one unread thread never silences what comes
-   * after. A write that fails is tried again on the next scans,
-   * `maxPushTries` times. The lines
-   * carry no message text and no token. One scan runs at a time, and a
-   * database that does not answer skips the scan.
+   * arrives, read or not, so one unread thread never silences what comes after.
+   * A write that fails is tried again on the next scans, `maxPushTries` times.
+   * The lines carry no message text and no token. One scan runs at a time, and
+   * a database that does not answer skips the scan.
    *
    * @private
    * @returns {Promise<void>}
@@ -629,9 +630,9 @@ export class Inbox {
   /**
    * Writes the whispers and chimes waiting for the agent to the session socket
    *
-   * A whisper is held back from a muted agent and a chime from one whose
-   * status lets nothing through. A failure is logged once, and the unread posts go
-   * on, and the log says when the reads work again.
+   * A whisper is held back from a muted agent and a chime from one whose status
+   * lets nothing through. A failure is logged once, and the unread posts go on,
+   * and the log says when the reads work again.
    *
    * @private
    * @param {string} socketPath - Inbox socket of the session
@@ -793,8 +794,8 @@ export class Inbox {
    * Gets the unread posts of an agent, waiting for some when asked to
    *
    * Nothing is marked read here: reading the thread does that, or `setRead()`.
-   * While it waits it asks for the unread posts again every `waitStepMs`, with the
-   * state read once: nothing in it changes while an agent waits.
+   * While it waits it asks for the unread posts again every `waitStepMs`, with
+   * the state read once: nothing in it changes while an agent waits.
    *
    * @param {string} agent - First 8 characters of the session UUID
    * @param {number} waitSeconds - How long to wait when there is no unread post
@@ -971,19 +972,19 @@ export class Inbox {
    * The table moves a mark forward only. A timestamp ahead of now is not
    * kept. A failure is logged and the read goes on.
    *
-   * A read with a `since` that jumped over an unread post has a hole behind
-   * it, and moving the mark over the hole would make unread posts of posts nobody
-   * read stop being unread posts. So a read moves the mark only when it started at or
-   * before the `since` the server would hand out itself: the `since` of the
-   * unread posts entry of that thread or channel, the one a push gives, a microsecond
-   * before its first new post, and the mark when nothing is new there. The
-   * unread posts come from the same list the push reads, with its filters, so the
-   * two never disagree.
+   * A read with a `since` that jumped over an unread post has a hole behind it,
+   * and moving the mark over the hole would make unread posts of posts nobody
+   * read stop being unread posts. So a read moves the mark only when it started
+   * at or before the `since` the server would hand out itself: the `since` of
+   * the unread posts entry of that thread or channel, the one a push gives, a
+   * microsecond before its first new post, and the mark when nothing is new
+   * there. The unread posts come from the same list the push reads, with its
+   * filters, so the two never disagree.
    *
    * A read that leaves the mark also forgets what the push pointed at in that
    * thread or channel. The push points at the same posts only once, so without
-   * this a read with a wrong `since` would keep its unread posts until a newer post.
-   * The next push points at it again, with the `since` to read from.
+   * this a read with a wrong `since` would keep its unread posts until a newer
+   * post. The next push points at it again, with the `since` to read from.
    *
    * @param {string} channelId - Channel id
    * @param {string} ts - Newest message read
@@ -1068,9 +1069,9 @@ export class Inbox {
   /**
    * Moves the marks of the threads a channel read returned whole
    *
-   * Only a thread with a mark or with unread posts moves, only forward, and only when
-   * the read started at or before it, so a reply the read jumped over stays
-   * unread. A thread left where it was is not pushed again for this.
+   * Only a thread with a mark or with unread posts moves, only forward, and
+   * only when the read started at or before it, so a reply the read jumped over
+   * stays unread. A thread left where it was is not pushed again for this.
    *
    * @param {string} channelId - Channel id
    * @param {ThreadRead[]} threads - Parent and newest reply of each thread returned whole
@@ -1121,10 +1122,10 @@ export class Inbox {
    *
    * Removing a thread also stops following it. Setting an interval starts a
    * quiet spell of that length, so nothing interrupts until it ends. A `next`
-   * is taken and does nothing: a scheduled task prompt written before still sends
-   * it at each turn, and a refused call there would stop an agent. A focus
-   * reads the statuses when the server started without them, as it does with
-   * the database down, so the names it asks for are never an empty list.
+   * is taken and does nothing: a scheduled task prompt written before still
+   * sends it at each turn, and a refused call there would stop an agent. A
+   * focus reads the statuses when the server started without them, as it does
+   * with the database down, so the names it asks for are never an empty list.
    *
    * @param {string} agent - First 8 characters of the session UUID
    * @param {WatchAction} action - What to do
@@ -1219,10 +1220,10 @@ export class Inbox {
    * Starts pushing, when push is on
    *
    * The process listens for the notification each written event and each
-   * whisper sends, and looks for unread posts and whispers then. It also looks every
-   * `scanMs`, since a notification is not stored and the listening has to
-   * start again after the database was down, so the first push after an
-   * outage can come a minute late.
+   * whisper sends, and looks for unread posts and whispers then. It also looks
+   * every `scanMs`, since a notification is not stored and the listening has to
+   * start again after the database was down, so the first push after an outage
+   * can come a minute late.
    *
    * @returns {void}
    */

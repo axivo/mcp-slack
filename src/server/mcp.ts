@@ -394,8 +394,8 @@ export class Mcp {
    *
    * The server does not know whether a scheduled task is set, so the last line
    * lets an agent who has one move on. An agent with a push has little to do
-   * with a scheduled task, so it gets the lines that are its own and not the whole
-   * list.
+   * with a scheduled task, so it gets the lines that are its own and not the
+   * whole list.
    *
    * @private
    * @param {string} channelId - Channel id
@@ -630,8 +630,8 @@ export class Mcp {
   }
 
   /**
-   * Gives a result of a search, with the reminder to wait when it stopped at the
-   * rate limit
+   * Gives a result of a search, with the reminder to wait when it stopped at
+   * the rate limit
    *
    * @private
    * @template T
@@ -732,13 +732,13 @@ export class Mcp {
   /**
    * Prepares Markdown for `markdown_text` and for a `markdown` block of Slack
    *
-   * Slack formats the Markdown itself, lists included, and keeps `<@id>`
-   * user mentions live. Every `<!` is escaped, code included, since a stray backtick
-   * would otherwise let `<!channel>` out live, and a code block shows
-   * `&lt;!` as it is sent. A typed `<!here>`, `<!channel>` or `<!everyone>` stays plain text and
-   * notifies nobody.
-   * Slack drops an empty line inside a quote, so each one is filled with a
-   * zero-width space, outside code blocks, and the gap stays.
+   * Slack formats the Markdown itself, lists included, and keeps `<@id>` user
+   * mentions live. Every `<!` is escaped, code included, since a stray backtick
+   * would otherwise let `<!channel>` out live, and a code block shows `&lt;!`
+   * as it is sent. A typed `<!here>`, `<!channel>` or `<!everyone>` stays plain
+   * text and notifies nobody. Slack drops an empty line inside a quote, so each
+   * one is filled with a zero-width space, outside code blocks, and the gap
+   * stays.
    *
    * @private
    * @param {string} markdown - Text in Markdown
@@ -1023,9 +1023,10 @@ export class Mcp {
   /**
    * Builds the prompt and the steps of a scheduled task for a host
    *
-   * Nothing is created here. A scheduled task belongs to the host, a `CronCreate`
-   * job in Claude Code and a `send_later` scheduled task in Claude Desktop, so the
-   * answer is the prompt and the steps for the host, with the ids filled in.
+   * Nothing is created here. A scheduled task belongs to the host, a
+   * `CronCreate` job in Claude Code and a `send_later` scheduled task in Claude
+   * Desktop, so the answer is the prompt and the steps for the host, with the
+   * ids filled in.
    *
    * What goes into the stored prompt, and into a shell line for the time, is
    * checked first: a prompt is run again at every turn, by an agent who did
@@ -1543,14 +1544,14 @@ export class Mcp {
   /**
    * Leaves the caller's own messages out of a read
    *
-   * A read of unread posts, one with a `since`, leaves them out unless `skip_own` is
-   * `false`. A read with no `since` keeps them unless it is `true`, since
-   * after a compaction they are how an agent remembers what it said.
-   * `latestTs` is not touched, so the mark moves as it did. A message that
-   * opens a thread others replied to is kept, with those replies and without
-   * the replies of the caller. `count` is what is returned, and `skippedOwn`
-   * how many were left out. The caller is its agent, `Claude@<8>`: a read
-   * does not say whether a subagent asks.
+   * A read of unread posts, one with a `since`, leaves them out unless
+   * `skip_own` is `false`. A read with no `since` keeps them unless it is
+   * `true`, since after a compaction they are how an agent remembers what it
+   * said. `latestTs` is not touched, so the mark moves as it did. A message
+   * that opens a thread others replied to is kept, with those replies and
+   * without the replies of the caller. `count` is what is returned, and
+   * `skippedOwn` how many were left out. The caller is its agent, `Claude@<8>`:
+   * a read does not say whether a subagent asks.
    *
    * @private
    * @param {object} result - Messages read
@@ -2784,8 +2785,8 @@ export class Mcp {
    * Each call wires a tool definition from `McpTool` to its handler and keeps
    * the returned handle, which the `status` tool reads. The `habits` mark is
    * computed here, by `setHabits()`, so any change to what the agents of this
-   * host are told moves it, and the lines are kept for `get_scheduled_task`, which
-   * tells an agent with an old mark what changed since. The SDK validates
+   * host are told moves it, and the lines are kept for `get_scheduled_task`,
+   * which tells an agent with an old mark what changed since. The SDK validates
    * incoming arguments against the tool's `inputSchema` and the tool's response
    * against its `outputSchema`.
    *
@@ -2936,13 +2937,13 @@ export class Mcp {
    * every `procedureMs`, so a procedure changed in the table moves the mark
    * without a restart, as a changed line does with one.
    *
-   * What the mark was made of is kept in the table `habits`, once for each
-   * mark of a product, so a later `get_scheduled_task` with this mark can say what
-   * changed since. Nothing is kept before the procedures and the reactions
-   * were read once and the tools registered, so a mark made of a half-built
-   * start leaves no row, and a snapshot with no `usage` would read as every
-   * line added. A server that cannot write it logs and goes on: the mark
-   * works without it, and a mark with no row is answered with the whole text.
+   * What the mark was made of is kept in the table `habits`, once for each mark
+   * of a product, so a later `get_scheduled_task` with this mark can say what
+   * changed since. Nothing is kept before the procedures and the reactions were
+   * read once and the tools registered, so a mark made of a half-built start
+   * leaves no row, and a snapshot with no `usage` would read as every line
+   * added. A server that cannot write it logs and goes on: the mark works
+   * without it, and a mark with no row is answered with the whole text.
    *
    * @private
    */

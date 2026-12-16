@@ -253,8 +253,8 @@ export class Memory {
    *
    * A word of the question counts when the English stop words leave it in. The
    * best memory shown is the one holding most of them: under two thirds is a
-   * weak match, and the reminder names the words it missed. A strong match gets no
-   * reminder, it speaks for itself.
+   * weak match, and the reminder names the words it missed. A strong match gets
+   * no reminder, it speaks for itself.
    *
    * @static
    * @param {number[]} shown - Ids of the memories the answer shows

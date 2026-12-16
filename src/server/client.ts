@@ -666,7 +666,8 @@ type MissedRecord = {
 };
 
 /**
- * An event that is an unread post for an agent, with the first unread one of its place
+ * An event that is an unread post for an agent, with the first unread one of
+ * its place
  */
 type UnreadRecord = {
   author: string | null;
@@ -3308,9 +3309,9 @@ export class Client {
    *
    * A subject whose key is the key of a known one is the known one, the one
    * with the same name first. A subject another save made in between is read
-   * again, since the unique indexes on the name and on the key keep one row of each. A
-   * subject neither found nor made throws, so the save rolls back and names
-   * it, where an empty id would fail later with no cause.
+   * again, since the unique indexes on the name and on the key keep one row of
+   * each. A subject neither found nor made throws, so the save rolls back and
+   * names it, where an empty id would fail later with no cause.
    *
    * @private
    * @param {TransactionSql} tx - Transaction to write in
@@ -4074,16 +4075,16 @@ export class Client {
    * Reads the recent messages of a channel, newest first
    *
    * Slack leaves thread replies out of a channel read, and with `oldest` it
-   * leaves out a parent whose thread moved. So with `since` the last
-   * `maxScan` messages are read, back by the cursor up to `maxScanPages` pages
-   * while all are newer than the mark, and only the unread posts are kept: the newer
-   * messages and the parents with a newer reply. Each of those parents
-   * carries its new replies, up to `maxThreadUnread`, in the order they were
-   * posted, so one call reads the workspace. A parent older than the mark
-   * comes back as its first line, the reader has seen it. The newest
-   * timestamp of all, replies included, is one mark for the channel and its
-   * threads. With `before` the read ends at that timestamp, so a reader can
-   * walk back through a channel.
+   * leaves out a parent whose thread moved. So with `since` the last `maxScan`
+   * messages are read, back by the cursor up to `maxScanPages` pages while all
+   * are newer than the mark, and only the unread posts are kept: the newer
+   * messages and the parents with a newer reply. Each of those parents carries
+   * its new replies, up to `maxThreadUnread`, in the order they were posted, so
+   * one call reads the workspace. A parent older than the mark comes back as
+   * its first line, the reader has seen it. The newest timestamp of all,
+   * replies included, is one mark for the channel and its threads. With
+   * `before` the read ends at that timestamp, so a reader can walk back through
+   * a channel.
    *
    * With `text` the read is a search: the last `maxHistory` messages are
    * read without `oldest`, each thread with a reply newer than `since` is
@@ -4992,9 +4993,10 @@ export class Client {
    * so `more` means the newest are still to read. A channel comes newest first,
    * top level only, and is asked for without `oldest`: Slack would then leave
    * out an older post whose thread got a new reply, and `threads` names those,
-   * so a reply nobody heard in a thread quiet for days is still found. A channel
-   * with more unread posts than one page holds is read back by its cursor, up to
-   * `maxMissedPages` pages, and `more` says when that was not enough.
+   * so a reply nobody heard in a thread quiet for days is still found. A
+   * channel with more unread posts than one page holds is read back by its
+   * cursor, up to `maxMissedPages` pages, and `more` says when that was not
+   * enough.
    *
    * @param {string} channelId - Channel id
    * @param {string | undefined} threadTs - Parent message timestamp, `undefined` for the channel itself
@@ -5305,10 +5307,10 @@ export class Client {
    * Reads when the next event of an agent that has `turn` is due
    *
    * An agent whose turn starts on a scheduled task sets its next turn for the
-   * earlier of this time and its own pace. The time is one finished moment
-   * with its offset, rounded up to the next whole minute, since a scheduled task
-   * takes none smaller. An event without `turn` is not counted: it waits to
-   * be read at the next ordinary turn.
+   * earlier of this time and its own pace. The time is one finished moment with
+   * its offset, rounded up to the next whole minute, since a scheduled task
+   * takes none smaller. An event without `turn` is not counted: it waits to be
+   * read at the next ordinary turn.
    *
    * @param {string} agent - Session UUID of the agent
    * @returns {Promise<string | undefined>} The time with its offset, `undefined` when there is none
@@ -5845,14 +5847,15 @@ export class Client {
   /**
    * Reads the unread posts of an agent, the events it has not read yet
    *
-   * An event is unread posts for an agent when it names the agent or is in a thread or
-   * a channel the agent follows, was written by someone else after the row of
-   * the agent was made, and is newer than the read mark of its thread or
-   * channel. One query on the pool, since the push asks at each notification.
-   * The channels of `SLACK_CHANNEL_IDS` apply when set. With more unread than
-   * `maxEvents` the newest are kept: a backlog never hides what just arrived.
-   * Each event also says the `first` unread one of its thread or channel,
-   * counted before the limit, so a read from there skips none of those cut.
+   * An event is an unread post for an agent when it names the agent or is in a
+   * thread or a channel the agent follows, was written by someone else after
+   * the row of the agent was made, and is newer than the read mark of its
+   * thread or channel. One query on the pool, since the push asks at each
+   * notification. The channels of `SLACK_CHANNEL_IDS` apply when set. With more
+   * unread than `maxEvents` the newest are kept: a backlog never hides what
+   * just arrived. Each event also says the `first` unread one of its thread or
+   * channel, counted before the limit, so a read from there skips none of those
+   * cut.
    *
    * @param {string} id - Session UUID of the agent
    * @param {string} own - Reader prefix of the agent, like `Claude@70fd2cb3`

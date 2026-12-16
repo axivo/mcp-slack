@@ -332,9 +332,10 @@ export class Message {
    * Says whether a post calls every agent
    *
    * A mention of the bot does, and so does a call of the channel, `<!channel>`,
-   * `<!here>` or `<!everyone>`, except in a reply, where Slack calls no one. Only a real one counts, the one Slack writes
-   * when it is picked from its list. One inside code or a quoted line is there
-   * to be read, not to call anyone. A `>>>` quotes all that follows it.
+   * `<!here>` or `<!everyone>`, except in a reply, where Slack calls no one.
+   * Only a real one counts, the one Slack writes when it is picked from its
+   * list. One inside code or a quoted line is there to be read, not to call
+   * anyone. A `>>>` quotes all that follows it.
    *
    * @static
    * @param {string} text - Text of the post, as Slack sends it

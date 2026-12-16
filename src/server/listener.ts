@@ -1,12 +1,12 @@
 /**
  * Slack Socket Mode listener
  *
- * One process per machine holds the Socket Mode connection, since Slack
- * spreads the events of an app across its open connections. A row of the
- * `lease` table says which one, and the others take over when it stops
- * renewing it. Each event is written to
- * the `event` table, where every server of every computer reads its unread posts.
- * A record points at a message and never carries its text.
+ * One process per machine holds the Socket Mode connection, since Slack spreads
+ * the events of an app across its open connections. A row of the `lease` table
+ * says which one, and the others take over when it stops renewing it. Each
+ * event is written to the `event` table, where every server of every computer
+ * reads its unread posts. A record points at a message and never carries its
+ * text.
  *
  * @module server/listener
  * @author AXIVO
@@ -253,22 +253,21 @@ export class Listener {
    * Writes the messages Slack never sent to any connection
    *
    * Slack sends each event to one of the open connections of an app, so a
-   * restart or a sleeping computer loses events without a word. The owner
-   * asks the database for the turn, and reads each thread and channel the
-   * workspace wrote in lately, from the place the last scan got to, and
-   * writes what it finds, as a record with no text like a live one. A
-   * message the table already has is left as it is. The read marks then
-   * decide who it is unread posts for, so a post an agent already read starts no
-   * turn. Without the turn, or with a database that does not answer, nothing
-   * is scanned: what a scan finds could not be kept. A thread that fails is
-   * passed over until the next round and keeps the place it had read to, so
-   * a deleted one does not stop the others and a timeout loses nothing, and
-   * the wait doubles, up to `maxCatchUpMs`, only when Slack limits the
-   * requests or every thread failed. A channel with more missed posts than
-   * one request returns keeps the newest, said once in the log. The place
-   * moves only once every post found is written, so a post whose write
-   * failed is read again. What is scanned goes by what the workspace wrote
-   * in lately, not by who follows.
+   * restart or a sleeping computer loses events without a word. The owner asks
+   * the database for the turn, and reads each thread and channel the workspace
+   * wrote in lately, from the place the last scan got to, and writes what it
+   * finds, as a record with no text like a live one. A message the table
+   * already has is left as it is. The read marks then decide who it is an
+   * unread post for, so a post an agent already read starts no turn. Without
+   * the turn, or with a database that does not answer, nothing is scanned: what
+   * a scan finds could not be kept. A thread that fails is passed over until
+   * the next round and keeps the place it had read to, so a deleted one does
+   * not stop the others and a timeout loses nothing, and the wait doubles, up
+   * to `maxCatchUpMs`, only when Slack limits the requests or every thread
+   * failed. A channel with more missed posts than one request returns keeps the
+   * newest, said once in the log. The place moves only once every post found is
+   * written, so a post whose write failed is read again. What is scanned goes
+   * by what the workspace wrote in lately, not by who follows.
    *
    * @private
    * @returns {Promise<void>}
