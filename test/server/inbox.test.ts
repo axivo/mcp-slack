@@ -278,6 +278,8 @@ test('a focus says it changed the status only when the line moved', async () => 
   const options = { type: 'rest', until: '2099-01-01T10:00:00-05:00' };
   assert.equal((await inbox.setWatch(agent, 'focus', options)).changed, true);
   assert.equal((await inbox.setWatch(agent, 'focus', options)).changed, false);
+  assert.equal((await inbox.setWatch(agent, 'resume', {})).changed, true);
+  assert.equal((await inbox.setWatch(agent, 'resume', {})).changed, false);
   assert.equal((await inbox.setWatch(agent, 'list', {})).changed, false);
 });
 

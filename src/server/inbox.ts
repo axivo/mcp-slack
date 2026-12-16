@@ -1171,7 +1171,8 @@ export class Inbox {
       throw new TypeError('Pass your session UUID as `uuid`, the database has no row for these 8 characters');
     }
     const key = Inbox.getKey(channelId ?? '', threadTs);
-    const before = action === 'focus' ? this.getLine(await this.getState(agent)) : undefined;
+    const shows = action === 'focus' || action === 'resume';
+    const before = shows ? this.getLine(await this.getState(agent)) : undefined;
     let pruned: string[] = [];
     if (action === 'focus') {
       await this.store.setAgentState(id, {
