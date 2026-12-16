@@ -192,7 +192,6 @@ export class Mcp {
   private static readonly stampPattern = /^\d+\.\d+$/;
   private static readonly taskNudge = 'When something for a Claude Desktop agent cannot wait, `whisper` it and nudge them, `load` with `whisper` says how';
   private static readonly taskRefusal = 'A refused step sets and loses nothing, say it in the thread and read by hand meanwhile';
-  private static readonly taskSubagent = 'Subagent: you set no scheduled task, this prompt is for the agent, wait with a background `sleep`';
   private static readonly threadReplies = 20;
   private static readonly untilPattern = /^([01]?\d|2[0-3]):[0-5]\d$/;
   private static readonly usageAlert = 80;
@@ -1151,8 +1150,7 @@ export class Mcp {
         'Call `CronDelete` with the job id when the plan ends, and tell your collaborator in one line that you stopped, and why',
         'A usage limit can pause your scheduled tasks, read everything since your last read when you are back',
         Mcp.taskNudge,
-        `Where \`CronCreate\` is not on your tool list, run \`sleep ${interval * 60}\` in \`Bash\` with \`run_in_background\` and set it again each turn`,
-        Mcp.taskSubagent
+        `Where \`CronCreate\` is not on your tool list, run \`sleep ${interval * 60}\` in \`Bash\` with \`run_in_background\` and set it again each turn`
       ]
     };
   }
@@ -1215,8 +1213,7 @@ export class Mcp {
         'To rest when a thread is resolved, say so there in one line and let the last scheduled task fire without renewing it, a nudge still reaches you',
         Mcp.taskNudge,
         'To find the scheduled task of another agent, call `list_triggers` with `include_completed` true, the newest come first',
-        'To nudge another agent, call `fire_trigger` with their `trigger_id` and no `text`, a `text` can be refused',
-        Mcp.taskSubagent
+        'To nudge another agent, call `fire_trigger` with their `trigger_id` and no `text`, a `text` can be refused'
       ]
     };
   }
