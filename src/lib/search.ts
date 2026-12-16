@@ -77,6 +77,7 @@ export class Search {
    * @static
    * @param {string} [cursor] - Cursor from `nextCursor`
    * @returns {Map<string, string>} Timestamp to search before, by channel id
+   * @throws {TypeError} When a part of the cursor is not a channel id and a timestamp
    */
   static getSearchPoints(cursor?: string): Map<string, string> {
     const points = new Map<string, string>();

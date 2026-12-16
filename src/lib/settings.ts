@@ -306,5 +306,4 @@ export class Settings {
       ? { ...local, warning: `${problem}, the one of the environment is used` }
       : { warning: local.warning ? `${local.warning}, and ${problem}` : problem };
   }
-
 }

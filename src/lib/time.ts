@@ -16,11 +16,11 @@
  * @class Time
  */
 export class Time {
+  private static readonly dayMs = 86400000;
   /**
    * One formatter for each time zone, since building one costs far more than
    * using it
    */
-  private static readonly dayMs = 86400000;
   private static readonly formatters = new Map<string, Intl.DateTimeFormat>();
   private static readonly hourMs = 3600000;
   private static readonly localTimePattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/;
@@ -249,7 +249,7 @@ export class Time {
    * @static
    * @param {Date | string | null | undefined} utc - UTC timestamp (Date object, ISO string, or null)
    * @param {string} timezone - IANA timezone (e.g., 'America/Toronto')
-   * @returns {string | null} ISO 8601 string with timezone offset, or null when input is null
+   * @returns {string | null} ISO 8601 string with timezone offset, or null when input is null or not a valid date
    */
   static toLocal(utc: Date | string | null | undefined, timezone: string): string | null {
     if (utc === null || utc === undefined) {

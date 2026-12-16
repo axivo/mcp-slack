@@ -122,6 +122,14 @@ export type MemoryStep = {
 };
 
 /**
+ * The reminder a search brings, by its label, and the values its words take
+ */
+export type MemoryReminder = {
+  label: string;
+  values: Record<string, string>;
+};
+
+/**
  * What the workspace has saved, for the welcome of `status`: when its first and
  * last standing memories were saved, and the subjects most of them are about
  */
@@ -129,14 +137,6 @@ export type MemorySummary = {
   last?: Date;
   since?: Date;
   subjects: string[];
-};
-
-/**
- * The reminder a search brings, by its label, and the values its words take
- */
-export type MemoryReminder = {
-  label: string;
-  values: Record<string, string>;
 };
 
 /**
@@ -348,8 +348,8 @@ export class Memory {
   /**
    * Merges what words found with what meaning found, three at most
    *
-   * Two by meaning, then the best by words that is not among them, and the
-   * rest by meaning. Each says how it was found: `words` for one that holds
+   * Two by meaning, then the best by words that is not among them, then the
+   * rest by meaning, and last what words still have. Each says how it was found: `words` for one that holds
    * enough of them, `some words` for one that shares a few and may answer
    * little, `meaning` for one that shares none.
    *

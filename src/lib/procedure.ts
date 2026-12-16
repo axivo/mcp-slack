@@ -100,8 +100,8 @@ export class Procedure {
       const ordered = group.filter((row) => row.ord > 0).sort((left, right) => left.ord - right.ord);
       const steps = Object.fromEntries(ordered.map((row, index) => [String(index + 1), row.body]));
       const label = first.label;
-      const host = label === 'code' || label === 'desktop';
-      const product: Pick<ProcedureEntry, 'product'> = host ? { product: label } : {};
+      const known = label === 'code' || label === 'desktop';
+      const product: Pick<ProcedureEntry, 'product'> = known ? { product: label } : {};
       const preamble: Pick<ProcedureEntry, 'preamble'> = lines.length > 0 ? { preamble: lines } : {};
       entries.push({ ...product, name: first.parent, ...preamble, steps });
     }

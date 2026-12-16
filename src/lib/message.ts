@@ -62,7 +62,7 @@ export class Message {
   private static readonly framePattern = /<(\/?)cross-session-message/gi;
   private static readonly idPattern = /^[0-9a-f]{8}$/;
   private static readonly maxReaders = 50;
-  private static readonly nameShape = '[A-Z][a-z]*(?: [A-Z][a-z]*)*@[0-9a-f]{8}';
+  private static readonly nameShape = '[A-Z][A-Za-z]*(?: [A-Z][A-Za-z]*)*@[0-9a-f]{8}';
   private static readonly readerLine = new RegExp(`^[ \\t]*(${Message.nameShape}(?:, ?${Message.nameShape})*):`, 'gm');
   private static readonly readerPattern = new RegExp(`^${Message.nameShape}$`);
   private static readonly shortIdPattern = /(?<![0-9A-Za-z-])[0-9a-f]{8}(?![0-9A-Za-z-])/g;
