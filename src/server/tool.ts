@@ -84,13 +84,6 @@ export class McpTool {
   };
 
   /**
-   * Status of the agent, on the tools that read and post
-   */
-  private static readonly status = z.string().optional().describe(
-    'Your status, present while you focus and once when it ends, there is nothing to print'
-  );
-
-  /**
    * Reminder a read or a post carries, the shape every reminder shares
    */
   private static readonly reminder = z.object({
@@ -98,6 +91,13 @@ export class McpTool {
     preamble: z.array(z.string()),
     steps: z.record(z.string(), z.string())
   });
+
+  /**
+   * Status of the agent, on the tools that read and post
+   */
+  private static readonly status = z.string().optional().describe(
+    'Your status, present while you focus and once when it ends, there is nothing to print'
+  );
 
   /**
    * Message timestamp an input takes, the message id in its channel

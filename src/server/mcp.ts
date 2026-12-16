@@ -820,7 +820,7 @@ export class Mcp {
    * @param {string} text - Text of the post
    * @param {string} [author] - Reader prefix of who posted
    * @param {string} [uuid] - Session UUID the caller passed
-   * @returns {Promise<object>} Reminder, unsaved problem, changes, time and status
+   * @returns {Promise<object>} Reminder, unsaved problem, time and status
    */
   private async getPostTail(text: string, author?: string, uuid?: string) {
     const reminder = await this.getPostReminder(text, author, uuid);
@@ -941,7 +941,7 @@ export class Mcp {
    * @param {number} count - Messages the read gives
    * @param {string} [since] - Where the read started
    * @param {string} [uuid] - Session UUID the caller passed
-   * @returns {Promise<object>} Reminder, unsaved problem, changes, time and status
+   * @returns {Promise<object>} Reminder, unsaved problem, time and status
    */
   private async getReadTail(left: string | undefined, count: number, since?: string, uuid?: string) {
     const reminder = await this.getReadReminder(left, count, since, uuid);
@@ -1436,9 +1436,9 @@ export class Mcp {
    * Both come from files Claude Code writes, found by the session UUID, which
    * an agent of either host has. The context usage is left out when the
    * transcript of the session is not found, the limits when none are cached.
-   * A read repeats neither: the limits come again only when they changed,
-   * and the context when it moved 5 points since the last time, or from 80
-   * on.
+   * A read repeats neither: a limit comes again when it moved 5 points since
+   * the last time, when it reset, or from 80 on while it changes, and the
+   * context when it moved 5 points since the last time, or from 80 on.
    *
    * @private
    * @param {string} [uuid] - Session UUID of the caller, the session of the server by default
@@ -1525,7 +1525,7 @@ export class Mcp {
   }
 
   /**
-   * Gives the session of the caller of a calendar tool
+   * Gives the whole session of the caller of a tool that needs it
    *
    * @private
    * @param {string} [uuid] - Session UUID the caller passed
@@ -1757,10 +1757,15 @@ export class Mcp {
   /**
    * Handles edit message tool requests
    *
+   * The post is read first. One written under the name of another agent is
+   * refused, a subagent of the caller's own session excepted, and a post of
+   * a person or of another app is left to Slack to refuse.
+   *
    * @private
    * @param {object} args - Tool arguments
    * @param {ServerContext} ctx - Request context
    * @returns {Promise<object>} Tool response with text and structured content
+   * @throws {TypeError} When the post is of another agent, or the session UUID is not known
    */
   private async handleEditMessage(args: Input<'editMessage'>, ctx: ServerContext) {
     const text = this.getMarkdown(args.text);
@@ -1790,7 +1795,7 @@ export class Mcp {
    *
    * @private
    * @param {object} args - Tool arguments
-   * @returns {object} Tool response with text and structured content
+   * @returns {Promise<object>} Tool response with text and structured content
    */
   private async handleGetAgentProfile(args: Input<'getAgentProfile'>) {
     const sessionId = this.getSessionId(args.uuid);
@@ -2101,7 +2106,7 @@ export class Mcp {
    *
    * @private
    * @param {object} args - Tool arguments
-   * @returns {object} Tool response with text and structured content
+   * @returns {Promise<object>} Tool response with text and structured content
    */
   private async handleGetScheduledTask(args: Input<'getScheduledTask'>) {
     const task = this.getScheduledTask(args, this.host);
@@ -2216,12 +2221,13 @@ export class Mcp {
    * A procedure is read from the `observation` table at each call, so an
    * agent walks the text the table holds now. The rows are those of the
    * caller's host. With `type` `reaction` the rows are the emojis of the
-   * `reaction` table and what each says, the same for every host.
+   * `reaction` table and what each says, and with `type` `template` the
+   * templates of the `template` table, the same for every host.
    *
    * @private
    * @param {object} args - Tool arguments
    * @returns {Promise<object>} Tool response with text and structured content
-   * @throws {TypeError} When a `name` is passed with `type` `reaction`
+   * @throws {TypeError} When a `name` is passed with `type` `reaction`, or names no procedure or template
    * @throws {Error} When the database cannot be reached
    */
   private async handleLoad(args: Input<'load'>) {
@@ -2685,7 +2691,7 @@ export class Mcp {
    *
    * @private
    * @param {object} args - Tool arguments
-   * @returns {object} Tool response with text and structured content
+   * @returns {Promise<object>} Tool response with text and structured content
    */
   private async handleWatch(args: Input<'watch'>) {
     const { agent, inbox } = this.getAgent(args.uuid);
@@ -2715,10 +2721,7 @@ export class Mcp {
    */
   private async handleWhisper(args: Input<'whisper'>) {
     Message.checkWhisper(args.to, args.text);
-    const sessionId = this.getSessionId(args.uuid);
-    if (!sessionId || !Mcp.uuidPattern.test(sessionId)) {
-      throw new TypeError(`Your session UUID is not known, ${this.getIdentitySteps('whisper').join(', ')}`);
-    }
+    const sessionId = this.getWholeSession(args.uuid, 'whisper');
     const result = await this.client.setWhisper(sessionId, args.to, args.text);
     const reminder = result.nudge ? await this.getReminderRows('whisper_desktop', { agent: result.to }) : undefined;
     return this.structured({
@@ -2792,6 +2795,7 @@ export class Mcp {
    *
    * @private
    * @param {McpServer} server - Server to register the tools on
+   * @returns {void}
    */
   private registerAll(server: McpServer): void {
     const tools: Record<string, RegisteredTool> = {};
@@ -2946,6 +2950,7 @@ export class Mcp {
    * without it, and a mark with no row is answered with the whole text.
    *
    * @private
+   * @returns {void}
    */
   private setHabits(): void {
     this.habits = '';

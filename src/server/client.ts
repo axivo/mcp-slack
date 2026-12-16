@@ -2,8 +2,8 @@
  * Slack API client and database operations
  *
  * Every request to Slack and every read and write of the Postgres database
- * the workspace shares. A connection to the database opens for one call and
- * closes when it returns, except the one `listen()` holds.
+ * the workspace shares. A pool of one connection serves most queries, a few
+ * open a connection for one call and close it, and `listen()` holds its own.
  *
  * @module server/client
  * @author AXIVO
@@ -2459,7 +2459,7 @@ export class Client {
   /**
    * Gets the connection pool this process keeps for the state of its agents
    *
-   * The other methods open a connection for one query and close it, as
+   * A few methods open a connection for one query and close it, as
    * `mcp-ccp` does, where a tool call makes one query. Here a tool call reads
    * and writes the state of an agent several times, and the lamp of an agent
    * is read before every post, so one pool of one connection is kept and
@@ -5134,7 +5134,7 @@ export class Client {
   /**
    * Gets the subjects alike in name to the new subjects of a memory
    *
-   * pg_trgm finds the names alike, half or more, as proposal 8.19 asks, so
+   * pg_trgm finds the names alike, half or more, so
    * `pg cron` next to `pg_cron` is named while `release notes` stands alone.
    * The subjects the memory is about are left out.
    *
@@ -6279,6 +6279,7 @@ export class Client {
    * @param {string} [author] - Name the message shows under
    * @param {PostFile[]} [files] - Files to send with it, not with `broadcast`
    * @returns {Promise<PostResult>} Posted reply, with the parent timestamp Slack placed it under
+   * @throws {TypeError} When `files` come with `broadcast`, nothing is sent
    */
   async postReply(
     channelId: string,

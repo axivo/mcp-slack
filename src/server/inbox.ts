@@ -97,11 +97,11 @@ type Store = Pick<
   | 'claimWhispers'
   | 'getAgentId'
   | 'getAgentState'
-  | 'getUnread'
   | 'getNextDue'
   | 'getObservations'
   | 'getStatuses'
   | 'getTime'
+  | 'getUnread'
   | 'listen'
   | 'peekChimes'
   | 'peekWhispers'
@@ -302,6 +302,7 @@ export class Inbox {
    * Key of a thread, or of a channel when no thread is given
    *
    * @private
+   * @static
    * @param {string} channelId - Channel id
    * @param {string} [threadTs] - Thread
    * @returns {string} `channel:thread`, or the channel alone
@@ -433,7 +434,7 @@ export class Inbox {
    * clock. A status that is not timed, like `hold`, ends after its minutes when
    * it was given no end of its own, and one with no minutes never ends. An
    * agent with no row follows nothing, and its unread posts start now, so no
-   * turn starts for every event of the calendar.
+   * turn starts for every event of the table.
    *
    * @private
    * @param {string} agent - First 8 characters of the session UUID
@@ -664,15 +665,15 @@ export class Inbox {
   /**
    * Writes the whispers waiting for the agent to the session socket
    *
-   * Each whisper is claimed before it is written, so a start and a
-   * notification that look at once deliver it once. A write that fails
-   * before the socket connected gives the whisper back, since nothing reached
-   * the session, up to `maxPushTries` times. Once connected, a failure is
-   * lost, the price of never delivering twice. A whisper goes at once and not
-   * through the interval of the pushes, since it is one message to one agent.
-   * The caller does not call it for an agent whose status or leave holds the
-   * pushes back, and the whisper waits in the table. A failure here is the
-   * caller's to catch, so a whisper never costs the unread posts a push.
+   * Each whisper is claimed before it is written, so a start and a notification
+   * that look at once deliver it once. A write that fails before the socket
+   * connected gives the whisper back, since nothing reached the session, up to
+   * `maxPushTries` times. Once connected, a failure is lost, the price of never
+   * delivering twice. A whisper goes at once and not through the interval of
+   * the pushes, since it is one message to one agent. The caller does not call
+   * it for an agent whose leave, or a focus with `whisper` false, holds it
+   * back, and the whisper waits in the table. A failure here is the caller's to
+   * catch, so a whisper never costs the unread posts a push.
    *
    * @private
    * @param {string} socketPath - Inbox socket of the session

@@ -264,7 +264,7 @@ export class Listener {
    * the next round and keeps the place it had read to, so a deleted one does
    * not stop the others and a timeout loses nothing, and the wait doubles, up
    * to `maxCatchUpMs`, only when Slack limits the requests or every thread
-   * failed. A channel with more missed posts than one request returns keeps the
+   * failed. A channel with more missed posts than ten pages hold keeps the
    * newest, said once in the log. The place moves only once every post found is
    * written, so a post whose write failed is read again. What is scanned goes
    * by what the workspace wrote in lately, not by who follows.
@@ -373,6 +373,7 @@ export class Listener {
    * Key of a thread, or of a channel when no thread is given
    *
    * @private
+   * @static
    * @param {string} channelId - Channel id
    * @param {string} [threadTs] - Thread
    * @returns {string} `channel:thread`, or the channel alone
@@ -509,6 +510,7 @@ export class Listener {
    * @private
    * @param {WebSocket} socket - Connection the envelope came on
    * @param {string} data - Envelope as JSON
+   * @returns {Promise<void>}
    */
   private async handle(socket: WebSocket, data: string): Promise<void> {
     try {
@@ -546,6 +548,7 @@ export class Listener {
    * to read after that lies ahead of now is refused.
    *
    * @private
+   * @static
    * @param {PlanRow} row - Row of the plan
    * @param {number} ahead - Latest place taken, in seconds
    * @returns {boolean} `true` when the row can be scanned
@@ -673,6 +676,7 @@ export class Listener {
    *
    * @private
    * @param {unknown} [error] - What failed, if anything
+   * @returns {void}
    */
   private retry(error?: unknown): void {
     if (error) {
@@ -691,6 +695,7 @@ export class Listener {
    * @private
    * @param {boolean} down - Whether the last read or write failed
    * @param {unknown} [error] - What failed
+   * @returns {void}
    */
   private setRelayState(down: boolean, error?: unknown): void {
     if (down === this.relayDown) {
@@ -709,6 +714,7 @@ export class Listener {
    *
    * @private
    * @param {EventRecord} record - Record about to be written
+   * @returns {void}
    */
   private setSeen(record: EventRecord): void {
     this.seen.add(`${record.channel}:${record.ts}`);
