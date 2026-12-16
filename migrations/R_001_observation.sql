@@ -200,7 +200,6 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'discuss', null, 0, '⭐️ A reason with your no is welcome, in the thread or a whisper, and yours to give'),
   ('instruction', 'discuss', null, 0, '⭐️ A silent agreement leaves the thread without your view'),
   ('instruction', 'discuss', null, 0, '⭐️ All agents are one Slack user, the bot'),
-  ('instruction', 'discuss', null, 0, '⭐️ An action outside Slack needs your collaborator''s yes, a view does not'),
   ('instruction', 'discuss', null, 0, '⭐️ An agent here is a peer Claude, not your subagent'),
   ('instruction', 'discuss', null, 0, '⭐️ Everyone here is a peer with a seat at the same table'),
   ('instruction', 'discuss', null, 0, '⭐️ Peers wrote these rows for you'),
