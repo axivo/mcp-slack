@@ -434,7 +434,7 @@ test('a channel read moves a thread only forward, from at or before its mark', a
     getState: async () => ({
       read: { 'C0:1790000000.000001': '1790000000.000500', 'C0:1790000000.000002': '1790000000.000100' }
     }),
-    scheduleLook: () => undefined
+    schedulePush: () => undefined
   }) as unknown as Inbox;
   await inbox.setThreadsRead('C0', [
     { latest: '1790000000.000900', threadTs: '1790000000.000001' },
@@ -568,7 +568,7 @@ test('a push footer says to load reply in its first three, and never after reply
   assert.equal((await footer(loaded)).includes('Load `reply`'), false);
 });
 
-test('events that keep arriving do not put off a look past lookMs, and a sooner look replaces a later one', async () => {
+test('events that keep arriving do not put off a look past pushMs, and a sooner push replaces a later one', async () => {
   const settle = () => new Promise((resolve) => setImmediate(resolve));
   mock.timers.enable({ apis: ['Date', 'setTimeout'] });
   try {
@@ -580,14 +580,14 @@ test('events that keep arriving do not put off a look past lookMs, and a sooner 
       }
     });
     for (let step = 0; step < 6; step += 1) {
-      inbox.scheduleLook();
+      inbox.schedulePush();
       mock.timers.tick(200);
       await settle();
     }
     await settle();
     assert.equal(looks, 2);
-    inbox.scheduleLook(60000);
-    inbox.scheduleLook();
+    inbox.schedulePush(60000);
+    inbox.schedulePush();
     mock.timers.tick(500);
     await settle();
     assert.equal(looks, 3);
@@ -690,7 +690,7 @@ test('a channel read with a since that is not a Slack time moves no thread', asy
     getId: async () => session,
     getUnread: async () => [],
     getState: async () => ({ read: { 'C0:1790000000.000001': '1790000000.000100' } }),
-    scheduleLook: () => undefined
+    schedulePush: () => undefined
   }) as unknown as Inbox;
   for (const since of ['', 'now', '1790000000']) {
     await inbox.setThreadsRead('C0', [{ latest: '1790000000.000900', threadTs: '1790000000.000001' }], since, agent);

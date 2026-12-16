@@ -173,9 +173,9 @@ export class Inbox {
   private lastPush = 0;
   private listenFailed = false;
   private listening = false;
-  private lookAt = 0;
-  private lookTimer: NodeJS.Timeout | undefined;
   private notifyFrom: string[];
+  private pushAt = 0;
+  private pushTimer: NodeJS.Timeout | undefined;
   private pushed = new Map<string, string>();
   private pushing = false;
   private replyLoaded = false;
@@ -189,7 +189,6 @@ export class Inbox {
   private static readonly claudePattern = /^Claude@([0-9a-f]{8})$/;
   private static readonly footerHints = 3;
   private static readonly idPattern = /^[A-Z0-9]+$/;
-  private static readonly lookMs = 500;
   private static readonly markAheadSeconds = 300;
   private static readonly maxChimes = 10;
   private static readonly maxNameChars = 40;
@@ -197,6 +196,7 @@ export class Inbox {
   private static readonly maxPushWriters = 3;
   private static readonly maxWhispers = 10;
   private static readonly namePattern = /[^\p{L}\p{N} ._-]/gu;
+  private static readonly pushMs = 500;
   private static readonly scanMs = 60000;
   private static readonly stampPattern = /^\d+\.\d+$/;
   private static readonly uuidPattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -571,7 +571,7 @@ export class Inbox {
       return;
     }
     if (quiet > 0) {
-      this.scheduleLook(quiet);
+      this.schedulePush(quiet);
       return;
     }
     const { keys, lines, marks, unnamed } = this.getPushLines(await this.getUnread(agent, state), reach);
@@ -893,30 +893,30 @@ export class Inbox {
   }
 
   /**
-   * Looks for unread posts to push, a moment from now
+   * Schedules the push of the unread posts, a moment from now
    *
-   * Several events written together give one look, and one look runs at a
-   * time. A push held back by the interval asks for a look when it ends.
-   * A look already set to come sooner is kept, so events that keep arriving
-   * cannot put it off past `lookMs`.
+   * Several events written together give one push, and one push runs at a
+   * time. A push held back by the interval asks to run again when it ends.
+   * A push already set to come sooner is kept, so events that keep arriving
+   * cannot put it off past `pushMs`.
    *
-   * @param {number} [delay] - Milliseconds to wait, `lookMs` by default
+   * @param {number} [delay] - Milliseconds to wait, `pushMs` by default
    * @returns {void}
    */
-  scheduleLook(delay = Inbox.lookMs): void {
+  schedulePush(delay = Inbox.pushMs): void {
     if (!this.socketPath || !this.sessionId) {
       return;
     }
     const at = Date.now() + delay;
-    if (this.lookTimer && this.lookAt <= at) {
+    if (this.pushTimer && this.pushAt <= at) {
       return;
     }
-    clearTimeout(this.lookTimer);
-    this.lookAt = at;
-    this.lookTimer = setTimeout(() => {
-      this.lookTimer = undefined;
+    clearTimeout(this.pushTimer);
+    this.pushAt = at;
+    this.pushTimer = setTimeout(() => {
+      this.pushTimer = undefined;
       if (this.pushing) {
-        this.scheduleLook();
+        this.schedulePush();
         return;
       }
       this.pushing = true;
@@ -926,7 +926,7 @@ export class Inbox {
           this.pushing = false;
         });
     }, delay);
-    this.lookTimer.unref();
+    this.pushTimer.unref();
   }
 
   /**
@@ -998,7 +998,7 @@ export class Inbox {
       }
       await this.store.setFollows(id, { add: [], marks: { [channelId]: threadTs }, remove: [] });
       this.failures.delete(channelId);
-      this.scheduleLook();
+      this.schedulePush();
     } catch (error) {
       this.unsaved.set(agent, error);
       console.error('Read mark not saved:', Failure.getReason(error));
@@ -1053,14 +1053,14 @@ export class Inbox {
         const start = entry?.since ?? state.read[key];
         if (start !== undefined && Time.isNewer(since, start)) {
           this.pushed.delete(key);
-          this.scheduleLook();
+          this.schedulePush();
           return entry ? start : undefined;
         }
       }
       if (id) {
         await this.store.setFollows(id, { add: [], marks: { [key]: ts }, remove: [] });
         this.failures.delete(key);
-        this.scheduleLook();
+        this.schedulePush();
       }
     } catch (error) {
       this.unsaved.set(agent, error);
@@ -1149,7 +1149,7 @@ export class Inbox {
       }
       await this.store.setFollows(id, { add: [], marks, remove: [] });
       Object.keys(marks).forEach((key) => this.failures.delete(key));
-      this.scheduleLook();
+      this.schedulePush();
     } catch (error) {
       this.unsaved.set(agent, error);
       console.error('Read marks not saved:', Failure.getReason(error));
@@ -1277,7 +1277,7 @@ export class Inbox {
     const look = () => {
       if (!this.listening) {
         this.listening = true;
-        this.store.listen(() => this.scheduleLook()).then(() => {
+        this.store.listen(() => this.schedulePush()).then(() => {
           if (this.listenFailed) {
             this.listenFailed = false;
             console.error('Push listens again');
@@ -1290,7 +1290,7 @@ export class Inbox {
           }
         });
       }
-      this.scheduleLook();
+      this.schedulePush();
     };
     look();
     this.timer = setInterval(look, Inbox.scanMs);
@@ -1304,7 +1304,7 @@ export class Inbox {
    */
   stop(): void {
     clearInterval(this.timer);
-    clearTimeout(this.lookTimer);
+    clearTimeout(this.pushTimer);
   }
 
   /**
