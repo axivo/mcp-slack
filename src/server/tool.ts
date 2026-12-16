@@ -1694,7 +1694,7 @@ export class McpTool {
           'Subjects by name, one spelled as a known one apart from case, spaces, signs and a final s joins it, the title of the thread by default'
         ),
         action: z.enum(['close', 'save', 'take', 'withdraw']).default('save').describe(
-          'Save a memory, take or close an ask, or withdraw'
+          'Save a memory, take an ask, close one with the post or commit where it was done, or withdraw'
         ),
         channel_id: McpTool.channelId.optional().describe(
           'Channel of the post that is the source, with `ts`, in place of `link`'
