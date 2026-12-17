@@ -1,0 +1,718 @@
+/**
+ * Tests of the inbox: held whispers and chimes, the push line, the read marks
+ *
+ * @module test/inbox
+ * @author AXIVO
+ * @license BSD-3-Clause
+ */
+
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { mock, test } from 'node:test';
+import { Message } from '../../dist/lib/message.js';
+import { Inbox } from '../../dist/server/inbox.js';
+
+type Chime = { id: string; late: number; note: string; rings?: number };
+type Row = { body: string; from: string; id: string; waited: number };
+type Unread = {
+  author?: string;
+  channel: string;
+  first?: string;
+  from?: string;
+  name?: string;
+  threadTs?: string;
+  to?: string[];
+  ts: string;
+};
+
+const agent = '0854c254';
+const hour = 60 * 60 * 1000;
+const session = `${agent}-0000-4000-8000-000000000000`;
+
+/**
+ * Builds an inbox over a store that holds the given whispers
+ *
+ * A claim takes every row once, as the table does, and a look takes none.
+ */
+function build(rows: Row[], known = true) {
+  const calls = { claim: 0, peek: 0 };
+  const store = {
+    claimWhispers: async () => {
+      calls.claim += 1;
+      return rows.splice(0);
+    },
+    getAgentId: async () => (known ? session : undefined),
+    peekWhispers: async () => {
+      calls.peek += 1;
+      return rows.map(({ from, waited }) => ({ from, waited }));
+    }
+  };
+  return { calls, inbox: new Inbox(store as never), rows };
+}
+
+/**
+ * Takes the time off the start of each text, it moves with the clock
+ */
+const bare = <Row extends { text?: string }>(rows: Row[]): Row[] =>
+  rows.map((row) => ({ ...row, text: row.text?.replace(/^\S+[+-]\d{2}:\d{2} Whisper: /, '') }));
+
+test('a push line keeps its parts in one order and leaves out what it has not', () => {
+  const pushLine = (Inbox as unknown as { getPushLine: (entry: object) => string }).getPushLine;
+  const line = (entry: object) => pushLine(entry).replace(/^\S+ /, '');
+  const entry = {
+    addressed: true,
+    channel_id: 'C1',
+    count: 3,
+    forYou: 1,
+    from: ['Floren'],
+    latestTs: '1796696657.450119',
+    since: '1796696657.450118',
+    thread_ts: '1796696000.000100'
+  };
+  assert.equal(
+    line(entry),
+    'Slack: 3 new in C1 from Floren ○ 1 for you ○ Thread 1796696000.000100 ○ Use `get_thread_history` since 1796696657.450118'
+  );
+  assert.equal(
+    line({ ...entry, addressed: false, forYou: 0, from: [], thread_ts: undefined }),
+    'Slack: 3 new in C1 ○ Use `get_channel_history` since 1796696657.450118, read on while `hasMore`'
+  );
+});
+
+test('a look gives who whispered and how long it waited, and never the text', async () => {
+  const { calls, inbox, rows } = build([{ body: 'a secret thought', from: '7ff5759c', id: 'a', waited: 3 * hour }]);
+  const seen = await inbox.getWhispers(agent, true);
+  assert.deepEqual(seen, [{ from: 'Claude@7ff5759c', waited: '3 hours ago' }]);
+  assert.equal(JSON.stringify(seen).includes('secret'), false);
+  assert.equal(calls.claim, 0);
+  assert.equal(rows.length, 1);
+});
+
+test('a read gives the text once and a second read finds nothing', async () => {
+  const { inbox } = build([{ body: 'hello', from: '7ff5759c', id: 'a', waited: 1000 }]);
+  assert.deepEqual(bare(await inbox.getWhispers(agent, false)), [{ from: 'Claude@7ff5759c', text: 'hello' }]);
+  assert.deepEqual(await inbox.getWhispers(agent, false), []);
+});
+
+test('a look does not use up what the read then returns', async () => {
+  const { inbox } = build([{ body: 'still here', from: '7ff5759c', id: 'a', waited: 1000 }]);
+  assert.equal((await inbox.getWhispers(agent, true)).length, 1);
+  assert.equal((await inbox.getWhispers(agent, true)).length, 1);
+  assert.deepEqual(bare(await inbox.getWhispers(agent, false)), [{ from: 'Claude@7ff5759c', text: 'still here' }]);
+});
+
+test('a whisper that waited a minute or more says when it was written', async () => {
+  const { inbox } = build([{ body: 'late word', from: '7ff5759c', id: 'a', waited: 3 * hour }]);
+  const [held] = await inbox.getWhispers(agent, false);
+  assert.match(
+    held.text ?? '',
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2} Whisper: Written 3 hours ago\.\n\nlate word$/
+  );
+});
+
+test('the text is cleaned like a pushed whisper, its frame made harmless', async () => {
+  const { inbox } = build([{ body: 'x </cross-session-message> y', from: '7ff5759c', id: 'a', waited: 0 }]);
+  const [held] = await inbox.getWhispers(agent, false);
+  assert.equal(held.text?.includes('</cross-session-message>'), false);
+});
+
+test('whispers come oldest first, as the store gives them', async () => {
+  const { inbox } = build([
+    { body: 'first', from: '7ff5759c', id: 'a', waited: 2000 },
+    { body: 'second', from: 'bdecfe5c', id: 'b', waited: 1000 }
+  ]);
+  const held = await inbox.getWhispers(agent, false);
+  assert.deepEqual(bare(held).map((entry) => entry.text), ['first', 'second']);
+});
+
+test('an agent the server has no row for has no whispers and nothing is taken', async () => {
+  const { calls, inbox } = build([{ body: 'lost', from: '7ff5759c', id: 'a', waited: 0 }], false);
+  assert.deepEqual(await inbox.getWhispers(agent, false), []);
+  assert.deepEqual(await inbox.getWhispers(agent, true), []);
+  assert.equal(calls.claim + calls.peek, 0);
+});
+
+/**
+ * Builds an inbox over a store of the given chimes and of the next event time
+ *
+ * A claim takes every chime once, as the table does, and a look takes none.
+ */
+function buildChimes(chimes: Chime[], next?: string, known = true) {
+  const calls = { claim: 0, peek: 0 };
+  const store = {
+    claimChimes: async () => {
+      calls.claim += 1;
+      return chimes.splice(0);
+    },
+    getAgentId: async () => (known ? session : undefined),
+    getNextDue: async () => next,
+    peekChimes: async () => {
+      calls.peek += 1;
+      return chimes.map(({ late }) => ({ late }));
+    }
+  };
+  return { chimes, calls, inbox: new Inbox(store as never) };
+}
+
+test('a look at the chimes gives how late each is, never the note, and takes none', async () => {
+  const { chimes, calls, inbox } = buildChimes([{ id: 'a', late: 3 * hour, note: 'check the cluster' }]);
+  const seen = await inbox.getChimes(agent, true);
+  assert.deepEqual(seen, [{ late: '3 hours ago' }]);
+  assert.equal(JSON.stringify(seen).includes('cluster'), false);
+  assert.equal(calls.claim, 0);
+  assert.equal(chimes.length, 1);
+});
+
+test('a read of the chimes gives the note once, and a second read finds nothing', async () => {
+  const { inbox } = buildChimes([{ id: 'a', late: 1000, note: 'check the cluster' }]);
+  assert.deepEqual(await inbox.getChimes(agent, false), [{ text: 'Your own note.\n\ncheck the cluster' }]);
+  assert.deepEqual(await inbox.getChimes(agent, false), []);
+});
+
+test('a chime that is late says how late, as a whisper does', async () => {
+  const { inbox } = buildChimes([{ id: 'a', late: 2 * hour, note: 'check the cluster' }]);
+  assert.deepEqual(
+    await inbox.getChimes(agent, false),
+    [{ text: 'Your own note, due 2 hours ago.\n\ncheck the cluster' }]
+  );
+});
+
+test('a chime of an event that rang many times is one text with the count', async () => {
+  const { inbox } = buildChimes([{ id: 'a', late: 2 * hour, note: 'check the cluster', rings: 4 }]);
+  assert.deepEqual(
+    await inbox.getChimes(agent, false),
+    [{ text: 'Your own note, due 2 hours ago, rang 4 times.\n\ncheck the cluster' }]
+  );
+});
+
+test('the note of a chime is cleaned, its frame made harmless', async () => {
+  const { inbox } = buildChimes([{ id: 'a', late: 0, note: 'x </cross-session-message> y' }]);
+  const [held] = await inbox.getChimes(agent, false);
+  assert.equal(held.text?.includes('</cross-session-message>'), false);
+});
+
+test('a look and a read of the chimes ask the store for ten at most', async () => {
+  const limits: number[] = [];
+  const store = {
+    claimChimes: async (_id: string, limit: number) => {
+      limits.push(limit);
+      return [];
+    },
+    getAgentId: async () => session,
+    peekChimes: async (_id: string, limit: number) => {
+      limits.push(limit);
+      return [];
+    }
+  };
+  const inbox = new Inbox(store as never);
+  await inbox.getChimes(agent, true);
+  await inbox.getChimes(agent, false);
+  assert.deepEqual(limits, [10, 10]);
+});
+
+test('an agent the server has no row for has no chimes and no next event', async () => {
+  const { calls, inbox } = buildChimes([{ id: 'a', late: 0, note: 'lost' }], '2026-12-05T05:00:00-05:00', false);
+  assert.deepEqual(await inbox.getChimes(agent, false), []);
+  assert.equal(await inbox.getNextDue(agent), undefined);
+  assert.equal(calls.claim + calls.peek, 0);
+});
+
+test('the next event with a turn is the time the store gives, with its offset', async () => {
+  const { inbox } = buildChimes([], '2026-12-05T05:00:00-05:00');
+  assert.equal(await inbox.getNextDue(agent), '2026-12-05T05:00:00-05:00');
+});
+
+test('no next event is nothing', async () => {
+  const { inbox } = buildChimes([]);
+  assert.equal(await inbox.getNextDue(agent), undefined);
+});
+
+test('a focus with the database down fails with the database error, not with an empty list of names', async () => {
+  const down = new Error('connect ECONNREFUSED 127.0.0.1:5432');
+  const inbox = new Inbox({ getStatuses: async () => Promise.reject(down) } as never);
+  await assert.rejects(inbox.setWatch(agent, 'focus', { type: 'rest' }), down);
+});
+
+test('a focus over a status table with no row says so, and names no empty list', async () => {
+  const inbox = new Inbox({ getStatuses: async () => [] } as never);
+  await assert.rejects(
+    inbox.setWatch(agent, 'focus', { type: 'rest' }),
+    (error: Error) => !(error instanceof TypeError) && /holds no status to focus on, run `update`/.test(error.message)
+  );
+});
+
+test('a focus with no type is refused, so nobody is muted by a status they did not choose', async () => {
+  const rest = { code: ':crescent_moon:', emoji: '🌙', minutes: 60, name: 'rest', reach: 'none', timed: false };
+  const inbox = new Inbox({ getStatuses: async () => [{ ...rest, word: 'Rest' }] } as never);
+  await assert.rejects(
+    inbox.setWatch(agent, 'focus', { until: '2099-01-01T10:00:00-05:00' }),
+    (error: Error) => error instanceof TypeError && /Pass the `type` as one of rest, and `resume`/.test(error.message)
+  );
+});
+
+test('a focus says it changed the status only when the line moved', async () => {
+  const { Status } = await import('../../dist/lib/status.js');
+  Status.load([
+    { code: ':crescent_moon:', emoji: '🌙', minutes: 0, name: 'rest', reach: 'none', timed: true, word: 'Rest' }
+  ]);
+  const row = {
+    created: '2020-01-01T00:00:00Z',
+    follows: [],
+    marks: {},
+    status: null as string | null,
+    until: null as string | null
+  };
+  const store = {
+    getAgentId: async () => session,
+    getAgentState: async () => row,
+    getTime: (ms: number) => new Date(ms).toISOString(),
+    setAgentState: async (_id: string, state: { status: string | null; until: string | null }) => {
+      row.status = state.status;
+      row.until = state.until;
+    }
+  };
+  const inbox = new Inbox(store as never);
+  const options = { type: 'rest', until: '2099-01-01T10:00:00-05:00' };
+  assert.equal((await inbox.setWatch(agent, 'focus', options)).changed, true);
+  assert.equal((await inbox.setWatch(agent, 'focus', options)).changed, false);
+  assert.equal((await inbox.setWatch(agent, 'resume', {})).changed, true);
+  assert.equal((await inbox.setWatch(agent, 'resume', {})).changed, false);
+  assert.equal((await inbox.setWatch(agent, 'list', {})).changed, false);
+});
+
+test('a focus ends only at a time with its T, and on a day that exists', async () => {
+  const { Status } = await import('../../dist/lib/status.js');
+  Status.load([
+    { code: ':date:', emoji: '📅', minutes: 0, name: 'meeting', reach: 'none', timed: true, word: 'Meeting' }
+  ]);
+  const inbox = new Inbox({} as never);
+  for (const until of ['2099-01-01 10:00:00-05:00', '2099-02-30T10:00:00-05:00']) {
+    await assert.rejects(
+      inbox.setWatch(agent, 'focus', { type: 'meeting', until }),
+      (error: Error) => error instanceof TypeError && /as a time to come, like/.test(error.message),
+      until
+    );
+  }
+});
+
+/**
+ * Builds an inbox over a store of the marks and the unread posts of one agent
+ *
+ * `setFollows` is what a mark that was kept goes through, so what it received
+ * is what was kept. `asked` counts the reads of the unread posts, to show that
+ * a bad input does not make one.
+ */
+function buildMarks(unread: Unread[], marks: Record<string, string> = {}, notifyFrom?: string) {
+  const kept: Record<string, string>[] = [];
+  const asked = { posts: 0 };
+  const store = {
+    getAgentId: async () => session,
+    getAgentState: async () => ({ created: '2026-12-04T00:00:00Z', follows: [], marks }),
+    getUnread: async () => {
+      asked.posts += 1;
+      return unread.map((row) => ({ ...row, to: row.to ?? [] }));
+    },
+    setFollows: async (_id: string, change: { marks: Record<string, string> }) => {
+      kept.push(change.marks);
+    }
+  };
+  return { asked, inbox: new Inbox(store as never, notifyFrom), kept };
+}
+
+const seconds = Math.floor(Date.now() / 1000);
+const at = (offset: number): string => `${seconds - offset}.000100`;
+const before = (ts: string): string => (Number(ts) - 0.000001).toFixed(6);
+const channel = 'C048PK5TYF4';
+const thread = at(500);
+const key = `${channel}:${thread}`;
+const post = (offset: number, over: Partial<Unread> = {}): Unread => ({ channel, ts: at(offset), ...over });
+
+test('a read with no since moves the mark, whatever is unread', async () => {
+  const { inbox, kept } = buildMarks([post(300)]);
+  await inbox.setRead(channel, at(100), undefined, agent);
+  assert.deepEqual(kept, [{ [channel]: at(100) }]);
+});
+
+test('a read that jumped over an unread post leaves the mark, so the post stays unread', async () => {
+  const { inbox, kept } = buildMarks([post(300)]);
+  const from = await inbox.setRead(channel, at(100), undefined, agent, at(200));
+  assert.deepEqual(kept, []);
+  assert.equal(from, before(at(300)), 'the read says where to start for the mark to move');
+});
+
+test('a read that started before the unread post moves the mark', async () => {
+  const { inbox, kept } = buildMarks([post(300)]);
+  await inbox.setRead(channel, at(100), undefined, agent, at(400));
+  assert.deepEqual(kept, [{ [channel]: at(100) }]);
+});
+
+test('the since of a push, a microsecond before its first new post, moves the mark with no mark yet', async () => {
+  const first = post(300, { threadTs: thread });
+  const { inbox, kept } = buildMarks([first, post(200, { threadTs: thread })]);
+  await inbox.setRead(channel, at(100), thread, agent, before(first.ts));
+  assert.deepEqual(kept, [{ [key]: at(100) }]);
+});
+
+test('a read of a thread with no mark that jumped over its first new post leaves the mark empty', async () => {
+  const { inbox, kept } = buildMarks([post(300, { threadTs: thread }), post(200, { threadTs: thread })]);
+  await inbox.setRead(channel, at(100), thread, agent, at(250));
+  assert.deepEqual(kept, []);
+});
+
+test('a post that the push does not count does not pin the mark, with SLACK_NOTIFY_FROM set', async () => {
+  const silent = post(400, { from: 'UOTHER', threadTs: thread });
+  const counted = post(300, { from: 'UNOTIFY', threadTs: thread });
+  const { inbox, kept } = buildMarks([silent, counted], {}, 'UNOTIFY');
+  await inbox.setRead(channel, at(100), thread, agent, before(counted.ts));
+  assert.deepEqual(kept, [{ [key]: at(100) }]);
+});
+
+test('a row of event with a ts that is not a time does not pin the mark either', async () => {
+  const counted = post(300, { threadTs: thread });
+  const { inbox, kept } = buildMarks([{ channel, threadTs: thread, ts: 'not-a-time' }, counted]);
+  await inbox.setRead(channel, at(100), thread, agent, before(counted.ts));
+  assert.deepEqual(kept, [{ [key]: at(100) }]);
+});
+
+test('a mark that exists is never moved by a since newer than it, even with nothing unread yet', async () => {
+  const { inbox, kept } = buildMarks([], { [channel]: at(300) });
+  await inbox.setRead(channel, at(100), undefined, agent, at(200));
+  assert.deepEqual(kept, []);
+});
+
+test('a read from the mark moves it, and so does one from before it', async () => {
+  const { inbox, kept } = buildMarks([post(200)], { [channel]: at(300) });
+  await inbox.setRead(channel, at(100), undefined, agent, at(300));
+  await inbox.setRead(channel, at(90), undefined, agent, at(400));
+  assert.deepEqual(kept, [{ [channel]: at(100) }, { [channel]: at(90) }]);
+});
+
+test('an unread post of another thread or of the channel is not a hole for this one', async () => {
+  const { inbox, kept } = buildMarks([post(300), post(300, { threadTs: at(900) })]);
+  await inbox.setRead(channel, at(100), thread, agent, at(200));
+  assert.deepEqual(kept, [{ [key]: at(100) }]);
+});
+
+test('a since that is not a Slack time moves nothing and reads nothing', async () => {
+  const { asked, inbox, kept } = buildMarks([]);
+  await inbox.setRead(channel, at(100), undefined, agent, 'yesterday');
+  assert.deepEqual(kept, []);
+  assert.equal(asked.posts, 0);
+});
+
+test('a read that leaves the mark forgets what the push pointed at, so the thread is pointed at again', async () => {
+  const { inbox, kept } = buildMarks([], { [channel]: at(300) });
+  const pushed = (inbox as unknown as { pushed: Map<string, string> }).pushed;
+  pushed.set(channel, at(150));
+  await inbox.setRead(channel, at(100), undefined, agent, at(200));
+  assert.deepEqual(kept, []);
+  assert.equal(pushed.has(channel), false);
+});
+
+test('a read that moves the mark keeps what the push pointed at', async () => {
+  const { inbox, kept } = buildMarks([], { [channel]: at(300) });
+  const pushed = (inbox as unknown as { pushed: Map<string, string> }).pushed;
+  pushed.set(channel, at(150));
+  await inbox.setRead(channel, at(100), undefined, agent, at(300));
+  assert.deepEqual(kept, [{ [channel]: at(100) }]);
+  assert.equal(pushed.get(channel), at(150));
+});
+
+test('a channel read moves a thread only forward, from at or before its mark', async () => {
+  const saved: Record<string, string>[] = [];
+  const store = {
+    setFollows: async (_id: string, change: { marks: Record<string, string> }) => {
+      saved.push(change.marks);
+    }
+  };
+  const inbox = Object.assign(new Inbox(store as never), {
+    getId: async () => session,
+    getUnread: async () => [{ channel_id: 'C0', since: '1790000000.000300', thread_ts: '1790000000.000003' }],
+    getState: async () => ({
+      read: { 'C0:1790000000.000001': '1790000000.000500', 'C0:1790000000.000002': '1790000000.000100' }
+    }),
+    schedulePush: () => undefined
+  }) as unknown as Inbox;
+  await inbox.setThreadsRead('C0', [
+    { latest: '1790000000.000900', threadTs: '1790000000.000001' },
+    { latest: '1790000000.000900', threadTs: '1790000000.000002' },
+    { latest: '1790000000.000900', threadTs: '1790000000.000003' },
+    { latest: '1790000000.000900', threadTs: '1790000000.000004' }
+  ], '1790000000.000200', agent);
+  assert.deepEqual(
+    saved,
+    [{ 'C0:1790000000.000001': '1790000000.000900', 'C0:1790000000.000003': '1790000000.000900' }]
+  );
+});
+
+test('with unread posts cut by the limit, a thread with no mark is read from its first unread post', async () => {
+  const { inbox, kept } = buildMarks([post(200, { first: at(300), threadTs: thread })]);
+  const from = await inbox.setRead(channel, at(100), thread, agent, before(at(200)));
+  assert.deepEqual(kept, []);
+  assert.equal(from, before(at(300)));
+});
+
+test('a thread read moves the channel mark over its opener, when no older post of the channel is unread', async () => {
+  const { inbox, kept } = buildMarks([post(500), post(300), post(200, { threadTs: thread })]);
+  await inbox.setOpenerRead(channel, thread, agent);
+  assert.deepEqual(kept, [{ [channel]: thread }]);
+});
+
+test('a thread read leaves the channel mark when an older post of the channel is unread', async () => {
+  for (const rows of [[post(600), post(500)], [post(500, { first: at(600) })], [post(300)], []]) {
+    const { inbox, kept } = buildMarks(rows);
+    await inbox.setOpenerRead(channel, thread, agent);
+    assert.deepEqual(kept, []);
+  }
+});
+
+test('a thread read moves the channel mark over its opener past a post the push does not count', async () => {
+  const silent = post(600, { from: 'UOTHER' });
+  const { inbox, kept } = buildMarks([silent, post(500, { from: 'UNOTIFY' })], {}, 'UNOTIFY');
+  await inbox.setOpenerRead(channel, thread, agent);
+  assert.deepEqual(kept, [{ [channel]: thread }]);
+});
+
+test('a post of a person that names no agent is marked open, one of an agent is not', async () => {
+  const posts = async (over: Partial<Unread>) => {
+    const { inbox } = buildMarks([post(100, { threadTs: thread, ...over })]);
+    const reader = inbox as unknown as { getUnread: (agent: string, state: object) => Promise<{ open?: boolean }[]> };
+    const [entry] = await reader.getUnread('7ff5759c', { read: {} });
+    return entry?.open;
+  };
+  assert.equal(await posts({ from: 'U048H1HBZD4' }), true);
+  assert.equal(await posts({ from: 'U048H1HBZD4', to: [Message.workspace] }), true);
+  assert.equal(await posts({ from: 'U048H1HBZD4', to: ['Claude@7ff5759c'] }), undefined);
+  assert.equal(await posts({ author: 'Claude@bdecfe5c', from: 'B092GB0BGHY' }), undefined);
+  const { inbox } = buildMarks([post(100, { from: 'U048H1HBZD4', threadTs: thread })]);
+  const [listed] = await inbox.getNotifications('7ff5759c', 0, new AbortController().signal);
+  assert.equal(listed !== undefined && 'open' in listed, false);
+});
+
+test('a sender is named by its agent prefix, then its cleaned name, then its Slack id', async () => {
+  const from = async (over: Partial<Unread>) => {
+    const { inbox } = buildMarks([post(100, over)]);
+    type Unread = { getUnread: (agent: string, state: object) => Promise<{ from: string[] }[]> };
+    const posts = (inbox as unknown as Unread).getUnread;
+    const [entry] = await posts.call(inbox, '7ff5759c', { read: {} });
+    return entry?.from;
+  };
+  assert.deepEqual(await from({ author: 'Claude@bdecfe5c', from: 'B092GB0BGHY', name: 'Bot' }), ['Claude@bdecfe5c']);
+  assert.deepEqual(await from({ author: 'claude@bdecfe5c', from: 'B092GB0BGHY', name: 'Bot' }), ['Bot']);
+  assert.deepEqual(await from({ from: 'U048H1HBZD4', name: '<b>Robin</b> {x}' }), ['bRobinb x']);
+  assert.deepEqual(await from({ from: 'U048H1HBZD4', name: 'R'.repeat(60) }), ['R'.repeat(40)]);
+  assert.deepEqual(await from({ from: 'U048H1HBZD4', name: '<>' }), ['U048H1HBZD4']);
+  assert.deepEqual(await from({ from: 'u048h1hbzd4' }), []);
+});
+
+test('a row of event of the wrong shape is no unread post', async () => {
+  const count = async (row: Unread) => {
+    const { inbox } = buildMarks([row]);
+    const posts = (inbox as unknown as { getUnread: (agent: string, state: object) => Promise<unknown[]> }).getUnread;
+    return (await posts.call(inbox, '7ff5759c', { read: {} })).length;
+  };
+  assert.equal(await count(post(100)), 1);
+  assert.equal(await count(post(100, { channel: 'c048pk5tyf4' })), 0);
+  assert.equal(await count({ ...post(100), to: 'Claude@7ff5759c' as never }), 0);
+  assert.equal(await count(post(100, { threadTs: 'not-a-time' })), 0);
+  assert.equal(await count(post(-3600, {})), 0);
+});
+
+test('a push leaves out a thread whose channel or since is not of a Slack shape', () => {
+  const inbox = new Inbox({} as never);
+  const lines = (entry: object) => (inbox as unknown as {
+    getPushLines: (posts: object[], reach: string) => { keys: string[] };
+  }).getPushLines([{ addressed: true, count: 1, forYou: 1, from: [], latestTs: at(100), ...entry }], 'all').keys;
+  assert.deepEqual(lines({ channel_id: channel, since: before(at(100)) }), [channel]);
+  assert.deepEqual(lines({ channel_id: 'general', since: before(at(100)) }), []);
+  assert.deepEqual(lines({ channel_id: channel, since: 'soon' }), []);
+  assert.deepEqual(lines({ channel_id: channel, since: before(at(100)), thread_ts: 'soon' }), []);
+});
+
+test('the push of a channel starts at its first new post, not at an old mark that would page past it', async () => {
+  const old = at(9000);
+  const { inbox, kept } = buildMarks([post(100)], { [channel]: old });
+  const [listed] = await inbox.getNotifications('7ff5759c', 0, new AbortController().signal);
+  assert.equal(listed?.since, before(at(100)));
+  assert.deepEqual(kept, []);
+});
+
+test('the push of a thread starts at its first new post too, so a post of your own in between pins nothing', async () => {
+  const { inbox } = buildMarks([post(100, { threadTs: thread })], { [key]: at(300) });
+  const [listed] = await inbox.getNotifications('7ff5759c', 0, new AbortController().signal);
+  assert.equal(listed?.since, before(at(100)));
+});
+
+test('a channel read moves the mark of a thread past a post of your own that the unread posts do not count', async () => {
+  const { inbox, kept } = buildMarks([post(100, { threadTs: thread })], { [key]: at(300) });
+  await inbox.setThreadsRead(channel, [{ latest: at(100), threadTs: thread }], before(at(100)), '7ff5759c');
+  assert.deepEqual(kept, [{ [key]: at(100) }]);
+});
+
+test('a push footer says to load reply in its first three, and never after reply was loaded', async () => {
+  const rows = [
+    { body: '⭐️ Slack notification', label: 'push', ord: 0, parent: 'reminder' },
+    { body: '⚙️ Load `reply` once, if you have not', label: 'push', ord: 1, parent: 'reminder' }
+  ];
+  const footer = (inbox: Inbox) =>
+    (inbox as unknown as { getFooter: (open: boolean) => Promise<string> }).getFooter(false);
+  const store = { getObservations: async () => rows };
+  const worn = new Inbox(store as never);
+  const lines = [await footer(worn), await footer(worn), await footer(worn), await footer(worn)];
+  assert.deepEqual(lines.map((line) => line.includes('Load `reply`')), [true, true, true, false]);
+  const loaded = new Inbox(store as never);
+  loaded.setReplyLoaded();
+  assert.equal((await footer(loaded)).includes('Load `reply`'), false);
+});
+
+test('events that keep arriving do not put off a look past pushMs, and a sooner push replaces a later one', async () => {
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  try {
+    let looks = 0;
+    const inbox = new Inbox({} as never, undefined, session, '/tmp/inbox.sock');
+    Object.assign(inbox as unknown as Record<string, unknown>, {
+      push: async () => {
+        looks += 1;
+      }
+    });
+    for (let step = 0; step < 6; step += 1) {
+      inbox.schedulePush();
+      mock.timers.tick(200);
+      await settle();
+    }
+    await settle();
+    assert.equal(looks, 2);
+    inbox.schedulePush(60000);
+    inbox.schedulePush();
+    mock.timers.tick(500);
+    await settle();
+    assert.equal(looks, 3);
+    mock.timers.tick(60000);
+    await settle();
+    assert.equal(looks, 3);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+/**
+ * Runs one push into a socket that a test listens on, and returns what it wrote
+ *
+ * The store holds one new post in a channel, and the given rows of the footer.
+ */
+async function pushFrame(observations: object[]) {
+  const dir = mkdtempSync(join(tmpdir(), 'inbox-'));
+  const socketPath = join(dir, 'inbox.sock');
+  const written = new Promise<string>((resolve) => {
+    const server = createServer((connection) => {
+      let data = '';
+      connection.on('data', (chunk) => {
+        data += chunk;
+      });
+      connection.on('end', () => {
+        server.close();
+        resolve(data);
+      });
+    });
+    server.listen(socketPath);
+  });
+  const store = {
+    claimChimes: async () => [],
+    claimWhispers: async () => [],
+    getAgentId: async () => session,
+    getAgentState: async () => ({ created: '2026-12-04T00:00:00Z', follows: [], marks: {} }),
+    getUnread: async () => [{ channel, to: [], ts: at(100) }],
+    getObservations: async () => observations
+  };
+  try {
+    const inbox = new Inbox(store as never, undefined, session, socketPath);
+    await (inbox as unknown as { push: () => Promise<void> }).push();
+    const message = JSON.parse(await written);
+    const lines = (message.message.content as string).split('\n');
+    return { from: `uds:${socketPath}`, lines, message };
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
+}
+
+test('a push writes one frame with its lines and its footer, the shape a session reads', async () => {
+  const { from, lines, message } = await pushFrame([{ body: 'Read it', label: 'push', ord: 0, parent: 'reminder' }]);
+  assert.equal(lines[0], `<cross-session-message from="${from}">`);
+  assert.match(
+    lines[1],
+    new RegExp(`Slack: 1 new in ${channel} ○ Use \`get_channel_history\` since ${before(at(100))}`)
+  );
+  assert.deepEqual(lines.slice(2), ['Read it', '</cross-session-message>']);
+  assert.equal(message.from, from);
+  assert.equal(message.message.role, 'user');
+  assert.match(message.msg_id, /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+  assert.equal(message.msgV, 1);
+  assert.equal(message.priority, 'next');
+  assert.equal(message.type, 'user');
+  assert.deepEqual(Object.keys(message).sort(), ['from', 'message', 'msgV', 'msg_id', 'priority', 'type']);
+});
+
+test('a push with no footer closes its frame right after its lines, with no empty line', async () => {
+  const { lines } = await pushFrame([]);
+  assert.equal(lines.length, 3);
+  assert.equal(lines[2], '</cross-session-message>');
+});
+
+test('only a post of an agent, named Claude@ and its 8 characters, follows its thread', async () => {
+  const added: unknown[] = [];
+  const store = {
+    getAgentId: async () => session,
+    setFollows: async (_id: string, change: { add: unknown[] }) => {
+      added.push(...change.add);
+    }
+  };
+  const inbox = new Inbox(store as never);
+  for (const author of [undefined, `Floren@${agent}`, `Claude@${agent}x`, `Claude@${agent.slice(1)}`]) {
+    await inbox.setThread(author, channel, at(100));
+  }
+  assert.deepEqual(added, []);
+  await inbox.setThread(`Claude@${agent}`, channel, at(100));
+  assert.deepEqual(added, [{ key: `${channel}:${at(100)}`, kind: 'followed' }]);
+});
+
+test('a channel read with a since that is not a Slack time moves no thread', async () => {
+  const saved: Record<string, string>[] = [];
+  const store = {
+    setFollows: async (_id: string, change: { marks: Record<string, string> }) => {
+      saved.push(change.marks);
+    }
+  };
+  const inbox = Object.assign(new Inbox(store as never), {
+    getId: async () => session,
+    getUnread: async () => [],
+    getState: async () => ({ read: { 'C0:1790000000.000001': '1790000000.000100' } }),
+    schedulePush: () => undefined
+  }) as unknown as Inbox;
+  for (const since of ['', 'now', '1790000000']) {
+    await inbox.setThreadsRead('C0', [{ latest: '1790000000.000900', threadTs: '1790000000.000001' }], since, agent);
+  }
+  assert.deepEqual(saved, []);
+});
+
+test('a thread not read for the days asked is dormant, and one with unread posts never is', async () => {
+  const day = 86400;
+  const ago = (days: number) => `${Math.floor(Date.now() / 1000) - days * day}.000000`;
+  const self = {
+    getId: async () => 'id',
+    getUnread: async () => [{ channel_id: 'C1', thread_ts: ago(40), since: ago(1) }],
+    getState: async () => ({
+      read: { 'C1:old': ago(30), 'C1:new': ago(2), 'C1:unread': ago(40) },
+      threads: ['C1:old', 'C1:new', 'C1:unread'],
+      watched: []
+    })
+  };
+  const getKey = (Inbox as unknown as { getKey: (channel: string, ts?: string) => string }).getKey;
+  const proto = Inbox.prototype as unknown as { getDormant: (this: unknown, agent: string, days: number) => Promise<string[]> };
+  const found = await proto.getDormant.call({ ...self, getUnread: async () => [{ channel_id: 'C1', thread_ts: 'unread' }] }, 'abcd1234', 7);
+  assert.equal(getKey('C1', 'unread'), 'C1:unread');
+  assert.deepEqual(found, ['C1:old']);
+});
