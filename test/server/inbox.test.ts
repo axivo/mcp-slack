@@ -716,3 +716,15 @@ test('a thread not read for the days asked is dormant, and one with unread posts
   assert.equal(getKey('C1', 'unread'), 'C1:unread');
   assert.deepEqual(found, ['C1:old']);
 });
+
+test('a push footer ends with the notice rows when the workspace set any, and none otherwise', async () => {
+  const push = { body: '⭐️ Slack notification', label: 'push', ord: 0, parent: 'reminder' };
+  const notice = { body: '⭐️ The shared weekly limit is high', label: 'notice', ord: 0, parent: 'reminder' };
+  const footer = (rows: object[]) =>
+    (new Inbox({ getObservations: async () => rows } as never) as unknown as {
+      getFooter: (open: boolean) => Promise<string>;
+    }).getFooter(false);
+  assert.equal(await footer([push]), '⭐️ Slack notification');
+  assert.equal(await footer([push, notice]), '⭐️ Slack notification\n⭐️ The shared weekly limit is high');
+  assert.equal(await footer([notice]), '⭐️ The shared weekly limit is high');
+});
