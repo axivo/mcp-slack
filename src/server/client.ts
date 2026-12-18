@@ -411,6 +411,7 @@ type HistoryOptions = {
   cursor?: string;
   from?: string;
   full?: boolean;
+  latest?: boolean;
   limit: number;
   since?: string;
   text?: string;
@@ -601,6 +602,7 @@ type MessageRow = {
   edited?: string;
   files?: FileRow[];
   from?: string;
+  latest?: { from?: string; text: string };
   latestReply?: string;
   moreReplies?: boolean;
   name?: string;
@@ -1243,6 +1245,7 @@ export class Client {
   private static readonly maxObservations = 5000;
   private static readonly maxParentDays = 1;
   private static readonly maxPostChars = 4000;
+  private static readonly maxPreviews = 20;
   private static readonly maxRedirects = 2;
   private static readonly maxReplyPage = 200;
   private static readonly maxScan = 200;
@@ -1276,6 +1279,7 @@ export class Client {
   private static readonly pngPattern = /\.png$/i;
   private static readonly poolIdleSeconds = 60;
   private static readonly poolStatementMs = 10000;
+  private static readonly previewChars = 160;
   private static readonly rateLimitRequests = 60;
   private static readonly rateLimitWindowMs = 60000;
   private static readonly reactionColonPattern = /^:+|:+$/g;
@@ -2260,6 +2264,44 @@ export class Client {
     } catch (error) {
       console.error('Slack status page not read:', Failure.getReason(error));
       return '';
+    }
+  }
+
+  /**
+   * Adds a line of the newest reply to each thread parent of a read
+   *
+   * Slack gives a parent only the time of its newest reply, so each thread
+   * takes one request. A reply that cannot be read leaves its parent as it
+   * was, with a warning, and the read goes on.
+   *
+   * @private
+   * @param {MessageRow[]} rows - Message rows of a channel read
+   * @param {string} channelId - Channel id
+   * @param {AbortSignal} [signal] - Cancellation signal
+   * @returns {Promise<void>} Resolves when every thread has been tried
+   */
+  private async getLatestReplies(rows: MessageRow[], channelId: string, signal?: AbortSignal): Promise<void> {
+    for (const row of rows.filter((message) => message.latestReply).slice(0, Client.maxPreviews)) {
+      try {
+        const data = await this.request<SlackResponse & { messages?: SlackMessage[] }>(
+          'conversations.replies',
+          'GET',
+          { channel: channelId, inclusive: true, limit: 1, oldest: row.latestReply, ts: row.ts },
+          signal
+        );
+        const found = (data.messages ?? []).find((message) => message.ts === row.latestReply);
+        if (found) {
+          const reply = this.getMessage(found);
+          const line = reply.text.split('\n').find((text) => text.trim()) ?? '';
+          const text = line.length > Client.previewChars ? `${line.slice(0, Client.previewChars)}...` : line;
+          row.latest = { ...(reply.from ? { from: reply.from } : {}), text };
+        }
+      } catch (error) {
+        if (signal?.aborted) {
+          throw error;
+        }
+        console.error('Newest reply not read, thread left as it was:', Failure.getReason(error));
+      }
     }
   }
 
@@ -4153,6 +4195,9 @@ export class Client {
     }
     if (scan) {
       return this.getChannelScan(options, rows, latestTs, more, signal);
+    }
+    if (options.latest) {
+      await this.getLatestReplies(rows, options.channelId, signal);
     }
     const messages = await this.getUserNames(rows, signal);
     return { channel: options.channelId, count: messages.length, hasMore: more, latestTs, messages };

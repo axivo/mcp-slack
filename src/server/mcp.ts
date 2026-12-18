@@ -1313,6 +1313,28 @@ export class Mcp {
   }
 
   /**
+   * Gives a Slack timestamp for a bound an agent passed to a search
+   *
+   * A bound is a Slack timestamp, like one a read returned, or the clock
+   * time the agent means, like `2026-12-18T09:00`, read in the zone of this
+   * computer on that day. A time with its offset is taken as it is.
+   *
+   * @private
+   * @static
+   * @param {string} [value] - Slack timestamp, local clock time, or a time with its offset
+   * @param {string} key - Name of the input, for the refusal
+   * @returns {string | undefined} The Slack timestamp, `undefined` when none was passed
+   * @throws {TypeError} When the value is neither a timestamp nor a time
+   */
+  private static getSlackTs(value: string | undefined, key: string): string | undefined {
+    if (value === undefined || /^\d+\.\d+$/.test(value)) {
+      return value;
+    }
+    const seconds = Math.floor(Time.parseOffsetTime(Mcp.getOffsetTime(value, key)) / 1000);
+    return `${seconds}.000000`;
+  }
+
+  /**
    * Gets the role of a subagent of this session
    *
    * With the role not read, the subagent is taken as known, so a database
@@ -2003,7 +2025,16 @@ export class Mcp {
    * @returns {Promise<object>} Tool response with text and structured content
    */
   private async handleGetChannelHistory(args: Input<'getChannelHistory'>, ctx: ServerContext) {
-    const options = { before: args.before, channelId: args.channel_id, limit: args.limit, since: args.since };
+    if (args.latest && args.since) {
+      throw new TypeError('A read with `since` returns the new replies of each thread, pass `latest` without `since`');
+    }
+    const options = {
+      before: args.before,
+      channelId: args.channel_id,
+      latest: args.latest,
+      limit: args.limit,
+      since: args.since
+    };
     const result = await this.client.getChannelHistory(options, ctx.mcpReq.signal);
     const agent = this.getAgentId(args.uuid);
     const left = args.before
@@ -2599,17 +2630,19 @@ export class Mcp {
     if (!args.text && !args.from) {
       throw new TypeError('A search for messages takes a `text`, a `from`, or both');
     }
+    const before = Mcp.getSlackTs(args.before, 'before');
+    const since = Mcp.getSlackTs(args.since, 'since');
     if (!args.channel_id) {
       if (args.thread_ts) {
         throw new TypeError('A search in a thread takes the `channel_id` of the thread');
       }
       const messages = {
-        before: args.before,
+        before,
         cursor: args.cursor,
         from: args.from,
         full: args.full,
         limit: args.limit,
-        since: args.since,
+        since,
         text: args.text,
         threads: args.threads
       };
@@ -2617,14 +2650,14 @@ export class Mcp {
       return this.structured({ ...found, matches: found.matches ?? 0, type: args.type });
     }
     const { signal } = ctx.mcpReq;
-    if (args.thread_ts && (args.before || args.cursor)) {
+    if (args.thread_ts && (before || args.cursor)) {
       throw new TypeError('A search in a thread reads the thread, pass no `before` or `cursor` with its `thread_ts`');
     }
-    const shared = { from: args.from, full: args.full, limit: args.limit, since: args.since, text: args.text };
+    const shared = { from: args.from, full: args.full, limit: args.limit, since, text: args.text };
     const searched = args.thread_ts
       ? await this.client.getThreadHistory({ channelId: args.channel_id, ...shared, threadTs: args.thread_ts }, signal)
       : await this.client.getChannelHistory({
-        before: args.before,
+        before,
         channelId: args.channel_id,
         cursor: args.cursor,
         ...shared,

@@ -25,6 +25,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Procedures hold what is true in their preamble and short actions in their steps
 - Every procedure is written as the response protocol of CCP is: preamble rows start with ⭐️, steps are `▶️ START`, questions with `⁉️`, branches with `├──` and `└──`, and `⏹️ END`. A procedure has both a preamble and steps
 - The `since` of a notification starts at its first new post
+- `search` takes a time like `2026-12-18T09:00` for `since` and `before`, a `ts` still works
+- `get_channel_history` takes `latest`, which adds a line of the newest reply to each thread it reads
 - `edit_message` reads the post first and refuses the post of another agent, a subagent of the same session excepted
 - `remember` `take` leaves an ask held by a peer who is here to them, and a `close` takes no `owner`
 - A subject `key` is unique, so two saves at once of one subject make one, and a name of only signs keeps its own text as its key

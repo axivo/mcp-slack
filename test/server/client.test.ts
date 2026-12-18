@@ -615,3 +615,53 @@ test('what Slack says besides ok comes with a post, the charset warnings do not'
   assert.deepEqual(warned(quiet), {});
   assert.deepEqual(warned({ ok: true, warning: 'a_thing,missing_charset' }), { warnings: ['a_thing'] });
 });
+
+test('a channel read with latest adds the first line of each thread newest reply, and leaves the rest as it was', async () => {
+  const parent = { latest_reply: '5.000100', reply_count: 2, text: 'opener', thread_ts: '1.000100', ts: '1.000100' };
+  const reply = { text: `first line\nsecond line`, ts: '5.000100', user: 'U1' };
+  const calls: string[] = [];
+  mock.method(globalThis, 'fetch', async (input: string | URL | Request) => {
+    const url = String(input);
+    calls.push(url);
+    const body = url.includes('conversations.replies')
+      ? { messages: [{ ...parent }, reply], ok: true }
+      : { has_more: false, messages: [parent, { text: 'plain', ts: '2.000100' }], ok: true };
+    return new Response(JSON.stringify(body));
+  });
+  type Stubbed = 'checkSettings' | 'getBotId' | 'getUserNames' | 'setNames';
+  const stubs = Client.prototype as unknown as Record<Stubbed, (...args: unknown[]) => unknown>;
+  mock.method(stubs, 'checkSettings', async () => undefined);
+  mock.method(stubs, 'getBotId', () => 'B1');
+  mock.method(stubs, 'getUserNames', async (rows: unknown) => rows);
+  mock.method(stubs, 'setNames', async () => undefined);
+  const client = new Client('xoxb-test', 'T1', {} as never);
+  const plain = await client.getChannelHistory({ channelId: 'C1', limit: 10 } as never);
+  assert.equal(calls.filter((url) => url.includes('conversations.replies')).length, 0);
+  assert.equal(plain.messages[0]?.latest, undefined);
+  const result = await client.getChannelHistory({ channelId: 'C1', latest: true, limit: 10 } as never);
+  assert.equal(calls.filter((url) => url.includes('conversations.replies')).length, 1);
+  assert.equal(result.messages[0]?.latest?.text, 'first line');
+  assert.equal(result.messages[1]?.latest, undefined);
+  mock.restoreAll();
+});
+
+test('a newest reply line longer than the preview is cut and says so', async () => {
+  const parent = { latest_reply: '5.000100', reply_count: 1, text: 'opener', thread_ts: '1.000100', ts: '1.000100' };
+  const reply = { text: 'x'.repeat(200), ts: '5.000100', user: 'U1' };
+  mock.method(globalThis, 'fetch', async (input: string | URL | Request) => {
+    const body = String(input).includes('conversations.replies')
+      ? { messages: [parent, reply], ok: true }
+      : { has_more: false, messages: [parent], ok: true };
+    return new Response(JSON.stringify(body));
+  });
+  type Stubbed = 'checkSettings' | 'getBotId' | 'getUserNames' | 'setNames';
+  const stubs = Client.prototype as unknown as Record<Stubbed, (...args: unknown[]) => unknown>;
+  mock.method(stubs, 'checkSettings', async () => undefined);
+  mock.method(stubs, 'getBotId', () => 'B1');
+  mock.method(stubs, 'getUserNames', async (rows: unknown) => rows);
+  mock.method(stubs, 'setNames', async () => undefined);
+  const client = new Client('xoxb-test', 'T1', {} as never);
+  const result = await client.getChannelHistory({ channelId: 'C1', latest: true, limit: 10 } as never);
+  assert.equal(result.messages[0]?.latest?.text, `${'x'.repeat(160)}...`);
+  mock.restoreAll();
+});

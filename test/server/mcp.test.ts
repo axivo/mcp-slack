@@ -799,3 +799,27 @@ test('a search in a thread refuses what only a channel search reads', async () =
   await assert.rejects(mcp.handleSearch({ ...args, before: '9.000000' }, ctx), /reads the thread/);
   await assert.rejects(mcp.handleSearch({ ...args, cursor: 'a' }, ctx), /reads the thread/);
 });
+
+test('a search takes a time with its offset or a ts for since and before, and refuses any other word', async () => {
+  let seen: { before?: string; since?: string } = {};
+  const client = { searchMessages: async (options: typeof seen) => ((seen = options), { messages: [] }) };
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    client,
+    getLimitedReminder: async (found: object) => found,
+    structured: (result: object) => result
+  }) as { handleSearch: (args: object, ctx: object) => Promise<unknown> };
+  const ctx = { mcpReq: { signal: new AbortController().signal } };
+  const args = { text: 'x', type: 'messages' };
+  await mcp.handleSearch({ ...args, before: '1797615514.148958', since: '2026-12-18T09:00:00-05:00' }, ctx);
+  assert.deepEqual(seen, { ...seen, before: '1797615514.148958', since: '1797602400.000000' });
+  await assert.rejects(mcp.handleSearch({ ...args, since: 'yesterday' }, ctx), /Pass `since` as a local time/);
+});
+
+test('a channel read with latest and since is refused, since the replies of each thread come with since', async () => {
+  type Handler = { handleGetChannelHistory: (args: object, ctx: object) => Promise<unknown> };
+  const mcp = Object.create(Mcp.prototype) as Handler;
+  await assert.rejects(
+    mcp.handleGetChannelHistory({ channel_id: 'C1', latest: true, since: '1.000100' }, {}),
+    /pass `latest` without `since`/
+  );
+});

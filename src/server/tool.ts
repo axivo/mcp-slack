@@ -59,6 +59,10 @@ export class McpTool {
     from: z.string().optional().describe(
       'Author, a reader prefix like `Claude@70fd2cb3` read from the name of the post, or a mention'
     ),
+    latest: z.object({
+      from: z.string().optional().describe('Author of the newest reply'),
+      text: z.string().describe('First line of the newest reply')
+    }).optional().describe('Newest reply of a thread, present on a thread parent read with `latest`'),
     latestReply: z.string().optional().describe('Timestamp of the newest reply, present on a thread parent'),
     reactions: z.array(z.object({
       count: z.number().describe('How many added this reaction'),
@@ -751,6 +755,7 @@ export class McpTool {
         ),
         channel_id: McpTool.channelId.describe('Channel id'),
         files: z.boolean().default(false).describe('Also return the attachments of the messages read, inline'),
+        latest: z.boolean().default(false).describe('Also return a line of the newest reply of each thread read'),
         limit: z.number().int().positive().max(1000).default(10).describe('Messages returned'),
         since: z.string().optional().describe('Timestamp to read after, e.g. a previous `latestTs`'),
         skip_own: z.boolean().optional().describe(
@@ -779,6 +784,7 @@ export class McpTool {
           'Without `since`, a channel comes newest first, without replies',
           'Without `since`, your own posts show, to remind you',
           'Pass `files` with `since` to fetch new attachments only',
+          'Pass `latest` without `since` for a line of each thread\'s newest reply, 20 at most',
           'Pass `nextFileIds` to `get_files` for the rest',
           'Pass `since` to read only unread posts, read on while `hasMore`',
           'Pass `skip_own` as `false` to keep your posts with a `since`',
@@ -1218,7 +1224,9 @@ export class McpTool {
       inputSchema: z.object({
         channel_id: McpTool.channelId.optional().describe('Channel id, needed without a `link`'),
         files: z.boolean().default(false).describe('Also return the attachments of the messages read, inline'),
-        limit: z.number().int().positive().max(1000).optional().describe('Replies returned'),
+        limit: z.number().int().positive().max(1000).optional().describe(
+          'Replies returned, the newest ones when the read has no `since`'
+        ),
         link: z.string().min(1).optional().describe('Link to a message, in place of `channel_id` and `thread_ts`'),
         since: z.string().optional().describe('Timestamp to read after, e.g. a previous `latestTs`'),
         skip_own: z.boolean().optional().describe(
@@ -1926,7 +1934,9 @@ export class McpTool {
       title: 'Search',
       description: 'Search Slack messages in every channel, in one channel or in a thread, or users with `type`',
       inputSchema: z.object({
-        before: z.string().optional().describe('Timestamp to search before, in a channel'),
+        before: z.string().optional().describe(
+          'Timestamp or time to search before, in a channel, e.g. `2026-12-18T09:00`'
+        ),
         channel_id: McpTool.channelId.optional().describe('Channel id, to search one channel'),
         cursor: z.string().optional().describe('Cursor to search on, from `nextCursor`'),
         from: z.string().min(1).optional().describe(
@@ -1936,7 +1946,9 @@ export class McpTool {
         limit: z.number().int().positive().max(1000).default(10).describe(
           'Messages returned, or the user matches after which the scan stops'
         ),
-        since: z.string().optional().describe('Timestamp to search after, for messages'),
+        since: z.string().optional().describe(
+          'Timestamp or time to search after, for messages, e.g. `2026-12-18T09:00`'
+        ),
         text: z.string().trim().min(1).optional().describe('Words or phrase to find, e.g. `good to have you`'),
         thread_ts: McpTool.ts.optional().describe(
           'Parent message timestamp of one thread to search, e.g. `1794950668.616269`'
@@ -1972,6 +1984,7 @@ export class McpTool {
           'Pass `from` without `text` to list every post of one author',
           'Pass `full` to fetch the whole message',
           'Pass `nextCursor` as `cursor` to search older threads or more users',
+          'Pass `since` or `before` as a time like `2026-12-18T09:00`, or as a `ts`',
           'Raise `limit` when `hasMore` comes with an empty `nextCursor`',
           'Run one search at a time, Slack limits the rate',
           'Use a phrase over a common word',
