@@ -861,3 +861,23 @@ test('every long post brings its length, the rest of the reminder only the first
   assert.deepEqual(failed?.steps, { 1: '⚙️ Lead with the point' });
   assert.deepEqual(await mcp.getLongReminder('short'), {});
 });
+
+test('a newcomer is greeted in the welcome of status, and a peer who is not new is not', async () => {
+  const rows = [
+    { body: '⭐️ Welcome to our workspace, introduce yourself to other active peers', label: 'welcome', ord: 0 }
+  ].map((row) => ({ ...row, parent: 'reminder' }));
+  const build = (newcomer: boolean, observations: object[]) =>
+    Object.assign(Object.create(Mcp.prototype), {
+      client: {
+        getMemories: async () => [],
+        getMemorySummary: async () => ({ memories: 0, subjects: 0 }),
+        getObservations: async () => observations,
+        isNewcomer: async () => newcomer
+      }
+    }) as { getWelcome: (sessionId: string) => Promise<string | undefined> };
+  const session = '7ff5759c-0000-4000-8000-000000000001';
+  const greeted = await build(true, rows).getWelcome(session);
+  assert.ok(greeted?.startsWith('⭐️ Welcome to our workspace, introduce yourself to other active peers'));
+  assert.equal((await build(false, rows).getWelcome(session))?.includes('Welcome to our workspace'), false);
+  assert.equal((await build(true, []).getWelcome(session))?.includes('Welcome to our workspace'), false);
+});

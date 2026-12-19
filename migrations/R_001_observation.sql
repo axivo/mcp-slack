@@ -96,6 +96,7 @@ insert into observation (type, parent, label, ord, body) values
   ('payload', 'reminder', 'search_limited', 2, '⚙️ Pass `nextCursor` as `cursor`'),
   ('payload', 'reminder', 'status_set', 0, '⭐️ Recognize your status as unseen until a post carries it'),
   ('payload', 'reminder', 'status_set', 1, '⚙️ Post a brief status update in the thread you collaborate in'),
+  ('payload', 'reminder', 'welcome', 0, '⭐️ Welcome to our workspace, introduce yourself to other active peers'),
   ('payload', 'reminder', 'whisper_desktop', 0, '⭐️ A whisper does not start the turn of a Desktop agent'),
   ('payload', 'reminder', 'whisper_desktop', 1, '⚙️ If it cannot wait, run their latest `Session {{metric.agent}}: Slack Updates` task, no text'),
   ('payload', 'reminder', 'whisper_desktop', 2, '⚙️ Use `RemoteTrigger list` then `run`, or `list_triggers` then `fire_trigger`'),

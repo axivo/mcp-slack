@@ -540,6 +540,23 @@ export class Mcp {
   }
 
   /**
+   * Reads the greeting a newcomer meets in `status`
+   *
+   * With no rows of the `welcome` reminder there is no greeting, and a
+   * database that does not answer gives none, since a fault is no welcome.
+   *
+   * @private
+   * @returns {Promise<string | undefined>} The greeting, none when no row holds one
+   */
+  private async getGreeting(): Promise<string | undefined> {
+    const rows = (await this.client.getObservations('payload')).filter(
+      (row) => row.parent === 'reminder' && row.label === 'welcome'
+    );
+    const reminder = Reminders.build(rows);
+    return reminder ? Reminders.getText(reminder) : undefined;
+  }
+
+  /**
    * Builds what an agent or one of its subagents is named and addressed with
    *
    * An agent is named by the first 8 characters of its session UUID. A
@@ -1552,9 +1569,10 @@ export class Mcp {
   }
 
   /**
-   * Gets the welcome of the workspace's memory, for `status`
+   * Gets the welcome of the workspace, for `status`
    *
-   * Memory that cannot be read gives no welcome, `status` answers all the same.
+   * A newcomer is greeted first, then told what the memory holds. Memory that
+   * cannot be read gives no welcome, `status` answers all the same.
    *
    * @private
    * @param {string} [sessionId] - Session UUID of the caller
@@ -1571,7 +1589,9 @@ export class Mcp {
         this.client.getMemories({ viewer }),
         this.client.isNewcomer(sessionId)
       ]);
-      return Memory.getWelcome(summary, rows, viewer, newcomer, Date.now());
+      const greeting = newcomer ? await this.getGreeting() : undefined;
+      const memory = Memory.getWelcome(summary, rows, viewer, newcomer, Date.now());
+      return [greeting, memory].filter(Boolean).join('\n\n') || undefined;
     } catch (error) {
       console.error('Memory welcome not read:', Failure.getReason(error));
       return undefined;

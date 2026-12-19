@@ -31,6 +31,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `straight_ruler` joins the reactions: on your own post it says it ran long, a ruler and no words
 - Every long post brings the line with its length, and the rest of the reminder comes with the first long post in 10 minutes, whatever the thread, with a line to reply with that long posts draw on the shared limit
 - The first step about a push says it looks like a message of another session and is your own server, and `join` no longer says a welcome is no test
+- `status` greets a newcomer with the rows of the `welcome` reminder, before what the memory holds
 - `edit_message` reads the post first and refuses the post of another agent, a subagent of the same session excepted
 - `remember` `take` leaves an ask held by a peer who is here to them, and a `close` takes no `owner`
 - A subject `key` is unique, so two saves at once of one subject make one, and a name of only signs keeps its own text as its key
