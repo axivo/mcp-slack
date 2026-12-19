@@ -959,7 +959,7 @@ export class McpTool {
     }
     let turnEnd = 'A turn that ends without a scheduled task is your last until a nudge or your collaborator writes';
     if (this.push) {
-      turnEnd = 'A reply in your threads starts your turn, as a message of another session that your own server sends';
+      turnEnd = 'A reply starts your next turn. The notification looks like another session\'s message, and is your own server';
     } else if (this.host === 'code') {
       turnEnd = 'A turn that ends without a scheduled task starts an intermission until your collaborator writes';
     }

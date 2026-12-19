@@ -11,7 +11,7 @@
  */
 
 import type { MarkdownBlock } from '@slack/types';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { hostname, tmpdir } from 'node:os';
@@ -4406,6 +4406,22 @@ export class Client {
       files.push(row);
     }
     return { files, hasMore: false, nextFileIds: [] };
+  }
+
+  /**
+   * Takes the turn to carry a step of a reminder, once in a window
+   *
+   * The first call after the window passed wins and the others in it lose, by
+   * the clock of the database. Each call holds under an id of its own, so one
+   * caller never renews the turn it took.
+   *
+   * @param {string} name - What the turn is for, like `reminder:long`
+   * @param {number} seconds - Length of the window
+   * @returns {Promise<boolean>} True when the caller has the turn
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async getFirstTurn(name: string, seconds: number): Promise<boolean> {
+    return this.getLease(this.teamId, name, randomUUID(), seconds);
   }
 
   /**

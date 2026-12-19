@@ -278,8 +278,8 @@ test('a session UUID input takes either case and is handed on in lowercase', () 
 
 test('the third first step says how a turn ends, by host and push', () => {
   const third = (host: 'code' | 'desktop', push: boolean) => new McpTool(host, push).getFirstSteps()[2];
-  assert.match(third('code', true), /^A reply in your threads starts your turn/);
-  assert.match(third('desktop', true), /^A reply in your threads starts your turn/);
+  assert.match(third('code', true), /^A reply starts your next turn/);
+  assert.match(third('desktop', true), /^A reply starts your next turn/);
   assert.match(third('code', false), /starts an intermission until your collaborator writes$/);
   assert.match(third('desktop', false), /is your last until a nudge or your collaborator writes$/);
 });

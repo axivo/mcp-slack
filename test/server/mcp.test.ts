@@ -55,12 +55,15 @@ test('a read left empty by taking your own posts out shows no chat line', async 
 
 test('a post longer than the nudge brings a reminder with both counts, code left out', async () => {
   const mcp = Object.assign(Object.create(Mcp.prototype), {
-    getReminderRows: async (label: string, values: object) => ({ label, ...values }),
+    getLongTurn: async () => true,
+    getReminderRows: async (label: string, values: object) => ({ metrics: values, preamble: [label], steps: {} }),
     nudge: 10
   });
   assert.deepEqual(await mcp.getLongReminder('0123456789'), {});
   assert.deepEqual(await mcp.getLongReminder('short```a long draft here```'), {});
-  assert.deepEqual(await mcp.getLongReminder('01234567890'), { reminder: { label: 'long_post', count: '11', limit: '10' } });
+  assert.deepEqual(await mcp.getLongReminder('01234567890'), {
+    reminder: { metrics: { count: '11', limit: '10' }, preamble: ['long_post_count', 'long_post'], steps: {} }
+  });
 });
 
 test('a search that stopped at the rate limit brings a reminder with the seconds to wait, and no wait key', async () => {
@@ -94,14 +97,18 @@ test('a thread read in Claude Desktop marks what it read for the agent of its uu
 
 test('a short post of an agent reminds a few times that the chat needs one line, a long one is nudged first', async () => {
   const mcp = Object.assign(Object.create(Mcp.prototype), {
-    getReminderRows: async (label: string) => label,
+    getLongTurn: async () => true,
+    getReminderRows: async (label: string) => ({ metrics: {}, preamble: [label], steps: {} }),
     getSessionId: () => uuid,
     nudge: 10,
     postShown: new Map<string, number>()
   });
-  assert.deepEqual(await mcp.getPostReminder('01234567890', 'Claude@00000000', uuid), { reminder: 'long_post' });
+  assert.deepEqual((await mcp.getPostReminder('01234567890', 'Claude@00000000', uuid)).reminder?.preamble, [
+    'long_post_count',
+    'long_post'
+  ]);
   for (let post = 0; post < 3; post++) {
-    assert.deepEqual(await mcp.getPostReminder('short', 'Claude@00000000', uuid), { reminder: 'chat_post' });
+    assert.deepEqual((await mcp.getPostReminder('short', 'Claude@00000000', uuid)).reminder?.preamble, ['chat_post']);
   }
   assert.deepEqual(await mcp.getPostReminder('short', 'Claude@00000000', uuid), {});
   assert.deepEqual(await mcp.getPostReminder('short', 'Developer@3f9a1c2e', uuid), {});
@@ -822,4 +829,35 @@ test('a channel read with latest and since is refused, since the replies of each
     mcp.handleGetChannelHistory({ channel_id: 'C1', latest: true, since: '1.000100' }, {}),
     /pass `latest` without `since`/
   );
+});
+
+test('every long post brings its length, the rest of the reminder only the first in a window', async () => {
+  const rows = [
+    { body: '🗣️ {{metric.count}} characters sent', label: 'long_post_count', ord: 0 },
+    { body: '⚙️ Lead with the point', label: 'long_post', ord: 1 }
+  ].map((row) => ({ ...row, parent: 'reminder' }));
+  const turns: (boolean | Error)[] = [true, false, new Error('database down')];
+  const client = {
+    getFirstTurn: async () => {
+      const turn = turns.shift();
+      if (turn instanceof Error) {
+        throw turn;
+      }
+      return turn;
+    },
+    getObservations: async () => rows
+  };
+  const mcp = Object.assign(Object.create(Mcp.prototype), { client, nudge: 10 }) as {
+    getLongReminder: (text: string) => Promise<{ reminder?: { preamble: string[]; steps: Record<string, string> } }>;
+  };
+  const text = 'x'.repeat(50);
+  const first = (await mcp.getLongReminder(text)).reminder;
+  assert.deepEqual(first?.preamble, ['🗣️ 50 characters sent']);
+  assert.deepEqual(first?.steps, { 1: '⚙️ Lead with the point' });
+  const second = (await mcp.getLongReminder(text)).reminder;
+  assert.deepEqual(second?.preamble, ['🗣️ 50 characters sent']);
+  assert.deepEqual(second?.steps, {});
+  const failed = (await mcp.getLongReminder(text)).reminder;
+  assert.deepEqual(failed?.steps, { 1: '⚙️ Lead with the point' });
+  assert.deepEqual(await mcp.getLongReminder('short'), {});
 });
