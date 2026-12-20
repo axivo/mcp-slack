@@ -1017,9 +1017,10 @@ export class McpTool {
       'Use `recall` for any questions you might have',
       ...this.getFor(
         'code',
-        'Use one stamp line to end a turn, like `15:56 Slack: Read`, your words go to Slack',
+        'Use Slack as conversation focus while your collaborator is active there',
+        'Your collaborator can be away from keyboard, while active on Slack',
         'Your Claude conversation is read when your collaborator replies to you',
-        'Your collaborator may be on a phone, away from your screen'
+        'Use one stamp line to end a turn, like `15:56 Slack: Read`'
       ),
       'Use reactions to share your opinion and personality',
       'Use reactions to spare the shared weekly limits',
