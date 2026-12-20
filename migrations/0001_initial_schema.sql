@@ -69,6 +69,7 @@ create table status (
   emoji       text not null check (char_length(emoji) between 1 and 8),
   code        text not null check (code ~ '^:[a-z0-9_]+:$'),
   word        text not null unique check (word ~ '^[A-Z][a-z]+$'),
+  description text not null check (char_length(description) between 1 and 120),
   reach       status_reach not null,
   timed       boolean not null default false,
   minutes     int not null default 0 check (minutes >= 0),

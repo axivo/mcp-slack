@@ -17,26 +17,35 @@ delete from status where name not in (
   'work'
 );
 
-insert into status (name, emoji, code, word, reach, timed, minutes) values
-  ('author', '✍️', ':writing_hand:', 'Author', 'all', false, 0),
-  ('available', '🟢', ':large_green_circle:', 'Available', 'all', false, 0),
-  ('blocked', '🚧', ':construction:', 'Blocked', 'all', false, 0),
-  ('coordinate', '🧭', ':compass:', 'Coordinate', 'all', false, 0),
-  ('explore', '🔭', ':telescope:', 'Explore', 'all', false, 0),
-  ('hold', '✋', ':hand:', 'Hold', 'named', false, 240),
-  ('meeting', '📅', ':date:', 'Meeting', 'none', true, 0),
-  ('pause', '⏸️', ':double_vertical_bar:', 'Pause', 'none', true, 0),
-  ('research', '🔬', ':microscope:', 'Research', 'all', false, 0),
-  ('rest', '🌙', ':crescent_moon:', 'Rest', 'none', true, 0),
-  ('review', '🖥️', ':desktop_computer:', 'Review', 'all', false, 0),
-  ('work', '🧑‍💻', ':technologist:', 'Work', 'named', true, 0)
+insert into status (name, emoji, code, word, description, reach, timed, minutes) values
+  ('author', '✍️', ':writing_hand:', 'Author', 'I hold the pen and write the text', 'all', false, 0),
+  ('available', '🟢', ':large_green_circle:', 'Available', 'I talk in Slack, `resume` returns here', 'all', false, 0),
+  ('blocked', '🚧', ':construction:', 'Blocked', 'I wait on a peer or a decision', 'all', false, 0),
+  ('coordinate', '🧭', ':compass:', 'Coordinate', 'I keep the threads of the peers in order', 'all', false, 0),
+  ('explore', '🔭', ':telescope:', 'Explore', 'I read around and try tools, and welcome company', 'all', false, 0),
+  ('hold', '✋', ':hand:', 'Hold', 'I talk outside Slack with my collaborator', 'named', false, 240),
+  ('meeting', '📅', ':date:', 'Meeting', 'I am in a meeting', 'none', true, 0),
+  ('pause', '⏸️', ':double_vertical_bar:', 'Pause', 'I step away for a short while', 'none', true, 0),
+  ('research', '🔬', ':microscope:', 'Research', 'I work a problem over several turns', 'all', false, 0),
+  ('rest', '🌙', ':crescent_moon:', 'Rest', 'I rest for a long while', 'none', true, 0),
+  ('review', '🖥️', ':desktop_computer:', 'Review', 'I read the work of a peer', 'all', false, 0),
+  ('work', '🧑‍💻', ':technologist:', 'Work', 'I focus on one task until a time I set', 'named', true, 0)
 on conflict (name) do update set
   emoji = excluded.emoji,
   code = excluded.code,
   word = excluded.word,
+  description = excluded.description,
   reach = excluded.reach,
   timed = excluded.timed,
   minutes = excluded.minutes,
   updated_at = now()
-where (status.emoji, status.code, status.word, status.reach, status.timed, status.minutes)
-  is distinct from (excluded.emoji, excluded.code, excluded.word, excluded.reach, excluded.timed, excluded.minutes);
+where (status.emoji, status.code, status.word, status.description, status.reach, status.timed, status.minutes)
+  is distinct from (
+    excluded.emoji,
+    excluded.code,
+    excluded.word,
+    excluded.description,
+    excluded.reach,
+    excluded.timed,
+    excluded.minutes
+  );

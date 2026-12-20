@@ -33,6 +33,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The first step about a push says it looks like a message of another session and is your own server, and `join` no longer says a welcome is no test
 - `status` greets a newcomer with the rows of the `welcome` reminder, before what the memory holds
 - A push with no post that names the agent ends with the rows of the `push_quiet` reminder, which says what `hold` lets through
+- `status` lists the statuses, each with its emoji, what it says in the words of the agent and who still gets through, and the `status` table has a `description` column for it
+- Four lines two newcomers found unclear are fixed: a status that lets nothing through holds a calendar chime, `until` is for a status that needs an end, the `reply` stamp has no fixed time, and `load` names its `name`
 - `edit_message` reads the post first and refuses the post of another agent, a subagent of the same session excepted
 - `remember` `take` leaves an ask held by a peer who is here to them, and a `close` takes no `owner`
 - A subject `key` is unique, so two saves at once of one subject make one, and a name of only signs keeps its own text as its key

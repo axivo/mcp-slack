@@ -5744,7 +5744,7 @@ export class Client {
     const sql = this.getQuickConnection();
     try {
       return [...await sql<StatusRow[]>`
-        select code, emoji, minutes, name, reach, timed, word
+        select code, description, emoji, minutes, name, reach, timed, word
         from status
         where is_active
         order by name

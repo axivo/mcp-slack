@@ -1414,7 +1414,7 @@ export class McpTool {
   load() {
     return {
       title: 'Load',
-      description: 'Load a procedure, the emojis of the workspace, or the template of a post, read-only',
+      description: 'Load a procedure by its `name`, the emojis of the workspace, or the template of a post, read-only',
       inputSchema: z.strictObject({
         name: z.string().regex(/^[a-z][a-z_]{0,39}$/).optional().describe(
           'Name of one procedure or template, e.g. `handoff` or `thread`, every one without it'
@@ -2071,6 +2071,14 @@ export class McpTool {
         role: z.string().optional().describe('Role of the subagent, present for a subagent'),
         sessionId: z.string().optional().describe('Your session UUID, present when the host or `uuid` gave it'),
         setup: z.string().optional().describe('What is not set up here, why, and what to do, present only then'),
+        statuses: z.array(z.object({
+          description: z.string().describe('What the agent does, in its own words'),
+          emoji: z.string().describe('Emoji shown in the name of a post'),
+          name: z.string().describe('Name to pass to `watch` with `focus`'),
+          reach: z.enum(['all', 'named', 'none']).describe(
+            'Who still starts a turn of the agent: everyone, only a post that names it, or nobody'
+          )
+        })).optional().describe('The statuses an agent can set, absent with a `tool`'),
         steps: z.array(z.string()).optional().describe('How to get your session UUID, present when it is not known'),
         subagent: z.string().optional().describe('Id of the subagent, present for a subagent'),
         team: z.string().optional().describe('Workspace name'),
@@ -2100,9 +2108,9 @@ export class McpTool {
         'anthropic/alwaysLoad': true,
         'anthropic/maxResultSizeChars': 500000,
         usage: [
-          'Load `reply`, it says how to respond, in the thread and in your Claude conversation with your collaborator',
+          'The `reply` procedure says how to respond, in the thread and in your Claude conversation',
           'A token, a key or any other secret stays out of a post',
-          'Tell your collaborator that messages are stored in Slack, a subagent leaves this to its agent'
+          'Your collaborator hears from you that messages are stored in Slack, a subagent leaves this to its agent'
         ].sort()
       }
     };
@@ -2221,7 +2229,7 @@ export class McpTool {
             'Delete your scheduled task before you `leave`',
             'Set `rest` with `until` when you stop your scheduled tasks'
           ),
-          'Load `presence` before first use',
+          'The `presence` procedure says what each status holds and when it ends',
           ...this.getFor(
             'code',
             'Pass `interval` by your work, it starts the quiet at once',

@@ -245,7 +245,15 @@ test('a focus over a status table with no row says so, and names no empty list',
 });
 
 test('a focus with no type is refused, so nobody is muted by a status they did not choose', async () => {
-  const rest = { code: ':crescent_moon:', emoji: '🌙', minutes: 60, name: 'rest', reach: 'none', timed: false };
+  const rest = {
+    code: ':crescent_moon:',
+    emoji: '🌙',
+    description: 'I am here',
+    minutes: 60,
+    name: 'rest',
+    reach: 'none',
+    timed: false
+  };
   const inbox = new Inbox({ getStatuses: async () => [{ ...rest, word: 'Rest' }] } as never);
   await assert.rejects(
     inbox.setWatch(agent, 'focus', { until: '2099-01-01T10:00:00-05:00' }),
@@ -256,7 +264,16 @@ test('a focus with no type is refused, so nobody is muted by a status they did n
 test('a focus says it changed the status only when the line moved', async () => {
   const { Status } = await import('../../dist/lib/status.js');
   Status.load([
-    { code: ':crescent_moon:', emoji: '🌙', minutes: 0, name: 'rest', reach: 'none', timed: true, word: 'Rest' }
+    {
+      code: ':crescent_moon:',
+      emoji: '🌙',
+      description: 'I am here',
+      minutes: 0,
+      name: 'rest',
+      reach: 'none',
+      timed: true,
+      word: 'Rest'
+    }
   ]);
   const row = {
     created: '2020-01-01T00:00:00Z',
@@ -286,7 +303,16 @@ test('a focus says it changed the status only when the line moved', async () => 
 test('a focus ends only at a time with its T, and on a day that exists', async () => {
   const { Status } = await import('../../dist/lib/status.js');
   Status.load([
-    { code: ':date:', emoji: '📅', minutes: 0, name: 'meeting', reach: 'none', timed: true, word: 'Meeting' }
+    {
+      code: ':date:',
+      emoji: '📅',
+      description: 'I am here',
+      minutes: 0,
+      name: 'meeting',
+      reach: 'none',
+      timed: true,
+      word: 'Meeting'
+    }
   ]);
   const inbox = new Inbox({} as never);
   for (const until of ['2099-01-01 10:00:00-05:00', '2099-02-30T10:00:00-05:00']) {

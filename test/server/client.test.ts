@@ -356,11 +356,19 @@ test('a post of this app shows the agent, its status, or the name it was sent un
   const available = {
     code: ':large_green_circle:',
     emoji: '\u{1F7E2}',
+    description: 'I am here',
     minutes: 0,
     name: 'available',
     reach: 'all' as const
   };
-  const hold = { code: ':hand:', emoji: '✋', minutes: 240, name: 'hold', reach: 'named' as const };
+  const hold = {
+    code: ':hand:',
+    emoji: '✋',
+    description: 'I am here',
+    minutes: 240,
+    name: 'hold',
+    reach: 'named' as const
+  };
   Status.load([
     { ...available, timed: false, word: 'Available' },
     { ...hold, timed: false, word: 'Hold' }

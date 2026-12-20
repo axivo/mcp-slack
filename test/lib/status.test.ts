@@ -14,23 +14,43 @@ const rows: StatusRow[] = [
   {
     code: ':large_green_circle:',
     emoji: '\u{1F7E2}',
+    description: 'I am here',
     minutes: 0,
     name: 'available',
     reach: 'all',
     timed: false,
     word: 'Available'
   },
-  { code: ':hand:', emoji: '✋', minutes: 240, name: 'hold', reach: 'named', timed: false, word: 'Hold' },
+  {
+    code: ':hand:',
+    emoji: '✋',
+    description: 'I am here',
+    minutes: 240,
+    name: 'hold',
+    reach: 'named',
+    timed: false,
+    word: 'Hold'
+  },
   {
     code: ':double_vertical_bar:',
     emoji: '⏸️',
+    description: 'I am here',
     minutes: 0,
     name: 'pause',
     reach: 'none',
     timed: true,
     word: 'Pause'
   },
-  { code: ':crescent_moon:', emoji: '\u{1F319}', minutes: 0, name: 'rest', reach: 'none', timed: true, word: 'Rest' }
+  {
+    code: ':crescent_moon:',
+    emoji: '\u{1F319}',
+    description: 'I am here',
+    minutes: 0,
+    name: 'rest',
+    reach: 'none',
+    timed: true,
+    word: 'Rest'
+  }
 ];
 
 test('a list that was never loaded knows no status', () => {
@@ -79,6 +99,7 @@ const focusRows: StatusRow[] = [
   {
     code: ':hourglass_flowing_sand:',
     emoji: '\u23f3',
+    description: 'I am here',
     minutes: 240,
     name: 'standby',
     reach: 'all',
@@ -147,6 +168,7 @@ test('a status with no minutes has no end, and its tag shows none', () => {
   const row = {
     code: ':writing_hand:',
     emoji: '\u270d\ufe0f',
+    description: 'I am here',
     minutes: 0,
     name: 'author',
     reach: 'all' as const,
@@ -159,4 +181,12 @@ test('a status with no minutes has no end, and its tag shows none', () => {
     Status.getTag({ focusType: 'author', focusUntil: Status.noEnd }, now, 'UTC'),
     `${author?.emoji} Author`
   );
+});
+
+test('the list gives each status its emoji, what it says and who still gets through, available included', () => {
+  Status.load(rows);
+  const list = Status.getList();
+  assert.deepEqual(list.map((status) => status.name), rows.map((row) => row.name));
+  assert.deepEqual(Object.keys(list[0] ?? {}).sort(), ['description', 'emoji', 'name', 'reach']);
+  assert.ok(list.every((status) => status.description.length > 0));
 });

@@ -13,6 +13,7 @@ import { Time } from './time.js';
  */
 export interface StatusRow {
   code: string;
+  description: string;
   emoji: string;
   minutes: number;
   name: string;
@@ -152,6 +153,16 @@ export class Status {
       return '\u26aa';
     }
     return (state.focusUntil ?? 0) > now ? Status.getFocus(state)?.emoji : undefined;
+  }
+
+  /**
+   * Lists the statuses, each with its emoji, what it says and who gets through
+   *
+   * @static
+   * @returns {Array<{ description: string; emoji: string; name: string; reach: StatusRow['reach'] }>} Statuses by name, `available` included
+   */
+  static getList(): { description: string; emoji: string; name: string; reach: StatusRow['reach'] }[] {
+    return Status.rows.map(({ description, emoji, name, reach }) => ({ description, emoji, name, reach }));
   }
 
   /**

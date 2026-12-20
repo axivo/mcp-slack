@@ -547,13 +547,23 @@ test('an agent shows away, a status with its time, or available', async () => {
     {
       code: ':large_green_circle:',
       emoji: '🟢',
+      description: 'I am here',
       minutes: 0,
       name: 'available',
       reach: 'all',
       timed: false,
       word: 'Available'
     },
-    { code: ':date:', emoji: '📅', minutes: 0, name: 'meeting', reach: 'none', timed: true, word: 'Meeting' }
+    {
+      code: ':date:',
+      emoji: '📅',
+      description: 'I am here',
+      minutes: 0,
+      name: 'meeting',
+      reach: 'none',
+      timed: true,
+      word: 'Meeting'
+    }
   ]);
   const later = new Date(Date.now() + 3600e3).toISOString();
   const rows = [

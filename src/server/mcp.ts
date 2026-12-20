@@ -2763,6 +2763,7 @@ export class Mcp {
       ...identity,
       product: this.host,
       ...status,
+      ...(args.tool ? {} : { statuses: Status.getList() }),
       tools: this.getListed(tools, args.tool),
       ...(welcome ? { welcome } : {})
     }, true);
