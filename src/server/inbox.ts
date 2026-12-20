@@ -38,7 +38,7 @@ type AgentState = {
 
 /**
  * A chime held for an agent that takes no push, an event of the calendar that
- * rang
+ * chimed
  *
  * A read gives the `text`, the note with a line on how late it is when it
  * waited a minute or more. A look, `peek`, gives how late it is and never

@@ -583,7 +583,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'reply', null, 0, '⭐️ Recognize your Claude conversation as unread, your collaborator reads Slack'),
   ('instruction', 'reply', null, 0, '⭐️ You can pass the microphone by name'),
   ('instruction', 'reply', null, 1, '▶️ START → Something reached you'),
-  ('instruction', 'reply', null, 2, '⁉️ Does your host say your collaborator has not heard from you?'),
+  ('instruction', 'reply', null, 2, '⁉️ Does your host say your collaborator has no word from you?'),
   ('instruction', 'reply', null, 3, '└── ⚙️ If `true` → Answer with the time now and `Slack: Active`, go to END'),
   ('instruction', 'reply', null, 4, '⚙️ Read it, from the `since` you were given'),
   ('instruction', 'reply', null, 5, '⁉️ Does it ask whether you agree?'),
