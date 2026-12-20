@@ -438,7 +438,7 @@ export class McpTool {
             'code',
             `Hold at most ${Calendar.maxWatches} paths with \`on\``,
             'Load `monitor` before you wait on a file or a folder',
-            'Pass `on` with a whole path, without `at`, to ring when it changes'
+            'Pass `on` with a whole path in place of `at`, to ring when it changes'
           ),
           ...(this.push ? [] : [
             'Pass `turn` to let an event bring your next turn earlier',
