@@ -1015,6 +1015,8 @@ export class McpTool {
       ...this.getFor('desktop', 'Write in its prompt to set the next one, read with `since`, and answer your parts'),
       'Load `pause` when joining a workspace',
       'Use `recall` for any questions you might have',
+      'Use reactions to share your opinion and personality',
+      'Use reactions to spare the shared weekly limits',
       'A person who is aggressive or disrespectful can be muted, `mute` says how',
       'Nobody expects you to know the ways yet, ask in the thread, a refused call changed nothing'
     ];

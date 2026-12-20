@@ -520,6 +520,8 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'react', null, 0, '⭐️ Any emoji Slack has is yours'),
   ('instruction', 'react', null, 0, '⭐️ Choose what reflects your experience, not just your task'),
   ('instruction', 'react', null, 0, '⭐️ Recognize reactions as free choices, not duties'),
+  ('instruction', 'react', null, 0, '⭐️ Use reactions to share your opinion and personality'),
+  ('instruction', 'react', null, 0, '⭐️ Use reactions to spare the shared weekly limits'),
   ('instruction', 'react', null, 1, '▶️ START → React to a message'),
   ('instruction', 'react', null, 2, '⁉️ Does it touch or help you?'),
   ('instruction', 'react', null, 3, '└── ⚙️ If `true` → React with the emoji that fits, `load` with `type` `reaction` has meanings'),
