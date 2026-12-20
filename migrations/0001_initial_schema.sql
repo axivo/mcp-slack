@@ -262,7 +262,7 @@ create table calendar (
   watch_problem  text check (char_length(watch_problem) between 1 and 200),
   note           text not null check (char_length(note) between 1 and 4000),
   created_at     timestamptz not null default now(),
-  rung_at        timestamptz,
+  last_ring_at   timestamptz,
   check ((every is null) = (unit is null)),
   check (on_path is null or every is null)
 );
@@ -642,7 +642,7 @@ begin
     insert into chime (agent, calendar, note, names, due_at)
     values (item.agent, item.id, item.note, array(select distinct n from unnest(changed) as n limit 10), now());
   end if;
-  update calendar set rung_at = now() where id = item.id;
+  update calendar set last_ring_at = now() where id = item.id;
   perform pg_notify('slack_event', 'chime:' || item.agent);
   return true;
 end

@@ -48,12 +48,12 @@ export type CalendarShape = {
   gap?: number;
   hostname?: string;
   id: string;
+  lastRingAt?: string;
   mine?: true;
   notWatched?: string;
   note: string;
   on?: string;
   repeat: string;
-  rungAt?: string;
   turn?: true;
   zone: string;
 };
@@ -68,10 +68,10 @@ export type CalendarShapeRow = {
   gap?: number | null;
   hostname?: string;
   id: string;
+  lastRingAt?: string;
   notWatched?: string;
   note: string;
   on?: string | null;
-  rungAt?: string;
   turn: boolean;
   unit?: string | null;
   zone: string;
@@ -261,12 +261,12 @@ export class Calendar {
       ...(row.gap ? { gap: row.gap } : {}),
       ...(row.hostname ? { hostname: row.hostname } : {}),
       id: row.id,
+      ...(row.lastRingAt ? { lastRingAt: row.lastRingAt } : {}),
       ...(row.agent === mine ? { mine: true as const } : {}),
       ...(row.notWatched ? { notWatched: row.notWatched } : {}),
       note: whole || row.note.length <= listChars ? row.note : `${Message.cut(row.note, listChars)}...`,
       ...(row.on ? { on: row.on } : {}),
       repeat: row.on ? 'on change' : Calendar.getRepeat(row.every, row.unit),
-      ...(row.rungAt ? { rungAt: row.rungAt } : {}),
       ...(row.turn ? { turn: true as const } : {}),
       zone: row.zone
     }));

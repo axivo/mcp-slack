@@ -167,9 +167,9 @@ type CalendarRecord = {
   gap_ms: number | null;
   hostname: string | null;
   id: string;
+  last_ring_at: Date | null;
   note: string;
   on_path: string | null;
-  rung_at: Date | null;
   turn: boolean;
   unit: CalendarRow['unit'] | null;
   watch_problem: string | null;
@@ -186,10 +186,10 @@ type CalendarRow = {
   gap?: number;
   hostname?: string;
   id: string;
+  lastRingAt?: string;
   notWatched?: string;
   note: string;
   on?: string;
-  rungAt?: string;
   turn: boolean;
   unit?: 'day' | 'hour' | 'minute' | 'week';
   zone: string;
@@ -4117,7 +4117,7 @@ export class Client {
         c.id,
         c.note,
         c.on_path,
-        c.rung_at,
+        c.last_ring_at,
         c.turn,
         c.unit,
         c.watch_problem,
@@ -4136,10 +4136,12 @@ export class Client {
       ...(row.gap_ms === null ? {} : { gap: row.gap_ms }),
       ...(row.hostname ? { hostname: row.hostname } : {}),
       id: row.id,
+      ...(row.last_ring_at
+        ? { lastRingAt: Time.toLocal(row.last_ring_at, row.zone) ?? row.last_ring_at.toISOString() }
+        : {}),
       ...(row.watch_problem ? { notWatched: row.watch_problem } : {}),
       note: row.note,
       ...(row.on_path ? { on: row.on_path } : {}),
-      ...(row.rung_at ? { rungAt: Time.toLocal(row.rung_at, row.zone) ?? row.rung_at.toISOString() } : {}),
       ...(row.unit === null ? {} : { unit: row.unit }),
       turn: row.turn,
       zone: row.zone

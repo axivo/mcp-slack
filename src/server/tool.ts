@@ -166,12 +166,12 @@ export class McpTool {
       gap: z.number().optional().describe('Milliseconds between two rings of an event with a path, when it set one'),
       hostname: z.string().optional().describe('Computer of the agent that set it'),
       id: z.string().describe('Id of the event'),
+      lastRingAt: z.string().optional().describe('When an event with a path last rang, with its offset'),
       mine: z.literal(true).optional().describe('Present on an event you set'),
       notWatched: z.string().optional().describe('Why the path is not listened to, present when it is not'),
       note: z.string().describe('What it is for, cut in a list, whole with its `id`'),
       on: z.string().optional().describe('Path of a file or folder whose change rings it, present on such an event'),
       repeat: z.string().describe('How it repeats, like `every 10 minutes`, `on change`, or `once`'),
-      rungAt: z.string().optional().describe('When an event with a path last rang, with its offset, present once it did'),
       turn: z.literal(true).optional().describe('Present when it may bring the next turn of its agent earlier'),
       zone: z.string().describe('Time zone `at` is written in, and a day or a week counts in')
     });

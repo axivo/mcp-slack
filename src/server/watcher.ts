@@ -27,7 +27,7 @@ type Source = {
   id: string;
   names: Set<string>;
   path: string;
-  rungAt: number;
+  lastRingAt: number;
   signature: string;
   timer?: NodeJS.Timeout;
   watcher?: FSWatcher;
@@ -187,7 +187,7 @@ export class Watcher {
     if (source.closed) {
       return;
     }
-    const wait = source.rungAt + source.gapMs - Date.now();
+    const wait = source.lastRingAt + source.gapMs - Date.now();
     if (wait > 0) {
       source.timer = setTimeout(() => void this.ring(source), wait);
       return;
@@ -200,7 +200,7 @@ export class Watcher {
         }
         source.signature = now;
       }
-      source.rungAt = Date.now();
+      source.lastRingAt = Date.now();
       const names = [...source.names];
       source.names.clear();
       await this.store.ringWatch(this.agent, source.id, names);
@@ -232,7 +232,7 @@ export class Watcher {
       id,
       names: new Set<string>(),
       path,
-      rungAt: 0,
+      lastRingAt: 0,
       signature: state.signature
     };
     const folder = state.directory ? path : dirname(path);
