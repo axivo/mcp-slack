@@ -131,7 +131,9 @@ test('every list of rows is whole: each row ends with a comma, the last with a s
   }
 });
 
-test('the chime of a folder says the names it holds are the ones the disk gives', () => {
+test('the words of the line of a chime that names what changed are a row, not part of the SQL', () => {
   const schema = readFileSync(new URL('../migrations/0001_initial_schema.sql', import.meta.url), 'utf8');
-  assert.match(schema, /Changed, as the disk names them: /);
+  const rows = readFileSync(new URL('../migrations/R_001_observation.sql', import.meta.url), 'utf8');
+  assert.doesNotMatch(schema, /Changed, as the disk/);
+  assert.match(rows, /'chime_names', 0, '⭐️ Changed, as the disk names them: \{\{metric\.names\}\}'/);
 });

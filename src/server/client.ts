@@ -265,6 +265,7 @@ type ChannelsResult = {
 type ChimeRecord = {
   id: string;
   late_ms: number;
+  names: string[];
   note: string;
   rings: number;
 };
@@ -275,6 +276,7 @@ type ChimeRecord = {
 type ChimeRow = {
   id: string;
   late: number;
+  names: string[];
   note: string;
   rings: number;
 };
@@ -3559,13 +3561,13 @@ export class Client {
           limit ${limit}
           for update skip locked
         )
-        returning id, note, rings, due_at, round(extract(epoch from (now() - due_at)) * 1000)::int as late_ms
+        returning id, note, names, rings, due_at, round(extract(epoch from (now() - due_at)) * 1000)::int as late_ms
       )
-      select id, note, rings, late_ms
+      select id, note, names, rings, late_ms
       from claimed
       order by due_at
     `;
-    return rows.map((row) => ({ id: row.id, late: row.late_ms, note: row.note, rings: row.rings }));
+    return rows.map((row) => ({ id: row.id, late: row.late_ms, names: row.names, note: row.note, rings: row.rings }));
   }
 
   /**

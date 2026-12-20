@@ -248,6 +248,33 @@ export class Inbox {
   }
 
   /**
+   * Builds the line of a chime that names what changed
+   *
+   * The words are the row `chime_names` of the reminders, so they change with
+   * an `update`, and the names come from the disk, as the system gave them.
+   * With the row not read, or with no name, the chime goes without the line.
+   *
+   * @private
+   * @param {string[]} names - Names the watcher gave
+   * @returns {Promise<string | undefined>} The line, nothing when no name was given
+   */
+  private async getChanged(names: string[]): Promise<string | undefined> {
+    if (names.length === 0) {
+      return undefined;
+    }
+    try {
+      const rows = (await this.store.getObservations('payload')).filter(
+        (row) => row.parent === 'reminder' && row.label === 'chime_names'
+      );
+      const reminder = Reminders.build(rows, { names: names.join(', ') });
+      return reminder ? Reminders.getText(reminder) : undefined;
+    } catch (error) {
+      console.error('Reminder not read:', Failure.getReason(error));
+      return undefined;
+    }
+  }
+
+  /**
    * Builds the reminder that ends a push, from the rows of the `push` reminder
    *
    * A push with a post of a person for anyone takes `push_open`, which says to
@@ -661,7 +688,7 @@ export class Inbox {
    */
   private async pushChimes(socketPath: string, sessionId: string): Promise<void> {
     for (const row of await this.store.claimChimes(sessionId, Inbox.maxChimes)) {
-      const body = Calendar.getBody(row.note, row.late, row.rings);
+      const body = Calendar.getBody(row.note, row.late, row.rings, await this.getChanged(row.names));
       const envelope = Message.getEnvelope(socketPath, body, row.id, { name: 'Calendar' });
       const release = () => this.store.releaseChimes([row.id]);
       this.writeMessage(socketPath, envelope, `chime:${row.id}`, 'Chime', release);
@@ -795,9 +822,10 @@ export class Inbox {
         late: Message.getAge(row.late)
       }));
     }
-    return (await this.store.claimChimes(id, Inbox.maxChimes)).map((row) => ({
-      text: Calendar.getBody(row.note, row.late, row.rings)
-    }));
+    const claimed = await this.store.claimChimes(id, Inbox.maxChimes);
+    return Promise.all(claimed.map(async (row) => ({
+      text: Calendar.getBody(row.note, row.late, row.rings, await this.getChanged(row.names))
+    })));
   }
 
   /**

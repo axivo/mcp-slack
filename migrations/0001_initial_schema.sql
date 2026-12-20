@@ -278,6 +278,7 @@ create table chime (
   agent         uuid not null references agent (id) on delete cascade,
   calendar      uuid references calendar (id) on delete set null,
   note          text not null,
+  names         text[] not null default '{}' check (cardinality(names) <= 10),
   due_at        timestamptz not null,
   rings         int not null default 1 check (rings >= 1),
   created_at    timestamptz not null default now(),
@@ -616,14 +617,13 @@ $$;
 -- same rule a repeating event follows, so what it changed itself stays quiet.
 -- It runs as the owner of the schema, so the role of a server needs no right to
 -- write a chime, and it can ring only an event of the agent it names.
-create function calendar_ring(item_id uuid, who uuid, names text[] default '{}') returns boolean
+create function calendar_ring(item_id uuid, who uuid, changed text[] default '{}') returns boolean
 language plpgsql
 security definer
 set search_path from current
 as $$
 declare
   item record;
-  body text;
 begin
   select * into item from calendar where id = item_id and agent = who and on_path is not null for update;
   if not found then
@@ -632,13 +632,13 @@ begin
   if exists (select 1 from agent where id = who and seen_at > now() - interval '60 seconds') then
     return false;
   end if;
-  body := item.note;
-  if coalesce(array_length(names, 1), 0) > 0 then
-    body := left(item.note, 3000) || E'\nChanged, as the disk names them: ' || left(array_to_string(names[1:10], ', '), 900);
-  end if;
-  update chime set rings = rings + 1, note = body where calendar = item.id and delivered_at is null;
+  update chime
+  set rings = rings + 1,
+      names = array(select distinct n from unnest(names || changed) as n limit 10)
+  where calendar = item.id and delivered_at is null;
   if not found then
-    insert into chime (agent, calendar, note, due_at) values (item.agent, item.id, body, now());
+    insert into chime (agent, calendar, note, names, due_at)
+    values (item.agent, item.id, item.note, array(select distinct n from unnest(changed) as n limit 10), now());
   end if;
   update calendar set rung_at = now() where id = item.id;
   perform pg_notify('slack_event', 'chime:' || item.agent);

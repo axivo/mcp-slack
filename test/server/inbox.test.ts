@@ -15,7 +15,7 @@ import { mock, test } from 'node:test';
 import { Message } from '../../dist/lib/message.js';
 import { Inbox } from '../../dist/server/inbox.js';
 
-type Chime = { id: string; late: number; note: string; rings?: number };
+type Chime = { id: string; late: number; names?: string[]; note: string; rings?: number };
 type Row = { body: string; from: string; id: string; waited: number };
 type Unread = {
   author?: string;
@@ -145,10 +145,18 @@ function buildChimes(chimes: Chime[], next?: string, known = true) {
   const store = {
     claimChimes: async () => {
       calls.claim += 1;
-      return chimes.splice(0);
+      return chimes.splice(0).map((chime) => ({ names: [], ...chime }));
     },
     getAgentId: async () => (known ? session : undefined),
     getNextDue: async () => next,
+    getObservations: async () => [
+      {
+        body: '⭐️ Changed, as the disk names them: {{metric.names}}',
+        label: 'chime_names',
+        ord: 0,
+        parent: 'reminder'
+      }
+    ],
     peekChimes: async () => {
       calls.peek += 1;
       return chimes.map(({ late }) => ({ late }));
@@ -798,4 +806,14 @@ test('a push and a list of unread leave out what a muted person wrote in the win
   assert.equal(ended?.count, 3, 'a post after the window ended counts again, the one inside it stays out');
   const [every] = await buildMarks(unread).inbox.getNotifications('7ff5759c', 0, new AbortController().signal);
   assert.equal(every?.count, 4);
+});
+
+test('the chime of a folder names what changed in the words of its row, and a chime with no name has no such line', async () => {
+  const { inbox } = buildChimes([
+    { id: 'a', late: 0, names: ['a.md', 'sub/b.md'], note: 'watch the folder' },
+    { id: 'b', late: 0, note: 'a plain event' }
+  ]);
+  const [folder, plain] = await inbox.getChimes(agent, false);
+  assert.match(folder?.text ?? '', /watch the folder\n.*Changed, as the disk names them: a\.md, sub\/b\.md/);
+  assert.doesNotMatch(plain?.text ?? '', /Changed/);
 });
