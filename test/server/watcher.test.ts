@@ -58,6 +58,7 @@ test('another file in the folder rings nothing, a new file in a watched folder r
   const sub = join(folder, 'sub');
   await writeFile(file, 'one');
   await mkdir(sub);
+  await wait(quiet * 12);
   const { chimed, seen, watcher } = build([{ id: 'file', path: file }, { id: 'folder', path: sub }]);
   context.after(() => watcher.stop());
   await watcher.sync();

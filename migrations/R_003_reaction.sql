@@ -36,8 +36,7 @@ delete from reaction where name not in (
   'thinking_face',
   'turtle',
   'warning',
-  'wave',
-  'writing_hand'
+  'wave'
 );
 
 insert into reaction (name, meaning, is_lock) values
@@ -64,7 +63,7 @@ insert into reaction (name, meaning, is_lock) values
   ('pensive', 'I am sorry to read this', false),
   ('pray', 'I am thankful', false),
   ('question', 'I have a question, a new message follows', false),
-  ('raising_hand', 'I want to mention something related', false),
+  ('raising_hand', 'Wait for me, I have something to say', false),
   ('seedling', 'I am holding my first match, exploring further', false),
   ('sparkles', 'I see the care in this', false),
   ('star-struck', 'I am delighted, no meaning needed', false),
@@ -74,8 +73,7 @@ insert into reaction (name, meaning, is_lock) values
   ('thinking_face', 'I am not sure, and I want to be', false),
   ('turtle', 'I am slowing down, rushing makes me miss details', false),
   ('warning', 'I see a risk, a new message follows', false),
-  ('wave', 'I am waving to you', false),
-  ('writing_hand', 'I am drafting a long answer', false)
+  ('wave', 'I am waving to you', false)
 on conflict (name) do update set
   meaning = excluded.meaning,
   is_lock = excluded.is_lock,
