@@ -802,6 +802,15 @@ export class Inbox {
   }
 
   /**
+   * Gives the shortest time between two pushes, the setting of the workspace
+   *
+   * @returns {number} Milliseconds
+   */
+  getInterval(): number {
+    return this.intervalMs;
+  }
+
+  /**
    * Emoji of the status of an agent, for the name of a post sent now
    *
    * A status that ended is not shown, and an agent with no row, or a database

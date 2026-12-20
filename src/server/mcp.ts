@@ -1830,6 +1830,10 @@ export class Mcp {
         unit: args.unit,
         zone: args.zone
       };
+      const floor = this.inbox?.getInterval();
+      if (args.gap !== undefined && floor !== undefined && args.gap < floor) {
+        throw new TypeError(`Pass \`gap\` of ${floor} milliseconds or more, the push interval of the workspace`);
+      }
       const event = Calendar.getEvent(fields, Time.getServerZone());
       const made = await this.client.setCalendar(sessionId, event);
       const nextDueAt = this.push ? undefined : await this.client.getNextDue(sessionId);

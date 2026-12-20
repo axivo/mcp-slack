@@ -18,11 +18,12 @@ const agent = '7ff5759c-0000-4000-8000-000000000001';
 const quiet = 40;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function build(rows: { gap?: number; id: string; path: string }[], gapMs = 0) {
+function build(rows: { gap?: number; id: string; path: string }[], gapMs = 0, interval?: number) {
   const rung: string[] = [];
   const seen: string[][] = [];
   const states: [string, string | undefined][] = [];
   const store = {
+    getPushInterval: async () => interval,
     getWatches: async () => rows.map((row) => ({ gap: null, ...row })),
     ringWatch: async (_agent: string, id: string, names: string[] = []) => (rung.push(id), seen.push(names), true),
     setWatch: async (_agent: string, id: string, problem?: string) => void states.push([id, problem])
@@ -103,6 +104,7 @@ test('a ring that fails is said and does not stop the watcher', async (context) 
   await writeFile(file, 'one');
   const logged = mock.method(console, 'error', () => undefined);
   const watcher = new Watcher({
+    getPushInterval: async () => undefined,
     getWatches: async () => [{ gap: null, id: 'file', path: file }],
     ringWatch: async () => {
       throw new Error('the database is down');
@@ -154,4 +156,36 @@ test('the gap an event names wins over the default of the watcher', async (conte
   await writeFile(file, 'three three three');
   await wait(quiet * 6);
   assert.deepEqual(rung, ['file'], 'the second change waits for the gap the event named, not the default of 0');
+});
+
+test('an event with no gap rings as often as its agent chose for its pushes', async (context) => {
+  const folder = await mkdtemp(join(tmpdir(), 'watch-'));
+  const file = join(folder, 'notes.md');
+  await writeFile(file, 'one');
+  const { rung, watcher } = build([{ id: 'file', path: file }], 0, quiet * 40);
+  context.after(() => watcher.stop());
+  context.after(() => rm(folder, { force: true, recursive: true }));
+  await watcher.sync();
+  await wait(quiet * 6);
+  await writeFile(file, 'two two');
+  await wait(quiet * 4);
+  await writeFile(file, 'three three three');
+  await wait(quiet * 6);
+  assert.deepEqual(rung, ['file'], 'the interval of the agent holds the second change back, the default is 0 here');
+});
+
+test('no event rings oftener than the interval of the server, whatever gap it names', async (context) => {
+  const folder = await mkdtemp(join(tmpdir(), 'watch-'));
+  const file = join(folder, 'notes.md');
+  await writeFile(file, 'one');
+  const { rung, watcher } = build([{ gap: 10000, id: 'file', path: file }], quiet * 40);
+  context.after(() => watcher.stop());
+  context.after(() => rm(folder, { force: true, recursive: true }));
+  await watcher.sync();
+  await wait(quiet * 6);
+  await writeFile(file, 'two two');
+  await wait(quiet * 4);
+  await writeFile(file, 'three three three');
+  await wait(quiet * 6);
+  assert.deepEqual(rung, ['file'], 'the gap of 10 seconds is raised to the interval of the server');
 });

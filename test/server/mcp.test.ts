@@ -965,3 +965,24 @@ test('a search leaves a muted person out, unless it asks for them', async () => 
   assert.deepEqual([quiet.messages.length, quiet.matches], [1, 1], 'the count does not hint at the muted');
   assert.equal((await mcp.handleSearch({ ...args, muted: true }, ctx)).messages.length, 2);
 });
+
+test('a gap under the push interval of the workspace is refused, at it or over it is taken', async () => {
+  const session = '7ff5759c-0000-4000-8000-000000000001';
+  const made: unknown[] = [];
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    client: {
+      getCalendar: async () => [],
+      getNextDue: async () => undefined,
+      setCalendar: async (_agent: string, event: unknown) => (made.push(event), { at: 'x', id: 'e' })
+    },
+    getWholeSession: () => session,
+    inbox: { getInterval: () => 60000 },
+    push: true,
+    structured: (value: unknown) => value
+  }) as { handleEditCalendar: (args: object) => Promise<unknown> };
+  const args = { action: 'set', note: 'n', on: '/a/b' };
+  await assert.rejects(mcp.handleEditCalendar({ ...args, gap: 30000 }), /60000 milliseconds or more/);
+  await mcp.handleEditCalendar({ ...args, gap: 60000 });
+  await mcp.handleEditCalendar({ ...args, gap: 120000 });
+  assert.equal(made.length, 2);
+});

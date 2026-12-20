@@ -307,7 +307,7 @@ Call `status` first at session start: it says what to do first and lists the too
    - Optional inputs:
      - `at` (string): Local time a new event rings, like `2027-04-02T09:00`, an offset is also taken
      - `every` (number, min: 1, max: 10000): Repeat every this many `unit`
-     - `gap` (number, min: 10000, max: 86400000): With `on`, milliseconds between two rings of the event, the push interval by default, only for a Claude Code agent
+     - `gap` (number, min: 10000, max: 86400000): With `on`, milliseconds between two rings of the event, never under the push interval, only for a Claude Code agent
      - `id` (string): Id of the event to remove
      - `note` (string, max: 4000): What a new event is for, plain text
      - `on` (string, max: 500): Whole path of a file or folder, a new event rings when it changes, only for a Claude Code agent

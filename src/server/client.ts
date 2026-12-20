@@ -5618,6 +5618,22 @@ export class Client {
   }
 
   /**
+   * Reads the interval an agent chose between two pushes, in milliseconds
+   *
+   * @param {string} agent - Session UUID of the agent
+   * @returns {Promise<number | undefined>} The interval, nothing when the agent chose none or has no row
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async getPushInterval(agent: string): Promise<number | undefined> {
+    const rows = await this.getPool()<{ push_interval_ms: number | null }[]>`
+      select push_interval_ms
+      from agent
+      where id = ${agent}
+    `;
+    return rows[0]?.push_interval_ms ?? undefined;
+  }
+
+  /**
    * Reads the emojis the workspace uses and what each says
    *
    * A vocabulary and not a gate: `react` takes any emoji. A row with `lock`

@@ -389,7 +389,7 @@ export class McpTool {
   editCalendar() {
     const turn = z.boolean().optional().describe('True lets a new event bring your next turn to its time');
     const gap = z.number().int().min(Calendar.minGap).max(Calendar.maxGap).optional().describe(
-      'With `on`, milliseconds between two rings of the event, the push interval by default'
+      'With `on`, milliseconds between two rings of the event, never under the push interval'
     );
     const on = z.string().max(Calendar.maxPath).optional().describe(
       'Whole path of a file or folder, a new event rings when it changes, e.g. `/Users/you/notes.md`'
@@ -438,7 +438,7 @@ export class McpTool {
             'code',
             'A burst of changes rings once, and none rings while you work',
             'A folder is watched with all below it, a change after a ring waits for the `gap` to end',
-            'Pass `gap` with `on` to choose the milliseconds between two rings, the push interval by default',
+            'Pass `gap` with `on` to wait longer between two rings, never under the push interval',
             `Hold at most ${Calendar.maxWatches} paths with \`on\``,
             'Pass `on` with a whole path, without `at`, to ring when a file or a folder changes'
           ),

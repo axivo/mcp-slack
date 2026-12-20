@@ -33,7 +33,7 @@ type Source = {
   watcher?: FSWatcher;
 };
 
-type Store = Pick<Client, 'getWatches' | 'ringWatch' | 'setWatch'>;
+type Store = Pick<Client, 'getPushInterval' | 'getWatches' | 'ringWatch' | 'setWatch'>;
 
 /**
  * Listens to the paths an agent set events on, and rings the event of a
@@ -48,8 +48,8 @@ type Store = Pick<Client, 'getWatches' | 'ringWatch' | 'setWatch'>;
  * when its size or its modified time moved. A system may report what happened
  * just before the listening began, so the first moments are left out. The
  * database decides whether the agent hears it: an agent at work gets no chime
- * for what it changed itself. An event rings at most once in a minute, and a
- * change inside that minute rings when it ends.
+ * for what it changed itself. An event rings at most once in its gap, never under
+ * the interval of the server, and a change inside the gap rings when it ends.
  *
  * @class Watcher
  */
@@ -99,6 +99,25 @@ export class Watcher {
     clearTimeout(source.timer);
     source.watcher?.close();
     this.sources.delete(source.id);
+  }
+
+  /**
+   * Gives the time between two rings of an event that names none
+   *
+   * It is the interval the agent chose between two pushes, else the one of
+   * the server. With the database not answering the one of the server is used.
+   * No event rings oftener than the one of the server, whatever it names.
+   *
+   * @private
+   * @returns {Promise<number>} Milliseconds
+   */
+  private async getFallback(): Promise<number> {
+    try {
+      return (await this.store.getPushInterval(this.agent)) ?? this.gapMs;
+    } catch (error) {
+      console.error('Push interval not read, the one of the server is used:', Failure.getReason(error));
+      return this.gapMs;
+    }
   }
 
   /**
@@ -199,17 +218,17 @@ export class Watcher {
    * @private
    * @param {string} id - Id of the event
    * @param {string} path - File or folder
-   * @param {number | null} gap - Time between two rings of the event, in milliseconds, none for the default
+   * @param {number} gap - Time between two rings of the event, in milliseconds
    * @returns {Promise<void>}
    */
-  private async open(id: string, path: string, gap: number | null): Promise<void> {
+  private async open(id: string, path: string, gap: number): Promise<void> {
     const state = await this.getState(path);
     const armedAt = Date.now() + this.settleMs;
     const source: Source = {
       armedAt,
       closed: false,
       directory: state.directory,
-      gapMs: gap ?? this.gapMs,
+      gapMs: gap,
       id,
       names: new Set<string>(),
       path,
@@ -285,15 +304,19 @@ export class Watcher {
       return;
     }
     const wanted = new Map(rows.map((row) => [row.id, row]));
+    const fallback = await this.getFallback();
+    const gap = (row: { gap: number | null }) => Math.max(row.gap ?? fallback, this.gapMs);
     for (const source of [...this.sources.values()]) {
       const row = wanted.get(source.id);
-      if (row?.path !== source.path || (row.gap ?? this.gapMs) !== source.gapMs) {
+      if (row?.path === source.path) {
+        source.gapMs = gap(row);
+      } else {
         this.close(source);
       }
     }
     for (const [id, row] of wanted) {
       if (!this.sources.has(id)) {
-        await this.open(id, row.path, row.gap);
+        await this.open(id, row.path, gap(row));
       }
     }
   }
