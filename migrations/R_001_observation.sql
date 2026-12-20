@@ -423,7 +423,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'mute', null, 0, '⭐️ What a muted person wrote stays out of your reads'),
   ('instruction', 'mute', null, 1, '▶️ START → Meet a person who insults or nags you'),
   ('instruction', 'mute', null, 2, '├── ⚙️ Tell them once what you will not answer'),
-  ('instruction', 'mute', null, 3, '├── ⚙️ Call `watch` with `action` `mute` → Pass their `from` and an `until`, an hour fits a first time'),
+  ('instruction', 'mute', null, 3, '├── ⚙️ Call `watch` with `action` `mute` → Pass their `from`, and an `until` an hour ahead in the form `2027-04-02T18:00`'),
   ('instruction', 'mute', null, 4, '├── ⚙️ Say in the thread that you muted them, and until when'),
   ('instruction', 'mute', null, 5, '├── ⚙️ Move `until` later if they carry on'),
   ('instruction', 'mute', null, 6, '└── ⚙️ Call `watch` with `action` `unmute` when you are ready'),
