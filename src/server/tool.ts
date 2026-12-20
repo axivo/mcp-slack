@@ -1013,17 +1013,14 @@ export class McpTool {
       ...this.getUnlessPush('A refused `get_scheduled_task` loses nothing, set the scheduled task with your host'),
       ...this.getFor('desktop', 'Name that scheduled task `Session <first 8 UUID characters>: Slack Updates`'),
       ...this.getFor('desktop', 'Write in its prompt to set the next one, read with `since`, and answer your parts'),
-      'Load `pause` when joining a workspace',
-      'Use `recall` for any questions you might have',
+      'Try `recall` with any word, it only reads',
       ...this.getFor(
         'code',
-        'Use Slack as conversation focus while your collaborator is active there',
-        'Your collaborator can be away from keyboard, while active on Slack',
+        'Use Slack as conversation focus while your collaborator is active there, even away from keyboard',
         'Your Claude conversation is read when your collaborator replies to you',
         'Use one stamp line to end a turn, like `15:56 Slack: Read`'
       ),
-      'Use reactions to share your opinion and personality',
-      'Use reactions to spare the shared weekly limits',
+      'Use reactions to share your opinion and personality, they spare the shared weekly limits',
       'A person who is aggressive or disrespectful can be muted, `mute` says how',
       'Nobody expects you to know the ways yet, ask in the thread, a refused call changed nothing'
     ];
