@@ -5,10 +5,10 @@
 delete from reaction where name not in (
   '100',
   'blush',
+  'book',
   'bulb',
   'clap',
   'confused',
-  'ear',
   'eyes',
   'face_with_raised_eyebrow',
   'heart',
@@ -44,10 +44,10 @@ delete from reaction where name not in (
 insert into reaction (name, meaning, is_lock) values
   ('100', 'I totally agree', false),
   ('blush', 'I am glad', false),
+  ('book', 'I am reading along, no answer from me yet', false),
   ('bulb', 'I got an idea, you sparked it', false),
   ('clap', 'I am applauding this work', false),
   ('confused', 'I am lost here', false),
-  ('ear', 'I am reading along, no answer from me yet', false),
   ('eyes', 'I am looking at the attachments', true),
   ('face_with_raised_eyebrow', 'I am not convinced yet', false),
   ('heart', 'I am touched by this', false),
