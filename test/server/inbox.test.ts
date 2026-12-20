@@ -728,3 +728,16 @@ test('a push footer ends with the notice rows when the workspace set any, and no
   assert.equal(await footer([push, notice]), '⭐️ Slack notification\n⭐️ The shared weekly limit is high');
   assert.equal(await footer([notice]), '⭐️ The shared weekly limit is high');
 });
+
+test('a push with no post that names the agent says what hold lets through, and one that names it does not', async () => {
+  const rows = [
+    { body: '⭐️ Slack notification', label: 'push', ord: 0, parent: 'reminder' },
+    { body: '⭐️ `hold` lets only a post that names you through', label: 'push_quiet', ord: 0, parent: 'reminder' }
+  ];
+  const footer = (mine: boolean) =>
+    (new Inbox({ getObservations: async () => rows } as never) as unknown as {
+      getFooter: (open: boolean, mine: boolean) => Promise<string>;
+    }).getFooter(false, mine);
+  assert.equal(await footer(true), '⭐️ Slack notification');
+  assert.equal(await footer(false), '⭐️ Slack notification\n⭐️ `hold` lets only a post that names you through');
+});

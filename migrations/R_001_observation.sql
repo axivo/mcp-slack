@@ -55,6 +55,7 @@ insert into observation (type, parent, label, ord, body) values
   ('payload', 'reminder', 'push_open', 0, '⭐️ Slack notification'),
   ('payload', 'reminder', 'push_open', 1, '⚙️ Grab the microphone if you want to reply'),
   ('payload', 'reminder', 'push_open', 2, '⚙️ Load `reply` once, if you have not'),
+  ('payload', 'reminder', 'push_quiet', 0, '⭐️ `hold` lets only a post that names you through'),
   ('payload', 'reminder', 'recall_close', 0, '⭐️ No memory holds most of your words'),
   ('payload', 'reminder', 'recall_close', 0, '⭐️ Recognize these as close in meaning, not proof'),
   ('payload', 'reminder', 'recall_close', 1, '⚙️ Read `found` on each memory'),

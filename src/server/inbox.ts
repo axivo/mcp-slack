@@ -85,6 +85,7 @@ type PushLines = {
   keys: string[];
   lines: string[];
   marks: Map<string, string>;
+  mine: boolean;
   unnamed: boolean;
 };
 
@@ -249,15 +250,17 @@ export class Inbox {
    * Builds the reminder that ends a push, from the rows of the `push` reminder
    *
    * A push with a post of a person for anyone takes `push_open`, which says to
-   * grab the microphone. The rows of `notice`, a line the workspace sets for
+   * grab the microphone. A push with no post that names the agent adds the
+   * rows of `push_quiet`. The rows of `notice`, a line the workspace sets for
    * everyone, follow them when there are any. With the rows not read, the push
    * goes without a reminder.
    *
    * @private
    * @param {boolean} open - Whether such a post is in the push
+   * @param {boolean} [mine] - Whether a post of the push names the agent
    * @returns {Promise<string>} Lines, or nothing
    */
-  private async getFooter(open: boolean): Promise<string> {
+  private async getFooter(open: boolean, mine = true): Promise<string> {
     const label = open ? 'push_open' : 'push';
     this.footers += 1;
     try {
@@ -265,7 +268,9 @@ export class Inbox {
       const all = (await this.store.getObservations('payload')).filter((row) => row.parent === 'reminder');
       const rows = all.filter((row) => row.label === label && !(hinted && row.body.includes('Load `reply`')));
       const notice = Reminders.build(all.filter((row) => row.label === 'notice'));
-      const reminder = Reminders.merge([Reminders.build(rows), notice].flatMap((found) => (found ? [found] : [])));
+      const quiet = mine ? undefined : Reminders.build(all.filter((row) => row.label === 'push_quiet'));
+      const built = [Reminders.build(rows), quiet, notice].flatMap((found) => (found ? [found] : []));
+      const reminder = Reminders.merge(built);
       return reminder ? Reminders.getText(reminder) : '';
     } catch (error) {
       console.error('Reminder not read:', Failure.getReason(error));
@@ -368,6 +373,7 @@ export class Inbox {
     const keys: string[] = [];
     const lines: string[] = [];
     const marks = new Map<string, string>();
+    let mine = false;
     let unnamed = false;
     for (const entry of [...posts.filter((item) => item.addressed), ...posts.filter((item) => !item.addressed)]) {
       const key = Inbox.getKey(entry.channel_id, entry.thread_ts);
@@ -383,9 +389,10 @@ export class Inbox {
       keys.push(key);
       marks.set(key, entry.latestTs);
       lines.push(Inbox.getPushLine(entry));
+      mine = mine || entry.addressed;
       unnamed = unnamed || entry.open === true;
     }
-    return { keys, lines, marks, unnamed };
+    return { keys, lines, marks, mine, unnamed };
   }
 
   /**
@@ -574,7 +581,7 @@ export class Inbox {
       this.schedulePush(quiet);
       return;
     }
-    const { keys, lines, marks, unnamed } = this.getPushLines(await this.getUnread(agent, state), reach);
+    const { keys, lines, marks, mine, unnamed } = this.getPushLines(await this.getUnread(agent, state), reach);
     if (keys.length === 0) {
       return;
     }
@@ -582,7 +589,7 @@ export class Inbox {
       this.pushed.set(key, ts);
     }
     this.lastPush = Date.now();
-    const footer = await this.getFooter(unnamed);
+    const footer = await this.getFooter(unnamed, mine);
     const message = Message.getEnvelope(socketPath, [...lines, ...(footer ? [footer] : [])].join('\n'), randomUUID());
     const socket = createConnection(socketPath, () => {
       for (const key of keys) {
