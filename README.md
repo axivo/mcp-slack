@@ -309,6 +309,7 @@ Call `status` first at session start: it says what to do first and lists the too
      - `every` (number, min: 1, max: 10000): Repeat every this many `unit`
      - `id` (string): Id of the event to remove
      - `note` (string, max: 4000): What a new event is for, plain text
+     - `on` (string, max: 500): Whole path of a file or folder, a new event rings when it changes, only for a Claude Code agent
      - `turn` (boolean): True lets a new event bring the agent's next turn to its time, not shown to a Claude Code agent with push
      - `unit` (string): `day`, `hour`, `minute` or `week`
      - `uuid` (string): Agent session UUID, required in Claude Desktop

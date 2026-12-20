@@ -1,0 +1,131 @@
+/**
+ * Tests of the watcher of the paths an agent set events on
+ *
+ * A temporary folder and a short quiet time stand in for a real change, and a
+ * made up store records the rings, so nothing needs a database.
+ *
+ * @module test/server/watcher
+ */
+
+import assert from 'node:assert/strict';
+import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { mock, test } from 'node:test';
+import { Watcher } from '../../dist/server/watcher.js';
+
+const agent = '7ff5759c-0000-4000-8000-000000000001';
+const quiet = 40;
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function build(rows: { id: string; path: string }[], gapMs = 0) {
+  const rung: string[] = [];
+  const store = {
+    getWatches: async () => rows,
+    ringWatch: async (_agent: string, id: string) => (rung.push(id), true)
+  };
+  return { rung, watcher: new Watcher(store, agent, { debounceMs: quiet, gapMs, settleMs: quiet * 4, syncMs: 60000 }) };
+}
+
+test('a file that changed rings its event once for a burst, and one that did not change rings nothing', async (context) => {
+  const folder = await mkdtemp(join(tmpdir(), 'watch-'));
+  const file = join(folder, 'notes.md');
+  await writeFile(file, 'one');
+  const { rung, watcher } = build([{ id: 'file', path: file }]);
+  context.after(() => watcher.stop());
+  await watcher.sync();
+  await wait(quiet * 6);
+  await writeFile(file, 'two two');
+  await writeFile(file, 'three three three');
+  await wait(quiet * 8);
+  assert.deepEqual(rung, ['file'], 'one ring for the burst');
+  await chmod(file, 0o600);
+  await wait(quiet * 8);
+  assert.deepEqual(rung, ['file'], 'an event that moved neither the size nor the time rings nothing');
+  watcher.stop();
+  await rm(folder, { force: true, recursive: true });
+});
+
+test('another file in the folder rings nothing, a new file in a watched folder rings', async (context) => {
+  const folder = await mkdtemp(join(tmpdir(), 'watch-'));
+  const file = join(folder, 'notes.md');
+  const sub = join(folder, 'sub');
+  await writeFile(file, 'one');
+  await mkdir(sub);
+  const { rung, watcher } = build([{ id: 'file', path: file }, { id: 'folder', path: sub }]);
+  context.after(() => watcher.stop());
+  await watcher.sync();
+  await wait(quiet * 6);
+  await writeFile(join(folder, 'other.md'), 'x');
+  await wait(quiet * 8);
+  assert.deepEqual(rung, [], 'a file that is not the one watched rings nothing');
+  await writeFile(join(sub, 'new.md'), 'x');
+  await wait(quiet * 8);
+  assert.deepEqual(rung, ['folder']);
+  watcher.stop();
+  await rm(folder, { force: true, recursive: true });
+});
+
+test('an event taken off the calendar is no longer listened to, and a path with no folder is said once', async (context) => {
+  const folder = await mkdtemp(join(tmpdir(), 'watch-'));
+  const file = join(folder, 'notes.md');
+  await writeFile(file, 'one');
+  const rows = [{ id: 'file', path: file }, { id: 'lost', path: join(folder, 'missing', 'deep', 'a.md') }];
+  const logged = mock.method(console, 'error', () => undefined);
+  const { rung, watcher } = build(rows);
+  context.after(() => watcher.stop());
+  await watcher.sync();
+  await watcher.sync();
+  await wait(quiet * 6);
+  assert.equal(logged.mock.calls.filter((call) => String(call.arguments[0]).includes('not watched')).length, 1);
+  rows.splice(0, rows.length);
+  await watcher.sync();
+  await writeFile(file, 'changed after it was removed');
+  await wait(quiet * 8);
+  assert.deepEqual(rung, []);
+  watcher.stop();
+  mock.restoreAll();
+  await rm(folder, { force: true, recursive: true });
+});
+
+test('a ring that fails is said and does not stop the watcher', async (context) => {
+  const folder = await mkdtemp(join(tmpdir(), 'watch-'));
+  const file = join(folder, 'notes.md');
+  await writeFile(file, 'one');
+  const logged = mock.method(console, 'error', () => undefined);
+  const watcher = new Watcher({
+    getWatches: async () => [{ id: 'file', path: file }],
+    ringWatch: async () => {
+      throw new Error('the database is down');
+    }
+  }, agent, { debounceMs: quiet, settleMs: quiet * 4 });
+  context.after(() => watcher.stop());
+  await watcher.sync();
+  await wait(quiet * 6);
+  await writeFile(file, 'two two');
+  await wait(quiet * 8);
+  assert.ok(logged.mock.calls.some((call) => String(call.arguments[1]).includes('the database is down')));
+  watcher.stop();
+  mock.restoreAll();
+  await rm(folder, { force: true, recursive: true });
+});
+
+test('a change inside the gap of an event waits for its end and rings then, once', async (context) => {
+  const folder = await mkdtemp(join(tmpdir(), 'watch-'));
+  const file = join(folder, 'notes.md');
+  await writeFile(file, 'one');
+  const { rung, watcher } = build([{ id: 'file', path: file }], quiet * 20);
+  context.after(() => watcher.stop());
+  context.after(() => rm(folder, { force: true, recursive: true }));
+  await watcher.sync();
+  await wait(quiet * 6);
+  await writeFile(file, 'two two');
+  await wait(quiet * 4);
+  assert.deepEqual(rung, ['file'], 'the first change rings at once');
+  await writeFile(file, 'three three three');
+  await writeFile(file, 'four four four four');
+  await wait(quiet * 6);
+  assert.deepEqual(rung, ['file'], 'a change in the gap rings nothing yet');
+  await wait(quiet * 20);
+  assert.deepEqual(rung, ['file', 'file'], 'it rings once when the gap ends');
+});

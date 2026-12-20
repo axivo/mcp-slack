@@ -257,9 +257,11 @@ create table calendar (
   unit        text check (unit in ('minute', 'hour', 'day', 'week')),
   zone        text not null default 'UTC',
   turn        boolean not null default false,
+  on_path     text check (char_length(on_path) between 1 and 500),
   note        text not null check (char_length(note) between 1 and 4000),
   created_at  timestamptz not null default now(),
-  check ((every is null) = (unit is null))
+  check ((every is null) = (unit is null)),
+  check (on_path is null or every is null)
 );
 
 create index idx_calendar_agent on calendar (agent, due_at);
@@ -603,6 +605,37 @@ begin
 end
 $$;
 
+-- calendar_ring - an event that waits for a change, not for a time
+--
+-- An event with a path has `due_at` at infinity, so `calendar_due()` never
+-- picks it, and the server of its agent calls this when the path changed. The
+-- ring is made the way `calendar_due()` makes one: a chime not delivered yet
+-- takes it as one more, so a burst of changes leaves one chime. An agent that
+-- called a tool of the server within a minute is at work and gets none, the
+-- same rule a repeating event follows, so what it changed itself stays quiet.
+create function calendar_ring(item_id uuid, who uuid) returns boolean
+language plpgsql
+set search_path from current
+as $$
+declare
+  item record;
+begin
+  select * into item from calendar where id = item_id and agent = who and on_path is not null for update;
+  if not found then
+    return false;
+  end if;
+  if exists (select 1 from agent where id = who and seen_at > now() - interval '60 seconds') then
+    return false;
+  end if;
+  update chime set rings = rings + 1 where calendar = item.id and delivered_at is null;
+  if not found then
+    insert into chime (agent, calendar, note, due_at) values (item.agent, item.id, item.note, now());
+  end if;
+  perform pg_notify('slack_event', 'chime:' || item.agent);
+  return true;
+end
+$$;
+
 -- A job of the same name is replaced, so the migration can run again.
 select cron.schedule(current_schema() || '-prune', '17 * * * *', format('select %I.prune()', current_schema()));
 
@@ -741,6 +774,7 @@ begin
   execute format('grant update (delivered_at) on chime, whisper to %I', role_name);
   execute format('grant delete on calendar, follow, mark to %I', role_name);
   execute format('grant execute on function %I.get_setting(text) to %I', scope, role_name);
+  execute format('grant execute on function %I.calendar_ring(uuid, uuid) to %I', scope, role_name);
   execute format('grant %I to %I', role_name, admin_name);
   execute format('grant execute on function %I.set_setting(text, text, boolean) to %I', scope, admin_name);
   execute format('grant select (name, updated_at) on setting to %I', admin_name);
@@ -750,5 +784,6 @@ $access$;
 -- The jobs run these as the owner, nobody else needs to.
 revoke execute on function prune() from public;
 revoke execute on function calendar_due() from public;
+revoke execute on function calendar_ring(uuid, uuid) from public;
 
 insert into platform_migrations (version, name) values (1, 'initial_schema');

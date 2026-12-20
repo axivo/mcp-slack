@@ -1,0 +1,244 @@
+/**
+ * Watcher - rings the events of an agent that wait for a path to change
+ *
+ * @module server/watcher
+ * @author AXIVO
+ * @license BSD-3-Clause
+ */
+
+import { type FSWatcher, watch } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import { basename, dirname } from 'node:path';
+import { Failure } from '../lib/failure.js';
+import type { Client } from './client.js';
+
+type Options = {
+  debounceMs?: number;
+  gapMs?: number;
+  settleMs?: number;
+  syncMs?: number;
+};
+
+type Source = {
+  armedAt: number;
+  closed: boolean;
+  directory: boolean;
+  id: string;
+  path: string;
+  rungAt: number;
+  signature: string;
+  timer?: NodeJS.Timeout;
+  watcher?: FSWatcher;
+};
+
+type Store = Pick<Client, 'getWatches' | 'ringWatch'>;
+
+/**
+ * Listens to the paths an agent set events on, and rings the event of a
+ * path that changed
+ *
+ * The server of a Claude Code session runs one, since it is the only process
+ * that sees the files of that computer for that agent. A folder is watched
+ * as it is, and a file through its parent folder, so an editor that saves by
+ * writing a new file and renaming it is still seen. The kernel reports a burst
+ * of events for one save, and the names it gives differ between systems, so a
+ * change is taken once the burst has been quiet for a moment, and a file only
+ * when its size or its modified time moved. A system may report what happened
+ * just before the listening began, so the first moments are left out. The
+ * database decides whether the agent hears it: an agent at work gets no chime
+ * for what it changed itself. An event rings at most once in five minutes.
+ *
+ * @class Watcher
+ */
+export class Watcher {
+  private readonly agent: string;
+  private readonly debounceMs: number;
+  private readonly gapMs: number;
+  private readonly settleMs: number;
+  private readonly sources = new Map<string, Source>();
+  private readonly store: Store;
+  private readonly syncMs: number;
+  private timer?: NodeJS.Timeout;
+  private readonly warned = new Set<string>();
+  private static readonly defaultDebounceMs = 1500;
+  private static readonly defaultGapMs = 300000;
+  private static readonly defaultSettleMs = 500;
+  private static readonly defaultSyncMs = 60000;
+
+  /**
+   * Creates the watcher of one agent
+   *
+   * @param {Store} store - The reads and the ring of the events with a path
+   * @param {string} agent - Session UUID of the agent
+   * @param {Options} [options] - Quiet time before a change counts, time between two rings of one event, time to settle after a start, and between two reads
+   */
+  constructor(store: Store, agent: string, options: Options = {}) {
+    this.agent = agent;
+    this.debounceMs = options.debounceMs ?? Watcher.defaultDebounceMs;
+    this.gapMs = options.gapMs ?? Watcher.defaultGapMs;
+    this.settleMs = options.settleMs ?? Watcher.defaultSettleMs;
+    this.store = store;
+    this.syncMs = options.syncMs ?? Watcher.defaultSyncMs;
+  }
+
+  /**
+   * Closes the listening of one path
+   *
+   * @private
+   * @param {Source} source - The path to stop listening to
+   */
+  private close(source: Source): void {
+    source.closed = true;
+    clearTimeout(source.timer);
+    source.watcher?.close();
+    this.sources.delete(source.id);
+  }
+
+  /**
+   * Reads what a path is now, to tell later whether it changed
+   *
+   * @private
+   * @param {string} path - File or folder
+   * @returns {Promise<{ directory: boolean; signature: string }>} Its kind, and its size and modified time
+   */
+  private async getState(path: string): Promise<{ directory: boolean; signature: string }> {
+    try {
+      const found = await stat(path);
+      return { directory: found.isDirectory(), signature: `${found.size}:${Math.floor(found.mtimeMs)}` };
+    } catch {
+      return { directory: false, signature: 'missing' };
+    }
+  }
+
+  /**
+   * Rings an event after the burst of changes of its path was quiet
+   *
+   * An event rings at most once in `gapMs`. A change in the gap waits for its
+   * end and rings then, so a busy folder wakes the agent now and then, and
+   * what changed last is not lost.
+   *
+   * @private
+   * @param {Source} source - The path that changed
+   * @returns {Promise<void>}
+   */
+  private async ring(source: Source): Promise<void> {
+    if (source.closed) {
+      return;
+    }
+    const wait = source.rungAt + this.gapMs - Date.now();
+    if (wait > 0) {
+      source.timer = setTimeout(() => void this.ring(source), wait);
+      return;
+    }
+    try {
+      if (!source.directory) {
+        const now = (await this.getState(source.path)).signature;
+        if (now === source.signature) {
+          return;
+        }
+        source.signature = now;
+      }
+      source.rungAt = Date.now();
+      await this.store.ringWatch(this.agent, source.id);
+    } catch (error) {
+      console.error(`Change of ${source.path} not rung:`, Failure.getReason(error));
+    }
+  }
+
+  /**
+   * Starts to listen to one path
+   *
+   * A file is listened to through its folder, a folder with what is below
+   * it. A path whose folder is not there yet is tried again at the next read.
+   *
+   * @private
+   * @param {string} id - Id of the event
+   * @param {string} path - File or folder
+   * @returns {Promise<void>}
+   */
+  private async open(id: string, path: string): Promise<void> {
+    const state = await this.getState(path);
+    const armedAt = Date.now() + this.settleMs;
+    const source: Source = {
+      armedAt,
+      closed: false,
+      directory: state.directory,
+      id,
+      path,
+      rungAt: 0,
+      signature: state.signature
+    };
+    const folder = state.directory ? path : dirname(path);
+    const name = state.directory ? undefined : basename(path);
+    try {
+      source.watcher = watch(folder, { recursive: state.directory }, (_event, changed) => {
+        const other = name !== undefined && changed !== null && changed !== name;
+        if (source.closed || Date.now() < source.armedAt || other) {
+          return;
+        }
+        clearTimeout(source.timer);
+        source.timer = setTimeout(() => void this.ring(source), this.debounceMs);
+      });
+    } catch (error) {
+      if (!this.warned.has(id)) {
+        this.warned.add(id);
+        console.error(`${path} is not watched, tried again each minute:`, Failure.getReason(error));
+      }
+      return;
+    }
+    source.watcher.on('error', (error) => {
+      console.error(`Watch of ${path} stopped, tried again in a minute:`, Failure.getReason(error));
+      this.close(source);
+    });
+    this.sources.set(id, source);
+  }
+
+  /**
+   * Starts to listen, and reads the events again each minute
+   *
+   * @returns {void}
+   */
+  start(): void {
+    void this.sync();
+    this.timer = setInterval(() => void this.sync(), this.syncMs);
+    this.timer.unref();
+  }
+
+  /**
+   * Stops all listening
+   *
+   * @returns {void}
+   */
+  stop(): void {
+    clearInterval(this.timer);
+    for (const source of [...this.sources.values()]) {
+      this.close(source);
+    }
+  }
+
+  /**
+   * Reads the events with a path and starts or stops the listening to match
+   *
+   * @returns {Promise<void>}
+   */
+  async sync(): Promise<void> {
+    let rows: { id: string; path: string }[];
+    try {
+      rows = await this.store.getWatches(this.agent);
+    } catch (error) {
+      console.error('Events with a path not read:', Failure.getReason(error));
+      return;
+    }
+    const wanted = new Map(rows.map((row) => [row.id, row.path]));
+    for (const source of [...this.sources.values()]) {
+      if (wanted.get(source.id) !== source.path) {
+        this.close(source);
+      }
+    }
+    for (const [id, path] of wanted) {
+      if (!this.sources.has(id)) {
+        await this.open(id, path);
+      }
+    }
+  }
+}

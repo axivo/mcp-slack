@@ -167,7 +167,8 @@ export class McpTool {
       id: z.string().describe('Id of the event'),
       mine: z.literal(true).optional().describe('Present on an event you set'),
       note: z.string().describe('What it is for, cut in a list, whole with its `id`'),
-      repeat: z.string().describe('How it repeats, like `every 10 minutes`, or `once`'),
+      on: z.string().optional().describe('Path of a file or folder whose change rings it, present on such an event'),
+      repeat: z.string().describe('How it repeats, like `every 10 minutes`, `on change`, or `once`'),
       turn: z.literal(true).optional().describe('Present when it may bring the next turn of its agent earlier'),
       zone: z.string().describe('Time zone `at` is written in, and a day or a week counts in')
     });
@@ -384,6 +385,9 @@ export class McpTool {
    */
   editCalendar() {
     const turn = z.boolean().optional().describe('True lets a new event bring your next turn to its time');
+    const on = z.string().max(Calendar.maxPath).optional().describe(
+      'Whole path of a file or folder, a new event rings when it changes, e.g. `/Users/you/notes.md`'
+    );
     return {
       title: 'Edit Calendar',
       description: 'Set an event on the calendar, or remove one of yours',
@@ -395,6 +399,7 @@ export class McpTool {
         every: z.number().int().min(1).max(Calendar.maxEvery).optional().describe('Repeat every this many `unit`'),
         id: z.string().uuid().optional().describe('Id of the event to remove'),
         note: z.string().max(Message.maxChars).optional().describe('What a new event is for, plain text'),
+        ...((this.host === 'code' ? { on } : {}) as { on: typeof on }),
         ...((this.push ? {} : { turn }) as { turn: typeof turn }),
         unit: z.enum(['day', 'hour', 'minute', 'week']).optional().describe('Unit of `every`'),
         ...this.getUuid(),
@@ -422,6 +427,13 @@ export class McpTool {
           'Pass `at` as a local time, the calendar takes no cron',
           'Pass `every` with `unit` to repeat',
           'Pass `id` with `remove`, `get_calendar` shows yours with `mine`',
+          ...this.getFor(
+            'code',
+            'A burst of changes rings once, and none rings while you work',
+            'A folder is watched with all below it, one event rings at most once in 5 minutes',
+            `Hold at most ${Calendar.maxWatches} paths with \`on\``,
+            'Pass `on` with a whole path, without `at`, to ring when a file or a folder changes'
+          ),
           ...(this.push ? [] : [
             'Pass `turn` to let an event bring your next turn earlier',
             'Set your next turn no later than `nextDueAt`',

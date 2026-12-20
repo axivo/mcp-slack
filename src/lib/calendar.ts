@@ -6,6 +6,8 @@
  * @license BSD-3-Clause
  */
 
+import { homedir } from 'node:os';
+import { isAbsolute, parse } from 'node:path';
 import { Message } from './message.js';
 import { Time } from './time.js';
 
@@ -16,6 +18,7 @@ export type CalendarEvent = {
   at: string;
   every?: number;
   note: string;
+  on?: string;
   turn: boolean;
   unit?: CalendarUnit;
   zone: string;
@@ -28,6 +31,7 @@ export type CalendarInput = {
   at?: string;
   every?: number;
   note?: string;
+  on?: string;
   turn?: boolean;
   unit?: CalendarUnit;
   zone?: string;
@@ -43,6 +47,7 @@ export type CalendarShape = {
   id: string;
   mine?: true;
   note: string;
+  on?: string;
   repeat: string;
   turn?: true;
   zone: string;
@@ -58,6 +63,7 @@ export type CalendarShapeRow = {
   hostname?: string;
   id: string;
   note: string;
+  on?: string | null;
   turn: boolean;
   unit?: string | null;
   zone: string;
@@ -83,10 +89,43 @@ export type CalendarUnit = 'day' | 'hour' | 'minute' | 'week';
  * @class Calendar
  */
 export class Calendar {
+  private static readonly controlPattern = /[\u0000-\u001f]/;
   private static readonly units: CalendarUnit[] = ['day', 'hour', 'minute', 'week'];
   static readonly lateMs = 60000;
   static readonly maxEvents = 50;
   static readonly maxEvery = 10000;
+  static readonly maxPath = 500;
+  static readonly maxWatches = 5;
+
+  /**
+   * Checks an event that waits for a file or a folder to change
+   *
+   * It has a path and no time: the server of the agent rings it when the
+   * path changes, and the database holds its time at infinity, so the job
+   * of the minute never picks it. A path is a whole one, since the server
+   * starts in `/` on a host and a relative path would watch another place.
+   *
+   * @private
+   * @static
+   * @param {CalendarInput} input - What the agent passed
+   * @param {string} note - The note, already checked
+   * @param {string} zone - Zone of the server
+   * @returns {CalendarEvent} The event, with its time at infinity
+   * @throws {TypeError} When a time or a repeat comes with the path, or the path is not a whole one
+   */
+  private static getWatch(input: CalendarInput, note: string, zone: string): CalendarEvent {
+    if (input.at !== undefined || input.every !== undefined || input.unit !== undefined) {
+      throw new TypeError('Pass `on` alone, a path rings when it changes, with no `at`, `every` or `unit`');
+    }
+    const on = typeof input.on === 'string' ? input.on.trim() : '';
+    if (on.length === 0 || on.length > Calendar.maxPath || !isAbsolute(on) || Calendar.controlPattern.test(on)) {
+      throw new TypeError(`Pass \`on\` as a whole path, like \`/Users/you/notes.md\`, ${Calendar.maxPath} characters at most`);
+    }
+    if (on === parse(on).root || on.replace(/[\\/]+$/, '') === homedir()) {
+      throw new TypeError('Pass `on` as a file or a folder below the root and the home folder, they hold too much');
+    }
+    return { at: 'infinity', note, on, turn: input.turn === true, zone: input.zone ?? zone };
+  }
 
   /**
    * Builds the body of a chime, the words the agent wrote
@@ -126,6 +165,9 @@ export class Calendar {
     }
     if (note.length > Message.maxChars) {
       throw new TypeError(`A note is ${Message.maxChars} characters at most, this one has ${note.length}`);
+    }
+    if (input.on !== undefined) {
+      return Calendar.getWatch(input, note, zone);
     }
     const text = typeof input.at === 'string' ? input.at : '';
     const named = input.zone ?? zone;
@@ -202,7 +244,8 @@ export class Calendar {
       id: row.id,
       ...(row.agent === mine ? { mine: true as const } : {}),
       note: whole || row.note.length <= listChars ? row.note : `${Message.cut(row.note, listChars)}...`,
-      repeat: Calendar.getRepeat(row.every, row.unit),
+      ...(row.on ? { on: row.on } : {}),
+      repeat: row.on ? 'on change' : Calendar.getRepeat(row.every, row.unit),
       ...(row.turn ? { turn: true as const } : {}),
       zone: row.zone
     }));

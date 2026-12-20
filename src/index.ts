@@ -22,6 +22,7 @@ import { Config } from './server/config.js';
 import { Inbox } from './server/inbox.js';
 import { Listener } from './server/listener.js';
 import { Mcp } from './server/mcp.js';
+import { Watcher } from './server/watcher.js';
 
 /**
  * Main entry point for the Slack MCP Server
@@ -82,6 +83,7 @@ async function main(): Promise<void> {
   const sessionId = client.detectSessionId() || undefined;
   const appToken = unset ? undefined : settings.SLACK_APP_TOKEN.value;
   let inbox: Inbox | undefined;
+  let watcher: Watcher | undefined;
   let pushed = false;
   if (appToken) {
     const lease = `listener:${Mcp.getMachineId()}`;
@@ -112,8 +114,13 @@ async function main(): Promise<void> {
       listener.start();
       inbox = new Inbox(client, settings.SLACK_NOTIFY_FROM.value, sessionId, push, interval);
       inbox.start();
+      if (process.env.CLAUDECODE && sessionId) {
+        watcher = new Watcher(client, sessionId);
+        watcher.start();
+      }
       pushed = push !== undefined && sessionId !== undefined;
       const stop = () => {
+        watcher?.stop();
         inbox?.stop();
         listener.stop()
           .then(() => client.stop())
@@ -125,6 +132,8 @@ async function main(): Promise<void> {
       process.on('SIGTERM', stop);
     } catch (error) {
       listener.stop().catch((failure) => console.error('Listener did not stop:', Failure.getReason(failure)));
+      watcher?.stop();
+      watcher = undefined;
       inbox = undefined;
       console.error('Notifications are off:', Failure.getReason(error));
     }

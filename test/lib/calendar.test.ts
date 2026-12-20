@@ -7,6 +7,7 @@
  */
 
 import assert from 'node:assert/strict';
+import { homedir } from 'node:os';
 import { test } from 'node:test';
 import { Calendar } from '../../dist/lib/calendar.js';
 
@@ -175,4 +176,38 @@ test('a cut note does not end inside an emoji', () => {
   const row = { agent: 'a', at: 'x', id: 'i', note: `${'y'.repeat(199)}😀😀`, every: null, unit: null, zone: 'UTC' };
   const note = Calendar.getShape([row as never], 'z', false, 200)[0].note;
   assert.equal(note, `${'y'.repeat(199)}...`);
+});
+
+test('an event that waits for a path takes no time and no repeat, and its time is held at infinity', () => {
+  const event = Calendar.getEvent({ note: 'the file changed', on: ' /Users/you/notes.md ' }, 'America/Toronto');
+  assert.deepEqual(event, {
+    at: 'infinity',
+    note: 'the file changed',
+    on: '/Users/you/notes.md',
+    turn: false,
+    zone: 'America/Toronto'
+  });
+  for (const input of [{ at: '2030-01-01T09:00:00Z' }, { every: 5, unit: 'minute' as const }]) {
+    assert.throws(() => Calendar.getEvent({ note: 'n', on: '/a/b', ...input }, 'UTC'), /Pass `on` alone/);
+  }
+});
+
+test('a path is a whole one, short, with no control character, and never the root or the home folder', () => {
+  const long = `/${'x'.repeat(Calendar.maxPath)}`;
+  const refused = ['', 'notes.md', './notes.md', '/a\nb', long, '/', homedir(), `${homedir()}/`];
+  for (const on of refused) {
+    const message = /Pass `on` as a (whole path|file or a folder)/;
+    assert.throws(() => Calendar.getEvent({ note: 'n', on }, 'UTC'), message, on.slice(0, 20));
+  }
+});
+
+test('an event with a path says so in the shape, and repeats on change', () => {
+  const [shape] = Calendar.getShape(
+    [{ agent: '7ff5759c', at: 'when the path changes', id: 'x', note: 'n', on: '/a/b', turn: false, zone: 'UTC' }],
+    '7ff5759c',
+    true,
+    100
+  );
+  assert.equal(shape?.on, '/a/b');
+  assert.equal(shape?.repeat, 'on change');
 });

@@ -162,11 +162,12 @@ type CalendarOptions = {
  */
 type CalendarRecord = {
   agent: string;
-  due_at: Date;
+  due_at: Date | null;
   every: number | null;
   hostname: string | null;
   id: string;
   note: string;
+  on_path: string | null;
   turn: boolean;
   unit: CalendarRow['unit'] | null;
   zone: string;
@@ -182,6 +183,7 @@ type CalendarRow = {
   hostname?: string;
   id: string;
   note: string;
+  on?: string;
   turn: boolean;
   unit?: 'day' | 'hour' | 'minute' | 'week';
   zone: string;
@@ -1129,6 +1131,14 @@ type UsersResult = {
   count: number;
   nextCursor: string;
   users: UserRow[];
+};
+
+/**
+ * An event that waits for a path to change
+ */
+type WatchRow = {
+  id: string;
+  path: string;
 };
 
 /**
@@ -4089,7 +4099,17 @@ export class Client {
    */
   async getCalendar(options: CalendarOptions): Promise<CalendarRow[]> {
     const rows = await this.getPool()<CalendarRecord[]>`
-      select a.short as agent, c.due_at, c.every, a.hostname, c.id, c.note, c.turn, c.unit, c.zone
+      select
+        a.short as agent,
+        case when c.due_at = 'infinity' then null else c.due_at end as due_at,
+        c.every,
+        a.hostname,
+        c.id,
+        c.note,
+        c.on_path,
+        c.turn,
+        c.unit,
+        c.zone
       from calendar c
       join agent a on a.id = c.agent
       where (${options.agent ?? null}::text is null or a.short = ${options.agent ?? null})
@@ -4099,11 +4119,12 @@ export class Client {
     `;
     return rows.map((row) => ({
       agent: row.agent,
-      at: Time.toLocal(row.due_at, row.zone) ?? row.due_at.toISOString(),
+      at: row.due_at ? (Time.toLocal(row.due_at, row.zone) ?? row.due_at.toISOString()) : 'when the path changes',
       ...(row.every === null ? {} : { every: row.every }),
       ...(row.hostname ? { hostname: row.hostname } : {}),
       id: row.id,
       note: row.note,
+      ...(row.on_path ? { on: row.on_path } : {}),
       ...(row.unit === null ? {} : { unit: row.unit }),
       turn: row.turn,
       zone: row.zone
@@ -5462,6 +5483,7 @@ export class Client {
       from calendar
       where agent = ${agent}
         and turn
+        and due_at < 'infinity'
     `;
     const due = rows[0]?.due_at;
     if (!due) {
@@ -6192,6 +6214,23 @@ export class Client {
   }
 
   /**
+   * Lists the paths an agent waits on, one row for each event with a path
+   *
+   * @param {string} agent - Session UUID of the agent
+   * @returns {Promise<WatchRow[]>} Event ids with the path and the note of each
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async getWatches(agent: string): Promise<WatchRow[]> {
+    return this.getPool()<WatchRow[]>`
+      select id, on_path as path
+      from calendar
+      where agent = ${agent}
+        and on_path is not null
+      order by created_at, id
+    `;
+  }
+
+  /**
    * Saves the shared settings found in an environment
    *
    * `Settings.getImport` decides for each name, so a token the database
@@ -6571,6 +6610,24 @@ export class Client {
       postAt: options.postAt,
       scheduledMessageId: data.scheduled_message_id
     };
+  }
+
+  /**
+   * Rings the event of a path that changed
+   *
+   * The database decides, in `calendar_ring()`: an agent at work gets no
+   * chime, and a chime that waits takes the ring as one more.
+   *
+   * @param {string} agent - Session UUID of the agent
+   * @param {string} id - Id of the event
+   * @returns {Promise<boolean>} True when a chime was made or one that waited took the ring
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async ringWatch(agent: string, id: string): Promise<boolean> {
+    const rung = await this.getPool()<{ ring: boolean }[]>`
+      select calendar_ring(${id}::uuid, ${agent}::uuid) as ring
+    `;
+    return rung[0]?.ring === true;
   }
 
   /**
@@ -6982,20 +7039,33 @@ export class Client {
         if (held[0].total >= Calendar.maxEvents) {
           throw new TypeError(`You hold ${Calendar.maxEvents} events, remove one with \`edit_calendar\` before you set another`);
         }
-        const made = await tx<{ due_at: Date; id: string }[]>`
-          insert into calendar (agent, due_at, every, unit, zone, turn, note)
+        if (event.on) {
+          const watching = await tx<{ total: number }[]>`
+            select count(*)::int as total
+            from calendar
+            where agent = ${agent}
+              and on_path is not null
+          `;
+          if (watching[0].total >= Calendar.maxWatches) {
+            throw new TypeError(`You watch ${Calendar.maxWatches} paths, remove one with \`edit_calendar\` first`);
+          }
+        }
+        const made = await tx<{ at: string; id: string }[]>`
+          insert into calendar (agent, due_at, every, unit, zone, turn, on_path, note)
           values (
             ${agent},
-            ${event.at},
+            ${event.at}::timestamptz,
             ${event.every ?? null},
             ${event.unit ?? null},
             ${event.zone},
             ${event.turn},
+            ${event.on ?? null},
             ${event.note}
           )
-          returning id, due_at
+          returning id, case when due_at = 'infinity' then 'infinity' else due_at::text end as at
         `;
-        return { at: Time.toLocal(made[0].due_at, event.zone) ?? event.at, id: made[0].id };
+        const at = made[0].at === 'infinity' ? event.at : (Time.toLocal(new Date(made[0].at), event.zone) ?? event.at);
+        return { at, id: made[0].id };
       });
     } finally {
       await sql.end({ timeout: Client.closeTimeoutSeconds });

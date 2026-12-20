@@ -1824,6 +1824,7 @@ export class Mcp {
         at: args.at,
         every: args.every,
         note: args.note,
+        on: args.on,
         turn: args.turn,
         unit: args.unit,
         zone: args.zone
