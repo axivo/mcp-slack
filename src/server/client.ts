@@ -162,12 +162,12 @@ type CalendarOptions = {
  */
 type CalendarRecord = {
   agent: string;
+  chime_at: Date | null;
   due_at: Date | null;
   every: number | null;
   gap_ms: number | null;
   hostname: string | null;
   id: string;
-  last_ring_at: Date | null;
   note: string;
   on_path: string | null;
   turn: boolean;
@@ -182,11 +182,11 @@ type CalendarRecord = {
 type CalendarRow = {
   agent: string;
   at: string;
+  chimeAt?: string;
   every?: number;
   gap?: number;
   hostname?: string;
   id: string;
-  lastRingAt?: string;
   notWatched?: string;
   note: string;
   on?: string;
@@ -4117,7 +4117,7 @@ export class Client {
         c.id,
         c.note,
         c.on_path,
-        c.last_ring_at,
+        c.chime_at,
         c.turn,
         c.unit,
         c.watch_problem,
@@ -4132,13 +4132,13 @@ export class Client {
     return rows.map((row) => ({
       agent: row.agent,
       at: row.due_at ? (Time.toLocal(row.due_at, row.zone) ?? row.due_at.toISOString()) : 'when the path changes',
+      ...(row.chime_at
+        ? { chimeAt: Time.toLocal(row.chime_at, row.zone) ?? row.chime_at.toISOString() }
+        : {}),
       ...(row.every === null ? {} : { every: row.every }),
       ...(row.gap_ms === null ? {} : { gap: row.gap_ms }),
       ...(row.hostname ? { hostname: row.hostname } : {}),
       id: row.id,
-      ...(row.last_ring_at
-        ? { lastRingAt: Time.toLocal(row.last_ring_at, row.zone) ?? row.last_ring_at.toISOString() }
-        : {}),
       ...(row.watch_problem ? { notWatched: row.watch_problem } : {}),
       note: row.note,
       ...(row.on_path ? { on: row.on_path } : {}),
@@ -6648,7 +6648,7 @@ export class Client {
   /**
    * Rings the event of a path that changed
    *
-   * The database decides, in `calendar_ring()`: an agent at work gets no
+   * The database decides, in `calendar_chime()`: an agent at work gets no
    * chime, and a chime that waits takes the ring as one more.
    *
    * @param {string} agent - Session UUID of the agent
@@ -6657,9 +6657,9 @@ export class Client {
    * @returns {Promise<boolean>} True when a chime was made or one that waited took the ring
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
-  async ringWatch(agent: string, id: string, names: string[] = []): Promise<boolean> {
+  async chimeWatch(agent: string, id: string, names: string[] = []): Promise<boolean> {
     const rung = await this.getPool()<{ ring: boolean }[]>`
-      select calendar_ring(${id}::uuid, ${agent}::uuid, ${names}::text[]) as ring
+      select calendar_chime(${id}::uuid, ${agent}::uuid, ${names}::text[]) as ring
     `;
     return rung[0]?.ring === true;
   }
@@ -7436,14 +7436,14 @@ export class Client {
   }
 
   /**
-   * Says why a path cannot be listened to, or that it can
+   * Says why a path cannot be watched, or that it can
    *
    * The database keeps the reason, so `get_calendar` shows an event that
    * listens to nothing. With no reason it clears one.
    *
    * @param {string} agent - Session UUID of the agent
    * @param {string} id - Id of the event
-   * @param {string} [problem] - What went wrong, left out when the path is listened to
+   * @param {string} [problem] - What went wrong, left out when the path is watched
    * @returns {Promise<void>}
    * @throws {Error} When the database cannot be reached or the schema is missing
    */

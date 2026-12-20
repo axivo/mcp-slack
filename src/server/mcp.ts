@@ -2138,7 +2138,7 @@ export class Mcp {
     if (args.id) {
       const rows = await this.client.getCalendar({ id: args.id, limit: 1 });
       if (rows.length === 0) {
-        throw new TypeError('No event has that id, it may have rung and been done, `get_calendar` without an `id` shows what is set');
+        throw new TypeError('No event has that id, it may have chimed and been done, `get_calendar` without an `id` shows what is set');
       }
       return this.structured({ events: Calendar.getShape(rows, sessionId.slice(0, 8), true, Mcp.calendarListChars) });
     }

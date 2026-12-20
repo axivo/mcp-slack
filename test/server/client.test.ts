@@ -727,12 +727,12 @@ test('the events with a path are read for the agent, and a ring asks the databas
   assert.deepEqual(await client.getWatches('agent-id'), [{ id: 'event-id', path: '/a/b' }]);
   assert.match(calls[0]?.sql ?? '', /on_path is not null/);
   answer = [{ ring: true }];
-  assert.equal(await client.ringWatch('agent-id', 'event-id'), true);
-  assert.match(calls[1]?.sql ?? '', /calendar_ring/);
+  assert.equal(await client.chimeWatch('agent-id', 'event-id'), true);
+  assert.match(calls[1]?.sql ?? '', /calendar_chime/);
   assert.deepEqual(calls[1]?.values, ['event-id', 'agent-id', []]);
-  await client.ringWatch('agent-id', 'event-id', ['a.md']);
+  await client.chimeWatch('agent-id', 'event-id', ['a.md']);
   assert.deepEqual(calls[2]?.values, ['event-id', 'agent-id', ['a.md']], 'a folder gives the names that changed');
   answer = [{ ring: false }];
-  assert.equal(await client.ringWatch('agent-id', 'event-id'), false, 'an agent at work gets no chime');
+  assert.equal(await client.chimeWatch('agent-id', 'event-id'), false, 'an agent at work gets no chime');
   mock.restoreAll();
 });

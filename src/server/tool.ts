@@ -163,14 +163,14 @@ export class McpTool {
     return z.object({
       agent: z.string().describe('8 characters of the id of the agent that set it'),
       at: z.string().describe('When it rings next, in the zone it was set in, with its offset'),
-      gap: z.number().optional().describe('Milliseconds between two rings of an event with a path, when it set one'),
+      chimeAt: z.string().optional().describe('When an event with a path last chimed, with its offset'),
+      gap: z.number().optional().describe('Milliseconds between two chimes of an event with a path, when it set one'),
       hostname: z.string().optional().describe('Computer of the agent that set it'),
       id: z.string().describe('Id of the event'),
-      lastRingAt: z.string().optional().describe('When an event with a path last rang, with its offset'),
       mine: z.literal(true).optional().describe('Present on an event you set'),
-      notWatched: z.string().optional().describe('Why the path is not listened to, present when it is not'),
+      notWatched: z.string().optional().describe('Why the path is not watched, present when it is not'),
       note: z.string().describe('What it is for, cut in a list, whole with its `id`'),
-      on: z.string().optional().describe('Path of a file or folder whose change rings it, present on such an event'),
+      on: z.string().optional().describe('Path of a file or folder whose change sends its chime, present on such an event'),
       repeat: z.string().describe('How it repeats, like `every 10 minutes`, `on change`, or `once`'),
       turn: z.literal(true).optional().describe('Present when it may bring the next turn of its agent earlier'),
       zone: z.string().describe('Time zone `at` is written in, and a day or a week counts in')
@@ -389,10 +389,10 @@ export class McpTool {
   editCalendar() {
     const turn = z.boolean().optional().describe('True lets a new event bring your next turn to its time');
     const gap = z.number().int().min(Calendar.minGap).max(Calendar.maxGap).optional().describe(
-      'With `on`, milliseconds between two rings of the event, at least the push interval'
+      'With `on`, milliseconds between two chimes of the event, at least the push interval'
     );
     const on = z.string().max(Calendar.maxPath).optional().describe(
-      'Whole path of a file or folder, a new event rings when it changes, e.g. `/Users/you/notes.md`'
+      'Whole path of a file or folder, a new event chimes when it changes, e.g. `/Users/you/notes.md`'
     );
     return {
       title: 'Edit Calendar',
@@ -438,7 +438,7 @@ export class McpTool {
             'code',
             `Hold at most ${Calendar.maxWatches} paths with \`on\``,
             'Load `monitor` before you wait on a file or a folder',
-            'Pass `on` with a whole path in place of `at`, to ring when it changes'
+            'Pass `on` with a whole path in place of `at`, to chime when it changes'
           ),
           ...(this.push ? [] : [
             'Pass `turn` to let an event bring your next turn earlier',

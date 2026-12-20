@@ -45,10 +45,10 @@ export type CalendarInput = {
 export type CalendarShape = {
   agent: string;
   at: string;
+  chimeAt?: string;
   gap?: number;
   hostname?: string;
   id: string;
-  lastRingAt?: string;
   mine?: true;
   notWatched?: string;
   note: string;
@@ -64,11 +64,11 @@ export type CalendarShape = {
 export type CalendarShapeRow = {
   agent: string;
   at: string;
+  chimeAt?: string;
   every?: number | null;
   gap?: number | null;
   hostname?: string;
   id: string;
-  lastRingAt?: string;
   notWatched?: string;
   note: string;
   on?: string | null;
@@ -110,7 +110,7 @@ export class Calendar {
   /**
    * Checks an event that waits for a file or a folder to change
    *
-   * It has a path and no time: the server of the agent rings it when the
+   * It has a path and no time: the server of the agent sends its chime when the
    * path changes, and the database holds its time at infinity, so the job
    * of the minute never picks it. A path is a whole one, since the server
    * starts in `/` on a host and a relative path would watch another place.
@@ -125,7 +125,7 @@ export class Calendar {
    */
   private static getWatch(input: CalendarInput, note: string, zone: string): CalendarEvent {
     if (input.at !== undefined || input.every !== undefined || input.unit !== undefined) {
-      throw new TypeError('Pass `on` alone, a path rings when it changes, with no `at`, `every` or `unit`');
+      throw new TypeError('Pass `on` alone, a path chimes when it changes, with no `at`, `every` or `unit`');
     }
     const on = typeof input.on === 'string' ? input.on.trim() : '';
     if (on.length === 0 || on.length > Calendar.maxPath || !isAbsolute(on) || Calendar.controlPattern.test(on)) {
@@ -258,10 +258,10 @@ export class Calendar {
     return rows.map((row) => ({
       agent: row.agent,
       at: row.at,
+      ...(row.chimeAt ? { chimeAt: row.chimeAt } : {}),
       ...(row.gap ? { gap: row.gap } : {}),
       ...(row.hostname ? { hostname: row.hostname } : {}),
       id: row.id,
-      ...(row.lastRingAt ? { lastRingAt: row.lastRingAt } : {}),
       ...(row.agent === mine ? { mine: true as const } : {}),
       ...(row.notWatched ? { notWatched: row.notWatched } : {}),
       note: whole || row.note.length <= listChars ? row.note : `${Message.cut(row.note, listChars)}...`,

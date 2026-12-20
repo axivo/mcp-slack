@@ -262,7 +262,7 @@ create table calendar (
   watch_problem  text check (char_length(watch_problem) between 1 and 200),
   note           text not null check (char_length(note) between 1 and 4000),
   created_at     timestamptz not null default now(),
-  last_ring_at   timestamptz,
+  chime_at   timestamptz,
   check ((every is null) = (unit is null)),
   check (on_path is null or every is null)
 );
@@ -609,7 +609,7 @@ begin
 end
 $$;
 
--- calendar_ring - an event that waits for a change, not for a time
+-- calendar_chime - an event that waits for a change, not for a time
 --
 -- An event with a path has `due_at` at infinity, so `calendar_due()` never
 -- picks it, and the server of its agent calls this when the path changed. The
@@ -619,7 +619,7 @@ $$;
 -- same rule a repeating event follows, so what it changed itself stays quiet.
 -- It runs as the owner of the schema, so the role of a server needs no right to
 -- write a chime, and it can ring only an event of the agent it names.
-create function calendar_ring(item_id uuid, who uuid, changed text[] default '{}') returns boolean
+create function calendar_chime(item_id uuid, who uuid, changed text[] default '{}') returns boolean
 language plpgsql
 security definer
 set search_path from current
@@ -642,13 +642,13 @@ begin
     insert into chime (agent, calendar, note, names, due_at)
     values (item.agent, item.id, item.note, array(select distinct n from unnest(changed) as n limit 10), now());
   end if;
-  update calendar set last_ring_at = now() where id = item.id;
+  update calendar set chime_at = now() where id = item.id;
   perform pg_notify('slack_event', 'chime:' || item.agent);
   return true;
 end
 $$;
 
--- calendar_watch - says why a path cannot be listened to, or that it can
+-- calendar_watch - says why a path cannot be watched, or that it can
 --
 -- The server of an agent calls it when it cannot open a path, with the reason,
 -- and again with none once it can, so `get_calendar` shows an event that
@@ -804,7 +804,7 @@ begin
   execute format('grant update (delivered_at) on chime, whisper to %I', role_name);
   execute format('grant delete on calendar, follow, mark to %I', role_name);
   execute format('grant execute on function %I.get_setting(text) to %I', scope, role_name);
-  execute format('grant execute on function %I.calendar_ring(uuid, uuid, text[]) to %I', scope, role_name);
+  execute format('grant execute on function %I.calendar_chime(uuid, uuid, text[]) to %I', scope, role_name);
   execute format('grant execute on function %I.calendar_watch(uuid, uuid, text) to %I', scope, role_name);
   execute format('grant %I to %I', role_name, admin_name);
   execute format('grant execute on function %I.set_setting(text, text, boolean) to %I', scope, admin_name);
@@ -815,7 +815,7 @@ $access$;
 -- The jobs run these as the owner, nobody else needs to.
 revoke execute on function prune() from public;
 revoke execute on function calendar_due() from public;
-revoke execute on function calendar_ring(uuid, uuid, text[]) from public;
+revoke execute on function calendar_chime(uuid, uuid, text[]) from public;
 revoke execute on function calendar_watch(uuid, uuid, text) from public;
 
 insert into platform_migrations (version, name) values (1, 'initial_schema');

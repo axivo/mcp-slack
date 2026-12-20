@@ -210,7 +210,7 @@ test('an event with a path says so in the shape, and repeats on change', () => {
   );
   assert.equal(shape?.on, '/a/b');
   assert.equal(shape?.repeat, 'on change');
-  assert.equal(shape?.lastRingAt, undefined, 'it has not rung yet');
+  assert.equal(shape?.chimeAt, undefined, 'it has not rung yet');
   const [rung] = Calendar.getShape(
     [{
       agent: '7ff5759c',
@@ -218,7 +218,7 @@ test('an event with a path says so in the shape, and repeats on change', () => {
       id: 'x',
       note: 'n',
       on: '/a/b',
-      lastRingAt: '2027-01-01T09:00:00-05:00',
+      chimeAt: '2027-01-01T09:00:00-05:00',
       turn: false,
       zone: 'UTC'
     }],
@@ -226,16 +226,16 @@ test('an event with a path says so in the shape, and repeats on change', () => {
     true,
     100
   );
-  assert.equal(rung?.lastRingAt, '2027-01-01T09:00:00-05:00', 'when it last rang');
+  assert.equal(rung?.chimeAt, '2027-01-01T09:00:00-05:00', 'when it last rang');
 });
 
-test('an event whose path cannot be listened to says why in the shape', () => {
+test('an event whose path cannot be watched says why in the shape', () => {
   const [shape] = Calendar.getShape(
     [{
       agent: '7ff5759c',
       at: 'x',
       id: 'x',
-      notWatched: '/a/b cannot be listened to: no such folder',
+      notWatched: '/a/b cannot be watched: no such folder',
       note: 'n',
       on: '/a/b',
       turn: false,
@@ -245,7 +245,7 @@ test('an event whose path cannot be listened to says why in the shape', () => {
     true,
     100
   );
-  assert.equal(shape?.notWatched, '/a/b cannot be listened to: no such folder');
+  assert.equal(shape?.notWatched, '/a/b cannot be watched: no such folder');
 });
 
 test('an event with a path takes a gap in milliseconds between two rings, within bounds', () => {

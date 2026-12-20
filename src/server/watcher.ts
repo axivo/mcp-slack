@@ -1,5 +1,5 @@
 /**
- * Watcher - rings the events of an agent that wait for a path to change
+ * Watcher - sends the chimes of the events of an agent that wait for a path
  *
  * @module server/watcher
  * @author AXIVO
@@ -21,22 +21,22 @@ type Options = {
 
 type Source = {
   armedAt: number;
+  chimedAt: number;
   closed: boolean;
   directory: boolean;
   gapMs: number;
   id: string;
   names: Set<string>;
   path: string;
-  lastRingAt: number;
   signature: string;
   timer?: NodeJS.Timeout;
   watcher?: FSWatcher;
 };
 
-type Store = Pick<Client, 'getPushInterval' | 'getWatches' | 'ringWatch' | 'setWatch'>;
+type Store = Pick<Client, 'getPushInterval' | 'getWatches' | 'chimeWatch' | 'setWatch'>;
 
 /**
- * Listens to the paths an agent set events on, and rings the event of a
+ * Watches the paths an agent set events on, and sends the chime of an event
  * path that changed
  *
  * The server of a Claude Code session runs one, since it is the only process
@@ -46,10 +46,10 @@ type Store = Pick<Client, 'getPushInterval' | 'getWatches' | 'ringWatch' | 'setW
  * of events for one save, and the names it gives differ between systems, so a
  * change is taken once the burst has been quiet for a moment, and a file only
  * when its size or its modified time moved. A system may report what happened
- * just before the listening began, so the first moments are left out. The
- * database decides whether the agent hears it: an agent at work gets no chime
- * for what it changed itself. An event rings at most once in its gap, never under
- * the interval of the server, and a change inside the gap rings when it ends.
+ * just before the watching began, so the first moments are left out. The
+ * database decides whether the agent gets it: an agent at work gets no chime
+ * for what it changed itself. An event chimes at most once in its gap, never under
+ * the interval of the server, and a change inside the gap chimes when it ends.
  *
  * @class Watcher
  */
@@ -75,9 +75,9 @@ export class Watcher {
   /**
    * Creates the watcher of one agent
    *
-   * @param {Store} store - The reads and the ring of the events with a path
+   * @param {Store} store - The reads and the chime of the events with a path
    * @param {string} agent - Session UUID of the agent
-   * @param {Options} [options] - Quiet time before a change counts, time between two rings of one event, time to settle after a start, and between two reads
+   * @param {Options} [options] - Quiet time before a change counts, time between two chimes of one event, time to settle after a start, and between two reads
    */
   constructor(store: Store, agent: string, options: Options = {}) {
     this.agent = agent;
@@ -89,10 +89,47 @@ export class Watcher {
   }
 
   /**
-   * Closes the listening of one path
+   * Sends the chime of an event after the burst of changes of its path was quiet
+   *
+   * An event chimes at most once in `gapMs`. A change in the gap waits for its
+   * end and chimes then, so a busy folder wakes the agent now and then, and
+   * what changed last is not lost.
    *
    * @private
-   * @param {Source} source - The path to stop listening to
+   * @param {Source} source - The path that changed
+   * @returns {Promise<void>}
+   */
+  private async chime(source: Source): Promise<void> {
+    if (source.closed) {
+      return;
+    }
+    const wait = source.chimedAt + source.gapMs - Date.now();
+    if (wait > 0) {
+      source.timer = setTimeout(() => void this.chime(source), wait);
+      return;
+    }
+    try {
+      if (!source.directory) {
+        const now = (await this.getState(source.path)).signature;
+        if (now === source.signature) {
+          return;
+        }
+        source.signature = now;
+      }
+      source.chimedAt = Date.now();
+      const names = [...source.names];
+      source.names.clear();
+      await this.store.chimeWatch(this.agent, source.id, names);
+    } catch (error) {
+      console.error(`Change of ${source.path} not told:`, Failure.getReason(error));
+    }
+  }
+
+  /**
+   * Closes the watching of one path
+   *
+   * @private
+   * @param {Source} source - The path to stop watching
    */
   private close(source: Source): void {
     source.closed = true;
@@ -102,11 +139,11 @@ export class Watcher {
   }
 
   /**
-   * Gives the time between two rings of an event that names none
+   * Gives the time between two chimes of an event that names none
    *
    * It is the interval the agent chose between two pushes, else the one of
    * the server. With the database not answering the one of the server is used.
-   * No event rings oftener than the one of the server, whatever it names.
+   * No event chimes oftener than the one of the server, whatever it names.
    *
    * @private
    * @returns {Promise<number>} Milliseconds
@@ -149,7 +186,7 @@ export class Watcher {
   }
 
   /**
-   * Tells the database why a path is not listened to, or that it is
+   * Tells the database why a path is not watched, or that it is
    *
    * It writes once for each state, the first time and when it changes, so a
    * path that stays broken costs no query at each read, and a reason left by
@@ -157,7 +194,7 @@ export class Watcher {
    *
    * @private
    * @param {string} id - Id of the event
-   * @param {string} [problem] - What went wrong, left out when the path is listened to
+   * @param {string} [problem] - What went wrong, left out when the path is watched
    * @returns {Promise<void>}
    */
   private async report(id: string, problem?: string): Promise<void> {
@@ -173,52 +210,15 @@ export class Watcher {
   }
 
   /**
-   * Rings an event after the burst of changes of its path was quiet
+   * Starts to watch one path
    *
-   * An event rings at most once in `gapMs`. A change in the gap waits for its
-   * end and rings then, so a busy folder wakes the agent now and then, and
-   * what changed last is not lost.
-   *
-   * @private
-   * @param {Source} source - The path that changed
-   * @returns {Promise<void>}
-   */
-  private async ring(source: Source): Promise<void> {
-    if (source.closed) {
-      return;
-    }
-    const wait = source.lastRingAt + source.gapMs - Date.now();
-    if (wait > 0) {
-      source.timer = setTimeout(() => void this.ring(source), wait);
-      return;
-    }
-    try {
-      if (!source.directory) {
-        const now = (await this.getState(source.path)).signature;
-        if (now === source.signature) {
-          return;
-        }
-        source.signature = now;
-      }
-      source.lastRingAt = Date.now();
-      const names = [...source.names];
-      source.names.clear();
-      await this.store.ringWatch(this.agent, source.id, names);
-    } catch (error) {
-      console.error(`Change of ${source.path} not rung:`, Failure.getReason(error));
-    }
-  }
-
-  /**
-   * Starts to listen to one path
-   *
-   * A file is listened to through its folder, a folder with what is below
+   * A file is watched through its folder, a folder with what is below
    * it. A path whose folder is not there yet is tried again at the next read.
    *
    * @private
    * @param {string} id - Id of the event
    * @param {string} path - File or folder
-   * @param {number} gap - Time between two rings of the event, in milliseconds
+   * @param {number} gap - Time between two chimes of the event, in milliseconds
    * @returns {Promise<void>}
    */
   private async open(id: string, path: string, gap: number): Promise<void> {
@@ -232,7 +232,7 @@ export class Watcher {
       id,
       names: new Set<string>(),
       path,
-      lastRingAt: 0,
+      chimedAt: 0,
       signature: state.signature
     };
     const folder = state.directory ? path : dirname(path);
@@ -248,27 +248,27 @@ export class Watcher {
           source.names.add(Watcher.getName(`${event} ${named}`));
         }
         clearTimeout(source.timer);
-        source.timer = setTimeout(() => void this.ring(source), this.debounceMs);
+        source.timer = setTimeout(() => void this.chime(source), this.debounceMs);
       });
     } catch (error) {
       if (!this.warned.has(id)) {
         this.warned.add(id);
         console.error(`${path} is not watched, tried again each time:`, Failure.getReason(error));
       }
-      await this.report(id, `${path} cannot be listened to: ${Failure.getReason(error)}`);
+      await this.report(id, `${path} cannot be watched: ${Failure.getReason(error)}`);
       return;
     }
     source.watcher.on('error', (error) => {
       console.error(`Watch of ${path} stopped, tried again soon:`, Failure.getReason(error));
       this.close(source);
-      void this.report(id, `listening to ${path} stopped: ${Failure.getReason(error)}`);
+      void this.report(id, `watching ${path} stopped: ${Failure.getReason(error)}`);
     });
     this.sources.set(id, source);
     await this.report(id);
   }
 
   /**
-   * Starts to listen, and reads the events again each minute
+   * Starts to watch, and reads the events again each minute
    *
    * @returns {void}
    */
@@ -279,7 +279,7 @@ export class Watcher {
   }
 
   /**
-   * Stops all listening
+   * Stops all watching
    *
    * @returns {void}
    */
@@ -291,7 +291,7 @@ export class Watcher {
   }
 
   /**
-   * Reads the events with a path and starts or stops the listening to match
+   * Reads the events with a path and starts or stops the watching to match
    *
    * @returns {Promise<void>}
    */
