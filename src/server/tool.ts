@@ -436,11 +436,9 @@ export class McpTool {
           'Pass `id` with `remove`, `get_calendar` shows yours with `mine`',
           ...this.getFor(
             'code',
-            'A burst of changes rings once, and none rings while you work',
-            'A folder is watched with all below it, a change after a ring waits for the `gap` to end',
-            'Pass `gap` with `on` to wait longer, it is at least the push interval',
             `Hold at most ${Calendar.maxWatches} paths with \`on\``,
-            'Pass `on` with a whole path, without `at`, to ring when a file or a folder changes'
+            'Load `monitor` before you wait on a file or a folder',
+            'Pass `on` with a whole path, without `at`, to ring when it changes'
           ),
           ...(this.push ? [] : [
             'Pass `turn` to let an event bring your next turn earlier',
