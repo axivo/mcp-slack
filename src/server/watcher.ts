@@ -24,6 +24,7 @@ type Source = {
   closed: boolean;
   directory: boolean;
   id: string;
+  names: Set<string>;
   path: string;
   rungAt: number;
   signature: string;
@@ -61,9 +62,12 @@ export class Watcher {
   private timer?: NodeJS.Timeout;
   private readonly warned = new Set<string>();
   private static readonly defaultDebounceMs = 1500;
+  private static readonly controlPattern = /[\u0000-\u001f]/g;
   private static readonly defaultGapMs = 300000;
   private static readonly defaultSettleMs = 500;
   private static readonly defaultSyncMs = 60000;
+  private static readonly maxName = 100;
+  private static readonly maxNames = 20;
 
   /**
    * Creates the watcher of one agent
@@ -92,6 +96,18 @@ export class Watcher {
     clearTimeout(source.timer);
     source.watcher?.close();
     this.sources.delete(source.id);
+  }
+
+  /**
+   * Cleans the name of a file the system reported, to show it in a chime
+   *
+   * @private
+   * @static
+   * @param {string} name - Name or path below the watched folder
+   * @returns {string} The name with no control character, cut when long
+   */
+  private static getName(name: string): string {
+    return name.replace(Watcher.controlPattern, ' ').slice(0, Watcher.maxName);
   }
 
   /**
@@ -139,7 +155,9 @@ export class Watcher {
         source.signature = now;
       }
       source.rungAt = Date.now();
-      await this.store.ringWatch(this.agent, source.id);
+      const names = [...source.names];
+      source.names.clear();
+      await this.store.ringWatch(this.agent, source.id, names);
     } catch (error) {
       console.error(`Change of ${source.path} not rung:`, Failure.getReason(error));
     }
@@ -164,6 +182,7 @@ export class Watcher {
       closed: false,
       directory: state.directory,
       id,
+      names: new Set<string>(),
       path,
       rungAt: 0,
       signature: state.signature
@@ -175,6 +194,9 @@ export class Watcher {
         const other = name !== undefined && changed !== null && changed !== name;
         if (source.closed || Date.now() < source.armedAt || other) {
           return;
+        }
+        if (state.directory && typeof changed === 'string' && source.names.size < Watcher.maxNames) {
+          source.names.add(Watcher.getName(changed));
         }
         clearTimeout(source.timer);
         source.timer = setTimeout(() => void this.ring(source), this.debounceMs);

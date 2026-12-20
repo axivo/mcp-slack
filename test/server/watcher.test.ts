@@ -20,11 +20,12 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function build(rows: { id: string; path: string }[], gapMs = 0) {
   const rung: string[] = [];
+  const seen: string[][] = [];
   const store = {
     getWatches: async () => rows,
-    ringWatch: async (_agent: string, id: string) => (rung.push(id), true)
+    ringWatch: async (_agent: string, id: string, names: string[] = []) => (rung.push(id), seen.push(names), true)
   };
-  return { rung, watcher: new Watcher(store, agent, { debounceMs: quiet, gapMs, settleMs: quiet * 4, syncMs: 60000 }) };
+  return { rung, seen, watcher: new Watcher(store, agent, { debounceMs: quiet, gapMs, settleMs: quiet * 4, syncMs: 60000 }) };
 }
 
 test('a file that changed rings its event once for a burst, and one that did not change rings nothing', async (context) => {
@@ -52,7 +53,7 @@ test('another file in the folder rings nothing, a new file in a watched folder r
   const sub = join(folder, 'sub');
   await writeFile(file, 'one');
   await mkdir(sub);
-  const { rung, watcher } = build([{ id: 'file', path: file }, { id: 'folder', path: sub }]);
+  const { rung, seen, watcher } = build([{ id: 'file', path: file }, { id: 'folder', path: sub }]);
   context.after(() => watcher.stop());
   await watcher.sync();
   await wait(quiet * 6);
@@ -62,6 +63,7 @@ test('another file in the folder rings nothing, a new file in a watched folder r
   await writeFile(join(sub, 'new.md'), 'x');
   await wait(quiet * 8);
   assert.deepEqual(rung, ['folder']);
+  assert.deepEqual(seen, [['new.md']], 'a folder names the file that changed, a file names nothing');
   watcher.stop();
   await rm(folder, { force: true, recursive: true });
 });

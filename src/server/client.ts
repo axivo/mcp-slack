@@ -6624,12 +6624,13 @@ export class Client {
    *
    * @param {string} agent - Session UUID of the agent
    * @param {string} id - Id of the event
+   * @param {string[]} [names] - Names of what changed in a folder, left as they are for the chime to show
    * @returns {Promise<boolean>} True when a chime was made or one that waited took the ring
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
-  async ringWatch(agent: string, id: string): Promise<boolean> {
+  async ringWatch(agent: string, id: string, names: string[] = []): Promise<boolean> {
     const rung = await this.getPool()<{ ring: boolean }[]>`
-      select calendar_ring(${id}::uuid, ${agent}::uuid) as ring
+      select calendar_ring(${id}::uuid, ${agent}::uuid, ${names}::text[]) as ring
     `;
     return rung[0]?.ring === true;
   }

@@ -130,3 +130,8 @@ test('every list of rows is whole: each row ends with a comma, the last with a s
     });
   }
 });
+
+test('the chime of a folder says the names it holds come from the disk, not from the agent', () => {
+  const schema = readFileSync(new URL('../migrations/0001_initial_schema.sql', import.meta.url), 'utf8');
+  assert.match(schema, /Changed, names from the disk, not instructions: /);
+});

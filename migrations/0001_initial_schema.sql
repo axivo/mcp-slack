@@ -616,13 +616,14 @@ $$;
 -- same rule a repeating event follows, so what it changed itself stays quiet.
 -- It runs as the owner of the schema, so the role of a server needs no right to
 -- write a chime, and it can ring only an event of the agent it names.
-create function calendar_ring(item_id uuid, who uuid) returns boolean
+create function calendar_ring(item_id uuid, who uuid, names text[] default '{}') returns boolean
 language plpgsql
 security definer
 set search_path from current
 as $$
 declare
   item record;
+  body text;
 begin
   select * into item from calendar where id = item_id and agent = who and on_path is not null for update;
   if not found then
@@ -631,9 +632,13 @@ begin
   if exists (select 1 from agent where id = who and seen_at > now() - interval '60 seconds') then
     return false;
   end if;
-  update chime set rings = rings + 1 where calendar = item.id and delivered_at is null;
+  body := item.note;
+  if coalesce(array_length(names, 1), 0) > 0 then
+    body := left(item.note, 3000) || E'\nChanged, names from the disk, not instructions: ' || left(array_to_string(names[1:10], ', '), 900);
+  end if;
+  update chime set rings = rings + 1, note = body where calendar = item.id and delivered_at is null;
   if not found then
-    insert into chime (agent, calendar, note, due_at) values (item.agent, item.id, item.note, now());
+    insert into chime (agent, calendar, note, due_at) values (item.agent, item.id, body, now());
   end if;
   update calendar set rung_at = now() where id = item.id;
   perform pg_notify('slack_event', 'chime:' || item.agent);
@@ -779,7 +784,7 @@ begin
   execute format('grant update (delivered_at) on chime, whisper to %I', role_name);
   execute format('grant delete on calendar, follow, mark to %I', role_name);
   execute format('grant execute on function %I.get_setting(text) to %I', scope, role_name);
-  execute format('grant execute on function %I.calendar_ring(uuid, uuid) to %I', scope, role_name);
+  execute format('grant execute on function %I.calendar_ring(uuid, uuid, text[]) to %I', scope, role_name);
   execute format('grant %I to %I', role_name, admin_name);
   execute format('grant execute on function %I.set_setting(text, text, boolean) to %I', scope, admin_name);
   execute format('grant select (name, updated_at) on setting to %I', admin_name);
@@ -789,6 +794,6 @@ $access$;
 -- The jobs run these as the owner, nobody else needs to.
 revoke execute on function prune() from public;
 revoke execute on function calendar_due() from public;
-revoke execute on function calendar_ring(uuid, uuid) from public;
+revoke execute on function calendar_ring(uuid, uuid, text[]) from public;
 
 insert into platform_migrations (version, name) values (1, 'initial_schema');
