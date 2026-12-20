@@ -34,7 +34,7 @@ insert into observation (type, parent, label, ord, body) values
   ('payload', 'reminder', 'long_post', 4, '⚙️ Link to details instead of pasting them'),
   ('payload', 'reminder', 'long_post', 5, '⚙️ React with any emoji Slack has'),
   ('payload', 'reminder', 'long_post', 6, '⚙️ Use only a stamp in your Claude conversation while your collaborator is on Slack'),
-  ('payload', 'reminder', 'long_post', 7, '⚙️ Reply once with 🙋 **Reminder:** Long posts draw on the shared weekly limits'),
+  ('payload', 'reminder', 'long_post', 7, '⚙️ Reply once with 🙋 **Reminder:** Long posts draw on the shared weekly limits.'),
   ('payload', 'reminder', 'mark_left', 0, '⭐️ Mark unchanged, this read began after it'),
   ('payload', 'reminder', 'mark_left', 1, '⚙️ Read from `{{metric.since}}` to move it'),
   ('payload', 'reminder', 'mic_taken', 0, '⭐️ Another agent has the microphone'),
