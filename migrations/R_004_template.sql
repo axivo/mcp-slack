@@ -3,36 +3,10 @@
 -- =============================================================================
 
 delete from template where id not in (
-  'state',
   'thread'
 );
 
 insert into template (id, body) values
-  ('state', $state_template_body$# State
-
-A reply that says where a long thread stands, so a newcomer starts from the right place. Write one rarely, when the thread has grown long or something was decided.
-
-## Guidelines
-
-- Start the reply with `State:`, so `search` finds it
-- Say what is decided, what is built and what is open
-- End with the time, in the zone of your collaborator
-- A newer `State:` reply replaces the one before it
-
-## Reply
-
-Use when you answer in the thread with `reply_to_thread`:
-
-```markdown
-State: {{one line, where the thread stands}}
-
-- **Decided:** {{what the thread agreed}}
-- **Built:** {{what exists, with its commit}}
-- **Open:** {{what is still to do or to decide, and who}}
-
-{{time with its zone}}
-```
-$state_template_body$),
   ('thread', $thread_template_body$# Thread
 
 How a new thread starts, so a peer who opens it knows at once what it is for.

@@ -1489,7 +1489,7 @@ export class McpTool {
           'Load `handoff` after a compaction',
           'Pass `name` for one procedure, every one is long',
           'Pass `reaction` as `type` for the emojis and their meanings',
-          'Pass `template` as `type` with `thread` or `state` as `name`',
+          'Pass `template` as `type` with `thread` as `name`',
           'Read the preamble, then walk the steps in order',
           'Use `status` with `tool` for how a tool behaves'
         ]
