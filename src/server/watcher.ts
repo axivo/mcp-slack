@@ -195,8 +195,9 @@ export class Watcher {
         if (source.closed || Date.now() < source.armedAt || other) {
           return;
         }
-        if (state.directory && typeof changed === 'string' && source.names.size < Watcher.maxNames) {
-          source.names.add(Watcher.getName(changed));
+        const named = state.directory ? changed : name;
+        if (typeof named === 'string' && source.names.size < Watcher.maxNames) {
+          source.names.add(Watcher.getName(named));
         }
         clearTimeout(source.timer);
         source.timer = setTimeout(() => void this.ring(source), this.debounceMs);

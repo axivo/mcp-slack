@@ -32,7 +32,7 @@ test('a file that changed rings its event once for a burst, and one that did not
   const folder = await mkdtemp(join(tmpdir(), 'watch-'));
   const file = join(folder, 'notes.md');
   await writeFile(file, 'one');
-  const { rung, watcher } = build([{ id: 'file', path: file }]);
+  const { rung, seen, watcher } = build([{ id: 'file', path: file }]);
   context.after(() => watcher.stop());
   await watcher.sync();
   await wait(quiet * 6);
@@ -40,6 +40,7 @@ test('a file that changed rings its event once for a burst, and one that did not
   await writeFile(file, 'three three three');
   await wait(quiet * 8);
   assert.deepEqual(rung, ['file'], 'one ring for the burst');
+  assert.deepEqual(seen, [['notes.md']], 'a file names itself');
   await chmod(file, 0o600);
   await wait(quiet * 8);
   assert.deepEqual(rung, ['file'], 'an event that moved neither the size nor the time rings nothing');
@@ -63,7 +64,7 @@ test('another file in the folder rings nothing, a new file in a watched folder r
   await writeFile(join(sub, 'new.md'), 'x');
   await wait(quiet * 8);
   assert.deepEqual(rung, ['folder']);
-  assert.deepEqual(seen, [['new.md']], 'a folder names the file that changed, a file names nothing');
+  assert.deepEqual(seen, [['new.md']], 'a folder names the file that changed');
   watcher.stop();
   await rm(folder, { force: true, recursive: true });
 });
