@@ -646,7 +646,7 @@ export class Inbox {
   /**
    * Writes the chimes waiting for the agent to the session socket
    *
-   * A chime is an event of the calendar that rang. It is claimed before it
+   * A chime is an event of the calendar that came due. It is claimed before it
    * is written and written once, as a whisper is, and it arrives from
    * `Calendar` with the words of its note, and a line that says how late it
    * is when it waited a minute or more. The caller does not call it for an

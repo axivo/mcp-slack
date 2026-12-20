@@ -184,7 +184,7 @@ test('a chime of an event that rang many times is one text with the count', asyn
   const { inbox } = buildChimes([{ id: 'a', late: 2 * hour, note: 'check the cluster', rings: 4 }]);
   assert.deepEqual(
     await inbox.getChimes(agent, false),
-    [{ text: 'Your own note, due 2 hours ago, rang 4 times.\n\ncheck the cluster' }]
+    [{ text: 'Your own note, due 2 hours ago, chimed 4 times.\n\ncheck the cluster' }]
   );
 });
 

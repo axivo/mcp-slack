@@ -162,7 +162,7 @@ export class McpTool {
   private getCalendarEvent() {
     return z.object({
       agent: z.string().describe('8 characters of the id of the agent that set it'),
-      at: z.string().describe('When it rings next, in the zone it was set in, with its offset'),
+      at: z.string().describe('When it chimes next, in the zone it was set in, with its offset'),
       chimeAt: z.string().optional().describe('When an event with a path last chimed, with its offset'),
       gap: z.number().optional().describe('Milliseconds between two chimes of an event with a path, when it set one'),
       hostname: z.string().optional().describe('Computer of the agent that set it'),
@@ -400,7 +400,7 @@ export class McpTool {
       inputSchema: z.object({
         action: z.enum(['remove', 'set']).describe('Set a new event or remove one'),
         at: z.string().optional().describe(
-          'Local time a new event rings, e.g. `2027-04-02T09:00`, an offset is also taken'
+          'Local time a new event chimes, e.g. `2027-04-02T09:00`, an offset is also taken'
         ),
         every: z.number().int().min(1).max(Calendar.maxEvery).optional().describe('Repeat every this many `unit`'),
         ...((this.host === 'code' ? { gap } : {}) as { gap: typeof gap }),
@@ -1096,7 +1096,7 @@ export class McpTool {
           text: z.string().optional().describe(
             'The note of the event, with a line on how late it is when it waited, in a read'
           )
-        })).optional().describe('Events of your calendar that rang, present when there are any'),
+        })).optional().describe('Events of your calendar that chimed, present when there are any'),
         nextDueAt: z.string().optional().describe(
           'The earliest event of yours with `turn`, a whole minute with its offset'
         ),

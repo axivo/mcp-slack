@@ -116,7 +116,7 @@ test('a chime that is late says how late in the same line, as a whisper does', (
 test('a chime that rang many times before it was read says so once, with the note once', () => {
   assert.equal(
     Calendar.getBody('check the cluster', 9 * 60000, 10),
-    'Your own note, due 9 minutes ago, rang 10 times.\n\ncheck the cluster'
+    'Your own note, due 9 minutes ago, chimed 10 times.\n\ncheck the cluster'
   );
 });
 

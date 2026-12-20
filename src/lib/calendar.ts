@@ -148,19 +148,19 @@ export class Calendar {
    * A chime arrives in the frame of a message from another session, and the
    * host tells a reader that such a message is not from its collaborator. The
    * note is the agent's own, so the body starts with one line that says so,
-   * and how late it is when it rang a minute or more before the agent could
+   * and how late it is when it chimed a minute or more before the agent could
    * read it, so it is not read as now.
    *
    * @static
    * @param {string} note - The note of the event
    * @param {number} [lateMs] - How long ago it was due, in milliseconds
-   * @param {number} [rings] - Times the event rang before the agent could read it
+   * @param {number} [rings] - Times the event chimed before the agent could read it
    * @param {string[]} [changes] - What the watcher saw, each as the system gave it, like `change a.md`
    * @returns {string} Text to show the agent
    */
   static getBody(note: string, lateMs = 0, rings = 1, changes: string[] = []): string {
     const late = lateMs >= Calendar.lateMs ? `, due ${Message.getAge(lateMs)}` : '';
-    const times = rings > 1 ? `, rang ${rings} times` : '';
+    const times = rings > 1 ? `, chimed ${rings} times` : '';
     const seen = changes.map((change) => Message.clean(change).trim()).filter((change) => change.length > 0);
     const lines = seen.map((change) => `\n${change}`).join('');
     return `Your own note${late}${times}.\n\n${Message.clean(note).trim()}${lines}`;
@@ -199,12 +199,12 @@ export class Calendar {
     }
     if (at < now - Calendar.lateMs) {
       throw new TypeError(
-        'Pass an `at` that is not past, an event rings at the first whole minute at or after its time'
+        'Pass an `at` that is not past, an event chimes at the first whole minute at or after its time'
       );
     }
     if ((input.every === undefined) !== (input.unit === undefined)) {
       throw new TypeError(
-        'Pass `every` and `unit` together, like 10 and `minute`, or neither for an event that rings once'
+        'Pass `every` and `unit` together, like 10 and `minute`, or neither for an event that chimes once'
       );
     }
     const every = input.every;
@@ -230,7 +230,7 @@ export class Calendar {
    * Says how an event repeats, in words
    *
    * @static
-   * @param {number | null | undefined} every - Number of units, none for an event that rings once
+   * @param {number | null | undefined} every - Number of units, none for an event that chimes once
    * @param {string | null | undefined} unit - Unit of the repeat
    * @returns {string} Like `every 10 minutes`, `every day`, `once`
    */
