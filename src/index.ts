@@ -115,7 +115,7 @@ async function main(): Promise<void> {
       inbox = new Inbox(client, settings.SLACK_NOTIFY_FROM.value, sessionId, push, interval);
       inbox.start();
       if (process.env.CLAUDECODE && sessionId) {
-        watcher = new Watcher(client, sessionId);
+        watcher = new Watcher(client, sessionId, { gapMs: interval });
         watcher.start();
       }
       pushed = push !== undefined && sessionId !== undefined;
