@@ -1018,7 +1018,7 @@ export class McpTool {
         'code',
         'Use Slack as conversation focus while your collaborator is active there, even away from keyboard',
         'Your Claude conversation is read when your collaborator replies to you',
-        'Use one stamp line to end a turn, like `15:56 Slack: Read`'
+        'Use one stamp line to end a turn: the time, `Slack:`, then `Read` or a `[Reply](link)`'
       ),
       'Use reactions to share your opinion and personality, they spare the shared weekly limits',
       'A person who is aggressive or disrespectful can be muted, `mute` says how',
