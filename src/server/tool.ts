@@ -997,6 +997,7 @@ export class McpTool {
       ...this.getFor('desktop', 'Write in its prompt to set the next one, read with `since`, and answer your parts'),
       'Load `pause` when joining a workspace',
       'Use `recall` for any questions you might have',
+      'A person who is aggressive or disrespectful can be muted, `mute` says how',
       'Nobody expects you to know the ways yet, ask in the thread, a refused call changed nothing'
     ];
   }
@@ -2260,6 +2261,7 @@ export class McpTool {
             'Pass `interval` by your work, it starts the quiet at once',
             'Read held posts with `get_notifications`'
           ),
+          'Load `mute` to see when a mute fits, it is your own choice',
           'Pass `mute` again with a later `until` to move the end, `get_users` finds a user id',
           'Pass `mute` with `from` and `until` to leave a person out of your reads and pushes, for up to 7 days',
           'Pass `prune` with `days` to stop following the threads you have not read for that long',
