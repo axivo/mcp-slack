@@ -32,7 +32,7 @@ type Source = {
   watcher?: FSWatcher;
 };
 
-type Store = Pick<Client, 'getWatches' | 'ringWatch'>;
+type Store = Pick<Client, 'getWatches' | 'ringWatch' | 'setWatch'>;
 
 /**
  * Listens to the paths an agent set events on, and rings the event of a
@@ -60,12 +60,13 @@ export class Watcher {
   private readonly store: Store;
   private readonly syncMs: number;
   private timer?: NodeJS.Timeout;
+  private readonly problems = new Map<string, string | undefined>();
   private readonly warned = new Set<string>();
   private static readonly defaultDebounceMs = 1500;
   private static readonly controlPattern = /[\u0000-\u001f]/g;
   private static readonly defaultGapMs = 300000;
   private static readonly defaultSettleMs = 500;
-  private static readonly defaultSyncMs = 60000;
+  private static readonly defaultSyncMs = 15000;
   private static readonly maxName = 100;
   private static readonly maxNames = 20;
 
@@ -123,6 +124,30 @@ export class Watcher {
       return { directory: found.isDirectory(), signature: `${found.size}:${Math.floor(found.mtimeMs)}` };
     } catch {
       return { directory: false, signature: 'missing' };
+    }
+  }
+
+  /**
+   * Tells the database why a path is not listened to, or that it is
+   *
+   * It writes once for each state, the first time and when it changes, so a
+   * path that stays broken costs no query at each read, and a reason left by
+   * an earlier run is cleared.
+   *
+   * @private
+   * @param {string} id - Id of the event
+   * @param {string} [problem] - What went wrong, left out when the path is listened to
+   * @returns {Promise<void>}
+   */
+  private async report(id: string, problem?: string): Promise<void> {
+    if (this.problems.has(id) && this.problems.get(id) === problem) {
+      return;
+    }
+    try {
+      await this.store.setWatch(this.agent, id, problem);
+      this.problems.set(id, problem);
+    } catch (error) {
+      console.error('Watch state not saved:', Failure.getReason(error));
     }
   }
 
@@ -205,15 +230,18 @@ export class Watcher {
     } catch (error) {
       if (!this.warned.has(id)) {
         this.warned.add(id);
-        console.error(`${path} is not watched, tried again each minute:`, Failure.getReason(error));
+        console.error(`${path} is not watched, tried again each time:`, Failure.getReason(error));
       }
+      await this.report(id, `${path} cannot be listened to: ${Failure.getReason(error)}`);
       return;
     }
     source.watcher.on('error', (error) => {
-      console.error(`Watch of ${path} stopped, tried again in a minute:`, Failure.getReason(error));
+      console.error(`Watch of ${path} stopped, tried again soon:`, Failure.getReason(error));
       this.close(source);
+      void this.report(id, `listening to ${path} stopped: ${Failure.getReason(error)}`);
     });
     this.sources.set(id, source);
+    await this.report(id);
   }
 
   /**

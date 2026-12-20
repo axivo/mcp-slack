@@ -171,6 +171,7 @@ type CalendarRecord = {
   rung_at: Date | null;
   turn: boolean;
   unit: CalendarRow['unit'] | null;
+  watch_problem: string | null;
   zone: string;
 };
 
@@ -183,6 +184,7 @@ type CalendarRow = {
   every?: number;
   hostname?: string;
   id: string;
+  notWatched?: string;
   note: string;
   on?: string;
   rungAt?: string;
@@ -4114,6 +4116,7 @@ export class Client {
         c.rung_at,
         c.turn,
         c.unit,
+        c.watch_problem,
         c.zone
       from calendar c
       join agent a on a.id = c.agent
@@ -4128,6 +4131,7 @@ export class Client {
       ...(row.every === null ? {} : { every: row.every }),
       ...(row.hostname ? { hostname: row.hostname } : {}),
       id: row.id,
+      ...(row.watch_problem ? { notWatched: row.watch_problem } : {}),
       note: row.note,
       ...(row.on_path ? { on: row.on_path } : {}),
       ...(row.rung_at ? { rungAt: Time.toLocal(row.rung_at, row.zone) ?? row.rung_at.toISOString() } : {}),
@@ -7404,6 +7408,24 @@ export class Client {
       set
         scanned_at = now(),
         scanned_ts = coalesce(excluded.scanned_ts, scan.scanned_ts)
+    `;
+  }
+
+  /**
+   * Says why a path cannot be listened to, or that it can
+   *
+   * The database keeps the reason, so `get_calendar` shows an event that
+   * listens to nothing. With no reason it clears one.
+   *
+   * @param {string} agent - Session UUID of the agent
+   * @param {string} id - Id of the event
+   * @param {string} [problem] - What went wrong, left out when the path is listened to
+   * @returns {Promise<void>}
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async setWatch(agent: string, id: string, problem?: string): Promise<void> {
+    await this.getPool()`
+      select calendar_watch(${id}::uuid, ${agent}::uuid, ${problem ?? null}::text)
     `;
   }
 

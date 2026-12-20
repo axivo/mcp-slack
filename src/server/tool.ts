@@ -166,6 +166,7 @@ export class McpTool {
       hostname: z.string().optional().describe('Computer of the agent that set it'),
       id: z.string().describe('Id of the event'),
       mine: z.literal(true).optional().describe('Present on an event you set'),
+      notWatched: z.string().optional().describe('Why the path is not listened to, present when it is not'),
       note: z.string().describe('What it is for, cut in a list, whole with its `id`'),
       on: z.string().optional().describe('Path of a file or folder whose change rings it, present on such an event'),
       repeat: z.string().describe('How it repeats, like `every 10 minutes`, `on change`, or `once`'),

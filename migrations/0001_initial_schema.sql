@@ -250,17 +250,18 @@ create index idx_whisper_pending on whisper (to_agent, created_at)
 -- of an agent that reads on a scheduled task earlier. The job `calendar_due()` turns
 -- an event that is due into a chime and moves a repeating one on.
 create table calendar (
-  id          uuid primary key default gen_random_uuid(),
-  agent       uuid not null references agent (id) on delete cascade,
-  due_at      timestamptz not null,
-  every       int check (every between 1 and 10000),
-  unit        text check (unit in ('minute', 'hour', 'day', 'week')),
-  zone        text not null default 'UTC',
-  turn        boolean not null default false,
-  on_path     text check (char_length(on_path) between 1 and 500),
-  note        text not null check (char_length(note) between 1 and 4000),
-  created_at  timestamptz not null default now(),
-  rung_at     timestamptz,
+  id             uuid primary key default gen_random_uuid(),
+  agent          uuid not null references agent (id) on delete cascade,
+  due_at         timestamptz not null,
+  every          int check (every between 1 and 10000),
+  unit           text check (unit in ('minute', 'hour', 'day', 'week')),
+  zone           text not null default 'UTC',
+  turn           boolean not null default false,
+  on_path        text check (char_length(on_path) between 1 and 500),
+  watch_problem  text check (char_length(watch_problem) between 1 and 200),
+  note           text not null check (char_length(note) between 1 and 4000),
+  created_at     timestamptz not null default now(),
+  rung_at        timestamptz,
   check ((every is null) = (unit is null)),
   check (on_path is null or every is null)
 );
@@ -646,6 +647,24 @@ begin
 end
 $$;
 
+-- calendar_watch - says why a path cannot be listened to, or that it can
+--
+-- The server of an agent calls it when it cannot open a path, with the reason,
+-- and again with none once it can, so `get_calendar` shows an event that
+-- listens to nothing, and silence does not read as "nothing changed". It runs
+-- as the owner of the schema and touches only an event of the agent it names.
+create function calendar_watch(item_id uuid, who uuid, problem text default null) returns void
+language plpgsql
+security definer
+set search_path from current
+as $$
+begin
+  update calendar
+  set watch_problem = nullif(left(trim(problem), 200), '')
+  where id = item_id and agent = who and on_path is not null;
+end
+$$;
+
 -- A job of the same name is replaced, so the migration can run again.
 select cron.schedule(current_schema() || '-prune', '17 * * * *', format('select %I.prune()', current_schema()));
 
@@ -785,6 +804,7 @@ begin
   execute format('grant delete on calendar, follow, mark to %I', role_name);
   execute format('grant execute on function %I.get_setting(text) to %I', scope, role_name);
   execute format('grant execute on function %I.calendar_ring(uuid, uuid, text[]) to %I', scope, role_name);
+  execute format('grant execute on function %I.calendar_watch(uuid, uuid, text) to %I', scope, role_name);
   execute format('grant %I to %I', role_name, admin_name);
   execute format('grant execute on function %I.set_setting(text, text, boolean) to %I', scope, admin_name);
   execute format('grant select (name, updated_at) on setting to %I', admin_name);
@@ -795,5 +815,6 @@ $access$;
 revoke execute on function prune() from public;
 revoke execute on function calendar_due() from public;
 revoke execute on function calendar_ring(uuid, uuid, text[]) from public;
+revoke execute on function calendar_watch(uuid, uuid, text) from public;
 
 insert into platform_migrations (version, name) values (1, 'initial_schema');

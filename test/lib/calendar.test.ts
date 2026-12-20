@@ -228,3 +228,22 @@ test('an event with a path says so in the shape, and repeats on change', () => {
   );
   assert.equal(rung?.rungAt, '2027-01-01T09:00:00-05:00', 'when it last rang');
 });
+
+test('an event whose path cannot be listened to says why in the shape', () => {
+  const [shape] = Calendar.getShape(
+    [{
+      agent: '7ff5759c',
+      at: 'x',
+      id: 'x',
+      notWatched: '/a/b cannot be listened to: no such folder',
+      note: 'n',
+      on: '/a/b',
+      turn: false,
+      zone: 'UTC'
+    }],
+    '7ff5759c',
+    true,
+    100
+  );
+  assert.equal(shape?.notWatched, '/a/b cannot be listened to: no such folder');
+});

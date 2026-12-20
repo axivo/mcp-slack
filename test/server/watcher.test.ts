@@ -21,11 +21,14 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 function build(rows: { id: string; path: string }[], gapMs = 0) {
   const rung: string[] = [];
   const seen: string[][] = [];
+  const states: [string, string | undefined][] = [];
   const store = {
     getWatches: async () => rows,
-    ringWatch: async (_agent: string, id: string, names: string[] = []) => (rung.push(id), seen.push(names), true)
+    ringWatch: async (_agent: string, id: string, names: string[] = []) => (rung.push(id), seen.push(names), true),
+    setWatch: async (_agent: string, id: string, problem?: string) => void states.push([id, problem])
   };
-  return { rung, seen, watcher: new Watcher(store, agent, { debounceMs: quiet, gapMs, settleMs: quiet * 4, syncMs: 60000 }) };
+  const options = { debounceMs: quiet, gapMs, settleMs: quiet * 4, syncMs: 60000 };
+  return { rung, seen, states, watcher: new Watcher(store, agent, options) };
 }
 
 test('a file that changed rings its event once for a burst, and one that did not change rings nothing', async (context) => {
@@ -75,12 +78,15 @@ test('an event taken off the calendar is no longer listened to, and a path with 
   await writeFile(file, 'one');
   const rows = [{ id: 'file', path: file }, { id: 'lost', path: join(folder, 'missing', 'deep', 'a.md') }];
   const logged = mock.method(console, 'error', () => undefined);
-  const { rung, watcher } = build(rows);
+  const { rung, states, watcher } = build(rows);
   context.after(() => watcher.stop());
   await watcher.sync();
   await watcher.sync();
   await wait(quiet * 6);
   assert.equal(logged.mock.calls.filter((call) => String(call.arguments[0]).includes('not watched')).length, 1);
+  assert.equal(states.filter(([id]) => id === 'lost').length, 1, 'the reason is saved once, not at each read');
+  assert.match(states.find(([id]) => id === 'lost')?.[1] ?? '', /cannot be listened to/);
+  assert.deepEqual(states.find(([id]) => id === 'file'), ['file', undefined], 'a path that works is saved as clear');
   rows.splice(0, rows.length);
   await watcher.sync();
   await writeFile(file, 'changed after it was removed');
@@ -100,7 +106,8 @@ test('a ring that fails is said and does not stop the watcher', async (context) 
     getWatches: async () => [{ id: 'file', path: file }],
     ringWatch: async () => {
       throw new Error('the database is down');
-    }
+    },
+    setWatch: async () => undefined
   }, agent, { debounceMs: quiet, settleMs: quiet * 4 });
   context.after(() => watcher.stop());
   await watcher.sync();

@@ -46,6 +46,7 @@ export type CalendarShape = {
   hostname?: string;
   id: string;
   mine?: true;
+  notWatched?: string;
   note: string;
   on?: string;
   repeat: string;
@@ -63,6 +64,7 @@ export type CalendarShapeRow = {
   every?: number | null;
   hostname?: string;
   id: string;
+  notWatched?: string;
   note: string;
   on?: string | null;
   rungAt?: string;
@@ -248,6 +250,7 @@ export class Calendar {
       ...(row.hostname ? { hostname: row.hostname } : {}),
       id: row.id,
       ...(row.agent === mine ? { mine: true as const } : {}),
+      ...(row.notWatched ? { notWatched: row.notWatched } : {}),
       note: whole || row.note.length <= listChars ? row.note : `${Message.cut(row.note, listChars)}...`,
       ...(row.on ? { on: row.on } : {}),
       repeat: row.on ? 'on change' : Calendar.getRepeat(row.every, row.unit),
