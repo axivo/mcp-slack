@@ -674,27 +674,42 @@ test('a newest reply line longer than the preview is cut and says so', async () 
   mock.restoreAll();
 });
 
-test('a mute ends by itself, a lifted one is gone, and an agent with no row cannot mute', async () => {
-  const soon = Date.now() + 3600e3;
-  const past = Date.now() - 3600e3;
-  const calls: { values: unknown[] }[] = [];
-  let answer: unknown[] = [];
-  const pool = async (_strings: TemplateStringsArray, ...values: unknown[]) => {
-    calls.push({ values });
-    return answer;
+test('a mute keeps its window after it ended, a mute that stands moves its end, a lift closes it', async () => {
+  const now = Date.now();
+  const hour = 3600e3;
+  const writes: string[] = [];
+  let held: Record<string, { from: string; until: string }[]> | undefined;
+  const sql = async (strings: TemplateStringsArray, ...values: unknown[]) => {
+    if (strings.join('?').includes('update agent')) {
+      writes.push(String(values[0]));
+      held = JSON.parse(String(values[0]));
+      return [];
+    }
+    return held ? [{ muted: held }] : [];
   };
+  const pool = Object.assign(sql, { begin: async (run: (tx: typeof sql) => Promise<unknown>) => run(sql) });
   mock.method(Client.prototype as unknown as Record<'getPool', () => unknown>, 'getPool', () => pool);
   const client = new Client('xoxb-test', 'T1', {} as never);
-  const muted = { '<@U0MEAN0001>': new Date(soon).toISOString(), '<@U0OLD00001>': new Date(past).toISOString() };
-  answer = [{ muted }];
-  const mutes = await client.getMutes('agent-id');
-  assert.deepEqual(mutes.map((mute) => mute.author), ['<@U0MEAN0001>'], 'a mute past its end is not given');
-  answer = [{ id: 'agent-id' }];
-  await client.setMute('agent-id', '<@U0MEAN0001>', soon);
-  assert.deepEqual(calls.at(-1)?.values, ['<@U0MEAN0001>', new Date(soon).toISOString(), 'agent-id']);
+  await assert.rejects(client.setMute('agent-id', '<@U0MEAN0001>', now + hour), /agent row is not saved yet/);
+  held = {
+    '<@U0MEAN0001>': [{ from: new Date(now - 3 * hour).toISOString(), until: new Date(now - 2 * hour).toISOString() }],
+    '<@U0OLD00001>': [{
+      from: new Date(now - 90 * 86400e3).toISOString(),
+      until: new Date(now - 89 * 86400e3).toISOString()
+    }]
+  };
+  const before = await client.getMutes('agent-id');
+  assert.equal(before.length, 2, 'an ended window is still given, so what was written inside it stays out');
+  await client.setMute('agent-id', '<@U0MEAN0001>', now + hour);
+  assert.equal(held?.['<@U0MEAN0001>']?.length, 2, 'a mute after a gap opens a new window and keeps the old one');
+  assert.equal(held?.['<@U0OLD00001>'], undefined, 'a window ended more than 30 days ago is dropped');
+  const start = held?.['<@U0MEAN0001>']?.[1]?.from;
+  await client.setMute('agent-id', '<@U0MEAN0001>', now + 2 * hour);
+  assert.equal(held?.['<@U0MEAN0001>']?.length, 2, 'a mute that stands moves its end');
+  assert.equal(held?.['<@U0MEAN0001>']?.[1]?.from, start, 'and keeps its start');
   assert.equal(await client.deleteMute('agent-id', '<@U0MEAN0001>'), true);
-  answer = [];
-  assert.equal(await client.deleteMute('agent-id', '<@U0NONE0001>'), false);
-  await assert.rejects(client.setMute('agent-id', '<@U0MEAN0001>', soon), /agent row is not saved yet/);
+  assert.ok(Date.parse(held?.['<@U0MEAN0001>']?.[1]?.until ?? '') <= Date.now(), 'a lift ends the window now');
+  assert.equal(await client.deleteMute('agent-id', '<@U0MEAN0001>'), false, 'nothing stands to lift twice');
+  assert.equal(writes.length, 3);
   mock.restoreAll();
 });

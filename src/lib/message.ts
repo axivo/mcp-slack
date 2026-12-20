@@ -11,7 +11,16 @@
  */
 export type Authored = {
   from?: string;
-  replies?: { from?: string }[];
+  replies?: { from?: string; ts?: string }[];
+  ts?: string;
+};
+
+/**
+ * A time from a start to an end, in milliseconds since the epoch
+ */
+export type MessageWindow = {
+  from: number;
+  until: number;
 };
 
 /**
@@ -305,27 +314,49 @@ export class Message {
    *
    * A message that opens a thread others replied to is kept, with those
    * replies and without the author's own. A message of the author with no
-   * reply left is dropped, and so are its replies of the author.
+   * reply left is dropped, and so are its replies of the author. With
+   * `windows` only what the author wrote inside one of them is left out.
    *
    * @static
    * @template T
    * @param {T[]} messages - Messages read, each with its author in `from` and the replies of its thread
    * @param {string} label - Reader prefix of the author to leave out, like `Claude@7ff5759c`
+   * @param {MessageWindow[]} [windows] - Times to leave the author out, all the time when none is given
    * @returns {{ messages: T[]; skipped: number }} What stays, and how many messages were left out
    */
-  static getWithoutAuthor<T extends Authored>(messages: T[], label: string): { messages: T[]; skipped: number } {
+  static getWithoutAuthor<T extends Authored>(
+    messages: T[],
+    label: string,
+    windows?: MessageWindow[]
+  ): { messages: T[]; skipped: number } {
     let skipped = 0;
+    const out = (author: string | undefined, ts: string | undefined): boolean => {
+      return author === label && (!windows || Message.isInWindows(ts, windows));
+    };
     const kept = messages.flatMap((row) => {
       const all = row.replies ?? [];
-      const replies = all.filter((reply) => reply.from !== label);
+      const replies = all.filter((reply) => !out(reply.from, reply.ts));
       skipped += all.length - replies.length;
-      if (row.from === label && replies.length === 0) {
+      if (out(row.from, row.ts) && replies.length === 0) {
         skipped += 1;
         return [];
       }
       return [row.replies ? { ...row, replies } : row];
     });
     return { messages: kept, skipped };
+  }
+
+  /**
+   * Says whether a message was written inside one of the windows
+   *
+   * @static
+   * @param {string} [ts] - Slack timestamp of the message, like `1794950668.616269`
+   * @param {MessageWindow[]} windows - Times to look in
+   * @returns {boolean} True when the message is inside one, false for a timestamp that is not one
+   */
+  static isInWindows(ts: string | undefined, windows: MessageWindow[]): boolean {
+    const ms = Number(ts) * 1000;
+    return Number.isFinite(ms) && windows.some((window) => ms >= window.from && ms <= window.until);
   }
 
   /**

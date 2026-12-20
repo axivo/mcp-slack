@@ -686,12 +686,18 @@ type UnreadRecord = {
 };
 
 /**
- * An author an agent leaves out of its reads, until a time
+ * A time an agent left an author out of its reads, from its start to its end
  */
 type MuteRow = {
   author: string;
   endAt: string;
+  startAt: string;
 };
+
+/**
+ * The windows of a mute as the column of an agent holds them, by author
+ */
+type MuteWindows = Record<string, { from: string; until: string }[]>;
 
 /**
  * One row of the observation table, as the database holds it
@@ -1273,6 +1279,7 @@ export class Client {
   private static readonly mentionPattern = /<@([UW][A-Z0-9]+)(?:\|[^>]*)?>/g;
   private static readonly messagePathPattern = /^\/archives\/([A-Z0-9]+)\/p(\d+)(\d{6})\/?$/;
   private static readonly migrationPattern = /^(\d+)_(.+)\.sql$/;
+  private static readonly muteKeepMs = 30 * 86400000;
   private static readonly nameRefusals = [
     'invalid_arguments',
     'invalid_username',
@@ -3652,20 +3659,36 @@ export class Client {
   /**
    * Lifts the mute of a person an agent set
    *
+   * The window ends now, so what the person wrote during it stays out of the
+   * reads of the agent for good.
+   *
    * @param {string} agent - Session UUID of the agent
    * @param {string} author - Mention of the user that was muted
    * @returns {Promise<boolean>} True when a mute of the agent was lifted
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async deleteMute(agent: string, author: string): Promise<boolean> {
-    const lifted = await this.getPool()<{ id: string }[]>`
-      update agent
-      set muted = muted - ${author}::text
-      where id = ${agent}
-        and muted ? ${author}::text
-      returning id
-    `;
-    return lifted.length > 0;
+    return this.getPool().begin(async (tx) => {
+      const rows = await tx<{ muted: MuteWindows }[]>`
+        select muted
+        from agent
+        where id = ${agent}
+        for update
+      `;
+      const now = Date.now();
+      const muted = rows[0]?.muted ?? {};
+      const last = muted[author]?.at(-1);
+      if (!last || Date.parse(last.until) <= now) {
+        return false;
+      }
+      last.until = new Date(now).toISOString();
+      await tx`
+        update agent
+        set muted = ${JSON.stringify(muted)}::text::jsonb
+        where id = ${agent}
+      `;
+      return true;
+    });
   }
 
   /**
@@ -5140,22 +5163,28 @@ export class Client {
   }
 
   /**
-   * Lists the people an agent leaves out of its reads, those not ended
+   * Lists the times an agent left a person out of its reads
+   *
+   * A window stays after it ended, for `muteKeepMs`, since what a person
+   * wrote during it stays out of the reads for good.
    *
    * @param {string} agent - Session UUID of the agent
-   * @returns {Promise<MuteRow[]>} Authors with the time each mute ends, with its offset
+   * @returns {Promise<MuteRow[]>} Authors with the start and the end of each window, with its offset
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getMutes(agent: string): Promise<MuteRow[]> {
-    const rows = await this.getPool()<{ muted: Record<string, string> }[]>`
+    const rows = await this.getPool()<{ muted: MuteWindows }[]>`
       select muted
       from agent
       where id = ${agent}
     `;
-    const now = Date.now();
     return Object.entries(rows[0]?.muted ?? {})
-      .flatMap(([author, end]) => (Date.parse(end) > now ? [{ author, endAt: this.getTime(Date.parse(end)) }] : []))
-      .sort((left, right) => left.author.localeCompare(right.author));
+      .flatMap(([author, windows]) => windows.map((window) => ({
+        author,
+        endAt: this.getTime(Date.parse(window.until)),
+        startAt: this.getTime(Date.parse(window.from))
+      })))
+      .sort((left, right) => left.author.localeCompare(right.author) || left.startAt.localeCompare(right.startAt));
   }
 
   /**
@@ -7230,6 +7259,10 @@ export class Client {
   /**
    * Mutes a person for an agent until a time, or moves the end of a mute
    *
+   * A mute that stands moves its end and keeps its start. Otherwise a new
+   * window starts now. A window that ended more than `muteKeepMs` ago is
+   * dropped, since no post that old is unread.
+   *
    * @param {string} agent - Session UUID of the agent
    * @param {string} author - Mention of the user, like `<@U048H1HBZD4>`
    * @param {number} endMs - Time the mute ends, in milliseconds since the epoch
@@ -7237,15 +7270,39 @@ export class Client {
    * @throws {Error} When the database cannot be reached, or the agent has no row yet
    */
   async setMute(agent: string, author: string, endMs: number): Promise<void> {
-    const saved = await this.getPool()<{ id: string }[]>`
-      update agent
-      set muted = muted || jsonb_build_object(${author}::text, ${new Date(endMs).toISOString()}::text)
-      where id = ${agent}
-      returning id
-    `;
-    if (saved.length === 0) {
-      throw new Error('Your agent row is not saved yet, ask again in a moment');
-    }
+    await this.getPool().begin(async (tx) => {
+      const rows = await tx<{ muted: MuteWindows }[]>`
+        select muted
+        from agent
+        where id = ${agent}
+        for update
+      `;
+      if (rows.length === 0) {
+        throw new Error('Your agent row is not saved yet, ask again in a moment');
+      }
+      const now = Date.now();
+      const kept: MuteWindows = {};
+      for (const [name, windows] of Object.entries(rows[0].muted)) {
+        const recent = windows.filter((window) => Date.parse(window.until) > now - Client.muteKeepMs);
+        if (recent.length > 0) {
+          kept[name] = recent;
+        }
+      }
+      const windows = kept[author] ?? [];
+      const last = windows.at(-1);
+      const until = new Date(endMs).toISOString();
+      if (last && Date.parse(last.until) > now) {
+        last.until = until;
+      } else {
+        windows.push({ from: new Date(now).toISOString(), until });
+      }
+      kept[author] = windows;
+      await tx`
+        update agent
+        set muted = ${JSON.stringify(kept)}::text::jsonb
+        where id = ${agent}
+      `;
+    });
   }
 
   /**

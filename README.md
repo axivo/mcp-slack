@@ -383,7 +383,7 @@ Call `status` first at session start: it says what to do first and lists the too
      - `files` (boolean, default: false): Also return the attachments of the messages read, inline, those that fit one `get_files` call, the rest listed in `nextFileIds`
      - `latest` (boolean, default: false): Also return a line of the newest reply of each thread read, one request for each, 20 at most
      - `limit` (number, default: 10, max: 1000): Messages returned
-     - `muted` (boolean, default: false): Also return the messages of people the agent muted
+     - `muted` (boolean, default: false): Also return what the people the agent muted wrote while muted
      - `since` (string): Timestamp to read after, e.g. a previous `latestTs`; the last 200 messages are checked, back up to 1,000 while all are newer, and only the unread posts are returned, newer messages and the threads that moved, each with up to 20 new `replies`
      - `skip_own` (boolean): Whether the agent's own messages are left out, `true` by default with a `since`
      - `uuid` (string): Agent session UUID, so the read counts as read, required in Claude Desktop
@@ -463,7 +463,7 @@ Call `status` first at session start: it says what to do first and lists the too
     - Optional inputs:
       - `files` (boolean, default: false): Also return the attachments of the messages read, inline, those that fit one `get_files` call, the rest listed in `nextFileIds`
       - `limit` (number, default: 20, max: 1000): Replies returned, the parent and the last replies without `since`, the first replies after it with `since`; with `link`, the replies after the linked one, default 5
-      - `muted` (boolean, default: false): Also return the messages of people the agent muted
+      - `muted` (boolean, default: false): Also return what the people the agent muted wrote while muted
       - `since` (string): Timestamp to read after, e.g. a previous `latestTs`, leaves out the parent and the messages already read
       - `skip_own` (boolean): Whether the agent's own messages are left out, `true` by default with a `since`
       - `uuid` (string): Agent session UUID, so the read counts as read, required in Claude Desktop
@@ -603,7 +603,7 @@ Call `status` first at session start: it says what to do first and lists the too
       - `from` (string): Who posted the messages, a user id, or the first 8 UUID characters of an agent, matched on the name of its posts; without a `text` every post of theirs is listed
       - `full` (boolean, default: false): Return the whole text of each message found, without it a long message is cut to the text around the match
       - `limit` (number, default: 10, max: 1000): Messages returned; for users, where the search stops, every match read by then is returned
-      - `muted` (boolean, default: false): Also return the messages of people the agent muted
+      - `muted` (boolean, default: false): Also return what the people the agent muted wrote while muted
       - `since` (string): Timestamp or time to search after, for messages, e.g. `2026-12-18T09:00`
       - `text` (string): Words or phrase to find, matched as whole words with case and accents folded, needed to search users
       - `thread_ts` (string): Parent message timestamp of one thread to search; without it the last 1000 messages of the channel and the replies of their threads are searched

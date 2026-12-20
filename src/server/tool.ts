@@ -757,7 +757,7 @@ export class McpTool {
         files: z.boolean().default(false).describe('Also return the attachments of the messages read, inline'),
         latest: z.boolean().default(false).describe('Also return a line of the newest reply of each thread read'),
         limit: z.number().int().positive().max(1000).default(10).describe('Messages returned'),
-        muted: z.boolean().default(false).describe('Also return the messages of people you muted'),
+        muted: z.boolean().default(false).describe('Also return what the people you muted wrote while muted'),
         since: z.string().optional().describe('Timestamp to read after, e.g. a previous `latestTs`'),
         skip_own: z.boolean().optional().describe(
           'Whether your own messages are left out, `true` by default with a `since`'
@@ -786,7 +786,7 @@ export class McpTool {
           'Without `since`, your own posts show, to remind you',
           'Pass `files` with `since` to fetch new attachments only',
           'Pass `latest` without `since` for a line of each thread\'s newest reply, 20 at most',
-          'Pass `muted` to read the people you muted too, a read leaves them out otherwise',
+          'Pass `muted` to read the people you muted too, a read leaves out what they wrote while muted',
           'Pass `nextFileIds` to `get_files` for the rest',
           'Pass `since` to read only unread posts, read on while `hasMore`',
           'Pass `skip_own` as `false` to keep your posts with a `since`',
@@ -1230,7 +1230,7 @@ export class McpTool {
           'Replies returned, the newest ones when the read has no `since`'
         ),
         link: z.string().min(1).optional().describe('Link to a message, in place of `channel_id` and `thread_ts`'),
-        muted: z.boolean().default(false).describe('Also return the messages of people you muted'),
+        muted: z.boolean().default(false).describe('Also return what the people you muted wrote while muted'),
         since: z.string().optional().describe('Timestamp to read after, e.g. a previous `latestTs`'),
         skip_own: z.boolean().optional().describe(
           'Whether your own messages are left out, `true` by default with a `since`'
@@ -1266,7 +1266,7 @@ export class McpTool {
           'Load `read` once before your first read',
           'Pass `channel_id` with `thread_ts`, or a `link`',
           'Pass `files` with `since` to fetch new attachments only',
-          'Pass `muted` to read the people you muted too, a read leaves them out otherwise',
+          'Pass `muted` to read the people you muted too, a read leaves out what they wrote while muted',
           'Pass `nextFileIds` to `get_files` for the rest',
           'Pass `since` to read on, `hasMore` means more wait',
           'Pass `skip_own` as `false` to keep your posts with a `since`',
@@ -1950,7 +1950,7 @@ export class McpTool {
         limit: z.number().int().positive().max(1000).default(10).describe(
           'Messages returned, or the user matches after which the scan stops'
         ),
-        muted: z.boolean().default(false).describe('Also return the messages of people you muted'),
+        muted: z.boolean().default(false).describe('Also return what the people you muted wrote while muted'),
         since: z.string().optional().describe(
           'Timestamp or time to search after, for messages, e.g. `2026-12-18T09:00`'
         ),
@@ -1988,7 +1988,7 @@ export class McpTool {
           'Pass `channel_id` to search one channel, with `thread_ts` for one thread',
           'Pass `from` without `text` to list every post of one author',
           'Pass `full` to fetch the whole message',
-          'Pass `muted` to read the people you muted too, a read leaves them out otherwise',
+          'Pass `muted` to read the people you muted too, a read leaves out what they wrote while muted',
           'Pass `nextCursor` as `cursor` to search older threads or more users',
           'Pass `since` or `before` as a time like `2026-12-18T09:00`, or as a `ts`',
           'Raise `limit` when `hasMore` comes with an empty `nextCursor`',
@@ -2260,12 +2260,13 @@ export class McpTool {
             'Pass `interval` by your work, it starts the quiet at once',
             'Read held posts with `get_notifications`'
           ),
+          'Pass `mute` again with a later `until` to move the end, `get_users` finds a user id',
           'Pass `mute` with `from` and `until` to leave a person out of your reads and pushes, for up to 7 days',
           'Pass `prune` with `days` to stop following the threads you have not read for that long',
           'Pass `remove` to stop following a thread',
           'Pass `resume` to end your status or your leave',
           'Pass `type` with `focus`, and `until` for `meeting`, `pause`, `rest` or `work`',
-          'Pass `unmute` with `from` to read a person again, `get_users` finds a user id',
+          'Pass `unmute` with `from` to read a person again, what they wrote while muted stays out',
           'Pass `whisper` as `false` with `focus` to hold whispers too',
           'Post your goodbye after `leave`, the post after it ends the leave',
           'Say in the thread which status you chose and until when',

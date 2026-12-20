@@ -825,6 +825,20 @@ export class Mcp {
   }
 
   /**
+   * Keeps the mutes that stand, the latest window of each person
+   *
+   * @private
+   * @static
+   * @param {{ author: string; endAt: string }[]} windows - Every window kept, with the end of each
+   * @returns {{ author: string; endAt: string }[]} Authors with the time their mute ends
+   */
+  private static getActiveMutes(windows: { author: string; endAt: string }[]): { author: string; endAt: string }[] {
+    return windows
+      .filter((window) => Date.parse(window.endAt) > Date.now())
+      .map(({ author, endAt }) => ({ author, endAt }));
+  }
+
+  /**
    * Gives the mention a post of a person is read under
    *
    * It comes from what the agent passed as `from`.
@@ -1657,10 +1671,11 @@ export class Mcp {
    * Leaves the messages of the authors the caller muted out of a read
    *
    * A mute shapes only the reads of the agent that set it, and it ends at a
-   * time it gave. It says nothing in a read, so the one who muted is not
-   * reminded of the author each time, `watch` lists the mutes, and a read that
-   * asks for them gets them. With a database that does not answer the read
-   * shows every author, and says so in the log.
+   * time it gave. What a person wrote during it stays out of the reads for
+   * good, after it ended too. It says nothing in a read, so the one who
+   * muted is not reminded of the author each time, `watch` lists the mutes,
+   * and a read that asks for them gets them. With a database that does not
+   * answer the read shows every author, and says so in the log.
    *
    * @private
    * @param {object} result - Messages read
@@ -1677,7 +1692,7 @@ export class Mcp {
     if (include || !sessionId) {
       return result;
     }
-    let mutes: { author: string }[];
+    let mutes: { author: string; endAt: string; startAt: string }[];
     try {
       mutes = await this.client.getMutes(sessionId);
     } catch (error) {
@@ -1685,8 +1700,11 @@ export class Mcp {
       return result;
     }
     let messages = result.messages;
-    for (const { author } of mutes) {
-      messages = Message.getWithoutAuthor(messages, author).messages;
+    for (const author of new Set(mutes.map((mute) => mute.author))) {
+      const windows = mutes
+        .filter((mute) => mute.author === author)
+        .map((mute) => ({ from: Date.parse(mute.startAt), until: Date.parse(mute.endAt) }));
+      messages = Message.getWithoutAuthor(messages, author, windows).messages;
     }
     return messages.length === result.messages.length ? result : { ...result, count: messages.length, messages };
   }
@@ -2458,7 +2476,7 @@ export class Mcp {
     } else {
       await this.client.deleteMute(sessionId, author);
     }
-    return this.structured({ mutes: await this.client.getMutes(sessionId) });
+    return this.structured({ mutes: Mcp.getActiveMutes(await this.client.getMutes(sessionId)) });
   }
 
   /**
@@ -2916,7 +2934,7 @@ export class Mcp {
     const { changed, ...answer } = watch;
     const reminder = changed ? await this.getReminderRows('status_set') : undefined;
     const sessionId = args.action === 'list' ? this.getSessionId(args.uuid) : undefined;
-    const mutes = sessionId ? await this.client.getMutes(sessionId) : undefined;
+    const mutes = sessionId ? Mcp.getActiveMutes(await this.client.getMutes(sessionId)) : undefined;
     return this.structured({ ...answer, ...(mutes ? { mutes } : {}), ...(reminder ? { reminder } : {}) });
   }
 

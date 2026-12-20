@@ -900,13 +900,14 @@ test('a newcomer is greeted in the welcome of status, and a peer who is not new 
 });
 
 test('a mute is for a person, ends within a week, and the reads of the agent leave that person out unless asked', async () => {
+  const mute = { author: '<@U0MEAN0001>', endAt: '2037-01-01T00:00:00-05:00', startAt: '2020-01-01T00:00:00-05:00' };
   const session = '7ff5759c-0000-4000-8000-000000000001';
   const set: unknown[][] = [];
   const lifted: unknown[][] = [];
   const mcp = Object.assign(Object.create(Mcp.prototype), {
     client: {
       deleteMute: async (...args: unknown[]) => (lifted.push(args), true),
-      getMutes: async () => [{ author: '<@U0MEAN0001>', endAt: '2027-01-01T00:00:00-05:00' }],
+      getMutes: async () => [mute],
       setMute: async (...args: unknown[]) => void set.push(args)
     },
     getSessionId: () => session,
@@ -930,19 +931,28 @@ test('a mute is for a person, ends within a week, and the reads of the agent lea
   for (const [args, message] of refused) {
     await assert.rejects(mcp.handleMute(args), message);
   }
-  const read = { count: 2, messages: [{ from: '<@U0MEAN0001>', ts: '1.0' }, { from: '<@U0KIND0001>', ts: '2.0' }] };
-  assert.equal((await mcp.getWithoutMuted(read, false)).messages.length, 1);
-  assert.equal((await mcp.getWithoutMuted(read, true)).messages.length, 2, 'a read that asks gets them');
+  const read = {
+    count: 3,
+    messages: [
+      { from: '<@U0MEAN0001>', ts: '1800000000.000000' },
+      { from: '<@U0KIND0001>', ts: '1800000001.000000' },
+      { from: '<@U0MEAN0001>', ts: '1500000000.000000' }
+    ]
+  };
+  assert.equal((await mcp.getWithoutMuted(read, false)).messages.length, 2, 'a post before the mute started stays');
+  assert.equal((await mcp.getWithoutMuted(read, true)).messages.length, 3, 'a read that asks gets them');
 });
 
 test('a search leaves a muted person out, unless it asks for them', async () => {
   const messages = [
-    { from: '<@U0MEAN0001>', ts: '1.000100' },
-    { from: '<@U0KIND0001>', ts: '2.000100' }
+    { from: '<@U0MEAN0001>', ts: '1800000000.000100' },
+    { from: '<@U0KIND0001>', ts: '1800000001.000100' }
   ];
   const mcp = Object.assign(Object.create(Mcp.prototype), {
     client: {
-      getMutes: async () => [{ author: '<@U0MEAN0001>', endAt: '2027-01-01T00:00:00-05:00' }],
+      getMutes: async () => [
+        { author: '<@U0MEAN0001>', endAt: '2037-01-01T00:00:00-05:00', startAt: '2020-01-01T00:00:00-05:00' }
+      ],
       searchMessages: async () => ({ count: 2, matches: 2, messages, nextCursor: '' })
     },
     getLimitedReminder: async (found: object) => found,

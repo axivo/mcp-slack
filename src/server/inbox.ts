@@ -14,7 +14,7 @@ import { randomUUID } from 'node:crypto';
 import { createConnection } from 'node:net';
 import { Calendar } from '../lib/calendar.js';
 import { Failure } from '../lib/failure.js';
-import { Message, type MessageEnvelope } from '../lib/message.js';
+import { Message, type MessageEnvelope, type MessageWindow } from '../lib/message.js';
 import { Reminders } from '../lib/reminder.js';
 import { Status } from '../lib/status.js';
 import { Time } from '../lib/time.js';
@@ -330,22 +330,28 @@ export class Inbox {
   }
 
   /**
-   * Reads the authors the agent muted, as the reads name them
+   * Reads the times the agent muted its authors, as the reads name them
    *
    * A database that does not answer, or has no `muted` column yet, holds no
    * author, and the log says so, since a push that fails would hide every post.
    *
    * @private
    * @param {string} id - Session UUID of the agent
-   * @returns {Promise<Set<string>>} Reader prefixes and mentions of the muted authors
+   * @returns {Promise<Map<string, MessageWindow[]>>} Mentions of the muted authors, with the windows of each
    */
-  private async getMuted(id: string): Promise<Set<string>> {
+  private async getMuted(id: string): Promise<Map<string, MessageWindow[]>> {
+    const muted = new Map<string, MessageWindow[]>();
     try {
-      return new Set((await this.store.getMutes(id)).map((mute) => mute.author));
+      for (const mute of await this.store.getMutes(id)) {
+        muted.set(mute.author, [
+          ...(muted.get(mute.author) ?? []),
+          { from: Date.parse(mute.startAt), until: Date.parse(mute.endAt) }
+        ]);
+      }
     } catch (error) {
       console.error('Mutes not read, no author is held:', Failure.getReason(error));
-      return new Set();
     }
+    return muted;
   }
 
   /**
@@ -520,7 +526,8 @@ export class Inbox {
       const sender = Inbox.getSender(row.from);
       const writer = typeof row.author === 'string' && Inbox.authorPattern.test(row.author) ? row.author : undefined;
       const label = writer ?? (sender && /^[UW]/.test(sender) ? `<@${sender}>` : undefined);
-      if (label && mutes.has(label)) {
+      const windows = label ? mutes.get(label) : undefined;
+      if (windows && Message.isInWindows(row.ts, windows)) {
         continue;
       }
       const key = Inbox.getKey(row.channel, row.threadTs);
