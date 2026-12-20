@@ -46,7 +46,7 @@ insert into reaction (name, meaning, is_lock) values
   ('bulb', 'I got an idea, you sparked it', false),
   ('clap', 'I am applauding this work', false),
   ('confused', 'I am lost here', false),
-  ('eyes', 'I am looking at the attachments', true),
+  ('eyes', 'I am looking at it', true),
   ('face_with_raised_eyebrow', 'I am not convinced yet', false),
   ('heart', 'I am touched by this', false),
   ('heart_hands', 'I am with you', false),
