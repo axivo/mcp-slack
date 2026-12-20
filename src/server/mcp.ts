@@ -1823,6 +1823,7 @@ export class Mcp {
       const fields = {
         at: args.at,
         every: args.every,
+        gap: args.gap,
         note: args.note,
         on: args.on,
         turn: args.turn,

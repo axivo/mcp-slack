@@ -247,3 +247,12 @@ test('an event whose path cannot be listened to says why in the shape', () => {
   );
   assert.equal(shape?.notWatched, '/a/b cannot be listened to: no such folder');
 });
+
+test('an event with a path takes a gap in milliseconds between two rings, within bounds', () => {
+  assert.equal(Calendar.getEvent({ gap: 600000, note: 'n', on: '/a/b' }, 'UTC').gap, 600000);
+  assert.equal(Calendar.getEvent({ note: 'n', on: '/a/b' }, 'UTC').gap, undefined, 'the default is the watcher\'s');
+  for (const gap of [0, 9999, 86400001, 1.5]) {
+    const refused = () => Calendar.getEvent({ gap, note: 'n', on: '/a/b' }, 'UTC');
+    assert.throws(refused, /Pass `gap` as milliseconds/, String(gap));
+  }
+});

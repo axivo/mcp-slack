@@ -23,6 +23,7 @@ type Source = {
   armedAt: number;
   closed: boolean;
   directory: boolean;
+  gapMs: number;
   id: string;
   names: Set<string>;
   path: string;
@@ -167,7 +168,7 @@ export class Watcher {
     if (source.closed) {
       return;
     }
-    const wait = source.rungAt + this.gapMs - Date.now();
+    const wait = source.rungAt + source.gapMs - Date.now();
     if (wait > 0) {
       source.timer = setTimeout(() => void this.ring(source), wait);
       return;
@@ -198,15 +199,17 @@ export class Watcher {
    * @private
    * @param {string} id - Id of the event
    * @param {string} path - File or folder
+   * @param {number | null} gap - Time between two rings of the event, in milliseconds, none for the default
    * @returns {Promise<void>}
    */
-  private async open(id: string, path: string): Promise<void> {
+  private async open(id: string, path: string, gap: number | null): Promise<void> {
     const state = await this.getState(path);
     const armedAt = Date.now() + this.settleMs;
     const source: Source = {
       armedAt,
       closed: false,
       directory: state.directory,
+      gapMs: gap ?? this.gapMs,
       id,
       names: new Set<string>(),
       path,
@@ -274,22 +277,23 @@ export class Watcher {
    * @returns {Promise<void>}
    */
   async sync(): Promise<void> {
-    let rows: { id: string; path: string }[];
+    let rows: { gap: number | null; id: string; path: string }[];
     try {
       rows = await this.store.getWatches(this.agent);
     } catch (error) {
       console.error('Events with a path not read:', Failure.getReason(error));
       return;
     }
-    const wanted = new Map(rows.map((row) => [row.id, row.path]));
+    const wanted = new Map(rows.map((row) => [row.id, row]));
     for (const source of [...this.sources.values()]) {
-      if (wanted.get(source.id) !== source.path) {
+      const row = wanted.get(source.id);
+      if (row?.path !== source.path || (row.gap ?? this.gapMs) !== source.gapMs) {
         this.close(source);
       }
     }
-    for (const [id, path] of wanted) {
+    for (const [id, row] of wanted) {
       if (!this.sources.has(id)) {
-        await this.open(id, path);
+        await this.open(id, row.path, row.gap);
       }
     }
   }

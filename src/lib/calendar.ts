@@ -17,6 +17,7 @@ import { Time } from './time.js';
 export type CalendarEvent = {
   at: string;
   every?: number;
+  gap?: number;
   note: string;
   on?: string;
   turn: boolean;
@@ -30,6 +31,7 @@ export type CalendarEvent = {
 export type CalendarInput = {
   at?: string;
   every?: number;
+  gap?: number;
   note?: string;
   on?: string;
   turn?: boolean;
@@ -43,6 +45,7 @@ export type CalendarInput = {
 export type CalendarShape = {
   agent: string;
   at: string;
+  gap?: number;
   hostname?: string;
   id: string;
   mine?: true;
@@ -62,6 +65,7 @@ export type CalendarShapeRow = {
   agent: string;
   at: string;
   every?: number | null;
+  gap?: number | null;
   hostname?: string;
   id: string;
   notWatched?: string;
@@ -98,8 +102,10 @@ export class Calendar {
   static readonly lateMs = 60000;
   static readonly maxEvents = 50;
   static readonly maxEvery = 10000;
+  static readonly maxGap = 86400000;
   static readonly maxPath = 500;
   static readonly maxWatches = 5;
+  static readonly minGap = 10000;
 
   /**
    * Checks an event that waits for a file or a folder to change
@@ -128,7 +134,12 @@ export class Calendar {
     if (on === parse(on).root || on.replace(/[\\/]+$/, '') === homedir()) {
       throw new TypeError('Pass `on` as a file or a folder below the root and the home folder, they hold too much');
     }
-    return { at: 'infinity', note, on, turn: input.turn === true, zone: input.zone ?? zone };
+    const gap = input.gap;
+    if (gap !== undefined && (!Number.isInteger(gap) || gap < Calendar.minGap || gap > Calendar.maxGap)) {
+      throw new TypeError(`Pass \`gap\` as milliseconds from ${Calendar.minGap} to ${Calendar.maxGap}, like \`60000\``);
+    }
+    const kept = gap === undefined ? {} : { gap };
+    return { at: 'infinity', ...kept, note, on, turn: input.turn === true, zone: input.zone ?? zone };
   }
 
   /**
@@ -247,6 +258,7 @@ export class Calendar {
     return rows.map((row) => ({
       agent: row.agent,
       at: row.at,
+      ...(row.gap ? { gap: row.gap } : {}),
       ...(row.hostname ? { hostname: row.hostname } : {}),
       id: row.id,
       ...(row.agent === mine ? { mine: true as const } : {}),

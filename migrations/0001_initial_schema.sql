@@ -258,6 +258,7 @@ create table calendar (
   zone           text not null default 'UTC',
   turn           boolean not null default false,
   on_path        text check (char_length(on_path) between 1 and 500),
+  gap_ms         int check (gap_ms between 10000 and 86400000),
   watch_problem  text check (char_length(watch_problem) between 1 and 200),
   note           text not null check (char_length(note) between 1 and 4000),
   created_at     timestamptz not null default now(),

@@ -18,12 +18,12 @@ const agent = '7ff5759c-0000-4000-8000-000000000001';
 const quiet = 40;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function build(rows: { id: string; path: string }[], gapMs = 0) {
+function build(rows: { gap?: number; id: string; path: string }[], gapMs = 0) {
   const rung: string[] = [];
   const seen: string[][] = [];
   const states: [string, string | undefined][] = [];
   const store = {
-    getWatches: async () => rows,
+    getWatches: async () => rows.map((row) => ({ gap: null, ...row })),
     ringWatch: async (_agent: string, id: string, names: string[] = []) => (rung.push(id), seen.push(names), true),
     setWatch: async (_agent: string, id: string, problem?: string) => void states.push([id, problem])
   };
@@ -103,7 +103,7 @@ test('a ring that fails is said and does not stop the watcher', async (context) 
   await writeFile(file, 'one');
   const logged = mock.method(console, 'error', () => undefined);
   const watcher = new Watcher({
-    getWatches: async () => [{ id: 'file', path: file }],
+    getWatches: async () => [{ gap: null, id: 'file', path: file }],
     ringWatch: async () => {
       throw new Error('the database is down');
     },
@@ -138,4 +138,20 @@ test('a change inside the gap of an event waits for its end and rings then, once
   assert.deepEqual(rung, ['file'], 'a change in the gap rings nothing yet');
   await wait(quiet * 20);
   assert.deepEqual(rung, ['file', 'file'], 'it rings once when the gap ends');
+});
+
+test('the gap an event names wins over the default of the watcher', async (context) => {
+  const folder = await mkdtemp(join(tmpdir(), 'watch-'));
+  const file = join(folder, 'notes.md');
+  await writeFile(file, 'one');
+  const { rung, watcher } = build([{ gap: quiet * 40, id: 'file', path: file }], 0);
+  context.after(() => watcher.stop());
+  context.after(() => rm(folder, { force: true, recursive: true }));
+  await watcher.sync();
+  await wait(quiet * 6);
+  await writeFile(file, 'two two');
+  await wait(quiet * 4);
+  await writeFile(file, 'three three three');
+  await wait(quiet * 6);
+  assert.deepEqual(rung, ['file'], 'the second change waits for the gap the event named, not the default of 0');
 });

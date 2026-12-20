@@ -163,6 +163,7 @@ export class McpTool {
     return z.object({
       agent: z.string().describe('8 characters of the id of the agent that set it'),
       at: z.string().describe('When it rings next, in the zone it was set in, with its offset'),
+      gap: z.number().optional().describe('Milliseconds between two rings of an event with a path, when it set one'),
       hostname: z.string().optional().describe('Computer of the agent that set it'),
       id: z.string().describe('Id of the event'),
       mine: z.literal(true).optional().describe('Present on an event you set'),
@@ -387,6 +388,9 @@ export class McpTool {
    */
   editCalendar() {
     const turn = z.boolean().optional().describe('True lets a new event bring your next turn to its time');
+    const gap = z.number().int().min(Calendar.minGap).max(Calendar.maxGap).optional().describe(
+      'With `on`, milliseconds between two rings of the event, `60000` by default'
+    );
     const on = z.string().max(Calendar.maxPath).optional().describe(
       'Whole path of a file or folder, a new event rings when it changes, e.g. `/Users/you/notes.md`'
     );
@@ -399,6 +403,7 @@ export class McpTool {
           'Local time a new event rings, e.g. `2027-04-02T09:00`, an offset is also taken'
         ),
         every: z.number().int().min(1).max(Calendar.maxEvery).optional().describe('Repeat every this many `unit`'),
+        ...((this.host === 'code' ? { gap } : {}) as { gap: typeof gap }),
         id: z.string().uuid().optional().describe('Id of the event to remove'),
         note: z.string().max(Message.maxChars).optional().describe('What a new event is for, plain text'),
         ...((this.host === 'code' ? { on } : {}) as { on: typeof on }),
@@ -432,7 +437,8 @@ export class McpTool {
           ...this.getFor(
             'code',
             'A burst of changes rings once, and none rings while you work',
-            'A folder is watched with all below it, a change in the minute after a ring waits for its end',
+            'A folder is watched with all below it, a change after a ring waits for the `gap` to end',
+            'Pass `gap` with `on` to choose the milliseconds between two rings, `60000` by default',
             `Hold at most ${Calendar.maxWatches} paths with \`on\``,
             'Pass `on` with a whole path, without `at`, to ring when a file or a folder changes'
           ),

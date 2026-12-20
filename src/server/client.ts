@@ -164,6 +164,7 @@ type CalendarRecord = {
   agent: string;
   due_at: Date | null;
   every: number | null;
+  gap_ms: number | null;
   hostname: string | null;
   id: string;
   note: string;
@@ -182,6 +183,7 @@ type CalendarRow = {
   agent: string;
   at: string;
   every?: number;
+  gap?: number;
   hostname?: string;
   id: string;
   notWatched?: string;
@@ -1143,6 +1145,7 @@ type UsersResult = {
  * An event that waits for a path to change
  */
 type WatchRow = {
+  gap: number | null;
   id: string;
   path: string;
 };
@@ -4109,6 +4112,7 @@ export class Client {
         a.short as agent,
         case when c.due_at = 'infinity' then null else c.due_at end as due_at,
         c.every,
+        c.gap_ms,
         a.hostname,
         c.id,
         c.note,
@@ -4129,6 +4133,7 @@ export class Client {
       agent: row.agent,
       at: row.due_at ? (Time.toLocal(row.due_at, row.zone) ?? row.due_at.toISOString()) : 'when the path changes',
       ...(row.every === null ? {} : { every: row.every }),
+      ...(row.gap_ms === null ? {} : { gap: row.gap_ms }),
       ...(row.hostname ? { hostname: row.hostname } : {}),
       id: row.id,
       ...(row.watch_problem ? { notWatched: row.watch_problem } : {}),
@@ -6232,7 +6237,7 @@ export class Client {
    */
   async getWatches(agent: string): Promise<WatchRow[]> {
     return this.getPool()<WatchRow[]>`
-      select id, on_path as path
+      select gap_ms as gap, id, on_path as path
       from calendar
       where agent = ${agent}
         and on_path is not null
@@ -7062,7 +7067,7 @@ export class Client {
           }
         }
         const made = await tx<{ at: string; id: string }[]>`
-          insert into calendar (agent, due_at, every, unit, zone, turn, on_path, note)
+          insert into calendar (agent, due_at, every, unit, zone, turn, on_path, gap_ms, note)
           values (
             ${agent},
             ${event.at}::timestamptz,
@@ -7071,6 +7076,7 @@ export class Client {
             ${event.zone},
             ${event.turn},
             ${event.on ?? null},
+            ${event.gap ?? null},
             ${event.note}
           )
           returning id, case when due_at = 'infinity' then 'infinity' else due_at::text end as at
