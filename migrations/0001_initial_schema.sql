@@ -130,6 +130,7 @@ create table agent (
   whisper           boolean not null default true,
   end_at            timestamptz,
   left_step         leave_step,
+  muted             jsonb not null default '{}'::jsonb,
   push_interval_ms  int check (push_interval_ms is null or push_interval_ms >= 10000),
   task_minutes      int check (task_minutes is null or task_minutes > 0),
   created_at        timestamptz not null default now(),

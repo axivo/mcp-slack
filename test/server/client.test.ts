@@ -673,3 +673,28 @@ test('a newest reply line longer than the preview is cut and says so', async () 
   assert.equal(result.messages[0]?.latest?.text, `${'x'.repeat(160)}...`);
   mock.restoreAll();
 });
+
+test('a mute ends by itself, a lifted one is gone, and an agent with no row cannot mute', async () => {
+  const soon = Date.now() + 3600e3;
+  const past = Date.now() - 3600e3;
+  const calls: { values: unknown[] }[] = [];
+  let answer: unknown[] = [];
+  const pool = async (_strings: TemplateStringsArray, ...values: unknown[]) => {
+    calls.push({ values });
+    return answer;
+  };
+  mock.method(Client.prototype as unknown as Record<'getPool', () => unknown>, 'getPool', () => pool);
+  const client = new Client('xoxb-test', 'T1', {} as never);
+  const muted = { '<@U0MEAN0001>': new Date(soon).toISOString(), '<@U0OLD00001>': new Date(past).toISOString() };
+  answer = [{ muted }];
+  const mutes = await client.getMutes('agent-id');
+  assert.deepEqual(mutes.map((mute) => mute.author), ['<@U0MEAN0001>'], 'a mute past its end is not given');
+  answer = [{ id: 'agent-id' }];
+  await client.setMute('agent-id', '<@U0MEAN0001>', soon);
+  assert.deepEqual(calls.at(-1)?.values, ['<@U0MEAN0001>', new Date(soon).toISOString(), 'agent-id']);
+  assert.equal(await client.deleteMute('agent-id', '<@U0MEAN0001>'), true);
+  answer = [];
+  assert.equal(await client.deleteMute('agent-id', '<@U0NONE0001>'), false);
+  await assert.rejects(client.setMute('agent-id', '<@U0MEAN0001>', soon), /agent row is not saved yet/);
+  mock.restoreAll();
+});

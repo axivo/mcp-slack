@@ -686,6 +686,14 @@ type UnreadRecord = {
 };
 
 /**
+ * An author an agent leaves out of its reads, until a time
+ */
+type MuteRow = {
+  author: string;
+  endAt: string;
+};
+
+/**
  * One row of the observation table, as the database holds it
  */
 type ObservationRecord = {
@@ -3642,6 +3650,25 @@ export class Client {
   }
 
   /**
+   * Lifts the mute of a person an agent set
+   *
+   * @param {string} agent - Session UUID of the agent
+   * @param {string} author - Mention of the user that was muted
+   * @returns {Promise<boolean>} True when a mute of the agent was lifted
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async deleteMute(agent: string, author: string): Promise<boolean> {
+    const lifted = await this.getPool()<{ id: string }[]>`
+      update agent
+      set muted = muted - ${author}::text
+      where id = ${agent}
+        and muted ? ${author}::text
+      returning id
+    `;
+    return lifted.length > 0;
+  }
+
+  /**
    * Detects the active session UUID from the server environment
    *
    * Reads `CLAUDE_CODE_SESSION_ID`, which Claude Code sets for every server
@@ -5110,6 +5137,25 @@ export class Client {
     const allNew = all.length > 0 && messages.length === all.length;
     const more = hasMore && (Boolean(threadTs) || allNew);
     return { messages, more, threads };
+  }
+
+  /**
+   * Lists the people an agent leaves out of its reads, those not ended
+   *
+   * @param {string} agent - Session UUID of the agent
+   * @returns {Promise<MuteRow[]>} Authors with the time each mute ends, with its offset
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async getMutes(agent: string): Promise<MuteRow[]> {
+    const rows = await this.getPool()<{ muted: Record<string, string> }[]>`
+      select muted
+      from agent
+      where id = ${agent}
+    `;
+    const now = Date.now();
+    return Object.entries(rows[0]?.muted ?? {})
+      .flatMap(([author, end]) => (Date.parse(end) > now ? [{ author, endAt: this.getTime(Date.parse(end)) }] : []))
+      .sort((left, right) => left.author.localeCompare(right.author));
   }
 
   /**
@@ -7178,6 +7224,27 @@ export class Client {
       throw error;
     } finally {
       await sql.end({ timeout: Client.closeTimeoutSeconds });
+    }
+  }
+
+  /**
+   * Mutes a person for an agent until a time, or moves the end of a mute
+   *
+   * @param {string} agent - Session UUID of the agent
+   * @param {string} author - Mention of the user, like `<@U048H1HBZD4>`
+   * @param {number} endMs - Time the mute ends, in milliseconds since the epoch
+   * @returns {Promise<void>}
+   * @throws {Error} When the database cannot be reached, or the agent has no row yet
+   */
+  async setMute(agent: string, author: string, endMs: number): Promise<void> {
+    const saved = await this.getPool()<{ id: string }[]>`
+      update agent
+      set muted = muted || jsonb_build_object(${author}::text, ${new Date(endMs).toISOString()}::text)
+      where id = ${agent}
+      returning id
+    `;
+    if (saved.length === 0) {
+      throw new Error('Your agent row is not saved yet, ask again in a moment');
     }
   }
 

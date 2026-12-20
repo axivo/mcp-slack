@@ -98,6 +98,7 @@ type Store = Pick<
   | 'claimWhispers'
   | 'getAgentId'
   | 'getAgentState'
+  | 'getMutes'
   | 'getNextDue'
   | 'getObservations'
   | 'getStatuses'
@@ -329,6 +330,25 @@ export class Inbox {
   }
 
   /**
+   * Reads the authors the agent muted, as the reads name them
+   *
+   * A database that does not answer, or has no `muted` column yet, holds no
+   * author, and the log says so, since a push that fails would hide every post.
+   *
+   * @private
+   * @param {string} id - Session UUID of the agent
+   * @returns {Promise<Set<string>>} Reader prefixes and mentions of the muted authors
+   */
+  private async getMuted(id: string): Promise<Set<string>> {
+    try {
+      return new Set((await this.store.getMutes(id)).map((mute) => mute.author));
+    } catch (error) {
+      console.error('Mutes not read, no author is held:', Failure.getReason(error));
+      return new Set();
+    }
+  }
+
+  /**
    * Builds the line of a push for one thread or channel
    *
    * Every line has the same parts in the same order, so several compare at
@@ -495,8 +515,14 @@ export class Inbox {
     }
     const own = `Claude@${agent}`;
     const posts = new Map<string, Notification>();
+    const mutes = await this.getMuted(id);
     for (const row of await this.getRows(agent, id)) {
       const sender = Inbox.getSender(row.from);
+      const writer = typeof row.author === 'string' && Inbox.authorPattern.test(row.author) ? row.author : undefined;
+      const label = writer ?? (sender && /^[UW]/.test(sender) ? `<@${sender}>` : undefined);
+      if (label && mutes.has(label)) {
+        continue;
+      }
       const key = Inbox.getKey(row.channel, row.threadTs);
       const read = state.read[key];
       const first = typeof row.first === 'string' && Inbox.stampPattern.test(row.first) ? row.first : row.ts;
@@ -515,8 +541,7 @@ export class Inbox {
       const named = typeof row.name === 'string'
         ? row.name.replace(Inbox.namePattern, '').trim().slice(0, Inbox.maxNameChars)
         : '';
-      const author = typeof row.author === 'string' && Inbox.authorPattern.test(row.author) ? row.author : undefined;
-      const from = author ?? (named || sender);
+      const from = writer ?? (named || sender);
       const mine = row.to.includes(own) || row.to.includes(Message.workspace);
       entry.addressed = entry.addressed || mine;
       if (row.to.every((name) => name === Message.workspace) && !row.author && /^[UW]/.test(sender ?? '')) {

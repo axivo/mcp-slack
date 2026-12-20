@@ -331,12 +331,18 @@ test('a focus ends only at a time with its T, and on a day that exists', async (
  * is what was kept. `asked` counts the reads of the unread posts, to show that
  * a bad input does not make one.
  */
-function buildMarks(unread: Unread[], marks: Record<string, string> = {}, notifyFrom?: string) {
+function buildMarks(
+  unread: Unread[],
+  marks: Record<string, string> = {},
+  notifyFrom?: string,
+  muted: string[] = []
+) {
   const kept: Record<string, string>[] = [];
   const asked = { posts: 0 };
   const store = {
     getAgentId: async () => session,
     getAgentState: async () => ({ created: '2026-12-04T00:00:00Z', follows: [], marks }),
+    getMutes: async () => muted.map((author) => ({ author, endAt: '2027-01-01T00:00:00-05:00' })),
     getUnread: async () => {
       asked.posts += 1;
       return unread.map((row) => ({ ...row, to: row.to ?? [] }));
@@ -456,6 +462,7 @@ test('a channel read moves a thread only forward, from at or before its mark', a
   };
   const inbox = Object.assign(new Inbox(store as never), {
     getId: async () => session,
+    getMutes: async () => [],
     getUnread: async () => [{ channel_id: 'C0', since: '1790000000.000300', thread_ts: '1790000000.000003' }],
     getState: async () => ({
       read: { 'C0:1790000000.000001': '1790000000.000500', 'C0:1790000000.000002': '1790000000.000100' }
@@ -651,6 +658,7 @@ async function pushFrame(observations: object[]) {
     claimWhispers: async () => [],
     getAgentId: async () => session,
     getAgentState: async () => ({ created: '2026-12-04T00:00:00Z', follows: [], marks: {} }),
+    getMutes: async () => [],
     getUnread: async () => [{ channel, to: [], ts: at(100) }],
     getObservations: async () => observations
   };
@@ -714,6 +722,7 @@ test('a channel read with a since that is not a Slack time moves no thread', asy
   };
   const inbox = Object.assign(new Inbox(store as never), {
     getId: async () => session,
+    getMutes: async () => [],
     getUnread: async () => [],
     getState: async () => ({ read: { 'C0:1790000000.000001': '1790000000.000100' } }),
     schedulePush: () => undefined
@@ -729,6 +738,7 @@ test('a thread not read for the days asked is dormant, and one with unread posts
   const ago = (days: number) => `${Math.floor(Date.now() / 1000) - days * day}.000000`;
   const self = {
     getId: async () => 'id',
+    getMutes: async () => [],
     getUnread: async () => [{ channel_id: 'C1', thread_ts: ago(40), since: ago(1) }],
     getState: async () => ({
       read: { 'C1:old': ago(30), 'C1:new': ago(2), 'C1:unread': ago(40) },
@@ -766,4 +776,19 @@ test('a push with no post that names the agent says what hold lets through, and 
     }).getFooter(false, mine);
   assert.equal(await footer(true), '⭐️ Slack notification');
   assert.equal(await footer(false), '⭐️ Slack notification\n⭐️ `hold` lets only a post that names you through');
+});
+
+test('a push and a list of unread leave out the people the agent muted, and keep the rest', async () => {
+  const unread = [
+    post(100, { from: 'U0MEAN0001', threadTs: thread }),
+    post(200, { author: 'Claude@aaaaaaaa', from: 'B1', threadTs: thread }),
+    post(300, { from: 'U0MEAN0001', threadTs: thread }),
+    post(400, { from: 'U0KIND0001', threadTs: thread })
+  ];
+  const { inbox } = buildMarks(unread, {}, undefined, ['<@U0MEAN0001>']);
+  const [listed] = await inbox.getNotifications('7ff5759c', 0, new AbortController().signal);
+  assert.equal(listed?.count, 2, 'only the two posts of people that were not muted are counted');
+  const { inbox: all } = buildMarks(unread);
+  const [every] = await all.getNotifications('7ff5759c', 0, new AbortController().signal);
+  assert.equal(every?.count, 4);
 });

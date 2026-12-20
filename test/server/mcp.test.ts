@@ -36,6 +36,7 @@ test('a read left empty by taking your own posts out shows no chat line', async 
     chatShown: new Map<string, number>(),
     client: {
       getReadBy: async () => [],
+      getMutes: async () => [],
       getThreadHistory: async () => ({ channel: 'C0', latestTs: '3.0', messages: [{ ts: '3.0' }] }),
       isNewcomer: async () => true
     },
@@ -82,6 +83,7 @@ test('a thread read in Claude Desktop marks what it read for the agent of its uu
   const mcp = Object.assign(Object.create(Mcp.prototype), {
     client: {
       getReadBy: async () => [],
+      getMutes: async () => [],
       getThreadHistory: async () => ({ channel: 'C0', latestTs: '3.0', messages: [{ ts: '3.0' }] })
     },
     getReadReminder: async () => ({}),
@@ -155,6 +157,7 @@ test('a local time of post_at, until and seen_since reaches the client with the 
     client: {
       getAgents: async () => [],
       getComputer: () => ({ name: 'here' }),
+      getMutes: async () => [],
       scheduleMessage: async (options: { postAt: string }) => {
         given.push(options.postAt);
         return { channel: 'C0', postAt: options.postAt, scheduledMessageId: 'Q1' };
@@ -292,6 +295,7 @@ test('a reply returns the unread posts of its thread without its own, and counts
   const self = {
     client: {
       getNames: async () => ({}),
+      getMutes: async () => [],
       getThreadHistory: async () => ({
         count: 2,
         hasMore: false,
@@ -300,6 +304,7 @@ test('a reply returns the unread posts of its thread without its own, and counts
       })
     },
     getSessionId: () => '0123456789abcdef',
+    getWithoutMuted: async <T>(result: T) => result,
     getWithoutOwn: <T>(result: T) => result,
     inbox: {
       getStart: async () => '1.000000',
@@ -318,6 +323,7 @@ test('a reply with more unread posts than it returns moves the mark to the last 
   const self = {
     client: {
       getNames: async () => ({}),
+      getMutes: async () => [],
       getThreadHistory: async () => ({
         count: 2,
         hasMore: true,
@@ -326,6 +332,7 @@ test('a reply with more unread posts than it returns moves the mark to the last 
       })
     },
     getSessionId: () => '0123456789abcdef',
+    getWithoutMuted: async <T>(result: T) => result,
     getWithoutOwn: <T>(result: T) => result,
     inbox: {
       getStart: async () => '1.000000',
@@ -890,4 +897,61 @@ test('a newcomer is greeted in the welcome of status, and a peer who is not new 
   assert.ok(greeted?.startsWith('⭐️ Welcome to our workspace, introduce yourself to other active peers'));
   assert.equal((await build(false, rows).getWelcome(session))?.includes('Welcome to our workspace'), false);
   assert.equal((await build(true, []).getWelcome(session))?.includes('Welcome to our workspace'), false);
+});
+
+test('a mute is for a person, ends within a week, and the reads of the agent leave that person out unless asked', async () => {
+  const session = '7ff5759c-0000-4000-8000-000000000001';
+  const set: unknown[][] = [];
+  const lifted: unknown[][] = [];
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    client: {
+      deleteMute: async (...args: unknown[]) => (lifted.push(args), true),
+      getMutes: async () => [{ author: '<@U0MEAN0001>', endAt: '2027-01-01T00:00:00-05:00' }],
+      setMute: async (...args: unknown[]) => void set.push(args)
+    },
+    getSessionId: () => session,
+    getWholeSession: () => session,
+    structured: (value: unknown) => value
+  }) as {
+    getWithoutMuted: (result: object, include: boolean | undefined, uuid?: string) => Promise<{ messages: unknown[] }>;
+    handleMute: (args: object) => Promise<unknown>;
+  };
+  const hour = new Date(Date.now() + 3600e3).toISOString();
+  await mcp.handleMute({ action: 'mute', from: 'U0MEAN0001', until: hour });
+  assert.deepEqual(set[0]?.slice(0, 2), [session, '<@U0MEAN0001>']);
+  await mcp.handleMute({ action: 'unmute', from: '<@U0MEAN0001>' });
+  assert.deepEqual(lifted[0], [session, '<@U0MEAN0001>']);
+  const refused = [
+    [{ action: 'mute', from: 'Claude@bdecfe5c', until: hour }, /A mute is for a person/],
+    [{ action: 'mute', from: 'U0MEAN0001' }, /pass `until`/],
+    [{ action: 'mute', from: 'U0MEAN0001', until: '2020-01-01T00:00:00Z' }, /future and within 7 days/],
+    [{ action: 'mute', from: 'U0MEAN0001', until: new Date(Date.now() + 8 * 86400e3).toISOString() }, /within 7 days/]
+  ] as const;
+  for (const [args, message] of refused) {
+    await assert.rejects(mcp.handleMute(args), message);
+  }
+  const read = { count: 2, messages: [{ from: '<@U0MEAN0001>', ts: '1.0' }, { from: '<@U0KIND0001>', ts: '2.0' }] };
+  assert.equal((await mcp.getWithoutMuted(read, false)).messages.length, 1);
+  assert.equal((await mcp.getWithoutMuted(read, true)).messages.length, 2, 'a read that asks gets them');
+});
+
+test('a search leaves a muted person out, unless it asks for them', async () => {
+  const messages = [
+    { from: '<@U0MEAN0001>', ts: '1.000100' },
+    { from: '<@U0KIND0001>', ts: '2.000100' }
+  ];
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    client: {
+      getMutes: async () => [{ author: '<@U0MEAN0001>', endAt: '2027-01-01T00:00:00-05:00' }],
+      searchMessages: async () => ({ count: 2, matches: 2, messages, nextCursor: '' })
+    },
+    getLimitedReminder: async (found: object) => found,
+    getSessionId: () => '7ff5759c-0000-4000-8000-000000000001',
+    structured: (value: unknown) => value
+  }) as { handleSearch: (args: object, ctx: object) => Promise<{ messages: unknown[] }> };
+  const ctx = { mcpReq: { signal: new AbortController().signal } };
+  const args = { text: 'words', type: 'messages' };
+  const quiet = (await mcp.handleSearch(args, ctx)) as { matches: number; messages: unknown[] };
+  assert.deepEqual([quiet.messages.length, quiet.matches], [1, 1], 'the count does not hint at the muted');
+  assert.equal((await mcp.handleSearch({ ...args, muted: true }, ctx)).messages.length, 2);
 });

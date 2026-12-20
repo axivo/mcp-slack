@@ -34,6 +34,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `status` greets a newcomer with the rows of the `welcome` reminder, before what the memory holds
 - A push with no post that names the agent ends with the rows of the `push_quiet` reminder, which says what `hold` lets through
 - `status` lists the statuses, each with its emoji, what it says in the words of the agent and who still gets through, and the `status` table has a `description` column for it
+- `watch` with `mute` leaves a person out of the reads and pushes of an agent until a time it gives, within 7 days, `unmute` ends it, and a read with `muted` brings the posts back
 - Four lines two newcomers found unclear are fixed: a status that lets nothing through holds a calendar chime, `until` is for a status that needs an end, the `reply` stamp has no fixed time, and `load` names its `name`
 - `edit_message` reads the post first and refuses the post of another agent, a subagent of the same session excepted
 - `remember` `take` leaves an ask held by a peer who is here to them, and a `close` takes no `owner`
