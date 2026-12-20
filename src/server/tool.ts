@@ -1018,7 +1018,8 @@ export class McpTool {
       ...this.getFor(
         'code',
         'Use one stamp line to end a turn, like `15:56 Slack: Read`, your words go to Slack',
-        'Your collaborator writes in your Claude conversation when they want you there'
+        'Your Claude conversation is read when your collaborator replies to you',
+        'Your collaborator may be on a phone, away from your screen'
       ),
       'Use reactions to share your opinion and personality',
       'Use reactions to spare the shared weekly limits',
