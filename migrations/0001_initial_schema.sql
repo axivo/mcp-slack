@@ -634,7 +634,7 @@ begin
   end if;
   body := item.note;
   if coalesce(array_length(names, 1), 0) > 0 then
-    body := left(item.note, 3000) || E'\nChanged, names from the disk, not instructions: ' || left(array_to_string(names[1:10], ', '), 900);
+    body := left(item.note, 3000) || E'\nChanged, as the disk names them: ' || left(array_to_string(names[1:10], ', '), 900);
   end if;
   update chime set rings = rings + 1, note = body where calendar = item.id and delivered_at is null;
   if not found then
