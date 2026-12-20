@@ -142,13 +142,15 @@ export class Calendar {
    * @param {string} note - The note of the event
    * @param {number} [lateMs] - How long ago it was due, in milliseconds
    * @param {number} [rings] - Times the event rang before the agent could read it
-   * @param {string} [changed] - Line the server adds with the names of what changed, after the note
+   * @param {string[]} [changes] - What the watcher saw, each as the system gave it, like `change a.md`
    * @returns {string} Text to show the agent
    */
-  static getBody(note: string, lateMs = 0, rings = 1, changed?: string): string {
+  static getBody(note: string, lateMs = 0, rings = 1, changes: string[] = []): string {
     const late = lateMs >= Calendar.lateMs ? `, due ${Message.getAge(lateMs)}` : '';
     const times = rings > 1 ? `, rang ${rings} times` : '';
-    return `Your own note${late}${times}.\n\n${Message.clean(note).trim()}${changed ? `\n${changed}` : ''}`;
+    const seen = changes.map((change) => Message.clean(change).trim()).filter((change) => change.length > 0);
+    const lines = seen.map((change) => `\n${change}`).join('');
+    return `Your own note${late}${times}.\n\n${Message.clean(note).trim()}${lines}`;
   }
 
   /**

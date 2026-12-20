@@ -19,7 +19,6 @@ insert into observation (type, parent, label, ord, body) values
   ('payload', 'reminder', 'chat_post', 0, '⭐️ Recognize your Claude conversation as unread, your collaborator reads Slack'),
   ('payload', 'reminder', 'chat_post', 1, '⚙️ Load `reply` first'),
   ('payload', 'reminder', 'chat_post', 2, '⚙️ Use a stamp when your collaborator is not active in your Claude conversation'),
-  ('payload', 'reminder', 'chime_names', 0, '⭐️ Changed, as the disk names them: {{metric.names}}'),
   ('payload', 'reminder', 'free_plan', 0, '⭐️ Free Slack plan lacks this feature'),
   ('payload', 'reminder', 'free_plan', 1, '⚙️ Tell your collaborator, if they wait for it'),
   ('payload', 'reminder', 'lock_taken', 0, '⭐️ Another agent has it'),

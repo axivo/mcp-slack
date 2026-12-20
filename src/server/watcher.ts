@@ -99,12 +99,12 @@ export class Watcher {
   }
 
   /**
-   * Cleans the name of a file the system reported, to show it in a chime
+   * Cleans what the system reported of a file, to show it in a chime
    *
    * @private
    * @static
-   * @param {string} name - Name or path below the watched folder
-   * @returns {string} The name with no control character, cut when long
+   * @param {string} name - The event and the name or path below the watched folder, like `change a.md`
+   * @returns {string} The text with no control character, cut when long
    */
   private static getName(name: string): string {
     return name.replace(Watcher.controlPattern, ' ').slice(0, Watcher.maxName);
@@ -190,14 +190,14 @@ export class Watcher {
     const folder = state.directory ? path : dirname(path);
     const name = state.directory ? undefined : basename(path);
     try {
-      source.watcher = watch(folder, { recursive: state.directory }, (_event, changed) => {
+      source.watcher = watch(folder, { recursive: state.directory }, (event, changed) => {
         const other = name !== undefined && changed !== null && changed !== name;
         if (source.closed || Date.now() < source.armedAt || other) {
           return;
         }
         const named = state.directory ? changed : name;
         if (typeof named === 'string' && source.names.size < Watcher.maxNames) {
-          source.names.add(Watcher.getName(named));
+          source.names.add(Watcher.getName(`${event} ${named}`));
         }
         clearTimeout(source.timer);
         source.timer = setTimeout(() => void this.ring(source), this.debounceMs);

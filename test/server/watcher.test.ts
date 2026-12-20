@@ -40,7 +40,7 @@ test('a file that changed rings its event once for a burst, and one that did not
   await writeFile(file, 'three three three');
   await wait(quiet * 8);
   assert.deepEqual(rung, ['file'], 'one ring for the burst');
-  assert.deepEqual(seen, [['notes.md']], 'a file names itself');
+  assert.ok(seen[0]?.every((entry) => /^(change|rename) notes\.md$/.test(entry)), 'a file names itself with the event');
   await chmod(file, 0o600);
   await wait(quiet * 8);
   assert.deepEqual(rung, ['file'], 'an event that moved neither the size nor the time rings nothing');
@@ -64,7 +64,7 @@ test('another file in the folder rings nothing, a new file in a watched folder r
   await writeFile(join(sub, 'new.md'), 'x');
   await wait(quiet * 8);
   assert.deepEqual(rung, ['folder']);
-  assert.deepEqual(seen, [['new.md']], 'a folder names the file that changed');
+  assert.ok(seen[0]?.some((entry) => /^(change|rename) new\.md$/.test(entry)), 'a folder gives the event and the name');
   watcher.stop();
   await rm(folder, { force: true, recursive: true });
 });
