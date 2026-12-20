@@ -432,7 +432,7 @@ export class McpTool {
           ...this.getFor(
             'code',
             'A burst of changes rings once, and none rings while you work',
-            'A folder is watched with all below it, one event rings at most once in 5 minutes',
+            'A folder is watched with all below it, a change in the minute after a ring waits for its end',
             `Hold at most ${Calendar.maxWatches} paths with \`on\``,
             'Pass `on` with a whole path, without `at`, to ring when a file or a folder changes'
           ),

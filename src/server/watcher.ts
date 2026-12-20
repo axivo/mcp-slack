@@ -47,7 +47,8 @@ type Store = Pick<Client, 'getWatches' | 'ringWatch' | 'setWatch'>;
  * when its size or its modified time moved. A system may report what happened
  * just before the listening began, so the first moments are left out. The
  * database decides whether the agent hears it: an agent at work gets no chime
- * for what it changed itself. An event rings at most once in five minutes.
+ * for what it changed itself. An event rings at most once in a minute, and a
+ * change inside that minute rings when it ends.
  *
  * @class Watcher
  */
@@ -64,7 +65,7 @@ export class Watcher {
   private readonly warned = new Set<string>();
   private static readonly defaultDebounceMs = 1500;
   private static readonly controlPattern = /[\u0000-\u001f]/g;
-  private static readonly defaultGapMs = 300000;
+  private static readonly defaultGapMs = 60000;
   private static readonly defaultSettleMs = 500;
   private static readonly defaultSyncMs = 15000;
   private static readonly maxName = 100;
