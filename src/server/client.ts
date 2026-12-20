@@ -168,6 +168,7 @@ type CalendarRecord = {
   id: string;
   note: string;
   on_path: string | null;
+  rung_at: Date | null;
   turn: boolean;
   unit: CalendarRow['unit'] | null;
   zone: string;
@@ -184,6 +185,7 @@ type CalendarRow = {
   id: string;
   note: string;
   on?: string;
+  rungAt?: string;
   turn: boolean;
   unit?: 'day' | 'hour' | 'minute' | 'week';
   zone: string;
@@ -4107,6 +4109,7 @@ export class Client {
         c.id,
         c.note,
         c.on_path,
+        c.rung_at,
         c.turn,
         c.unit,
         c.zone
@@ -4125,6 +4128,7 @@ export class Client {
       id: row.id,
       note: row.note,
       ...(row.on_path ? { on: row.on_path } : {}),
+      ...(row.rung_at ? { rungAt: Time.toLocal(row.rung_at, row.zone) ?? row.rung_at.toISOString() } : {}),
       ...(row.unit === null ? {} : { unit: row.unit }),
       turn: row.turn,
       zone: row.zone

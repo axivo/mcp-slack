@@ -210,4 +210,21 @@ test('an event with a path says so in the shape, and repeats on change', () => {
   );
   assert.equal(shape?.on, '/a/b');
   assert.equal(shape?.repeat, 'on change');
+  assert.equal(shape?.rungAt, undefined, 'it has not rung yet');
+  const [rung] = Calendar.getShape(
+    [{
+      agent: '7ff5759c',
+      at: 'x',
+      id: 'x',
+      note: 'n',
+      on: '/a/b',
+      rungAt: '2027-01-01T09:00:00-05:00',
+      turn: false,
+      zone: 'UTC'
+    }],
+    '7ff5759c',
+    true,
+    100
+  );
+  assert.equal(rung?.rungAt, '2027-01-01T09:00:00-05:00', 'when it last rang');
 });

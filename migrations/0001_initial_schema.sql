@@ -260,6 +260,7 @@ create table calendar (
   on_path     text check (char_length(on_path) between 1 and 500),
   note        text not null check (char_length(note) between 1 and 4000),
   created_at  timestamptz not null default now(),
+  rung_at     timestamptz,
   check ((every is null) = (unit is null)),
   check (on_path is null or every is null)
 );
@@ -613,8 +614,11 @@ $$;
 -- takes it as one more, so a burst of changes leaves one chime. An agent that
 -- called a tool of the server within a minute is at work and gets none, the
 -- same rule a repeating event follows, so what it changed itself stays quiet.
+-- It runs as the owner of the schema, so the role of a server needs no right to
+-- write a chime, and it can ring only an event of the agent it names.
 create function calendar_ring(item_id uuid, who uuid) returns boolean
 language plpgsql
+security definer
 set search_path from current
 as $$
 declare
@@ -631,6 +635,7 @@ begin
   if not found then
     insert into chime (agent, calendar, note, due_at) values (item.agent, item.id, item.note, now());
   end if;
+  update calendar set rung_at = now() where id = item.id;
   perform pg_notify('slack_event', 'chime:' || item.agent);
   return true;
 end

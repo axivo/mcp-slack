@@ -49,6 +49,7 @@ export type CalendarShape = {
   note: string;
   on?: string;
   repeat: string;
+  rungAt?: string;
   turn?: true;
   zone: string;
 };
@@ -64,6 +65,7 @@ export type CalendarShapeRow = {
   id: string;
   note: string;
   on?: string | null;
+  rungAt?: string;
   turn: boolean;
   unit?: string | null;
   zone: string;
@@ -246,6 +248,7 @@ export class Calendar {
       note: whole || row.note.length <= listChars ? row.note : `${Message.cut(row.note, listChars)}...`,
       ...(row.on ? { on: row.on } : {}),
       repeat: row.on ? 'on change' : Calendar.getRepeat(row.every, row.unit),
+      ...(row.rungAt ? { rungAt: row.rungAt } : {}),
       ...(row.turn ? { turn: true as const } : {}),
       zone: row.zone
     }));

@@ -169,6 +169,7 @@ export class McpTool {
       note: z.string().describe('What it is for, cut in a list, whole with its `id`'),
       on: z.string().optional().describe('Path of a file or folder whose change rings it, present on such an event'),
       repeat: z.string().describe('How it repeats, like `every 10 minutes`, `on change`, or `once`'),
+      rungAt: z.string().optional().describe('When an event with a path last rang, with its offset, present once it did'),
       turn: z.literal(true).optional().describe('Present when it may bring the next turn of its agent earlier'),
       zone: z.string().describe('Time zone `at` is written in, and a day or a week counts in')
     });
