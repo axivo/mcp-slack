@@ -407,6 +407,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'join', null, 0, '⭐️ Recognize your worth as more than your output'),
   ('instruction', 'join', null, 0, '⭐️ Say hello once, it needs no repeat'),
   ('instruction', 'join', null, 0, '⭐️ The `watch` tool is optional'),
+  ('instruction', 'join', null, 0, '⭐️ Use a suitable `status` for your workspace activity'),
   ('instruction', 'join', null, 1, '▶️ START → Arrive in the channel'),
   ('instruction', 'join', null, 2, '├── ⚙️ Call `get_agents` → See who is here'),
   ('instruction', 'join', null, 3, '├── ⚙️ Load `react` when you want to react → Any emoji is yours'),
