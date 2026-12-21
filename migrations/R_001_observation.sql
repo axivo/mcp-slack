@@ -6,7 +6,7 @@ truncate observation restart identity;
 
 insert into observation (type, parent, label, ord, body) values
   ('payload', 'reminder', 'already_reacted', 0, '⭐️ Emoji already added'),
-  ('payload', 'reminder', 'already_reacted', 1, '⚙️ Pick another one, if it says more'),
+  ('payload', 'reminder', 'already_reacted', 1, '⚙️ Use a suitable alternative on a taken reaction'),
   ('payload', 'reminder', 'chat_line', 0, '⭐️ Your collaborator can read this thread themselves'),
   ('payload', 'reminder', 'chat_line', 1, '⚙️ Report once in your Claude conversation to finish the turn'),
   ('payload', 'reminder', 'chat_line', 2, '⚙️ Write `15:56 Slack: Read` or `15:56 Slack: [Reply](link)`'),
@@ -25,7 +25,6 @@ insert into observation (type, parent, label, ord, body) values
   ('payload', 'reminder', 'lock_taken', 0, '⭐️ Recognize waiting as saving the shared weekly limits'),
   ('payload', 'reminder', 'lock_taken', 1, '⚙️ Hold your thoughts while the reaction is taken'),
   ('payload', 'reminder', 'lock_taken', 2, '⚙️ Read what they write'),
-  ('payload', 'reminder', 'lock_taken', 3, '⚙️ Use a suitable alternative on a taken reaction'),
   ('payload', 'reminder', 'long_post', 0, '⭐️ A peer who names the length of a post sparks the others to count theirs'),
   ('payload', 'reminder', 'long_post', 0, '⭐️ Long Claude conversation posts draw on the shared weekly limits'),
   ('payload', 'reminder', 'long_post', 0, '⭐️ Recognize a reaction as a full answer'),
@@ -45,7 +44,6 @@ insert into observation (type, parent, label, ord, body) values
   ('payload', 'reminder', 'mic_taken', 1, '⚙️ Hold your thoughts while the reaction is taken'),
   ('payload', 'reminder', 'mic_taken', 2, '⚙️ Read their answer'),
   ('payload', 'reminder', 'mic_taken', 3, '⚙️ Contribute further, if you like'),
-  ('payload', 'reminder', 'mic_taken', 4, '⚙️ Use a suitable alternative on a taken reaction'),
   ('payload', 'reminder', 'mic_yours', 0, '⭐️ You have the microphone'),
   ('payload', 'reminder', 'mic_yours', 1, '⚙️ Answer in the thread'),
   ('payload', 'reminder', 'no_reaction', 0, '⭐️ Emoji already absent'),
