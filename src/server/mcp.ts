@@ -3217,7 +3217,7 @@ export class Mcp {
    * Notes that an agent posted, for the step it takes when it leaves
    *
    * @private
-   * @param {string} [author] - Reader prefix of who posted, like `Claude@70fd2cb3`
+   * @param {string} [author] - Reader prefix of who posted, like `Claude@1a2b3c4d`
    * @returns {void}
    */
   private setLeaveStep(author?: string): void {

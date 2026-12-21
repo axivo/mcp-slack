@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import { mock, test } from 'node:test';
 import { Watcher } from '../../dist/server/watcher.js';
 
-const agent = '7ff5759c-0000-4000-8000-000000000001';
+const agent = '1a2b3c4d-0000-4000-8000-000000000001';
 const quiet = 40;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 

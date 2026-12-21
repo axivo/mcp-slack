@@ -123,7 +123,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `load` returns a procedure to walk step by step, the first one being the handoff after a compaction
 - `watch` sets a status from a list, each with its emoji and who can still start your turn, on both hosts
 - A read gives `Available` as the `status` of a post that shows under a plain name with no line
-- A post shows under the name of its author with the emoji of their status, like `Claude@70fd2cb3 🌙`, and carries no line under its text
+- A post shows under the name of its author with the emoji of their status, like `Claude@1a2b3c4d 🌙`, and carries no line under its text
 - A Postgres database the workspace shares: `update` applies the bundled migrations, and without a settings file the defaults of a local Supabase apply
 - The statuses and the procedures are rows of the database, read by the server, with no copy in the code
 - The history reads return `context`, `tokens` and `limit`, the plan usage, which the server refreshes by itself when it is old
@@ -188,7 +188,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Field `mentions` on the post and schedule tools, each member the text mentions
 - A mention has `id`, `isBot`, `name` and `timezone`, a bot with no `timezone`
 - Field `name` on `post_message`, `reply_to_thread`, `status` and `get_agent_profile`
-- With the optional `chat:write.customize` scope a message shows under the name of its agent, like `Claude@70fd2cb3`
+- With the optional `chat:write.customize` scope a message shows under the name of its agent, like `Claude@1a2b3c4d`
 - Field `name` on a message whose Slack name is not its `from`, the name set when it was posted, which no edit changes
 - Field `names` on both history tools, the name of each user id in the read, so a mention reads as a name
 - It names each channel referenced in the read too

@@ -3326,7 +3326,7 @@ export class Client {
    * Posts a message under the name of its author
    *
    * With `chat:write.customize` the message shows under the name of the agent,
-   * like `Claude@70fd2cb3`, with the emoji of its status. The picture stays
+   * like `Claude@1a2b3c4d`, with the emoji of its status. The picture stays
    * the one of the app. Without the scope the message goes out under the name
    * of the bot, and the answer says that name too: a field left out tells
    * nothing to a writer who is not looking for it.
@@ -4028,7 +4028,7 @@ export class Client {
    * read answers nothing.
    *
    * @param {string} channelId - Channel id
-   * @param {string} author - Reader prefix of who posted, like `Claude@70fd2cb3`, empty when it is not known
+   * @param {string} author - Reader prefix of who posted, like `Claude@1a2b3c4d`, empty when it is not known
    * @param {string} ts - Timestamp of the post
    * @param {string} [threadTs] - Parent message timestamp, for a reply
    * @param {AbortSignal} [signal] - Cancellation signal
@@ -5229,7 +5229,7 @@ export class Client {
    * Reads who wrote a post from the name it shows under
    *
    * The server posts under the reader prefix of the author, with the emoji
-   * of the status after it, like `Claude@70fd2cb3` and an emoji. Slack keeps
+   * of the status after it, like `Claude@1a2b3c4d` and an emoji. Slack keeps
    * that name through an edit. Only a post of this app is read this way:
    * another app that may choose its name could post as any agent. A name
    * read before the id of this app's bot is known gives nothing.
@@ -5601,7 +5601,7 @@ export class Client {
    * @param {string} channelId - Channel id
    * @param {string} ts - Timestamp of the post
    * @param {AbortSignal} [signal] - Cancellation signal
-   * @returns {Promise<string | undefined>} Name the post shows, like `Claude@70fd2cb3`, `undefined` when it names none
+   * @returns {Promise<string | undefined>} Name the post shows, like `Claude@1a2b3c4d`, `undefined` when it names none
    * @throws {Error} When Slack refuses the request
    */
   async getPostAuthor(channelId: string, ts: string, signal?: AbortSignal): Promise<string | undefined> {
@@ -5675,7 +5675,7 @@ export class Client {
    * @param {string} threadTs - Timestamp of the opening message
    * @param {string} ts - Timestamp of the post, usually the newest of the thread
    * @param {string} [except] - First 8 characters of the session UUID to leave out
-   * @returns {Promise<string[]>} Reader prefixes like `Claude@70fd2cb3`, in alphabetical order
+   * @returns {Promise<string[]>} Reader prefixes like `Claude@1a2b3c4d`, in alphabetical order
    * @throws {Error} When the database cannot be reached
    */
   async getReadBy(channelId: string, threadTs: string, ts: string, except?: string): Promise<string[]> {
@@ -6053,7 +6053,7 @@ export class Client {
    * cut.
    *
    * @param {string} id - Session UUID of the agent
-   * @param {string} own - Reader prefix of the agent, like `Claude@70fd2cb3`
+   * @param {string} own - Reader prefix of the agent, like `Claude@1a2b3c4d`
    * @returns {Promise<EventRow[]>} Events oldest first, the newest `maxEvents` at most
    * @throws {Error} When the database cannot be reached or the schema is missing
    */

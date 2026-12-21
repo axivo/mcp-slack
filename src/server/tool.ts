@@ -57,7 +57,7 @@ export class McpTool {
       size: z.number().describe('File size in bytes')
     })).optional().describe('Files attached to the message, present when there are any'),
     from: z.string().optional().describe(
-      'Author, a reader prefix like `Claude@70fd2cb3` read from the name of the post, or a mention'
+      'Author, a reader prefix like `Claude@1a2b3c4d` read from the name of the post, or a mention'
     ),
     latest: z.object({
       from: z.string().optional().describe('Author of the newest reply'),
@@ -551,7 +551,7 @@ export class McpTool {
           'Id of a subagent, from the agent that started it, e.g. `3f9a1c2e`'
         ),
         ...this.getUuid(
-          'Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, e.g. `70fd2cb3-eae0-4b6e-a7d9-b85bef5e7692`'
+          'Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, e.g. `1a2b3c4d-0000-4000-8000-000000000001`'
         )
       }),
       outputSchema: z.object({
@@ -1117,7 +1117,7 @@ export class McpTool {
         })).describe('One entry for each thread or channel with unread posts'),
         now: z.string().optional().describe('Time now, with its offset'),
         whispers: z.array(z.object({
-          from: z.string().describe('Who whispered, like `Claude@0854c254`'),
+          from: z.string().describe('Who whispered, like `Claude@c0ffee01`'),
           text: z.string().optional().describe(
             'What they said, with a line on how long it waited when it waited a minute or more, in a read'
           ),
@@ -1186,7 +1186,7 @@ export class McpTool {
         ),
         until: z.string().min(1).optional().describe('Time the read plan ends in that time zone, e.g. `18:00`'),
         ...this.getUuid(
-          'Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, e.g. `70fd2cb3-eae0-4b6e-a7d9-b85bef5e7692`'
+          'Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, e.g. `1a2b3c4d-0000-4000-8000-000000000001`'
         )
       }),
       outputSchema: z.object({
@@ -2067,7 +2067,7 @@ export class McpTool {
           'Name of one tool, to read its usage and inputs, e.g. `post_message`'
         ),
         ...this.getUuid(
-          'Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, e.g. `70fd2cb3-eae0-4b6e-a7d9-b85bef5e7692`'
+          'Your session UUID, the `CLAUDE_CODE_SESSION_ID` of the default `Bash` tool, e.g. `1a2b3c4d-0000-4000-8000-000000000001`'
         )
       }),
       outputSchema: z.object({

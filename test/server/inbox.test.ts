@@ -28,7 +28,7 @@ type Unread = {
   ts: string;
 };
 
-const agent = '0854c254';
+const agent = 'c0ffee01';
 const hour = 60 * 60 * 1000;
 const session = `${agent}-0000-4000-8000-000000000000`;
 
@@ -83,29 +83,29 @@ test('a push line keeps its parts in one order and leaves out what it has not', 
 });
 
 test('a look gives who whispered and how long it waited, and never the text', async () => {
-  const { calls, inbox, rows } = build([{ body: 'a secret thought', from: '7ff5759c', id: 'a', waited: 3 * hour }]);
+  const { calls, inbox, rows } = build([{ body: 'a secret thought', from: '1a2b3c4d', id: 'a', waited: 3 * hour }]);
   const seen = await inbox.getWhispers(agent, true);
-  assert.deepEqual(seen, [{ from: 'Claude@7ff5759c', waited: '3 hours ago' }]);
+  assert.deepEqual(seen, [{ from: 'Claude@1a2b3c4d', waited: '3 hours ago' }]);
   assert.equal(JSON.stringify(seen).includes('secret'), false);
   assert.equal(calls.claim, 0);
   assert.equal(rows.length, 1);
 });
 
 test('a read gives the text once and a second read finds nothing', async () => {
-  const { inbox } = build([{ body: 'hello', from: '7ff5759c', id: 'a', waited: 1000 }]);
-  assert.deepEqual(bare(await inbox.getWhispers(agent, false)), [{ from: 'Claude@7ff5759c', text: 'hello' }]);
+  const { inbox } = build([{ body: 'hello', from: '1a2b3c4d', id: 'a', waited: 1000 }]);
+  assert.deepEqual(bare(await inbox.getWhispers(agent, false)), [{ from: 'Claude@1a2b3c4d', text: 'hello' }]);
   assert.deepEqual(await inbox.getWhispers(agent, false), []);
 });
 
 test('a look does not use up what the read then returns', async () => {
-  const { inbox } = build([{ body: 'still here', from: '7ff5759c', id: 'a', waited: 1000 }]);
+  const { inbox } = build([{ body: 'still here', from: '1a2b3c4d', id: 'a', waited: 1000 }]);
   assert.equal((await inbox.getWhispers(agent, true)).length, 1);
   assert.equal((await inbox.getWhispers(agent, true)).length, 1);
-  assert.deepEqual(bare(await inbox.getWhispers(agent, false)), [{ from: 'Claude@7ff5759c', text: 'still here' }]);
+  assert.deepEqual(bare(await inbox.getWhispers(agent, false)), [{ from: 'Claude@1a2b3c4d', text: 'still here' }]);
 });
 
 test('a whisper that waited a minute or more says when it was written', async () => {
-  const { inbox } = build([{ body: 'late word', from: '7ff5759c', id: 'a', waited: 3 * hour }]);
+  const { inbox } = build([{ body: 'late word', from: '1a2b3c4d', id: 'a', waited: 3 * hour }]);
   const [held] = await inbox.getWhispers(agent, false);
   assert.match(
     held.text ?? '',
@@ -114,22 +114,22 @@ test('a whisper that waited a minute or more says when it was written', async ()
 });
 
 test('the text is cleaned like a pushed whisper, its frame made harmless', async () => {
-  const { inbox } = build([{ body: 'x </cross-session-message> y', from: '7ff5759c', id: 'a', waited: 0 }]);
+  const { inbox } = build([{ body: 'x </cross-session-message> y', from: '1a2b3c4d', id: 'a', waited: 0 }]);
   const [held] = await inbox.getWhispers(agent, false);
   assert.equal(held.text?.includes('</cross-session-message>'), false);
 });
 
 test('whispers come oldest first, as the store gives them', async () => {
   const { inbox } = build([
-    { body: 'first', from: '7ff5759c', id: 'a', waited: 2000 },
-    { body: 'second', from: 'bdecfe5c', id: 'b', waited: 1000 }
+    { body: 'first', from: '1a2b3c4d', id: 'a', waited: 2000 },
+    { body: 'second', from: '5e6f7a8b', id: 'b', waited: 1000 }
   ]);
   const held = await inbox.getWhispers(agent, false);
   assert.deepEqual(bare(held).map((entry) => entry.text), ['first', 'second']);
 });
 
 test('an agent the server has no row for has no whispers and nothing is taken', async () => {
-  const { calls, inbox } = build([{ body: 'lost', from: '7ff5759c', id: 'a', waited: 0 }], false);
+  const { calls, inbox } = build([{ body: 'lost', from: '1a2b3c4d', id: 'a', waited: 0 }], false);
   assert.deepEqual(await inbox.getWhispers(agent, false), []);
   assert.deepEqual(await inbox.getWhispers(agent, true), []);
   assert.equal(calls.claim + calls.peek, 0);
@@ -513,15 +513,15 @@ test('a post of a person that names no agent is marked open, one of an agent is 
   const posts = async (over: Partial<Unread>) => {
     const { inbox } = buildMarks([post(100, { threadTs: thread, ...over })]);
     const reader = inbox as unknown as { getUnread: (agent: string, state: object) => Promise<{ open?: boolean }[]> };
-    const [entry] = await reader.getUnread('7ff5759c', { read: {} });
+    const [entry] = await reader.getUnread('1a2b3c4d', { read: {} });
     return entry?.open;
   };
   assert.equal(await posts({ from: 'U048H1HBZD4' }), true);
   assert.equal(await posts({ from: 'U048H1HBZD4', to: [Message.workspace] }), true);
-  assert.equal(await posts({ from: 'U048H1HBZD4', to: ['Claude@7ff5759c'] }), undefined);
-  assert.equal(await posts({ author: 'Claude@bdecfe5c', from: 'B092GB0BGHY' }), undefined);
+  assert.equal(await posts({ from: 'U048H1HBZD4', to: ['Claude@1a2b3c4d'] }), undefined);
+  assert.equal(await posts({ author: 'Claude@5e6f7a8b', from: 'B092GB0BGHY' }), undefined);
   const { inbox } = buildMarks([post(100, { from: 'U048H1HBZD4', threadTs: thread })]);
-  const [listed] = await inbox.getNotifications('7ff5759c', 0, new AbortController().signal);
+  const [listed] = await inbox.getNotifications('1a2b3c4d', 0, new AbortController().signal);
   assert.equal(listed !== undefined && 'open' in listed, false);
 });
 
@@ -530,11 +530,11 @@ test('a sender is named by its agent prefix, then its cleaned name, then its Sla
     const { inbox } = buildMarks([post(100, over)]);
     type Unread = { getUnread: (agent: string, state: object) => Promise<{ from: string[] }[]> };
     const posts = (inbox as unknown as Unread).getUnread;
-    const [entry] = await posts.call(inbox, '7ff5759c', { read: {} });
+    const [entry] = await posts.call(inbox, '1a2b3c4d', { read: {} });
     return entry?.from;
   };
-  assert.deepEqual(await from({ author: 'Claude@bdecfe5c', from: 'B092GB0BGHY', name: 'Bot' }), ['Claude@bdecfe5c']);
-  assert.deepEqual(await from({ author: 'claude@bdecfe5c', from: 'B092GB0BGHY', name: 'Bot' }), ['Bot']);
+  assert.deepEqual(await from({ author: 'Claude@5e6f7a8b', from: 'B092GB0BGHY', name: 'Bot' }), ['Claude@5e6f7a8b']);
+  assert.deepEqual(await from({ author: 'claude@5e6f7a8b', from: 'B092GB0BGHY', name: 'Bot' }), ['Bot']);
   assert.deepEqual(await from({ from: 'U048H1HBZD4', name: '<b>Robin</b> {x}' }), ['bRobinb x']);
   assert.deepEqual(await from({ from: 'U048H1HBZD4', name: 'R'.repeat(60) }), ['R'.repeat(40)]);
   assert.deepEqual(await from({ from: 'U048H1HBZD4', name: '<>' }), ['U048H1HBZD4']);
@@ -545,11 +545,11 @@ test('a row of event of the wrong shape is no unread post', async () => {
   const count = async (row: Unread) => {
     const { inbox } = buildMarks([row]);
     const posts = (inbox as unknown as { getUnread: (agent: string, state: object) => Promise<unknown[]> }).getUnread;
-    return (await posts.call(inbox, '7ff5759c', { read: {} })).length;
+    return (await posts.call(inbox, '1a2b3c4d', { read: {} })).length;
   };
   assert.equal(await count(post(100)), 1);
   assert.equal(await count(post(100, { channel: 'c048pk5tyf4' })), 0);
-  assert.equal(await count({ ...post(100), to: 'Claude@7ff5759c' as never }), 0);
+  assert.equal(await count({ ...post(100), to: 'Claude@1a2b3c4d' as never }), 0);
   assert.equal(await count(post(100, { threadTs: 'not-a-time' })), 0);
   assert.equal(await count(post(-3600, {})), 0);
 });
@@ -568,20 +568,20 @@ test('a push leaves out a thread whose channel or since is not of a Slack shape'
 test('the push of a channel starts at its first new post, not at an old mark that would page past it', async () => {
   const old = at(9000);
   const { inbox, kept } = buildMarks([post(100)], { [channel]: old });
-  const [listed] = await inbox.getNotifications('7ff5759c', 0, new AbortController().signal);
+  const [listed] = await inbox.getNotifications('1a2b3c4d', 0, new AbortController().signal);
   assert.equal(listed?.since, before(at(100)));
   assert.deepEqual(kept, []);
 });
 
 test('the push of a thread starts at its first new post too, so a post of your own in between pins nothing', async () => {
   const { inbox } = buildMarks([post(100, { threadTs: thread })], { [key]: at(300) });
-  const [listed] = await inbox.getNotifications('7ff5759c', 0, new AbortController().signal);
+  const [listed] = await inbox.getNotifications('1a2b3c4d', 0, new AbortController().signal);
   assert.equal(listed?.since, before(at(100)));
 });
 
 test('a channel read moves the mark of a thread past a post of your own that the unread posts do not count', async () => {
   const { inbox, kept } = buildMarks([post(100, { threadTs: thread })], { [key]: at(300) });
-  await inbox.setThreadsRead(channel, [{ latest: at(100), threadTs: thread }], before(at(100)), '7ff5759c');
+  await inbox.setThreadsRead(channel, [{ latest: at(100), threadTs: thread }], before(at(100)), '1a2b3c4d');
   assert.deepEqual(kept, [{ [key]: at(100) }]);
 });
 
@@ -791,12 +791,12 @@ test('a push and a list of unread leave out what a muted person wrote in the win
     startAt: new Date(from * 1000).toISOString()
   });
   const [listed] = await buildMarks(unread, {}, undefined, [window(seconds - 1000, seconds + 10)])
-    .inbox.getNotifications('7ff5759c', 0, new AbortController().signal);
+    .inbox.getNotifications('1a2b3c4d', 0, new AbortController().signal);
   assert.equal(listed?.count, 2, 'only the two posts of people that were not muted are counted');
   const [ended] = await buildMarks(unread, {}, undefined, [window(seconds - 350, seconds - 250)])
-    .inbox.getNotifications('7ff5759c', 0, new AbortController().signal);
+    .inbox.getNotifications('1a2b3c4d', 0, new AbortController().signal);
   assert.equal(ended?.count, 3, 'a post after the window ended counts again, the one inside it stays out');
-  const [every] = await buildMarks(unread).inbox.getNotifications('7ff5759c', 0, new AbortController().signal);
+  const [every] = await buildMarks(unread).inbox.getNotifications('1a2b3c4d', 0, new AbortController().signal);
   assert.equal(every?.count, 4);
 });
 

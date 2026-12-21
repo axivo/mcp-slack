@@ -226,7 +226,7 @@ export class Message {
    *
    * @static
    * @param {string} id - Session UUID of the agent, or its first 8 characters
-   * @returns {string} Reader prefix, like `Claude@70fd2cb3`
+   * @returns {string} Reader prefix, like `Claude@1a2b3c4d`
    */
   static getLabel(id: string): string {
     return `Claude@${id.slice(0, 8)}`;
@@ -251,7 +251,7 @@ export class Message {
   /**
    * Gets the name a sender shows in the header of a frame
    *
-   * The label of the agent, like `Claude@70fd2cb3`, its computer is a row of
+   * The label of the agent, like `Claude@1a2b3c4d`, its computer is a row of
    * `get_agents` away. A sender that is not an agent, the calendar, gives its
    * own `name`, which has to be a plain word: the host takes control
    * characters and `"`, `<` and `>` out of a name and compares the frame it
@@ -320,7 +320,7 @@ export class Message {
    * @static
    * @template T
    * @param {T[]} messages - Messages read, each with its author in `from` and the replies of its thread
-   * @param {string} label - Reader prefix of the author to leave out, like `Claude@7ff5759c`
+   * @param {string} label - Reader prefix of the author to leave out, like `Claude@1a2b3c4d`
    * @param {MessageWindow[]} [windows] - Times to leave the author out, all the time when none is given
    * @returns {{ messages: T[]; skipped: number }} What stays, and how many messages were left out
    */

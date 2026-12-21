@@ -135,7 +135,7 @@ test('the repeat is said in words', () => {
 });
 
 const rowOf = (over: object = {}) => ({
-  agent: '7ff5759c',
+  agent: '1a2b3c4d',
   at: '2026-12-05T05:00:00-05:00',
   id: 'a',
   note: 'x'.repeat(10),
@@ -146,8 +146,8 @@ const rowOf = (over: object = {}) => ({
 
 test('a shaped event carries the repeat in words, and mine only on an event of the caller', () => {
   const [own, other] = Calendar.getShape(
-    [rowOf({ every: 10, unit: 'minute' }), rowOf({ agent: '0854c254' })],
-    '7ff5759c',
+    [rowOf({ every: 10, unit: 'minute' }), rowOf({ agent: 'c0ffee01' })],
+    '1a2b3c4d',
     true,
     200
   );
@@ -203,8 +203,8 @@ test('a path is a whole one, short, with no control character, and never the roo
 
 test('an event with a path says so in the shape, and repeats on change', () => {
   const [shape] = Calendar.getShape(
-    [{ agent: '7ff5759c', at: 'when the path changes', id: 'x', note: 'n', on: '/a/b', turn: false, zone: 'UTC' }],
-    '7ff5759c',
+    [{ agent: '1a2b3c4d', at: 'when the path changes', id: 'x', note: 'n', on: '/a/b', turn: false, zone: 'UTC' }],
+    '1a2b3c4d',
     true,
     100
   );
@@ -213,7 +213,7 @@ test('an event with a path says so in the shape, and repeats on change', () => {
   assert.equal(shape?.chimeAt, undefined, 'it has not rung yet');
   const [rung] = Calendar.getShape(
     [{
-      agent: '7ff5759c',
+      agent: '1a2b3c4d',
       at: 'x',
       id: 'x',
       note: 'n',
@@ -222,7 +222,7 @@ test('an event with a path says so in the shape, and repeats on change', () => {
       turn: false,
       zone: 'UTC'
     }],
-    '7ff5759c',
+    '1a2b3c4d',
     true,
     100
   );
@@ -232,7 +232,7 @@ test('an event with a path says so in the shape, and repeats on change', () => {
 test('an event whose path cannot be watched says why in the shape', () => {
   const [shape] = Calendar.getShape(
     [{
-      agent: '7ff5759c',
+      agent: '1a2b3c4d',
       at: 'x',
       id: 'x',
       notWatched: '/a/b cannot be watched: no such folder',
@@ -241,7 +241,7 @@ test('an event whose path cannot be watched says why in the shape', () => {
       turn: false,
       zone: 'UTC'
     }],
-    '7ff5759c',
+    '1a2b3c4d',
     true,
     100
   );

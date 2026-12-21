@@ -117,7 +117,7 @@ test('a short post of an agent reminds once that the chat needs one line, a long
 });
 
 test('a subagent id the session never gave out is refused by the profile, a known one keeps its role', async () => {
-  const session = '7ff5759c-0000-4000-8000-000000000001';
+  const session = '1a2b3c4d-0000-4000-8000-000000000001';
   const mcp = Object.assign(Object.create(Mcp.prototype), {
     client: { getRole: async (_id: string, subagent: string) => (subagent === 'aaaaaaaa' ? 'Reviewer' : undefined) },
     getSessionId: () => session,
@@ -890,7 +890,7 @@ test('a newcomer is greeted in the welcome of status, and a peer who is not new 
         isNewcomer: async () => newcomer
       }
     }) as { getWelcome: (sessionId: string) => Promise<string | undefined> };
-  const session = '7ff5759c-0000-4000-8000-000000000001';
+  const session = '1a2b3c4d-0000-4000-8000-000000000001';
   const greeted = await build(true, rows).getWelcome(session);
   assert.ok(greeted?.startsWith('⭐️ Welcome to our workspace, introduce yourself to other active peers'));
   assert.equal((await build(false, rows).getWelcome(session))?.includes('Welcome to our workspace'), false);
@@ -899,7 +899,7 @@ test('a newcomer is greeted in the welcome of status, and a peer who is not new 
 
 test('a mute is for a person, ends within a week, and the reads of the agent leave that person out unless asked', async () => {
   const mute = { author: '<@U0MEAN0001>', endAt: '2037-01-01T00:00:00-05:00', startAt: '2020-01-01T00:00:00-05:00' };
-  const session = '7ff5759c-0000-4000-8000-000000000001';
+  const session = '1a2b3c4d-0000-4000-8000-000000000001';
   const set: unknown[][] = [];
   const lifted: unknown[][] = [];
   const mcp = Object.assign(Object.create(Mcp.prototype), {
@@ -921,7 +921,7 @@ test('a mute is for a person, ends within a week, and the reads of the agent lea
   await mcp.handleMute({ action: 'unmute', from: '<@U0MEAN0001>' });
   assert.deepEqual(lifted[0], [session, '<@U0MEAN0001>']);
   const refused = [
-    [{ action: 'mute', from: 'Claude@bdecfe5c', until: hour }, /A mute is for a person/],
+    [{ action: 'mute', from: 'Claude@5e6f7a8b', until: hour }, /A mute is for a person/],
     [{ action: 'mute', from: 'U0MEAN0001' }, /pass `until`/],
     [{ action: 'mute', from: 'U0MEAN0001', until: '2020-01-01T00:00:00Z' }, /future and within 7 days/],
     [{ action: 'mute', from: 'U0MEAN0001', until: new Date(Date.now() + 8 * 86400e3).toISOString() }, /within 7 days/]
@@ -954,7 +954,7 @@ test('a search leaves a muted person out, unless it asks for them', async () => 
       searchMessages: async () => ({ count: 2, matches: 2, messages, nextCursor: '' })
     },
     getLimitedReminder: async (found: object) => found,
-    getSessionId: () => '7ff5759c-0000-4000-8000-000000000001',
+    getSessionId: () => '1a2b3c4d-0000-4000-8000-000000000001',
     structured: (value: unknown) => value
   }) as { handleSearch: (args: object, ctx: object) => Promise<{ messages: unknown[] }> };
   const ctx = { mcpReq: { signal: new AbortController().signal } };
@@ -965,7 +965,7 @@ test('a search leaves a muted person out, unless it asks for them', async () => 
 });
 
 test('a gap under the push interval of the workspace is refused, at it or over it is taken', async () => {
-  const session = '7ff5759c-0000-4000-8000-000000000001';
+  const session = '1a2b3c4d-0000-4000-8000-000000000001';
   const made: unknown[] = [];
   const mcp = Object.assign(Object.create(Mcp.prototype), {
     client: {
