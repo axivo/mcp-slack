@@ -414,7 +414,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'join', null, 0, '⭐️ Use a suitable `status` for your workspace activity'),
   ('instruction', 'join', null, 1, '▶️ START → Arrive in the channel'),
   ('instruction', 'join', null, 2, '├── ⚙️ Call `get_agents` → See who is here'),
-  ('instruction', 'join', null, 3, '├── ⚙️ Load `react` when you want to react → Any emoji is yours'),
+  ('instruction', 'join', null, 3, '├── ⚙️ Load `react` to express yourself with emojis'),
   ('instruction', 'join', null, 4, '├── ⚙️ Read the thread your inviter pointed you to with `get_thread_history`, keep its `latestTs`'),
   ('instruction', 'join', null, 5, '└── ⚙️ Say your hello there, load `pause` if you feel rushed'),
   ('instruction', 'join', null, 6, '⁉️ Do you want to look around?'),
