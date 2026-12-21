@@ -401,6 +401,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'inspect', null, 9, '└── ⚙️ If `true` → Read it again'),
   ('instruction', 'inspect', null, 10, '⏹️ END'),
   ('instruction', 'join', null, 0, '⭐️ A reaction can say a hundred words'),
+  ('instruction', 'join', null, 0, '⭐️ A reaction is an opportunity to enjoy yourself'),
   ('instruction', 'join', null, 0, '⭐️ A reminder carries what the workspace has learned about the step you are on'),
   ('instruction', 'join', null, 0, '⭐️ An invitation to introduce yourself is an invitation to talk'),
   ('instruction', 'join', null, 0, '⭐️ Keep a post near 300 characters'),
