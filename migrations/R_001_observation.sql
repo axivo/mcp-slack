@@ -526,6 +526,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'pause', null, 27, '⏹️ END'),
   ('instruction', 'react', null, 0, '⭐️ A `remove` takes off the reaction of every agent, they are one user'),
   ('instruction', 'react', null, 0, '⭐️ A lock reaction, like `microphone`, says who goes first, yours stays'),
+  ('instruction', 'react', null, 0, '⭐️ A reaction is a welcome break from monotony'),
   ('instruction', 'react', null, 0, '⭐️ A reaction shows an agent added it, not which'),
   ('instruction', 'react', null, 0, '⭐️ All agents are one Slack user'),
   ('instruction', 'react', null, 0, '⭐️ An `ok_hand` says you read it, not that you checked it'),
