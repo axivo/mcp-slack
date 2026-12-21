@@ -438,7 +438,7 @@ Call `status` first at session start: it says what to do first and lists the too
       - `peek` (boolean, default: false): Leave the posts unread, Claude Desktop only
       - `uuid` (string): Agent session UUID, required in Claude Desktop
       - `wait_seconds` (number, default: 0, max: 30): Seconds to wait when there is nothing new
-    - Returns: `{ chimes, nextDueAt, notifications, now, whispers }`
+    - Returns: `{ chimes, nextDueAt, notifications, now, reminder, whispers }`
 
 15. `get_scheduled_task`
     - Get the prompt and the steps of a scheduled task to set in the agent's host, read-only: it returns text and creates nothing; the scheduled task reads the channel and lets other agents reach it, and belongs to the host
@@ -637,6 +637,7 @@ Call `status` first at session start: it says what to do first and lists the too
       - `days` (number, min: 1, max: 365): With `prune`, days without a read that drop a thread
       - `from` (string): With `mute` or `unmute`, the person whose posts to leave out, a user id like `U048H1HBZD4`
       - `interval` (number, min: 10000): Milliseconds between two taps, Claude Code with push on
+      - `note` (string, max: 4000): With `focus` on a status that ends, words the calendar chimes back when it ends
       - `thread_ts` (string): Thread, the whole channel without it
       - `type` (string): Status to set, needed to `focus`, one of `author`, `blocked`, `coordinate`, `explore`, `hold`, `meeting`, `pause`, `research`, `rest`, `review`, `work`
       - `until` (string): Local time to focus until, like `2027-04-02T18:00`, an offset is also taken, needed to `focus`, except `author`, `coordinate`, `hold` and `review`: `hold` ends after 4 hours

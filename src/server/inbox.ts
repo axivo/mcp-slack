@@ -32,6 +32,7 @@ type AgentState = {
   quietFrom?: number;
   read: Record<string, string>;
   since: number;
+  statusQuo?: string;
   threads: string[];
   watched: string[];
 };
@@ -96,6 +97,7 @@ type Store = Pick<
   Client,
   | 'claimChimes'
   | 'claimWhispers'
+  | 'deleteStatusRings'
   | 'getAgentId'
   | 'getAgentState'
   | 'getMutes'
@@ -111,6 +113,7 @@ type Store = Pick<
   | 'releaseWhispers'
   | 'setAgentLeave'
   | 'setAgentState'
+  | 'setCalendar'
   | 'setFollows'
 >;
 
@@ -134,6 +137,7 @@ type WatchOptions = {
   channelId?: string;
   days?: number;
   interval?: number;
+  note?: string;
   threadTs?: string;
   type?: string;
   until?: string;
@@ -225,6 +229,24 @@ export class Inbox {
   }
 
   /**
+   * Forgets the status a timed status replaced, once it was named to the agent
+   *
+   * @private
+   * @param {string} agent - First 8 characters of the session UUID
+   * @returns {Promise<void>}
+   */
+  private async clearStatusQuo(agent: string): Promise<void> {
+    try {
+      const id = await this.getId(agent);
+      if (id) {
+        await this.store.setAgentState(id, { statusQuo: null });
+      }
+    } catch (error) {
+      console.error('Status not cleared:', Failure.getReason(error));
+    }
+  }
+
+  /**
    * Finds the followed threads an agent has not read for some days
    *
    * A thread with unread posts is never dormant. The last read is the mark of
@@ -259,9 +281,10 @@ export class Inbox {
    * @private
    * @param {boolean} open - Whether such a post is in the push
    * @param {boolean} [mine] - Whether a post of the push names the agent
-   * @returns {Promise<string>} Lines, or nothing
+   * @param {string} [quo] - Status a timed status replaced, named once after it ended
+   * @returns {Promise<{ named: boolean; text: string }>} Lines, or nothing, and whether they name the `quo`
    */
-  private async getFooter(open: boolean, mine = true): Promise<string> {
+  private async getFooter(open: boolean, mine = true, quo?: string): Promise<{ named: boolean; text: string }> {
     const label = open ? 'push_open' : 'push';
     this.footers += 1;
     try {
@@ -270,12 +293,16 @@ export class Inbox {
       const rows = all.filter((row) => row.label === label && !(hinted && row.body.includes('Load `reply`')));
       const notice = Reminders.build(all.filter((row) => row.label === 'notice'));
       const quiet = mine ? undefined : Reminders.build(all.filter((row) => row.label === 'push_quiet'));
-      const built = [Reminders.build(rows), quiet, notice].flatMap((found) => (found ? [found] : []));
+      const word = Status.get(quo)?.word;
+      const back = word
+        ? Reminders.build(all.filter((row) => row.label === 'status_quo'), { status: word })
+        : undefined;
+      const built = [Reminders.build(rows), back, quiet, notice].flatMap((found) => (found ? [found] : []));
       const reminder = Reminders.merge(built);
-      return reminder ? Reminders.getText(reminder) : '';
+      return { named: back !== undefined, text: reminder ? Reminders.getText(reminder) : '' };
     } catch (error) {
       console.error('Reminder not read:', Failure.getReason(error));
-      return '';
+      return { named: false, text: '' };
     }
   }
 
@@ -462,6 +489,25 @@ export class Inbox {
   }
 
   /**
+   * Tells whether a status is a role, one that holds nothing and has no end
+   *
+   * `blocked` is left out, since what blocked may be solved by the time a
+   * timed status ends.
+   *
+   * @private
+   * @static
+   * @param {string} [name] - Name of the status
+   * @returns {boolean} True for a role to name again
+   */
+  private static isRole(name?: string): boolean {
+    const status = Status.get(name);
+    if (!status || status.name === 'available' || status.name === 'blocked') {
+      return false;
+    }
+    return !status.timed && status.minutes === 0;
+  }
+
+  /**
    * Reads the state of an agent from its rows
    *
    * A status that ended is not carried, so the lamp is never older than the
@@ -490,6 +536,7 @@ export class Inbox {
       ...focus,
       ...(row.interval ? { interval: row.interval } : {}),
       ...(row.left ? { left: row.left } : {}),
+      ...(row.statusQuo ? { statusQuo: row.statusQuo } : {}),
       ...(row.quiet ? { quietFrom: Date.parse(row.quiet) } : {}),
       read: row.marks,
       since: Date.parse(row.created) * 1000,
@@ -621,13 +668,17 @@ export class Inbox {
       this.pushed.set(key, ts);
     }
     this.lastPush = Date.now();
-    const footer = await this.getFooter(unnamed, mine);
+    const quo = focused ? undefined : state.statusQuo;
+    const { named, text: footer } = await this.getFooter(unnamed, mine, quo);
     const message = Message.getEnvelope(socketPath, [...lines, ...(footer ? [footer] : [])].join('\n'), randomUUID());
     const socket = createConnection(socketPath, () => {
       for (const key of keys) {
         this.failures.delete(key);
       }
       socket.end(`${JSON.stringify(message)}\n`);
+      if (named) {
+        void this.clearStatusQuo(agent);
+      }
     });
     socket.on('error', (error) => {
       this.lastPush = 0;
@@ -884,6 +935,26 @@ export class Inbox {
       console.error('Unread posts not looked for:', Failure.getReason(error));
       return undefined;
     }
+  }
+
+  /**
+   * Gives the word of the status a timed status replaced, for an agent that
+   * takes no push
+   *
+   * A read gives it once, a look, `peek`, leaves it for the next read.
+   *
+   * @param {string} agent - First 8 characters of the session UUID
+   * @param {boolean} peek - Whether to leave it in place
+   * @returns {Promise<string | undefined>} Word of the status, nothing while a status lasts or none was replaced
+   * @throws {Error} When the database cannot be reached
+   */
+  async getStatusQuo(agent: string, peek: boolean): Promise<string | undefined> {
+    const state = await this.getState(agent);
+    const word = (state.focusUntil ?? 0) > Date.now() || state.left ? undefined : Status.get(state.statusQuo)?.word;
+    if (word && !peek) {
+      await this.clearStatusQuo(agent);
+    }
+    return word;
   }
 
   /**
@@ -1243,6 +1314,9 @@ export class Inbox {
     if (action === 'focus' && (!Number.isFinite(end) || end <= Date.now())) {
       throw new TypeError(`Pass the \`until\` as a time to come, like '2027-04-02T09:00'`);
     }
+    if (options.note !== undefined && (action !== 'focus' || end >= Status.noEnd)) {
+      throw new TypeError('Pass a `note` only with a `focus` on a status that ends');
+    }
     if (action === 'interval' && !interval) {
       throw new TypeError('Pass the `interval` in milliseconds');
     }
@@ -1258,19 +1332,33 @@ export class Inbox {
     }
     const key = Inbox.getKey(channelId ?? '', threadTs);
     const shows = action === 'focus' || action === 'resume';
-    const before = shows ? this.getLine(await this.getState(agent)) : undefined;
+    const prior = shows ? await this.getState(agent) : undefined;
+    const before = prior ? this.getLine(prior) : undefined;
     let pruned: string[] = [];
     if (action === 'focus') {
+      const ends = end < Status.noEnd;
+      const picked = !ends || options.note !== undefined || Inbox.isRole(status?.name);
+      const quo = picked ? null : Inbox.isRole(prior?.focusType) ? prior?.focusType : undefined;
+      await this.store.deleteStatusRings(id);
+      if (options.note !== undefined) {
+        const zone = Time.getServerZone();
+        const ring = Calendar.getEvent({ at: new Date(end).toISOString(), note: options.note, turn: true }, zone);
+        await this.store.setCalendar(id, { ...ring, statusRing: true });
+      }
       await this.store.setAgentState(id, {
+        ...(quo === undefined ? {} : { statusQuo: quo }),
         left: null,
         status: status?.name ?? 'rest',
         until: new Date(end).toISOString(),
         whisper: options.whisper ?? true
       });
     } else if (action === 'leave') {
-      await this.store.setAgentState(id, { left: 'pending', status: null, until: null, whisper: true });
+      await this.store.deleteStatusRings(id);
+      const goodbye = { left: 'pending' as const, status: null, statusQuo: null, until: null, whisper: true };
+      await this.store.setAgentState(id, goodbye);
     } else if (action === 'resume') {
-      await this.store.setAgentState(id, { left: null, status: null, until: null, whisper: true });
+      await this.store.deleteStatusRings(id);
+      await this.store.setAgentState(id, { left: null, status: null, statusQuo: null, until: null, whisper: true });
     } else if (action === 'interval') {
       await this.store.setAgentState(id, { interval });
     } else if (action === 'add') {

@@ -97,6 +97,7 @@ type AgentState = {
   product?: 'code' | 'desktop';
   quiet?: string;
   status?: string;
+  statusQuo?: string;
   until?: string;
   whisper?: false;
 };
@@ -108,6 +109,7 @@ type AgentStateChange = {
   interval?: number;
   left?: 'pending' | 'said' | null;
   status?: string | null;
+  statusQuo?: string | null;
   until?: string | null;
   whisper?: boolean;
 };
@@ -125,6 +127,7 @@ type AgentStateRecord = {
   push_interval_ms: number | null;
   quiet_at: Date | null;
   status: string | null;
+  status_quo: string | null;
   whisper: boolean;
 };
 
@@ -3711,6 +3714,24 @@ export class Client {
   }
 
   /**
+   * Removes the events a status of the agent set
+   *
+   * An event a status set rings when the status ends, so a status changed
+   * before that takes its event with it.
+   *
+   * @param {string} agent - Session UUID of the agent
+   * @returns {Promise<void>}
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async deleteStatusRings(agent: string): Promise<void> {
+    await this.getPool()`
+      delete from calendar
+      where agent = ${agent}
+        and status_ring
+    `;
+  }
+
+  /**
    * Detects the active session UUID from the server environment
    *
    * Reads `CLAUDE_CODE_SESSION_ID`, which Claude Code sets for every server
@@ -3833,6 +3854,7 @@ export class Client {
         a.push_interval_ms,
         a.quiet_at,
         a.status,
+        a.status_quo,
         a.whisper,
         coalesce((
           select jsonb_agg(jsonb_build_object('channel_id', f.channel_id, 'kind', f.kind, 'thread_ts', f.thread_ts))
@@ -3865,6 +3887,7 @@ export class Client {
       ...(row.product ? { product: row.product } : {}),
       ...(row.quiet_at ? { quiet: row.quiet_at.toISOString() } : {}),
       ...(row.status ? { status: row.status } : {}),
+      ...(row.status_quo ? { statusQuo: row.status_quo } : {}),
       ...(row.end_at ? { until: row.end_at.toISOString() } : {}),
       ...(row.whisper ? {} : { whisper: false as const })
     };
@@ -6917,6 +6940,7 @@ export class Client {
       ...(change.interval !== undefined ? { push_interval_ms: change.interval, quiet_at: new Date() } : {}),
       ...(change.left !== undefined ? { left_step: change.left } : {}),
       ...(change.status !== undefined ? { status: change.status } : {}),
+      ...(change.statusQuo !== undefined ? { status_quo: change.statusQuo } : {}),
       ...(change.until !== undefined ? { end_at: change.until } : {}),
       ...(change.whisper !== undefined ? { whisper: change.whisper } : {}),
       updated_at: new Date()
@@ -7085,7 +7109,7 @@ export class Client {
           }
         }
         const made = await tx<{ at: string; id: string }[]>`
-          insert into calendar (agent, due_at, every, unit, zone, turn, on_path, gap_ms, note)
+          insert into calendar (agent, due_at, every, unit, zone, turn, status_ring, on_path, gap_ms, note)
           values (
             ${agent},
             ${event.at}::timestamptz,
@@ -7093,6 +7117,7 @@ export class Client {
             ${event.unit ?? null},
             ${event.zone},
             ${event.turn},
+            ${event.statusRing ?? false},
             ${event.on ?? null},
             ${event.gap ?? null},
             ${event.note}

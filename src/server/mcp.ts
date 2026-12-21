@@ -2275,11 +2275,14 @@ export class Mcp {
     const chimes = this.push ? [] : await inbox.getChimes(agent, args.peek);
     const nextDueAt = this.push ? undefined : await inbox.getNextDue(agent);
     const whispers = this.push ? [] : await inbox.getWhispers(agent, args.peek);
+    const quo = this.push ? undefined : await inbox.getStatusQuo(agent, args.peek ?? false);
+    const reminder = quo ? await this.getReminderRows('status_quo', { status: quo }) : undefined;
     return this.structured({
       ...(chimes.length > 0 ? { chimes } : {}),
       ...(nextDueAt ? { nextDueAt } : {}),
       notifications,
       now: this.getNow(),
+      ...(reminder ? { reminder } : {}),
       ...(whispers.length > 0 ? { whispers } : {})
     });
   }
@@ -2932,6 +2935,7 @@ export class Mcp {
       channelId: args.channel_id,
       days: args.days,
       interval: args.interval,
+      note: args.note,
       threadTs: args.thread_ts,
       type: args.type,
       until: args.action === 'focus' && args.until !== undefined ? Mcp.getOffsetTime(args.until, 'until') : args.until,

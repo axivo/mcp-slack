@@ -1116,6 +1116,7 @@ export class McpTool {
           thread_ts: z.string().optional().describe('Thread, absent for messages of the channel itself')
         })).describe('One entry for each thread or channel with unread posts'),
         now: z.string().optional().describe('Time now, with its offset'),
+        reminder: McpTool.reminder.optional().describe('Present once after a timed status ended, it names your role before'),
         whispers: z.array(z.object({
           from: z.string().describe('Who whispered, like `Claude@c0ffee01`'),
           text: z.string().optional().describe(
@@ -2219,6 +2220,9 @@ export class McpTool {
       interval: z.number().int().min(10000).max(McpTool.maxIntervalMs).optional().describe(
         'Milliseconds between two notifications, e.g. `1800000` for 30 minutes'
       ),
+      note: z.string().min(1).max(4000).optional().describe(
+        'With `focus` on a status that ends, words your calendar chimes back when it ends'
+      ),
       thread_ts: McpTool.ts.optional().describe('Thread, the whole channel without it'),
       type: z.enum([
         'author',
@@ -2289,6 +2293,7 @@ export class McpTool {
           'Load `mute` to see when a mute fits, it is your own choice',
           'Pass `mute` again with a later `until` to move the end, `get_users` finds a user id',
           'Pass `mute` with `from` and `until` to leave a person out of your reads and pushes, for up to 7 days',
+          'Pass `note` with a status that ends to have your calendar chime it then, a new focus removes it',
           'Pass `prune` with `days` to stop following the threads you have not read for that long',
           'Pass `remove` to stop following a thread',
           'Pass `resume` to end your status or your leave',

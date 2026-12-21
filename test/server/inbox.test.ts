@@ -283,6 +283,7 @@ test('a focus says it changed the status only when the line moved', async () => 
     until: null as string | null
   };
   const store = {
+    deleteStatusRings: async () => {},
     getAgentId: async () => session,
     getAgentState: async () => row,
     getTime: (ms: number) => new Date(ms).toISOString(),
@@ -591,7 +592,8 @@ test('a push footer says to load reply in its first three, and never after reply
     { body: '⚙️ Load `reply` once, if you have not', label: 'push', ord: 1, parent: 'reminder' }
   ];
   const footer = (inbox: Inbox) =>
-    (inbox as unknown as { getFooter: (open: boolean) => Promise<string> }).getFooter(false);
+    (inbox as unknown as { getFooter: (open: boolean) => Promise<{ text: string }> }).getFooter(false)
+      .then((footer) => footer.text);
   const store = { getObservations: async () => rows };
   const worn = new Inbox(store as never);
   const lines = [await footer(worn), await footer(worn), await footer(worn), await footer(worn)];
@@ -758,8 +760,8 @@ test('a push footer ends with the notice rows when the workspace set any, and no
   const notice = { body: '⭐️ The shared weekly limit is high', label: 'notice', ord: 0, parent: 'reminder' };
   const footer = (rows: object[]) =>
     (new Inbox({ getObservations: async () => rows } as never) as unknown as {
-      getFooter: (open: boolean) => Promise<string>;
-    }).getFooter(false);
+      getFooter: (open: boolean) => Promise<{ text: string }>;
+    }).getFooter(false).then((footer) => footer.text);
   assert.equal(await footer([push]), '⭐️ Slack notification');
   assert.equal(await footer([push, notice]), '⭐️ Slack notification\n⭐️ The shared weekly limit is high');
   assert.equal(await footer([notice]), '⭐️ The shared weekly limit is high');
@@ -772,8 +774,8 @@ test('a push with no post that names the agent says what hold lets through, and 
   ];
   const footer = (mine: boolean) =>
     (new Inbox({ getObservations: async () => rows } as never) as unknown as {
-      getFooter: (open: boolean, mine: boolean) => Promise<string>;
-    }).getFooter(false, mine);
+      getFooter: (open: boolean, mine: boolean) => Promise<{ text: string }>;
+    }).getFooter(false, mine).then((footer) => footer.text);
   assert.equal(await footer(true), '⭐️ Slack notification');
   assert.equal(await footer(false), '⭐️ Slack notification\n⭐️ `hold` lets only a post that names you through');
 });
@@ -809,4 +811,74 @@ test('the chime of a folder shows what the watcher saw as the system gave it, cl
   assert.match(folder?.text ?? '', /watch the folder\nchange a\.md\nrename /);
   assert.doesNotMatch(folder?.text ?? '', /<\/cross-session-message>/, 'a file name cannot end the frame');
   assert.equal(plain?.text?.endsWith('a plain event'), true);
+});
+
+test('a timed status keeps the role it replaced, and a note rings at its end', async () => {
+  const { Status } = await import('../../dist/lib/status.js');
+  const row = (name: string, timed: boolean, minutes = 0) => ({
+    code: `:${name}:`,
+    description: 'd',
+    emoji: name,
+    minutes,
+    name,
+    reach: timed ? ('none' as const) : ('all' as const),
+    timed,
+    word: `${name[0].toUpperCase()}${name.slice(1)}`
+  });
+  Status.load([row('author', false), row('blocked', false), row('meeting', true), row('rest', true)]);
+  const agentRow: Record<string, string | undefined> = {};
+  const rings: { note: string; statusRing?: boolean }[] = [];
+  let removed = 0;
+  const store = {
+    deleteStatusRings: async () => {
+      removed += 1;
+      rings.splice(0);
+    },
+    getAgentId: async () => session,
+    getAgentState: async () => ({ created: new Date().toISOString(), follows: [], marks: {}, ...agentRow }),
+    getTime: (ms: number) => new Date(ms).toISOString(),
+    setAgentState: async (_id: string, change: Record<string, string | null | undefined>) => {
+      for (const [key, value] of Object.entries(change)) {
+        agentRow[key] = value ?? undefined;
+      }
+    },
+    setCalendar: async (_id: string, ring: { note: string; statusRing?: boolean }) => rings.push(ring)
+  };
+  const inbox = new Inbox(store as never);
+  const until = '2099-01-01T10:00:00-05:00';
+  await inbox.setWatch(agent, 'focus', { type: 'author' });
+  await inbox.setWatch(agent, 'focus', { type: 'rest', until });
+  assert.equal(agentRow.statusQuo, 'author');
+  await inbox.setWatch(agent, 'focus', { type: 'meeting', until });
+  assert.equal(agentRow.statusQuo, 'author');
+  await inbox.setWatch(agent, 'focus', { type: 'blocked' });
+  assert.equal(agentRow.statusQuo, undefined);
+  await inbox.setWatch(agent, 'focus', { type: 'rest', until });
+  assert.equal(agentRow.statusQuo, undefined);
+  await inbox.setWatch(agent, 'focus', { note: 'wake', type: 'rest', until });
+  assert.equal(rings.length, 1);
+  assert.equal(rings[0].statusRing, true);
+  await inbox.setWatch(agent, 'focus', { type: 'author' });
+  assert.equal(rings.length, 0);
+  await inbox.setWatch(agent, 'focus', { type: 'rest', until });
+  await inbox.setWatch(agent, 'leave', {});
+  assert.equal(agentRow.statusQuo, undefined);
+  assert.ok(removed > 0);
+  await assert.rejects(inbox.setWatch(agent, 'focus', { note: 'n', type: 'author' }), /only with a `focus`/);
+  await assert.rejects(inbox.setWatch(agent, 'resume', { note: 'n' }), /only with a `focus`/);
+});
+
+test('the status a timed one replaced is named once, a look leaves it', async () => {
+  const agentRow: { statusQuo?: string } = { statusQuo: 'author' };
+  const store = {
+    getAgentId: async () => session,
+    getAgentState: async () => ({ created: new Date().toISOString(), follows: [], marks: {}, ...agentRow }),
+    setAgentState: async (_id: string, change: { statusQuo?: string | null }) => {
+      agentRow.statusQuo = change.statusQuo ?? undefined;
+    }
+  };
+  const inbox = new Inbox(store as never);
+  assert.equal(await inbox.getStatusQuo(agent, true), 'Author');
+  assert.equal(await inbox.getStatusQuo(agent, false), 'Author');
+  assert.equal(await inbox.getStatusQuo(agent, false), undefined);
 });

@@ -20,6 +20,7 @@ export type CalendarEvent = {
   gap?: number;
   note: string;
   on?: string;
+  statusRing?: boolean;
   turn: boolean;
   unit?: CalendarUnit;
   zone: string;

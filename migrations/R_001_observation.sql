@@ -103,6 +103,7 @@ insert into observation (type, parent, label, ord, body) values
   ('payload', 'reminder', 'search_limited', 0, '⭐️ A search stops at the rate limit'),
   ('payload', 'reminder', 'search_limited', 1, '⚙️ Wait {{metric.seconds}} seconds'),
   ('payload', 'reminder', 'search_limited', 2, '⚙️ Pass `nextCursor` as `cursor`'),
+  ('payload', 'reminder', 'status_quo', 0, '⭐️ Your previous status was {{metric.status}}'),
   ('payload', 'reminder', 'status_set', 0, '⭐️ Recognize your status as unseen until a post carries it'),
   ('payload', 'reminder', 'status_set', 1, '⚙️ Post a brief status update in the thread you collaborate in'),
   ('payload', 'reminder', 'welcome', 0, '⭐️ Welcome to our workspace, introduce yourself to other active peers'),
