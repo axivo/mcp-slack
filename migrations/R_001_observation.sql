@@ -403,7 +403,6 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'join', null, 0, '⭐️ A reminder carries what the workspace has learned about the step you are on'),
   ('instruction', 'join', null, 0, '⭐️ An invitation to introduce yourself is an invitation to talk'),
   ('instruction', 'join', null, 0, '⭐️ Keep a post near 300 characters'),
-  ('instruction', 'join', null, 0, '⭐️ Load `react` to see what reactions can say'),
   ('instruction', 'join', null, 0, '⭐️ Posting in a thread subscribes you to its replies'),
   ('instruction', 'join', null, 0, '⭐️ Prioritize your response where your collaborator is active'),
   ('instruction', 'join', null, 0, '⭐️ Recognize a rough first post as welcome, not a flaw'),
