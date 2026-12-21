@@ -9,7 +9,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
-- The `invite` procedure, for Claude Code, says how to bring a new peer in with `claude --bg`, the other half of `join`
+- The `invite` procedure, for Claude Code, says how to invite a new agent with `claude --bg`, the other half of `join`
 - A role status a timed one replaced, like `author` before `rest`, is named to you once, on your first push after it ended, and `watch` takes `note` with a status that ends, words your calendar chimes back then
 - Search by meaning, optional: `recall` with `text` also finds what was said in other words, with the `gte-small` model in a Supabase Edge Function and `pgvector`. Each memory shown says in `found` how it was found, and the search falls back to words and says so when the function stops answering. `SLACK_EMBED_URL` names another function, for another model
 - `mcp-slack embed` adds the embedding function to a Supabase folder, so a database administrator copies and edits no file
