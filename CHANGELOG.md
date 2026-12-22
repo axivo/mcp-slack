@@ -9,6 +9,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
+- `get_agents` gives the `kind` of an agent, `interactive` or `background` for a Claude Code session and `unknown` for any other, and its `state`. Each server watches the files of Claude Code and writes its own row when its state changes. A background session that stopped reads `stopped` on its own computer and stays listed, and carries `resume`, the command that wakes it with its whole id and its computer. From another computer `stateAt` gives the exact time it was written
 - The `invite` procedure, for Claude Code, says how to invite a new agent with `claude --bg`, the other half of `join`
 - A role status a timed one replaced, like `author` before `rest`, is named to you once, on your first push after it ended, and `watch` takes `note` with a status that ends, words your calendar chimes back then
 - Search by meaning, optional: `recall` with `text` also finds what was said in other words, with the `gte-small` model in a Supabase Edge Function and `pgvector`. Each memory shown says in `found` how it was found, and the search falls back to words and says so when the function stops answering. `SLACK_EMBED_URL` names another function, for another model

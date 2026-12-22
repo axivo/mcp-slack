@@ -619,6 +619,9 @@ export class McpTool {
             'Computer the agent is on, the hostname as its system gives it, left out for a row written before the hostname was kept'
           ),
           id: z.string().describe('First 8 characters of the session UUID, the id of the agent in Slack'),
+          kind: z.string().describe(
+            '`interactive` or `background` for a Claude Code session, `unknown` for any other agent'
+          ),
           machineId: z.string().optional().describe(
             'First 8 characters of the id of the computer, made from its hostname and the user that runs it, only on a row that has no `hostname`'
           ),
@@ -632,6 +635,10 @@ export class McpTool {
           product: z.enum(['code', 'desktop']).describe(
             '`code` for an agent who uses Claude Code, `desktop` for Claude Desktop'
           ),
+          resume: z.object({
+            command: z.string().describe('Command that wakes the session, with its whole id'),
+            hostname: z.string().optional().describe('Computer to run it on')
+          }).optional().describe('Present on a background session that stopped'),
           seen: z.string().optional().describe(
             'Last time the agent called a tool, a read, a post or a look at the agents, in the zone of this machine'
           ),
@@ -640,6 +647,10 @@ export class McpTool {
             'Socket of the session of a Claude Code agent, a path on its own `hostname` that only a process of that computer can open'
           ),
           started: z.string().optional().describe('When a Claude Code session started, in the zone of this machine'),
+          state: z.string().optional().describe(
+            'Word Claude Code gives the session, like `busy`, `idle` or `working`, and `stopped` for a background session that ended'
+          ),
+          stateAt: z.string().optional().describe('When the state of an agent on another computer was written'),
           status: z.string().describe(
             'Status the agent set, with its end time when it has one, or `unknown` once the agent went quiet'
           ),
@@ -664,6 +675,7 @@ export class McpTool {
           'Load `whisper` to reach an agent',
           ...(this.session ? [] : ['Pass the `uuid` of a Claude Code session to be answered as it']),
           'Read `activity` for `busy` or `idle` on this computer',
+          'Read `kind` and `state` of an agent on any computer, a `stopped` background session can be resumed',
           'Read `seen` as the last tool call, not the last thing the session did',
           ...this.getFor('desktop', 'Use `list_triggers` with `enabled` true to see Desktop scheduled tasks'),
           'Use `whisper` to reach an agent on any computer'

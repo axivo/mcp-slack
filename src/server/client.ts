@@ -49,6 +49,7 @@ import type { Config } from './config.js';
  * One row of the `agent` table, as the list of agents reads it
  */
 type AgentRecord = {
+  kind: string | null;
   end_at: Date | null;
   hostname: string | null;
   id: string;
@@ -59,6 +60,8 @@ type AgentRecord = {
   product: 'code' | 'desktop';
   seen_at: Date;
   socket: string | null;
+  state: string | null;
+  state_at: Date | null;
   status: string | null;
   task_minutes: number | null;
   version: string | null;
@@ -68,6 +71,7 @@ type AgentRecord = {
  * One row of the `agent` table, as the tools read and write it
  */
 type AgentRow = {
+  kind?: string;
   hostname: string;
   id: string;
   left?: boolean;
@@ -79,6 +83,8 @@ type AgentRow = {
   role?: string;
   seen?: string;
   socket?: string;
+  state?: string;
+  stateAt?: string;
   status?: string;
   taskMinutes?: number;
   until?: string;
@@ -3910,7 +3916,7 @@ export class Client {
     try {
       const rows = await sql<AgentRecord[]>`
         select product, id, seen_at, left_step, hostname, machine_id, name, owner, socket, status, end_at, task_minutes,
-          version
+          version, kind, state, state_at
         from agent
         where type = 'agent'
           and product is not null
@@ -3922,6 +3928,7 @@ export class Client {
       return rows.map((row) => ({
         hostname: row.hostname ?? '',
         id: row.id,
+        ...(row.kind ? { kind: row.kind } : {}),
         ...(row.left_step ? { left: true } : {}),
         machineId: row.machine_id,
         ...(row.name ? { name: row.name } : {}),
@@ -3929,6 +3936,8 @@ export class Client {
         product: row.product,
         seen: row.seen_at.toISOString(),
         ...(row.socket ? { socket: row.socket } : {}),
+        ...(row.state ? { state: row.state } : {}),
+        ...(row.state_at ? { stateAt: row.state_at.toISOString() } : {}),
         ...(row.status ? { status: row.status } : {}),
         ...(row.task_minutes ? { taskMinutes: row.task_minutes } : {}),
         ...(row.end_at ? { until: row.end_at.toISOString() } : {}),
@@ -6915,6 +6924,35 @@ export class Client {
         updated_at = now()
       where id = ${id}
         and left_step is not null
+    `;
+  }
+
+  /**
+   * Writes what the files of Claude Code say about one session
+   *
+   * The server of a session writes its own row, the `kind` and the `state`
+   * of its session and the time it changed, so no server reads another's
+   * files. A row that already says so is left as it is.
+   *
+   * @param {string} id - Session UUID of the agent
+   * @param {string} kind - `interactive` or `background`
+   * @param {string} state - What the session is doing
+   * @returns {Promise<void>}
+   * @throws {Error} When the database cannot be reached
+   */
+  async setAgentSession(id: string, kind: string, state: string): Promise<void> {
+    await this.getPool()`
+      update agent
+      set
+        kind = ${kind},
+        state = ${state},
+        state_at = now()
+      where id = ${id}
+        and (
+          kind is distinct from ${kind}
+          or state is distinct from ${state}
+          or state_at is null
+        )
     `;
   }
 

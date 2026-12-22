@@ -15,7 +15,7 @@ import {
 } from '@modelcontextprotocol/server';
 import { memorySkillFiles, type SkillCatalog, SkillsExtension } from '@modelcontextprotocol/server/ext/skills';
 import { createHash, randomUUID } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, watch } from 'node:fs';
 import { homedir, hostname, userInfo } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { z } from 'zod';
@@ -27,6 +27,7 @@ import { Memory, type MemoryReminder } from '../lib/memory.js';
 import { Message } from '../lib/message.js';
 import { Procedure, type ProcedureRow } from '../lib/procedure.js';
 import { type Reminder, Reminders } from '../lib/reminder.js';
+import { Session, type SessionState } from '../lib/session.js';
 import { Skill } from '../lib/skill.js';
 import { Status, type StatusRow } from '../lib/status.js';
 import { Time } from '../lib/time.js';
@@ -157,6 +158,7 @@ export class Mcp {
   private rowFailed = false;
   private rows = new Map<string, number>();
   private sentUsage = new Map<string, { context: number; limit: string }>();
+  private sessionFailed = false;
   private sessionId: string | undefined;
   private shadow: Mcp | undefined;
   private skills: SkillCatalog | undefined;
@@ -191,6 +193,7 @@ export class Mcp {
   private static readonly replacedChars = 120;
   private static readonly rowMs = 30000;
   private static readonly sampleUuid = '00000000-0000-4000-8000-000000000000';
+  private static readonly sessionMs = 2000;
   private static readonly stampPattern = /^\d+\.\d+$/;
   private static readonly taskNudge = 'When something for a Claude Desktop agent cannot wait, `whisper` it and nudge them, `load` with `whisper` says how';
   private static readonly taskRefusal = 'A refused step sets and loses nothing, say it in the thread and read by hand meanwhile';
@@ -261,6 +264,7 @@ export class Mcp {
     }
     if (host === 'code' && sessionId) {
       this.setRow(sessionId);
+      this.watchSession(sessionId);
     }
   }
 
@@ -1431,6 +1435,25 @@ export class Mcp {
   }
 
   /**
+   * Reads the sessions of this computer from the files of Claude Code
+   *
+   * Only a server of this computer can say what its sessions do, so
+   * `get_agents` reads them here for its own computer, at each call. A
+   * failure is told and gives none, the rows then speak.
+   *
+   * @private
+   * @returns {Map<string, SessionState>} What each session does, by its first 8 characters
+   */
+  private getStates(): Map<string, SessionState> {
+    try {
+      return new Map(Session.getStates().map((state) => [state.id, state]));
+    } catch (error) {
+      console.error('Sessions not read:', Failure.getReason(error));
+      return new Map();
+    }
+  }
+
+  /**
    * Gets the role of a subagent of this session
    *
    * With the role not read, the subagent is taken as known, so a database
@@ -1602,6 +1625,36 @@ export class Mcp {
       ...(showLimit ? { limit } : {}),
       ...(shown ? { tokens: shown.tokens } : {})
     };
+  }
+
+  /**
+   * Says what a Claude Code agent is doing
+   *
+   * On this computer the files say it now, and a background session with no
+   * file is `stopped`. From another computer the row says what the server of
+   * that session last wrote, and `stateAt` when, since a session that changes
+   * nothing writes nothing and only its own computer can say it stopped.
+   *
+   * @private
+   * @param {{ state?: string; stateAt?: string }} row - Row of the agent
+   * @param {ActiveSession} [session] - The session, when it runs on this computer
+   * @returns {string | undefined} The state, left out when the row has none
+   */
+  private static getState(
+    row: { kind?: string; state?: string; stateAt?: string },
+    here: boolean,
+    live?: SessionState
+  ): string | undefined {
+    if (live) {
+      return live.state;
+    }
+    if (here) {
+      return row.kind === 'background' ? 'stopped' : undefined;
+    }
+    if (!row.state) {
+      return undefined;
+    }
+    return row.state;
   }
 
   /**
@@ -2016,6 +2069,10 @@ export class Mcp {
    * its session runs, and carries what the running process tells: its `pid`,
    * the `name` Claude Code gave it and whether it is `busy` or `idle`. A
    * session running here that has no row yet is listed too. Every agent
+   * carries its `kind`, `interactive` or `background` for a Code session
+   * and `unknown` for any other, and its `state`, as the server of its
+   * computer wrote it within the last minutes. A background session that
+   * stopped stays listed, so a peer can be woken. Every agent
    * carries its `hostname`, the name of the computer whose server wrote
    * its row, so an agent reads where the others are and where it is itself.
    * A Claude Code agent carries the `socket` of its session, a path on its
@@ -2038,6 +2095,7 @@ export class Mcp {
     const self = this.getSessionId(args.uuid)?.slice(0, 8);
     const since = seen ? Date.parse(seen) : 0;
     const sessions = new Map(this.getActive().map((session) => [session.id, session]));
+    const states = this.getStates();
     const listed = new Set<string>();
     const hostname = this.client.getComputer().name;
     const rows: {
@@ -2051,29 +2109,37 @@ export class Mcp {
         const id = row.id.slice(0, 8);
         const here = row.machineId === this.machineId;
         const session = here && row.product === 'code' ? sessions.get(id) : undefined;
+        const live = here && row.product === 'code' ? states.get(id) : undefined;
         const name = session?.name || (!here && row.product === 'code' && row.name ? row.name : undefined);
-        if ((here && row.product === 'code' && !session) || listed.has(id)) {
+        if ((here && row.product === 'code' && !session && row.kind !== 'background') || listed.has(id)) {
           continue;
         }
         listed.add(id);
         const status = Status.get(row.status);
         const until = row.until && Date.parse(row.until) > Date.now() ? row.until : undefined;
         const lamp = this.getLamp(row.left, status, until);
+        const state = Mcp.getState(row, here, live);
         rows.push({
           agent: {
             ...(session ? { activity: session.activity } : {}),
             ...(session?.entrypoint ? { entrypoint: session.entrypoint } : {}),
             ...(here ? { hostname } : row.hostname ? { hostname: row.hostname } : {}),
             id,
+            kind: live?.kind ?? row.kind ?? 'unknown',
             ...(!here && !row.hostname ? { machineId: row.machineId.slice(0, 8) } : {}),
             ...(name ? { name } : {}),
             ...(!here && row.owner ? { owner: row.owner } : {}),
             ...(session ? { pid: session.pid } : {}),
             product: row.product,
             ...(row.seen ? { seen: this.client.getTime(Date.parse(row.seen)) } : {}),
+            ...(state === 'stopped' && (live?.kind ?? row.kind) === 'background'
+              ? { resume: { command: `claude --bg --resume ${row.id}`, hostname: here ? hostname : row.hostname } }
+              : {}),
             ...(id === self ? { self: true } : {}),
             ...(session?.socket ?? row.socket ? { socket: session?.socket ?? row.socket } : {}),
             ...(session ? { started: this.client.getTime(session.started) } : {}),
+            ...(state ? { state } : {}),
+            ...(!here && row.stateAt ? { stateAt: this.client.getTime(Date.parse(row.stateAt)) } : {}),
             status: lamp,
             ...(row.version ? { version: row.version } : {})
           },
@@ -2093,12 +2159,14 @@ export class Mcp {
             ...(session.entrypoint ? { entrypoint: session.entrypoint } : {}),
             hostname,
             id: session.id,
+            kind: states.get(session.id)?.kind ?? 'unknown',
             ...(session.name ? { name: session.name } : {}),
             pid: session.pid,
             product: 'code',
             ...(session.id === self ? { self: true } : {}),
             ...(session.socket ? { socket: session.socket } : {}),
             started: this.client.getTime(session.started),
+            ...(states.get(session.id) ? { state: states.get(session.id)?.state } : {}),
             status: '\u{1F7E2} Available',
             version: this.client.getVersion()
           },
@@ -3287,6 +3355,45 @@ export class Mcp {
   }
 
   /**
+   * Writes the kind and state of this session to its own row
+   *
+   * One writer for each row, the server of that session, from the files
+   * of Claude Code, when they change. A stopped session writes nothing, so
+   * its row ages and says how long ago from another computer. A file that
+   * cannot be read is told, and nothing is written.
+   *
+   * @private
+   * @param {string} sessionId - Session UUID of this server
+   * @returns {void}
+   */
+  private setSession(sessionId: string): void {
+    const id = sessionId.toLowerCase();
+    const fail = (error: unknown) => {
+      if (!this.sessionFailed) {
+        this.sessionFailed = true;
+        console.error('Session is not written until its files and the database answer:', Failure.getReason(error));
+      }
+    };
+    try {
+      const entry = Session.getStates().find((state) => state.id === id.slice(0, 8));
+      if (!entry) {
+        return;
+      }
+      this.client
+        .setAgentSession(id, entry.kind, entry.state)
+        .then(() => {
+          if (this.sessionFailed) {
+            this.sessionFailed = false;
+            console.error('Session is written again');
+          }
+        })
+        .catch(fail);
+    } catch (error) {
+      fail(error);
+    }
+  }
+
+  /**
    * Reads the words of a call that left its session UUID out
    *
    * Only Claude Desktop requires a `uuid`, so a server of Claude Code reads
@@ -3309,6 +3416,43 @@ export class Mcp {
     } catch (error) {
       console.error('Reminder not read:', Failure.getReason(error));
     }
+  }
+
+  /**
+   * Watches the files of Claude Code that say what this session does
+   *
+   * The folders are watched, not the files, since a file written by a rename
+   * has a new inode and a watch on the old one goes quiet. A burst of events
+   * is taken once, after `sessionMs` of quiet, and the row is written only
+   * when its `kind` or `state` moved. A folder that is not there is not
+   * watched, and any other failure is told.
+   *
+   * @private
+   * @param {string} sessionId - Session UUID of this server
+   * @returns {void}
+   */
+  private watchSession(sessionId: string): void {
+    const short = sessionId.toLowerCase().slice(0, 8);
+    let timer: NodeJS.Timeout | undefined;
+    const arm = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => this.setSession(sessionId), Mcp.sessionMs);
+      timer.unref();
+    };
+    for (const [folder, recursive] of [['sessions', false], ['jobs', true]] as const) {
+      try {
+        watch(join(homedir(), '.claude', folder), { persistent: false, recursive }, (_event, file) => {
+          if (folder === 'sessions' || String(file ?? '').startsWith(short)) {
+            arm();
+          }
+        }).on('error', (error) => console.error('Session files not watched:', Failure.getReason(error)));
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+          console.error('Session files not watched:', Failure.getReason(error));
+        }
+      }
+    }
+    arm();
   }
 
   /**

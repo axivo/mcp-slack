@@ -582,6 +582,40 @@ test('an agent shows away, a status with its time, or available', async () => {
       product: 'code',
       seen: '2026-01-01T00:00:00Z',
       status: 'available'
+    },
+    { id: 'gggggggg-1', kind: 'background', machineId: 'HERE', name: 'peer', product: 'code', state: 'stopped' },
+    { id: 'hhhhhhhh-1', machineId: 'HERE', product: 'code', state: 'stopped' },
+    {
+      id: 'nnnnnnnn-1',
+      kind: 'background',
+      machineId: 'HERE',
+      product: 'code',
+      state: 'working',
+      stateAt: new Date().toISOString()
+    },
+    {
+      id: 'iiiiiiii-1',
+      kind: 'background',
+      machineId: 'OTHER',
+      product: 'code',
+      state: 'working',
+      stateAt: new Date().toISOString()
+    },
+    {
+      id: 'jjjjjjjj-1',
+      kind: 'background',
+      machineId: 'OTHER',
+      product: 'code',
+      state: 'working',
+      stateAt: '2026-01-01T00:00:00Z'
+    },
+    {
+      id: 'kkkkkkkk-1',
+      kind: 'background',
+      machineId: 'OTHER',
+      product: 'code',
+      state: 'stopped',
+      stateAt: '2026-01-01T00:00:00Z'
     }
   ];
   const sessions = [
@@ -596,6 +630,7 @@ test('an agent shows away, a status with its time, or available', async () => {
       getVersion: () => '1.1.0'
     },
     getActive: () => sessions,
+    getStates: () => new Map([['gggggggg', { id: 'gggggggg', kind: 'background', state: 'idle' }]]),
     machineId: 'HERE'
   }) as { handleGetAgents: (args: object) => Promise<{ structuredContent: { agents: Record<string, unknown>[] } }> };
   const { agents } = (await mcp.handleGetAgents({ limit: 10 })).structuredContent;
@@ -608,6 +643,7 @@ test('an agent shows away, a status with its time, or available', async () => {
     entrypoint: 'cli',
     hostname: 'here',
     id: 'dddddddd',
+    kind: 'unknown',
     name: 'files',
     pid: 7,
     product: 'code',
@@ -616,6 +652,18 @@ test('an agent shows away, a status with its time, or available', async () => {
     version: '1.1.0'
   });
   assert.equal(byId.has('eeeeeeee'), false);
+  assert.equal(byId.get('aaaaaaaa')?.kind, 'unknown');
+  assert.equal(byId.get('gggggggg')?.kind, 'background');
+  assert.equal(byId.get('gggggggg')?.state, 'idle');
+  assert.equal(byId.has('hhhhhhhh'), false);
+  assert.equal(byId.get('nnnnnnnn')?.state, 'stopped');
+  assert.deepEqual(byId.get('nnnnnnnn')?.resume, { command: 'claude --bg --resume nnnnnnnn-1', hostname: 'here' });
+  assert.equal(byId.get('gggggggg')?.resume, undefined);
+  assert.equal(byId.get('iiiiiiii')?.state, 'working');
+  assert.equal(typeof byId.get('iiiiiiii')?.stateAt, 'string');
+  assert.equal(byId.get('jjjjjjjj')?.state, 'working');
+  assert.equal(byId.get('kkkkkkkk')?.state, 'stopped');
+  assert.equal(byId.get('nnnnnnnn')?.stateAt, undefined);
   assert.equal(byId.get('ffffffff')?.name, 'remote');
   const since = '2027-01-01T00:00:00-05:00';
   const recent = (await mcp.handleGetAgents({ limit: 10, seen_since: since })).structuredContent;
