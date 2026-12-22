@@ -272,7 +272,7 @@ A read-only tool is marked so on purpose: Claude Desktop offers "Always allow" f
 | `SLACK_APP_TOKEN`   | no       | App-level token, turns notifications on |
 | `SLACK_CHANNEL_IDS` | no       | Comma separated channel ids listed instead of every public channel |
 | `SLACK_EMBED_KEY` | no       | Word shared with the embedding function, made by `0001` in the vault |
-| `SLACK_EMBED_URL` | no       | Embedding function, when not the one of the database's Supabase |
+| `SLACK_EMBED_URL` | no       | Embedding function, when not the one of the database's Supabase, needed when the database host is not `localhost`, a `.local` name, a private IP or a Supabase host, since no address is guessed for any other |
 | `SLACK_CONFIG_PATH` | no       | Settings file, `~/.claude/slack/config.json` by default, `~/` allowed |
 | `SLACK_DB_OPTIONS`  | no       | Startup options of the database connection, like `-c role=slack_user` |
 | `SLACK_FILES_DIR`   | no       | Folder for `get_files` with `save`, system temp folder by default |

@@ -151,6 +151,7 @@ Once the database holds the tokens, remove them from your configuration files, w
 There is nothing to set: no address and no key. People who use the workspace do none of this.
 
 - The server finds the function from the address of the database, and `update` makes the word they share
+- A host that is not `localhost`, a `.local` name, a private IP or a Supabase host gets no address, set `SLACK_EMBED_URL` for it
 - `gte-small` runs inside your Supabase and reads English only
 - Memories are turned into numbers at the first `recall` that needs them, and again when the model changes
 - With no function, `recall` searches by words
