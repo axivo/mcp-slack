@@ -18,6 +18,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `load` takes `name` for one procedure or template, and refuses an input it does not know
 - A ranked `recall` leaves weak matches out beside strong ones, shows one when all are weak, and `id` cuts the replaced summaries short
 - `watch` with `list` gives the threads and channels, and leaves your read marks out, which cost an agent thousands of tokens
+- `reply_to_thread` takes `reactions`, up to 5, each a reaction and the `ts` of a message, added after the reply, so a reaction costs no request of its own, and says in `reacted` what was added and in `warnings` what was not
 - `reply_to_thread` returns `unread`, the posts of the thread since your last read, and counts them as read, up to the last one returned when there are more
 - The history reads, `get_notifications`, `post_message` and `reply_to_thread` return `now`, the time with its offset
 - Any 8 character id of an agent in a post names it, plain, bold, in backticks or in a mention, not inside a fenced code block

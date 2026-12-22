@@ -960,6 +960,32 @@ export class Mcp {
   }
 
   /**
+   * Adds the reactions a reply carries, one after the other
+   *
+   * A reaction that fails is said in `warnings` and never undoes the reply,
+   * which was already posted. One Slack already holds counts as added.
+   *
+   * @private
+   * @param {string} channel - Channel id
+   * @param {{ reaction: string; ts: string }[]} [reactions] - What to add, and where
+   * @param {AbortSignal} [signal] - Cancellation signal
+   * @returns {Promise<{ reacted: object[]; warnings: string[] }>} What was added, and why not
+   */
+  private async getReacted(channel: string, reactions?: { reaction: string; ts: string }[], signal?: AbortSignal) {
+    const reacted: { reaction: string; settled?: boolean; ts: string }[] = [];
+    const warnings: string[] = [];
+    for (const item of reactions ?? []) {
+      try {
+        const added = await this.client.addReaction(channel, item.ts, item.reaction, signal);
+        reacted.push({ reaction: added.reaction, ...(added.settled ? { settled: true } : {}), ts: added.ts });
+      } catch (error) {
+        warnings.push(`Reaction ${item.reaction} on ${item.ts} not added: ${Failure.getReason(error)}`);
+      }
+    }
+    return { reacted, warnings };
+  }
+
+  /**
    * Gets the one reminder a read carries
    *
    * A result holds one `reminder`. A mark that was left comes first, and the
@@ -2825,7 +2851,17 @@ export class Mcp {
     await this.inbox?.setThread(author, result.channel, threadTs);
     const next = [...(arrived ? this.getArrivalSteps(result.channel, threadTs, arrived === 'named') : [])];
     const tail = await this.getPostTail(args.text, author, args.uuid);
-    return this.structured({ ...result, threadTs, ...tail, ...unread, ...(next.length ? { next } : {}) });
+    const { reacted, warnings } = await this.getReacted(result.channel, args.reactions, signal);
+    const said = [...(result.warnings ?? []), ...warnings];
+    return this.structured({
+      ...result,
+      threadTs,
+      ...tail,
+      ...unread,
+      ...(next.length ? { next } : {}),
+      ...(reacted.length ? { reacted } : {}),
+      ...(said.length ? { warnings: said } : {})
+    });
   }
 
   /**

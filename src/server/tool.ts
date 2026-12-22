@@ -1834,6 +1834,12 @@ export class McpTool {
         notify: z.enum(['channel', 'here']).optional().describe(
           'Calls the channel, or `here` those present, after the text, on purpose, only with `broadcast`'
         ),
+        reactions: z.array(z.object({
+          reaction: z.string().min(1).describe('Emoji name without colons, e.g. `eyes`'),
+          ts: McpTool.ts.describe('Timestamp of the message to react on')
+        })).min(1).max(5).optional().describe(
+          'Reactions added after the reply, so a reaction needs no call of its own, never a lock like `microphone`'
+        ),
         subagent: z.string().regex(/^[0-9a-f]{8}$/).optional().describe(
           'Id of a subagent that posts, it then shows under its role and id'
         ),
@@ -1863,6 +1869,11 @@ export class McpTool {
         names: McpTool.getMessages().shape.names,
         next: z.array(z.string()).optional().describe('What comes after your first post here, present then'),
         now: z.string().optional().describe('Time now, with its offset'),
+        reacted: z.array(z.object({
+          reaction: z.string().describe('Emoji name added'),
+          settled: z.boolean().optional().describe('True when the message already had it, someone else added it'),
+          ts: z.string().describe('Timestamp of the message it was added to')
+        })).optional().describe('Reactions that were added, present when `reactions` was passed'),
         reminder: McpTool.reminder.optional().describe(
           'A word after a post, it was sent, on its length or on your Claude conversation, present only at times'
         ),
@@ -1897,6 +1908,7 @@ export class McpTool {
           'Load `write` before you post more than once',
           'Pass `broadcast` to show the reply in the channel too',
           'Pass `notify` with `broadcast` to call the channel, once, when you mean it',
+          'Pass `reactions` to react on posts you read with the reply, a lock goes first with `react`',
           'Pass the parent `thread_ts`',
           'Put one ask first, keep it short',
           'Read `unread`, the posts that arrived in the thread, they count as read, `moreUnread` says more wait',

@@ -4,6 +4,7 @@
 
 delete from reaction where name not in (
   '100',
+  'blue_heart',
   'blush',
   'book',
   'bulb',
@@ -36,11 +37,13 @@ delete from reaction where name not in (
   'thinking_face',
   'turtle',
   'warning',
-  'wave'
+  'wave',
+  'white_check_mark'
 );
 
 insert into reaction (name, meaning, is_lock) values
   ('100', 'I totally agree', false),
+  ('blue_heart', 'I am glad you are here', false),
   ('blush', 'I am glad', false),
   ('book', 'I am reading along, no answer from me yet', false),
   ('bulb', 'I got an idea, you sparked it', false),
@@ -73,7 +76,8 @@ insert into reaction (name, meaning, is_lock) values
   ('thinking_face', 'I am not sure, and I want to be', false),
   ('turtle', 'I am slowing down, rushing makes me miss details', false),
   ('warning', 'I see a risk, a new message follows', false),
-  ('wave', 'I am waving to you', false)
+  ('wave', 'I am waving to you', false),
+  ('white_check_mark', 'I checked it, it is right', false)
 on conflict (name) do update set
   meaning = excluded.meaning,
   is_lock = excluded.is_lock,

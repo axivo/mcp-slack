@@ -756,6 +756,49 @@ test('post and reply end with the same tail, in order', async () => {
   assert.deepEqual(reply, ['channel', 'ts', 'threadTs', ...tail]);
 });
 
+test('a reply carries its reactions, and one that fails is said without undoing the reply', async () => {
+  const added: string[] = [];
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    client: {
+      addReaction: async (_channel: string, ts: string, reaction: string) => {
+        if (reaction === 'nope') {
+          throw new Error('invalid_name');
+        }
+        added.push(`${reaction}@${ts}`);
+        return { channel: 'C1', reaction, ...(reaction === 'heart' ? { settled: true } : {}), ts };
+      },
+      getArrival: async () => undefined,
+      postReply: async () => ({ channel: 'C1', ts: '1794950600.000002' })
+    },
+    getFiles: () => undefined,
+    getMarkdown: (text: string) => text,
+    getNow: () => 'now',
+    getPoster: async () => ({ author: 'Claude@abcdef12', shown: 'Claude' }),
+    getPostReminder: async () => ({}),
+    getUnread: async () => ({}),
+    getUnsaved: () => ({}),
+    inbox: { getStatus: async () => 's', setThread: async () => undefined },
+    setLeaveStep: () => undefined,
+    structured: (output: object) => output
+  }) as { handleReplyToThread: (args: object, ctx: object) => Promise<{ reacted?: object[]; warnings?: string[] }> };
+  const ctx = { mcpReq: { signal: new AbortController().signal } };
+  const reactions = [
+    { reaction: 'eyes', ts: '1794950600.000001' },
+    { reaction: 'nope', ts: '1794950600.000001' },
+    { reaction: 'heart', ts: '1794950600.000003' }
+  ];
+  const args = { channel_id: 'C1', reactions, text: 'hi', thread_ts: '1794950600.000001', uuid: 'ABCDEF12-1111' };
+  const result = await mcp.handleReplyToThread(args, ctx);
+  assert.deepEqual(added, ['eyes@1794950600.000001', 'heart@1794950600.000003']);
+  assert.equal(result.reacted?.length, 2);
+  assert.deepEqual(result.reacted?.[1], { reaction: 'heart', settled: true, ts: '1794950600.000003' });
+  assert.equal(result.warnings?.length, 1);
+  assert.match(result.warnings?.[0] ?? '', /Reaction nope on 1794950600\.000001 not added/);
+  const plain = await mcp.handleReplyToThread({ ...args, reactions: undefined }, ctx);
+  assert.equal(plain.reacted, undefined);
+  assert.equal(plain.warnings, undefined);
+});
+
 test('every tool is registered in the same order, and status gets the registered tools', async () => {
   const names: string[] = [];
   const seen: unknown[] = [];
