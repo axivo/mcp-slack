@@ -84,6 +84,14 @@ export type CalendarShapeRow = {
 export type CalendarUnit = 'day' | 'hour' | 'minute' | 'week';
 
 /**
+ * What a chime says before its note
+ */
+export type ChimeHead = {
+  at?: string;
+  quo?: string;
+};
+
+/**
  * What an event is, and how it reaches an agent
  *
  * An event is for the agent that sets it: to reach another agent, whisper.
@@ -148,23 +156,30 @@ export class Calendar {
    *
    * A chime arrives in the frame of a message from another session, and the
    * host tells a reader that such a message is not from its collaborator. The
-   * note is the agent's own, so the body starts with one line that says so,
-   * and how late it is when it chimed a minute or more before the agent could
-   * read it, so it is not read as now.
+   * note is the agent's own, so it comes after `Self-Note:`, in one line with
+   * its parts split by `○`, as a push has them: the time it is read, the status
+   * that ended when there is one, how late it is when it chimed a minute or
+   * more before the agent could read it, and how many times it chimed. What the
+   * watcher saw follows on lines of their own.
    *
    * @static
    * @param {string} note - The note of the event
    * @param {number} [lateMs] - How long ago it was due, in milliseconds
    * @param {number} [rings] - Times the event chimed before the agent could read it
    * @param {string[]} [changes] - What the watcher saw, each as the system gave it, like `change a.md`
+   * @param {ChimeHead} [head] - The time of the line, and the word of the status a timed status replaced
    * @returns {string} Text to show the agent
    */
-  static getBody(note: string, lateMs = 0, rings = 1, changes: string[] = []): string {
-    const late = lateMs >= Calendar.lateMs ? `, due ${Message.getAge(lateMs)}` : '';
-    const times = rings > 1 ? `, chimed ${rings} times` : '';
+  static getBody(note: string, lateMs = 0, rings = 1, changes: string[] = [], head: ChimeHead = {}): string {
     const seen = changes.map((change) => Message.clean(change).trim()).filter((change) => change.length > 0);
     const lines = seen.map((change) => `\n${change}`).join('');
-    return `Your own note${late}${times}.\n\n${Message.clean(note).trim()}${lines}`;
+    const parts = [
+      ...(head.quo ? [`Previous Status: ${head.quo}`] : []),
+      ...(lateMs >= Calendar.lateMs ? [`Due ${Message.getAge(lateMs)}`] : []),
+      ...(rings > 1 ? [`Chimed ${rings} times`] : []),
+      `Self-Note: ${Message.clean(note).trim()}`
+    ];
+    return `${head.at ? `${head.at} ` : ''}${parts.join(' ○ ')}${lines}`;
   }
 
   /**

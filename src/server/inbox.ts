@@ -711,11 +711,17 @@ export class Inbox {
    * @throws {Error} When the database cannot be reached
    */
   private async pushChimes(socketPath: string, sessionId: string): Promise<void> {
-    for (const row of await this.store.claimChimes(sessionId, Inbox.maxChimes)) {
-      const body = Calendar.getBody(row.note, row.late, row.rings, row.names);
+    const rows = await this.store.claimChimes(sessionId, Inbox.maxChimes);
+    const agent = sessionId.slice(0, 8);
+    const quo = rows.length > 0 ? await this.getStatusQuo(agent, true) : undefined;
+    for (const [index, row] of rows.entries()) {
+      const named = index === 0 && quo !== undefined;
+      const head = { at: Time.toServerLocal(new Date()), ...(named ? { quo } : {}) };
+      const body = Calendar.getBody(row.note, row.late, row.rings, row.names, head);
       const envelope = Message.getEnvelope(socketPath, body, row.id, { name: 'Calendar' });
       const release = () => this.store.releaseChimes([row.id]);
-      this.writeMessage(socketPath, envelope, `chime:${row.id}`, 'Chime', release);
+      const sent = named ? () => void this.clearStatusQuo(agent) : undefined;
+      this.writeMessage(socketPath, envelope, `chime:${row.id}`, 'Chime', release, sent);
     }
   }
 
@@ -794,6 +800,7 @@ export class Inbox {
    * @param {string} key - What the tries are counted by
    * @param {string} label - What the message is, for the log
    * @param {() => Promise<void>} release - Gives the message back to the table
+   * @param {() => void} [sent] - Runs once the socket connected
    * @returns {void}
    */
   private writeMessage(
@@ -801,13 +808,15 @@ export class Inbox {
     envelope: MessageEnvelope,
     key: string,
     label: string,
-    release: () => Promise<void>
+    release: () => Promise<void>,
+    sent?: () => void
   ): void {
     let connected = false;
     const socket = createConnection(socketPath, () => {
       connected = true;
       this.failures.delete(key);
       socket.end(`${JSON.stringify(envelope)}\n`);
+      sent?.();
     });
     socket.on('error', (error) => {
       console.error(`${label} not written:`, error.message);
@@ -848,7 +857,7 @@ export class Inbox {
     }
     const claimed = await this.store.claimChimes(id, Inbox.maxChimes);
     return Promise.all(claimed.map(async (row) => ({
-      text: Calendar.getBody(row.note, row.late, row.rings, row.names)
+      text: Calendar.getBody(row.note, row.late, row.rings, row.names, { at: Time.toServerLocal(new Date()) })
     })));
   }
 
@@ -1337,7 +1346,7 @@ export class Inbox {
     let pruned: string[] = [];
     if (action === 'focus') {
       const ends = end < Status.noEnd;
-      const picked = !ends || options.note !== undefined || Inbox.isRole(status?.name);
+      const picked = !ends || Inbox.isRole(status?.name);
       const quo = picked ? null : Inbox.isRole(prior?.focusType) ? prior?.focusType : undefined;
       await this.store.deleteStatusRings(id);
       if (options.note !== undefined) {

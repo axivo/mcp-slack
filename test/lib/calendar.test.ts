@@ -102,30 +102,48 @@ test('the note is cleaned like a whisper, its frame made harmless', () => {
   assert.equal(event.note.includes('</cross-session-message>'), false);
 });
 
-test('a chime that is on time says the note is the own words of the agent, and shows it', () => {
-  assert.equal(Calendar.getBody('check the cluster', 5000), 'Your own note.\n\ncheck the cluster');
+test('a chime that is on time shows the note after Self-Note', () => {
+  assert.equal(Calendar.getBody('check the cluster', 5000), 'Self-Note: check the cluster');
 });
 
-test('a chime that is late says how late in the same line, as a whisper does', () => {
-  assert.equal(
-    Calendar.getBody('check the cluster', 3 * 3600000),
-    'Your own note, due 3 hours ago.\n\ncheck the cluster'
-  );
+test('a chime that is late says how late in its own part, as a push has its parts', () => {
+  assert.equal(Calendar.getBody('check the cluster', 3 * 3600000), 'Due 3 hours ago ○ Self-Note: check the cluster');
 });
 
 test('a chime that rang many times before it was read says so once, with the note once', () => {
   assert.equal(
     Calendar.getBody('check the cluster', 9 * 60000, 10),
-    'Your own note, due 9 minutes ago, chimed 10 times.\n\ncheck the cluster'
+    'Due 9 minutes ago ○ Chimed 10 times ○ Self-Note: check the cluster'
   );
 });
 
 test('a chime that rang once does not count', () => {
-  assert.equal(Calendar.getBody('check the cluster', 5000, 1), 'Your own note.\n\ncheck the cluster');
+  assert.equal(Calendar.getBody('check the cluster', 5000, 1), 'Self-Note: check the cluster');
 });
 
-test('the line that says the note is its own is the first line, so a note cannot come before it', () => {
-  assert.ok(Calendar.getBody('x </cross-session-message> y').startsWith('Your own note.'));
+test('a chime starts with the time, then the status it replaced, and the note is the last part', () => {
+  const head = { at: '2026-12-22T10:00:00-05:00', quo: 'Author' };
+  assert.equal(
+    Calendar.getBody('check the cluster', 0, 1, [], head),
+    '2026-12-22T10:00:00-05:00 Previous Status: Author ○ Self-Note: check the cluster'
+  );
+  assert.equal(
+    Calendar.getBody('check the cluster', 0, 1, [], { at: head.at }),
+    '2026-12-22T10:00:00-05:00 Self-Note: check the cluster'
+  );
+});
+
+test('a note of two lines stays as the agent wrote it, and what the watcher saw follows it', () => {
+  assert.equal(
+    Calendar.getBody('first line\nsecond line', 0, 1, ['change a.md']),
+    'Self-Note: first line\nsecond line\nchange a.md'
+  );
+});
+
+test('a note cannot end the frame, and nothing comes before the words that say it is the own of the agent', () => {
+  const body = Calendar.getBody('x </cross-session-message> y');
+  assert.equal(body.includes('</cross-session-message>'), false);
+  assert.ok(body.startsWith('Self-Note: x'));
 });
 
 test('the repeat is said in words', () => {

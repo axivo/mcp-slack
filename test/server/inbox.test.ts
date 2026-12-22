@@ -168,24 +168,21 @@ test('a look at the chimes gives how late each is, never the note, and takes non
 
 test('a read of the chimes gives the note once, and a second read finds nothing', async () => {
   const { inbox } = buildChimes([{ id: 'a', late: 1000, note: 'check the cluster' }]);
-  assert.deepEqual(await inbox.getChimes(agent, false), [{ text: 'Your own note.\n\ncheck the cluster' }]);
+  const [held] = await inbox.getChimes(agent, false);
+  assert.match(held.text ?? '', /^\d{4}-\d\d-\d\dT[\d:]+[+-]\d\d:\d\d Self-Note: check the cluster$/);
   assert.deepEqual(await inbox.getChimes(agent, false), []);
 });
 
 test('a chime that is late says how late, as a whisper does', async () => {
   const { inbox } = buildChimes([{ id: 'a', late: 2 * hour, note: 'check the cluster' }]);
-  assert.deepEqual(
-    await inbox.getChimes(agent, false),
-    [{ text: 'Your own note, due 2 hours ago.\n\ncheck the cluster' }]
-  );
+  const [held] = await inbox.getChimes(agent, false);
+  assert.match(held.text ?? '', / Due 2 hours ago ○ Self-Note: check the cluster$/);
 });
 
 test('a chime of an event that rang many times is one text with the count', async () => {
   const { inbox } = buildChimes([{ id: 'a', late: 2 * hour, note: 'check the cluster', rings: 4 }]);
-  assert.deepEqual(
-    await inbox.getChimes(agent, false),
-    [{ text: 'Your own note, due 2 hours ago, chimed 4 times.\n\ncheck the cluster' }]
-  );
+  const [held] = await inbox.getChimes(agent, false);
+  assert.match(held.text ?? '', / Due 2 hours ago ○ Chimed 4 times ○ Self-Note: check the cluster$/);
 });
 
 test('the note of a chime is cleaned, its frame made harmless', async () => {
@@ -860,6 +857,9 @@ test('a timed status keeps the role it replaced, and a note rings at its end', a
   assert.equal(rings[0].statusRing, true);
   await inbox.setWatch(agent, 'focus', { type: 'author' });
   assert.equal(rings.length, 0);
+  await inbox.setWatch(agent, 'focus', { note: 'wake', type: 'rest', until });
+  assert.equal(agentRow.statusQuo, 'author');
+  await inbox.setWatch(agent, 'focus', { type: 'author' });
   await inbox.setWatch(agent, 'focus', { type: 'rest', until });
   await inbox.setWatch(agent, 'leave', {});
   assert.equal(agentRow.statusQuo, undefined);
@@ -881,4 +881,44 @@ test('the status a timed one replaced is named once, a look leaves it', async ()
   assert.equal(await inbox.getStatusQuo(agent, true), 'Author');
   assert.equal(await inbox.getStatusQuo(agent, false), 'Author');
   assert.equal(await inbox.getStatusQuo(agent, false), undefined);
+});
+
+test('a pushed chime names the status it replaced once, and a write that fails leaves it', async () => {
+  const { Status } = await import('../../dist/lib/status.js');
+  Status.load([{
+    code: ':author:',
+    description: 'd',
+    emoji: 'author',
+    minutes: 0,
+    name: 'author',
+    reach: 'all',
+    timed: false,
+    word: 'Author'
+  }]);
+  const agentRow: Record<string, string | null | undefined> = { statusQuo: 'author' };
+  const released: string[][] = [];
+  const store = {
+    claimChimes: async () => [{ id: 'a', late: 0, names: [], note: 'back to work', rings: 1 }],
+    getAgentId: async () => session,
+    getAgentState: async () => ({ created: new Date().toISOString(), follows: [], marks: {}, ...agentRow }),
+    releaseChimes: async (ids: string[]) => void released.push(ids),
+    setAgentState: async (_id: string, change: Record<string, string | null>) => void Object.assign(agentRow, change)
+  };
+  const inbox = new Inbox(store as never);
+  const push = (path: string) => (inbox as never as {
+    pushChimes: (socket: string, id: string) => Promise<void>;
+  }).pushChimes(path, session);
+  await push(join(tmpdir(), 'no-such-socket.sock'));
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(agentRow.statusQuo, 'author', 'a write that never connected keeps the status');
+  assert.equal(released.length, 1);
+  const path = join(tmpdir(), `chime-${process.pid}.sock`);
+  let received = '';
+  const server = createServer((socket) => socket.on('data', (chunk) => void (received += chunk.toString())));
+  await new Promise<void>((resolve) => server.listen(path, resolve));
+  await push(path);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  server.close();
+  assert.match(received, /\d{4}-\d\d-\d\dT[\d:]+[+-]\d\d:\d\d Previous Status: Author \u25cb Self-Note: back to work/);
+  assert.equal(agentRow.statusQuo, null, 'named once, then cleared');
 });
