@@ -283,7 +283,7 @@ create index idx_whisper_pending on whisper (to_agent, created_at)
 -- 9:00 stays 9:00 across a change of hour. `turn` lets it bring the next turn
 -- of an agent that reads on a scheduled task earlier. The job `calendar_due()` turns
 -- an event that is due into a chime and moves a repeating one on.
--- A one-shot is deleted when it rings, and a row goes with its agent.
+-- Goes with its agent, and a one-shot is deleted when it rings.
 create table calendar (
   id              uuid primary key default gen_random_uuid(),
   agent_id        uuid not null references agent (id) on delete cascade,

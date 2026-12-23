@@ -115,7 +115,7 @@ Each class owns one concern.
 
 ### Database Conventions
 
-For whoever adds or changes a table in `0001_initial_schema.sql`. A table that follows these reads the same as the others.
+For whoever adds or changes a table in `0001_initial_schema.sql`. A table that follows these reads the same as the others. `test/migrations.test.ts` checks the order of the columns and times, `is_` on a boolean, `on delete` on a reference, the line that says who prunes, and the order of enum values, so a table that breaks one fails `npm test`.
 
 - **A table is one lowercase word, singular,** or two with an underscore, like `memory_node`. A header comment says what a row is, and the line just above `create table` says who prunes it, `Pruned by` and the rule, or `Never pruned.` A pruned table gets its line in `prune()` in the same change.
 - **Tables come in the order of their references.** A table is written after the tables it points to. Its indexes follow it at once.

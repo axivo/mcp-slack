@@ -47,6 +47,69 @@ test('every table is named in a grant of a role, or left out on purpose', () => 
   assert.deepEqual([...new Set(tables)].filter((table) => !granted.includes(table) && !onPurpose.includes(table)), []);
 });
 
+/**
+ * The tables of the initial schema, each with its columns in file order, the
+ * lines of its body that are not columns left out
+ */
+function readTables(): { body: string; columns: { name: string; type: string }[]; name: string; start: number }[] {
+  const keywords = ['check', 'constraint', 'foreign', 'primary', 'unique'];
+  return [...text.matchAll(/^create table (?:if not exists )?(\w+) \(\n([\s\S]*?)\n\);/gm)].map((match) => ({
+    body: match[2],
+    columns: match[2]
+      .split('\n')
+      .map((line) => /^ {2}(\w+)\s+([\w[\]]+)/.exec(line))
+      .filter((found): found is RegExpExecArray => found !== null && !keywords.includes(found[1]))
+      .map((found) => ({ name: found[1], type: found[2].replace(/,$/, '') })),
+    name: match[1],
+    start: match.index
+  }));
+}
+
+test('the columns of a table end with its times, alphabetical, and every time has a zone', () => {
+  for (const table of readTables()) {
+    const times = table.columns.filter((column) => column.type === 'timestamptz').map((column) => column.name);
+    assert.deepEqual(table.columns.slice(table.columns.length - times.length).map((column) => column.name), times, table.name);
+    assert.deepEqual(times, [...times].sort(), `times of ${table.name}`);
+    assert.doesNotMatch(table.body, /\btimestamp\b(?!tz)/, `${table.name} holds a time with no zone`);
+  }
+});
+
+test('a boolean column starts with is_', () => {
+  const bad = readTables().flatMap((table) =>
+    table.columns.filter((column) => column.type === 'boolean' && !column.name.startsWith('is_')).map((column) => `${table.name}.${column.name}`)
+  );
+  assert.deepEqual(bad, []);
+});
+
+test('every reference is written with a space and says its on delete', () => {
+  const bad = readTables().flatMap((table) =>
+    table.body
+      .split('\n')
+      .filter((line) => line.includes('references') && !/references \w+ \(\w+\) .*on delete (cascade|no action|set null)/.test(line))
+      .map((line) => `${table.name}: ${line.trim()}`)
+  );
+  assert.deepEqual(bad, []);
+});
+
+test('the line above each table says who prunes it', () => {
+  const lines = text.split('\n');
+  const bad = readTables()
+    .filter((table) => {
+      const at = text.slice(0, table.start).split('\n').length - 1;
+      return !/^-- (Never pruned|Pruned by|Goes with)/.test(lines[at - 1]);
+    })
+    .map((table) => table.name);
+  assert.deepEqual(bad, []);
+});
+
+test('the values of an enum are alphabetical', () => {
+  const bad = [...text.matchAll(/^create type (\w+) as enum \(([^)]*)\)/gm)]
+    .map((match) => ({ name: match[1], values: [...match[2].matchAll(/'([^']*)'/g)].map((value) => value[1]) }))
+    .filter((found) => found.values.join() !== [...found.values].sort().join())
+    .map((found) => found.name);
+  assert.deepEqual(bad, []);
+});
+
 test('the preamble rows of each procedure are in alphabetical order, as are reminder preambles', () => {
   const sql = readFileSync(new URL('../migrations/R_001_observation.sql', import.meta.url), 'utf8');
   const groups = new Map<string, string[]>();
