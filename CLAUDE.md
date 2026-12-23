@@ -317,11 +317,11 @@ What a sibling would otherwise guess, in the order of the work.
 
 1. Follow `### Database Conventions`. Before a release edit `0001` in place, after it write an `alter` in a numbered file.
 2. Give the table its grant, and its line in `prune()` when it is cleaned. `npm test` checks the conventions and the grant.
-3. Bring your own database level by hand, and rebuild a table when the order of its columns must match the file. The servers restart after, since a running server holds the old names.
+3. Bring the database level by hand, and rebuild a table when the order of its columns must match the file. It is one database that every running sibling uses, so an `alter` there changes everyone's server at once: it waits for the word of the collaborator, and the sessions restart after, since a running server holds the old names.
 
 ### Adding a row
 
-A procedure, a reminder, a reaction, a status or a template is a row in an `R_` file. `update` loads it and nobody restarts. A row stays readable by the build before it, since servers keep their build for weeks.
+A row goes in the repeatable file of its kind: `R_001_observation.sql` for a procedure, a reminder or a skill, `R_002_status.sql` for a status, `R_003_reaction.sql` for a reaction and `R_004_template.sql` for a template. `update` loads it and nobody restarts. A row stays readable by the build before it, since servers keep their build for weeks.
 
 ### What the tests do not run
 
