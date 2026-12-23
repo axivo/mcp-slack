@@ -266,7 +266,7 @@ create table whisper (
   body          text not null check (char_length(body) between 1 and 4000),
   created_at    timestamptz not null default now(),
   delivered_at  timestamptz,
-  check (from_agent <> to_agent)
+  constraint whisper_to_another_agent check (from_agent <> to_agent)
 );
 
 create index idx_whisper_created on whisper (created_at);
@@ -299,8 +299,8 @@ create table calendar (
   chime_at        timestamptz,
   created_at      timestamptz not null default now(),
   due_at          timestamptz not null,
-  check ((every is null) = (unit is null)),
-  check (on_path is null or every is null)
+  constraint calendar_every_with_unit check ((every is null) = (unit is null)),
+  constraint calendar_path_without_every check (on_path is null or every is null)
 );
 
 create index idx_calendar_agent on calendar (agent_id, due_at);
@@ -411,7 +411,7 @@ create table source (
   repo        text check (char_length(repo) between 1 and 100),
   commit_hash text check (commit_hash ~ '^[0-9a-f]{7,40}$'),
   created_at  timestamptz not null default now(),
-  check ((commit_hash is null and repo is null and channel_id is not null and ts is not null)
+  constraint source_post_or_commit check ((commit_hash is null and repo is null and channel_id is not null and ts is not null)
     or (commit_hash is not null and repo is not null and channel_id is null and ts is null))
 );
 
@@ -439,9 +439,9 @@ create table memory (
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now(),
   withdrawn_at  timestamptz,
-  check (proof is null or kind = 'ask'),
-  check ((proof is null) = (closed_by is null) and (proof is null) = (closed_at is null)),
-  check ((withdrawn_at is null) = (withdrawn_by is null))
+  constraint memory_proof_closes_an_ask check (proof is null or kind = 'ask'),
+  constraint memory_proof_with_closer check ((proof is null) = (closed_by is null) and (proof is null) = (closed_at is null)),
+  constraint memory_withdrawn_with_author check ((withdrawn_at is null) = (withdrawn_by is null))
 );
 
 create index idx_memory_open on memory (team_id, owner, created_at) where kind = 'ask' and proof is null and withdrawn_at is null;
@@ -733,7 +733,7 @@ create table setting (
   secret      uuid,
   value       text,
   updated_at  timestamptz not null default now(),
-  check ((secret is null) <> (value is null))
+  constraint setting_secret_or_value check ((secret is null) <> (value is null))
 );
 
 -- A name ending in `_TOKEN` is kept in the vault whatever the caller passes, so

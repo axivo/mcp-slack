@@ -125,10 +125,13 @@ For whoever adds or changes a table in `0001_initial_schema.sql`. A table that f
 - **A catalog is keyed by `name`.** A list the workspace chooses from, like `status` and `reaction`, has `name text` as its key, `is_active`, then the time group, and a repeatable file loads it. A thing that is made while the workspace runs has an `id`. The tables `platform_migrations` and `platform_repeatable` are plural, the one exception, since the runner owns them.
 - **A reference is written `references table (column)`** with a space, and says its `on delete`, and its `on update` when the key is a name.
 - **A closed list is an enum, a free word is `text`.** Enum values are alphabetical, and an enum type is named for its table and column, like `agent_product`, or for the concept when tables share it. A `text` that has a shape carries a `check` for it, and a `check` on a length mirrors the `max` of the Zod input that writes it.
-- **A column is `not null` unless "unknown" means something.** A boolean is `not null` with a default.
+- **A column is `not null` unless "unknown" means something.** A boolean is `not null` with a default, and a time is `timestamptz`, never `timestamp`, with `default now()` when the row makes it.
+- **A rule of a whole table is a named constraint,** `constraint <table>_<rule> check (...)`, so the error that refuses a row says which rule it broke.
+- **A function or trigger is named for what it does,** like `calendar_due` or `memory_closed`. A `security definer` function pins its `search_path`, so a caller cannot put its own schema first.
 - **`jsonb` holds what is read whole and never queried by a field,** like `muted`.
 - **An index is `idx_<table>_<what it serves>`.** It is partial when most rows do not count, and unique when it carries a rule.
 - **A new table gets its grant** in the grant lines at the end of the file, a test checks it, and a table the job cleans also gets `delete`.
+- **After a release a column is added nullable or with a default,** so the rows that exist stay valid, and an enum only gains values, never loses one.
 - **Before a release `0001` is edited in place,** and the database of the author is brought along by hand. From the first release on, a change is an `alter` in a numbered file, never an edit of `0001`. Postgres cannot reorder the columns of a live table, so a table that must match the file is rebuilt: a dump of the schema first, then each table made from the file in one transaction, its rows copied, its foreign keys and grants put back, and the row counts checked before and after.
 
 ### Notifications

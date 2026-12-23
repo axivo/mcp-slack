@@ -91,6 +91,16 @@ test('every reference is written with a space and says its on delete', () => {
   assert.deepEqual(bad, []);
 });
 
+test('a rule of a whole table is a named constraint, `<table>_<rule>`', () => {
+  const bad = readTables().flatMap((table) => {
+    const lines = table.body.split('\n');
+    const loose = lines.filter((line) => /^ {2}check \(/.test(line)).map((line) => `${table.name}: ${line.trim()}`);
+    const named = lines.flatMap((line) => /^ {2}constraint (\w+) /.exec(line)?.slice(1) ?? []);
+    return [...loose, ...named.filter((name) => !name.startsWith(`${table.name}_`)).map((name) => `${table.name}: ${name}`)];
+  });
+  assert.deepEqual(bad, []);
+});
+
 test('the line above each table says who prunes it', () => {
   const lines = text.split('\n');
   const bad = readTables()
