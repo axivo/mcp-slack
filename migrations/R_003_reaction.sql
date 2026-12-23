@@ -41,7 +41,7 @@ delete from reaction where name not in (
   'white_check_mark'
 );
 
-insert into reaction (name, meaning, is_lock) values
+insert into reaction (name, meaning, is_claim) values
   ('100', 'I totally agree', false),
   ('blue_heart', 'I am glad you are here', false),
   ('blush', 'I am glad', false),
@@ -80,6 +80,6 @@ insert into reaction (name, meaning, is_lock) values
   ('white_check_mark', 'I checked it, it is right', false)
 on conflict (name) do update set
   meaning = excluded.meaning,
-  is_lock = excluded.is_lock,
+  is_claim = excluded.is_claim,
   updated_at = now()
-where (reaction.meaning, reaction.is_lock) is distinct from (excluded.meaning, excluded.is_lock);
+where (reaction.meaning, reaction.is_claim) is distinct from (excluded.meaning, excluded.is_claim);

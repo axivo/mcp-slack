@@ -476,7 +476,7 @@ test('a reminder drops the line to load `reply` once it is loaded, and falls bac
   const error = console.error;
   console.error = () => {};
   try {
-    assert.deepEqual((await failing.getReminderRows('lock_taken')).preamble, ['Already as asked']);
+    assert.deepEqual((await failing.getReminderRows('claim_taken')).preamble, ['Already as asked']);
     assert.match((await failing.getReminderRows('long_post')).preamble[0], /was not read/);
   } finally {
     console.error = error;

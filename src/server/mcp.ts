@@ -1140,7 +1140,7 @@ export class Mcp {
     } catch (error) {
       console.error('Reminder not read:', Failure.getReason(error));
     }
-    const settled = ['lock_taken', 'mic_taken', 'no_reaction', 'reaction_taken'].includes(label);
+    const settled = ['claim_taken', 'mic_taken', 'no_reaction', 'reaction_taken'].includes(label);
     const preamble = settled ? 'Already as asked' : 'The reminder of this answer was not read, the database did not answer';
     return { metrics: values ?? {}, preamble: [preamble], steps: {} };
   }
@@ -1413,8 +1413,8 @@ export class Mcp {
     } catch (error) {
       console.error('Reactions not read:', Failure.getReason(error));
     }
-    const locked = this.reactions.some((row) => row.name === name && row.lock);
-    return this.getReminderRows(locked ? 'lock_taken' : 'reaction_taken');
+    const claimed = this.reactions.some((row) => row.name === name && row.claim);
+    return this.getReminderRows(claimed ? 'claim_taken' : 'reaction_taken');
   }
 
   /**

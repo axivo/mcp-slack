@@ -336,11 +336,11 @@ type EditResult = {
 };
 
 /**
- * An emoji the workspace uses and its meaning, `lock` when the first agent to
+ * An emoji the workspace uses and its meaning, `claim` when the first agent to
  * add it goes first
  */
 type EmojiRow = {
-  lock: boolean;
+  claim: boolean;
   meaning: string;
   name: string;
 };
@@ -5670,7 +5670,7 @@ export class Client {
   /**
    * Reads the emojis the workspace uses and what each says
    *
-   * A vocabulary and not a gate: `react` takes any emoji. A row with `lock`
+   * A vocabulary and not a gate: `react` takes any emoji. A row with `claim`
    * is one an agent adds to say it has the thing, so the next agent that is
    * told by `react` that it was already there stays quiet.
    *
@@ -5680,8 +5680,8 @@ export class Client {
   async getReactions(): Promise<EmojiRow[]> {
     const sql = this.getQuickConnection();
     try {
-      const rows = await sql<{ is_lock: boolean; meaning: string; name: string }[]>`
-        select name, meaning, is_lock
+      const rows = await sql<{ is_claim: boolean; meaning: string; name: string }[]>`
+        select name, meaning, is_claim
         from reaction
         where is_active
         order by name
@@ -5690,7 +5690,7 @@ export class Client {
       if (rows.length >= Client.maxObservations) {
         console.error(`The reactions reach ${Client.maxObservations}, the ones after it are not read`);
       }
-      return rows.map((row) => ({ lock: row.is_lock, meaning: row.meaning, name: row.name }));
+      return rows.map((row) => ({ claim: row.is_claim, meaning: row.meaning, name: row.name }));
     } finally {
       await sql.end({ timeout: Client.closeTimeoutSeconds });
     }

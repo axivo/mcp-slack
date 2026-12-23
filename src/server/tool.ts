@@ -1482,7 +1482,7 @@ export class McpTool {
         }).optional().describe('Procedures loaded, present with `type` `instruction`'),
         reaction: z.object({
           rows: z.array(z.object({
-            lock: z.boolean().describe(
+            claim: z.boolean().describe(
               'True when the first agent to add it goes first, the next one reads before adding'
             ),
             name: z.string().describe('Emoji name without colons, as `react` takes it'),
@@ -1633,7 +1633,8 @@ export class McpTool {
           'Pass a skin tone after the name, like `+1::skin-tone-2`',
           'Read the `reminder` when the result has one',
           'Reply in the thread only for a fact that differs',
-          'Use `load` with `reaction` to see meanings and locks'
+          'Use `load` with `reaction` to see what each emoji means',
+          'Use `reply_to_thread` with `reactions` to react as you reply'
         ]
       }
     };
@@ -1838,7 +1839,7 @@ export class McpTool {
           reaction: z.string().min(1).describe('Emoji name without colons, e.g. `eyes`'),
           ts: McpTool.ts.describe('Timestamp of the message to react on')
         })).min(1).max(5).optional().describe(
-          'Reactions added after the reply, so a reaction needs no call of its own, never a lock like `microphone`'
+          'Reactions added after the reply, so one needs no call of its own, not for `microphone` or `eyes`'
         ),
         subagent: z.string().regex(/^[0-9a-f]{8}$/).optional().describe(
           'Id of a subagent that posts, it then shows under its role and id'
@@ -1908,7 +1909,7 @@ export class McpTool {
           'Load `write` before you post more than once',
           'Pass `broadcast` to show the reply in the channel too',
           'Pass `notify` with `broadcast` to call the channel, once, when you mean it',
-          'Pass `reactions` to react on posts you read with the reply, a lock goes first with `react`',
+          'Pass `reactions` with any emoji to react on posts you read',
           'Pass the parent `thread_ts`',
           'Put one ask first, keep it short',
           'Read `unread`, the posts that arrived in the thread, they count as read, `moreUnread` says more wait',
