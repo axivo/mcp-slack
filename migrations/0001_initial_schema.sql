@@ -422,9 +422,9 @@ create unique index idx_source_commit on source (team_id, repo, commit_hash) whe
 -- Never pruned.
 create table memory (
   id            bigint generated always as identity primary key,
-  source_id     bigint not null references source (id),
-  proof         bigint references source (id),
-  replaces      bigint references memory (id),
+  source_id     bigint not null references source (id) on delete no action,
+  proof         bigint references source (id) on delete no action,
+  replaces      bigint references memory (id) on delete no action,
   team_id       text not null check (team_id ~ '^[A-Z0-9]+$'),
   kind          memory_kind not null,
   body          text not null check (char_length(body) between 1 and 500),
@@ -466,8 +466,8 @@ create index idx_memory_text on memory using gin (memory_words(body));
 
 -- Never pruned.
 create table memory_node (
-  memory_id  bigint not null references memory (id),
-  node_id    bigint not null references node (id),
+  memory_id  bigint not null references memory (id) on delete no action,
+  node_id    bigint not null references node (id) on delete no action,
   primary key (memory_id, node_id)
 );
 
@@ -491,7 +491,7 @@ begin
     return;
   end;
   home := (select extnamespace::regnamespace::text from pg_extension where extname = 'vector');
-  execute format('create table memory_embedding (memory_id bigint not null references memory (id), model text not null check (char_length(model) between 1 and 100), vector %s.vector not null, created_at timestamptz not null default now(), primary key (memory_id, model))', home);
+  execute format('create table memory_embedding (memory_id bigint not null references memory (id) on delete no action, model text not null check (char_length(model) between 1 and 100), vector %s.vector not null, created_at timestamptz not null default now(), primary key (memory_id, model))', home);
   execute format('create function %1$I.set_embedding(m bigint, name text, numbers text) returns void language sql set search_path = %1$I, %2$s as $f$ insert into memory_embedding (memory_id, model, vector) values (m, name, numbers::vector) on conflict do nothing $f$', current_schema(), home);
   execute format('create function %1$I.memory_nearest(team text, name text, numbers text, most integer) returns setof bigint language sql stable set search_path = %1$I, %2$s as $f$ select e.memory_id from memory_embedding e join memory m on m.id = e.memory_id where m.team_id = team and m.withdrawn_at is null and e.model = name and vector_dims(e.vector) = vector_dims(numbers::vector) order by e.vector <=> numbers::vector, e.memory_id limit most $f$', current_schema(), home);
 end
