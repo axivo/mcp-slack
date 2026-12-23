@@ -32,12 +32,12 @@
     "test": "tsc && tsc -p test/tsconfig.json && node --test 'test/**/*.test.ts'"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "^2.5.0",
-    "postgres": "^4.2.0",
+    "@modelcontextprotocol/server": "^2.6.0",
+    "postgres": "^4.3.0",
     "zod": "^4.6.0"
   },
   "devDependencies": {
-    "@slack/types": "^3.4.0",
+    "@slack/types": "^3.6.0",
     "@types/node": "^26.0.0",
     "typescript": "^7.0.0"
   },

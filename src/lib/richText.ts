@@ -28,7 +28,7 @@ export interface SlackBlock {
   offset?: number;
   range?: string;
   rows?: SlackBlock[][];
-  style?: Record<string, boolean> | string;
+  style?: object | string;
   text?: string | { text?: string };
   type: string;
   url?: string;
@@ -316,7 +316,7 @@ export class RichText {
   private static getRichInline(elements: SlackBlock[], code = false): string | undefined {
     const runs: { flags: Record<string, boolean>; text: string }[] = [];
     for (const element of elements) {
-      const flags = typeof element.style === 'object' && !code ? element.style : {};
+      const flags = typeof element.style === 'object' && !code ? (element.style as Record<string, boolean>) : {};
       const text = RichText.getRichPiece(element, code || flags.code === true);
       if (text === undefined) {
         return undefined;

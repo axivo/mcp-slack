@@ -3521,9 +3521,9 @@ export class Mcp {
   createServer(): McpServer {
     const instructions = this.tool.getInstructions().map((line) => `- ${line}`).join('\n');
     const info = { name: 'slack', version: this.client.getVersion() };
-    const server = new McpServer(info, { capabilities: { tools: {} }, instructions });
+    const extensions = this.skills ? [this.skills] : [];
+    const server = new McpServer(info, { capabilities: { tools: {} }, extensions, instructions });
     this.registerAll(server);
-    this.skills?.attach(server);
     return server;
   }
 
