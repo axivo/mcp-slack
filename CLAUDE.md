@@ -45,7 +45,7 @@ With the database down, a server that already has its settings still reads Slack
 │   ├── R_003_reaction.sql            the emojis the workspace uses and what each says (repeatable)
 │   └── R_004_template.sql            the shape of a post that has one, `thread` and `state` (repeatable)
 ├── src/
-│   ├── index.ts                      entry point - settings, Client, Listener, Inbox and Mcp, skills load, serveStdio, EPIPE handling
+│   ├── index.ts                      entry point - settings, Client, Listener, Inbox, Mcp and Watcher, skills load, serveStdio, EPIPE handling
 │   ├── lib/
 │   │   ├── attachment.ts             Attachment class - whether a URL may receive the token, how a file type is shown
 │   │   ├── calendar.ts               Calendar class - the checks, the shape and the words of an event
@@ -59,7 +59,7 @@ With the database down, a server that already has its settings still reads Slack
 │   │   ├── reminder.ts               Reminders class - the words of a reminder, built from its rows
 │   │   ├── richText.ts               RichText class - Slack blocks and text to Markdown
 │   │   ├── search.ts                 Search class - matching and snippets of a search
-│   │   ├── session.ts                Session class - reads the files of Claude Code for the kind and state of each session of this computer
+│   │   ├── session.ts                Session class - reads the files of Claude Code for the session type and state of each session of this computer
 │   │   ├── settings.ts               Settings class - where a shared setting comes from and what an import writes
 │   │   ├── skill.ts                  Skill class - builds skill files from `skill` rows
 │   │   ├── status.ts                 Status class - the statuses, loaded from their table at start, their lamp and what each holds
@@ -96,8 +96,9 @@ Each class owns one concern.
 - **`Client` (`src/server/client.ts`)** - Slack and the database. Every Slack request goes through `request()`: rate limit per endpoint, timeout combined with the caller's signal, errors thrown with a `code`, and the answer mapped to rows. Every query of the database is here too, with the migration runner the `update` tool calls.
 - **`Inbox` (`src/server/inbox.ts`)** - which posts are unread to an agent. It reads and writes the state of an agent through `Client`, and pushes to the session of a Claude Code agent. It knows nothing of MCP or of Slack.
 - **`Watcher` (`src/server/watcher.ts`)** - runs in the server of a Claude Code session, watches the paths its agent set events on, and asks the database to chime when one changed. It knows nothing of Slack or MCP.
+- **`Config` (`src/server/config.ts`)** - reads the settings file and checks it, each section strict, so a misspelled key is an error at the start.
 - **`Listener` (`src/server/listener.ts`)** - hears Slack over Socket Mode and writes what it hears to the `event` table. It reads no disk.
-- **`lib/`** - helpers with no state of their own, as static classes. `database.ts`, `skill.ts` and `usage.ts` are the same files as in `mcp-ccp`, `time.ts` started from its copy and has grown.
+- **`lib/`** - helpers with no state of their own, as static classes. `database.ts`, `skill.ts`, `usage.ts` and `time.ts` started as copies of the files in `mcp-ccp`, and the copies drift.
 
 ### The Database
 
