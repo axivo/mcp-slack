@@ -186,30 +186,6 @@ export class Watcher {
   }
 
   /**
-   * Tells the database why a path is not watched, or that it is
-   *
-   * It writes once for each state, the first time and when it changes, so a
-   * path that stays broken costs no query at each read, and a reason left by
-   * an earlier run is cleared.
-   *
-   * @private
-   * @param {string} id - Id of the event
-   * @param {string} [problem] - What went wrong, left out when the path is watched
-   * @returns {Promise<void>}
-   */
-  private async report(id: string, problem?: string): Promise<void> {
-    if (this.problems.has(id) && this.problems.get(id) === problem) {
-      return;
-    }
-    try {
-      await this.store.setWatch(this.agent, id, problem);
-      this.problems.set(id, problem);
-    } catch (error) {
-      console.error('Watch state not saved:', Failure.getReason(error));
-    }
-  }
-
-  /**
    * Starts to watch one path
    *
    * A file is watched through its folder, a folder with what is below
@@ -265,6 +241,30 @@ export class Watcher {
     });
     this.sources.set(id, source);
     await this.report(id);
+  }
+
+  /**
+   * Tells the database why a path is not watched, or that it is
+   *
+   * It writes once for each state, the first time and when it changes, so a
+   * path that stays broken costs no query at each read, and a reason left by
+   * an earlier run is cleared.
+   *
+   * @private
+   * @param {string} id - Id of the event
+   * @param {string} [problem] - What went wrong, left out when the path is watched
+   * @returns {Promise<void>}
+   */
+  private async report(id: string, problem?: string): Promise<void> {
+    if (this.problems.has(id) && this.problems.get(id) === problem) {
+      return;
+    }
+    try {
+      await this.store.setWatch(this.agent, id, problem);
+      this.problems.set(id, problem);
+    } catch (error) {
+      console.error('Watch state not saved:', Failure.getReason(error));
+    }
   }
 
   /**

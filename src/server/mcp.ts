@@ -366,6 +366,20 @@ export class Mcp {
   }
 
   /**
+   * Keeps the mutes that stand, the latest window of each person
+   *
+   * @private
+   * @static
+   * @param {{ author: string; endAt: string }[]} windows - Every window kept, with the end of each
+   * @returns {{ author: string; endAt: string }[]} Authors with the time their mute ends
+   */
+  private static getActiveMutes(windows: { author: string; endAt: string }[]): { author: string; endAt: string }[] {
+    return windows
+      .filter((window) => Date.parse(window.endAt) > Date.now())
+      .map(({ author, endAt }) => ({ author, endAt }));
+  }
+
+  /**
    * Gets the agent a notification tool call is for
    *
    * @private
@@ -802,16 +816,6 @@ export class Mcp {
   }
 
   /**
-   * The time now, in the zone of the server, for the reader of a result
-   *
-   * @private
-   * @returns {string} Like `2026-12-01T18:00:00-05:00`
-   */
-  private getNow(): string {
-    return Time.toServerLocal(new Date()) ?? new Date().toISOString();
-  }
-
-  /**
    * Counts the messages a search found, less the ones a mute left out
    *
    * @private
@@ -826,20 +830,6 @@ export class Mcp {
   ): number {
     const left = (before.messages?.length ?? 0) - (after.messages?.length ?? 0);
     return Math.max(0, (before.matches ?? 0) - left);
-  }
-
-  /**
-   * Keeps the mutes that stand, the latest window of each person
-   *
-   * @private
-   * @static
-   * @param {{ author: string; endAt: string }[]} windows - Every window kept, with the end of each
-   * @returns {{ author: string; endAt: string }[]} Authors with the time their mute ends
-   */
-  private static getActiveMutes(windows: { author: string; endAt: string }[]): { author: string; endAt: string }[] {
-    return windows
-      .filter((window) => Date.parse(window.endAt) > Date.now())
-      .map(({ author, endAt }) => ({ author, endAt }));
   }
 
   /**
@@ -859,6 +849,16 @@ export class Mcp {
       throw new TypeError('A mute is for a person, pass `from` as a user id like `U048H1HBZD4`, `get_users` finds one');
     }
     return `<@${user[1]}>`;
+  }
+
+  /**
+   * The time now, in the zone of the server, for the reader of a result
+   *
+   * @private
+   * @returns {string} Like `2026-12-01T18:00:00-05:00`
+   */
+  private getNow(): string {
+    return Time.toServerLocal(new Date()) ?? new Date().toISOString();
   }
 
   /**
@@ -1461,6 +1461,36 @@ export class Mcp {
   }
 
   /**
+   * Says what a Claude Code agent is doing
+   *
+   * On this computer the files say it now, and a background session with no
+   * file is `stopped`. From another computer the row says what the server of
+   * that session last wrote, and `stateAt` when, since a session that changes
+   * nothing writes nothing and only its own computer can say it stopped.
+   *
+   * @private
+   * @param {{ state?: string; stateAt?: string }} row - Row of the agent
+   * @param {ActiveSession} [session] - The session, when it runs on this computer
+   * @returns {string | undefined} The state, left out when the row has none
+   */
+  private static getState(
+    row: { session?: string; state?: string; stateAt?: string },
+    here: boolean,
+    live?: SessionState
+  ): string | undefined {
+    if (live) {
+      return live.state;
+    }
+    if (here) {
+      return Session.isBackground(row.session) ? 'stopped' : undefined;
+    }
+    if (!row.state) {
+      return undefined;
+    }
+    return row.state;
+  }
+
+  /**
    * Reads the sessions of this computer from the files of Claude Code
    *
    * Only a server of this computer can say what its sessions do, so
@@ -1651,36 +1681,6 @@ export class Mcp {
       ...(showLimit ? { limit } : {}),
       ...(shown ? { tokens: shown.tokens } : {})
     };
-  }
-
-  /**
-   * Says what a Claude Code agent is doing
-   *
-   * On this computer the files say it now, and a background session with no
-   * file is `stopped`. From another computer the row says what the server of
-   * that session last wrote, and `stateAt` when, since a session that changes
-   * nothing writes nothing and only its own computer can say it stopped.
-   *
-   * @private
-   * @param {{ state?: string; stateAt?: string }} row - Row of the agent
-   * @param {ActiveSession} [session] - The session, when it runs on this computer
-   * @returns {string | undefined} The state, left out when the row has none
-   */
-  private static getState(
-    row: { session?: string; state?: string; stateAt?: string },
-    here: boolean,
-    live?: SessionState
-  ): string | undefined {
-    if (live) {
-      return live.state;
-    }
-    if (here) {
-      return Session.isBackground(row.session) ? 'stopped' : undefined;
-    }
-    if (!row.state) {
-      return undefined;
-    }
-    return row.state;
   }
 
   /**
@@ -3453,6 +3453,27 @@ export class Mcp {
   }
 
   /**
+   * Builds an output payload for tool responses with structured content
+   *
+   * The `habits` mark is left out for a Claude Code agent with push, since its
+   * tools load when its session starts and it has no scheduled task to renew.
+   *
+   * @private
+   * @param {object} output - Structured output payload
+   * @param {boolean} [lines] - Whether to put each key and item on its own line
+   * @returns {object} CallToolResult with both text content and structuredContent
+   */
+  private structured<T extends Record<string, unknown>>(output: T, lines = false): Structured<T> {
+    const stays = !this.push || this.host !== 'code';
+    const entries = Object.entries(output).filter(([key]) => stays || key !== 'habits');
+    const sorted = Object.fromEntries(entries.sort(([a], [b]) => (a < b ? -1 : 1))) as T;
+    return {
+      content: [{ type: 'text', text: lines ? Mcp.getLines(sorted) : JSON.stringify(sorted) }],
+      structuredContent: sorted
+    };
+  }
+
+  /**
    * Watches the files of Claude Code that say what this session does
    *
    * The folders are watched, not the files, since a file written by a rename
@@ -3487,27 +3508,6 @@ export class Mcp {
       }
     }
     arm();
-  }
-
-  /**
-   * Builds an output payload for tool responses with structured content
-   *
-   * The `habits` mark is left out for a Claude Code agent with push, since its
-   * tools load when its session starts and it has no scheduled task to renew.
-   *
-   * @private
-   * @param {object} output - Structured output payload
-   * @param {boolean} [lines] - Whether to put each key and item on its own line
-   * @returns {object} CallToolResult with both text content and structuredContent
-   */
-  private structured<T extends Record<string, unknown>>(output: T, lines = false): Structured<T> {
-    const stays = !this.push || this.host !== 'code';
-    const entries = Object.entries(output).filter(([key]) => stays || key !== 'habits');
-    const sorted = Object.fromEntries(entries.sort(([a], [b]) => (a < b ? -1 : 1))) as T;
-    return {
-      content: [{ type: 'text', text: lines ? Mcp.getLines(sorted) : JSON.stringify(sorted) }],
-      structuredContent: sorted
-    };
   }
 
   /**

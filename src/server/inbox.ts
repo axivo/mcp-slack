@@ -480,25 +480,6 @@ export class Inbox {
   }
 
   /**
-   * Tells whether a status is a role, one that holds nothing and has no end
-   *
-   * `blocked` is left out, since what blocked may be solved by the time a
-   * timed status ends.
-   *
-   * @private
-   * @static
-   * @param {string} [name] - Name of the status
-   * @returns {boolean} True for a role to name again
-   */
-  private static isRole(name?: string): boolean {
-    const status = Status.get(name);
-    if (!status || status.name === 'available' || status.name === 'blocked') {
-      return false;
-    }
-    return !status.timed && status.minutes === 0;
-  }
-
-  /**
    * Reads the state of an agent from its rows
    *
    * A status that ended is not carried, so the lamp is never older than the
@@ -610,6 +591,25 @@ export class Inbox {
    */
   private getWritten(waitedMs: number): string | undefined {
     return Time.toServerLocal(new Date(Date.now() - waitedMs));
+  }
+
+  /**
+   * Tells whether a status is a role, one that holds nothing and has no end
+   *
+   * `blocked` is left out, since what blocked may be solved by the time a
+   * timed status ends.
+   *
+   * @private
+   * @static
+   * @param {string} [name] - Name of the status
+   * @returns {boolean} True for a role to name again
+   */
+  private static isRole(name?: string): boolean {
+    const status = Status.get(name);
+    if (!status || status.name === 'available' || status.name === 'blocked') {
+      return false;
+    }
+    return !status.timed && status.minutes === 0;
   }
 
   /**
@@ -936,26 +936,6 @@ export class Inbox {
   }
 
   /**
-   * Gives the word of the status a timed status replaced, for an agent that
-   * takes no push
-   *
-   * A read gives it once, a look, `peek`, leaves it for the next read.
-   *
-   * @param {string} agent - First 8 characters of the session UUID
-   * @param {boolean} peek - Whether to leave it in place
-   * @returns {Promise<string | undefined>} Word of the status, nothing while a status lasts or none was replaced
-   * @throws {Error} When the database cannot be reached
-   */
-  async getStatusQuo(agent: string, peek: boolean): Promise<string | undefined> {
-    const state = await this.getState(agent);
-    const word = (state.focusUntil ?? 0) > Date.now() || state.left ? undefined : Status.get(state.statusQuo)?.word;
-    if (word && !peek) {
-      await this.clearStatusQuo(agent);
-    }
-    return word;
-  }
-
-  /**
    * Status of the agent this process serves
    *
    * Present while a status lasts or a leave is on. History and posting tools
@@ -976,6 +956,26 @@ export class Inbox {
       console.error('Status skipped:', Failure.getReason(error));
       return undefined;
     }
+  }
+
+  /**
+   * Gives the word of the status a timed status replaced, for an agent that
+   * takes no push
+   *
+   * A read gives it once, a look, `peek`, leaves it for the next read.
+   *
+   * @param {string} agent - First 8 characters of the session UUID
+   * @param {boolean} peek - Whether to leave it in place
+   * @returns {Promise<string | undefined>} Word of the status, nothing while a status lasts or none was replaced
+   * @throws {Error} When the database cannot be reached
+   */
+  async getStatusQuo(agent: string, peek: boolean): Promise<string | undefined> {
+    const state = await this.getState(agent);
+    const word = (state.focusUntil ?? 0) > Date.now() || state.left ? undefined : Status.get(state.statusQuo)?.word;
+    if (word && !peek) {
+      await this.clearStatusQuo(agent);
+    }
+    return word;
   }
 
   /**

@@ -3552,6 +3552,25 @@ export class Client {
   }
 
   /**
+   * Rings the event of a path that changed
+   *
+   * The database decides, in `calendar_chime()`: an agent at work gets no
+   * chime, and a chime that waits takes the ring as one more.
+   *
+   * @param {string} agent - Session UUID of the agent
+   * @param {string} id - Id of the event
+   * @param {string[]} [names] - Names of what changed in a folder, left as they are for the chime to show
+   * @returns {Promise<boolean>} True when a chime was made or one that waited took the ring
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async chimeWatch(agent: string, id: string, names: string[] = []): Promise<boolean> {
+    const rung = await this.getPool()<{ ring: boolean }[]>`
+      select calendar_chime(${id}::uuid, ${agent}::uuid, ${names}::text[]) as ring
+    `;
+    return rung[0]?.ring === true;
+  }
+
+  /**
    * Claims the chimes waiting for an agent, the oldest first
    *
    * A chime is an event that rang. One statement marks each row delivered
@@ -6687,25 +6706,6 @@ export class Client {
       postAt: options.postAt,
       scheduledMessageId: data.scheduled_message_id
     };
-  }
-
-  /**
-   * Rings the event of a path that changed
-   *
-   * The database decides, in `calendar_chime()`: an agent at work gets no
-   * chime, and a chime that waits takes the ring as one more.
-   *
-   * @param {string} agent - Session UUID of the agent
-   * @param {string} id - Id of the event
-   * @param {string[]} [names] - Names of what changed in a folder, left as they are for the chime to show
-   * @returns {Promise<boolean>} True when a chime was made or one that waited took the ring
-   * @throws {Error} When the database cannot be reached or the schema is missing
-   */
-  async chimeWatch(agent: string, id: string, names: string[] = []): Promise<boolean> {
-    const rung = await this.getPool()<{ ring: boolean }[]>`
-      select calendar_chime(${id}::uuid, ${agent}::uuid, ${names}::text[]) as ring
-    `;
-    return rung[0]?.ring === true;
   }
 
   /**
