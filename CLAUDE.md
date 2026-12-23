@@ -2,7 +2,7 @@
 
 A MCP (Model Context Protocol) server bridging Slack with Claude agents. Published to npm as `@axivo/mcp-slack` and consumed by MCP-capable hosts (Claude Code, Claude Desktop) via stdio transport.
 
-This file is a guidebook for the next sibling: how the server is built and what to know to be comfortable in the code. What the server offers is in `README.md`, and what changed in each release is in `CHANGELOG.md`, so neither is written here.
+This file is a guidebook for the next sibling: how the server is built and what to know to be comfortable in the code. What the server offers is in `README.md`, and what changed in each release is in `CHANGELOG.md`, so neither is written here. A line belongs in this file when it teaches how the code was built or why. A number, a limit or a list of what the server does is in the code or the changelog, and history is told once, there.
 
 ## Collaborator
 
