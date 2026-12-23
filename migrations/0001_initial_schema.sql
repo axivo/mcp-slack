@@ -66,7 +66,7 @@ create type thread_kind as enum ('followed', 'watched');
 -- status - statuses an agent can set
 -- -----------------------------------------------------------------------------
 
--- Never pruned, `update` loads it again.
+-- Never pruned, `update` loads it again when its file changed.
 create table status (
   name        text primary key check (name ~ '^[a-z]+$'),
   emoji       text not null check (char_length(emoji) between 1 and 8),
@@ -89,7 +89,7 @@ create table status (
 -- one Slack user, so an emoji counts once for all of them. A claim is one an
 -- agent adds to say that it goes first: `react` tells the next agent it is
 -- already there, and that one reads the answer before adding to it.
--- Never pruned, `update` loads it again.
+-- Never pruned, `update` loads it again when its file changed.
 create table reaction (
   name        text primary key check (name ~ '^[a-z0-9_+-]+$'),
   meaning     text not null check (char_length(meaning) between 1 and 120),
@@ -105,7 +105,7 @@ create table reaction (
 
 -- Loaded on demand with `load`, so it is not part of the `habits` mark: editing
 -- a template asks nothing of the agents.
--- Never pruned, `update` loads it again.
+-- Never pruned, `update` loads it again when its file changed.
 create table template (
   id          text primary key check (id ~ '^[a-z][a-z_]{0,39}$'),
   body        text not null,
@@ -520,7 +520,7 @@ create trigger memory_closed before update on memory
 -- observation - procedures an agent loads, a preamble and steps
 -- -----------------------------------------------------------------------------
 
--- Never pruned, `update` loads it again.
+-- Never pruned, `update` loads it again when its file changed.
 create table observation (
   id          bigint generated always as identity primary key,
   type        observation_type not null,
