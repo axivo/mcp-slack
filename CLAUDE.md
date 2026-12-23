@@ -127,7 +127,7 @@ For whoever adds or changes a table in `0001_initial_schema.sql`. A table that f
 - **`jsonb` holds what is read whole and never queried by a field,** like `muted`.
 - **An index is `idx_<table>_<what it serves>`.** It is partial when most rows do not count, and unique when it carries a rule.
 - **A new table gets its grant** in the grant lines at the end of the file, a test checks it, and a table the job cleans also gets `delete`.
-- **Before a release `0001` is edited in place,** and the database of the author is brought along by hand. From the first release on, a change is an `alter` in a numbered file, never an edit of `0001`. The order of columns in a live table cannot change, so only the file shows it.
+- **Before a release `0001` is edited in place,** and the database of the author is brought along by hand. From the first release on, a change is an `alter` in a numbered file, never an edit of `0001`. Postgres cannot reorder the columns of a live table, so a table that must match the file is rebuilt: a dump of the schema first, then each table made from the file in one transaction, its rows copied, its foreign keys and grants put back, and the row counts checked before and after.
 
 ### Notifications
 
