@@ -565,11 +565,11 @@ test('an agent shows away, a status with its time, or available', async () => {
       seen: '2026-01-01T00:00:00Z',
       status: 'available'
     },
-    { id: 'gggggggg-1', kind: 'background', machineId: 'HERE', name: 'peer', product: 'code', state: 'stopped' },
+    { id: 'gggggggg-1', machineId: 'HERE', name: 'peer', product: 'code', session: 'bg', state: 'stopped' },
     { id: 'hhhhhhhh-1', machineId: 'HERE', product: 'code', state: 'stopped' },
     {
       id: 'nnnnnnnn-1',
-      kind: 'background',
+      session: 'bg',
       machineId: 'HERE',
       product: 'code',
       state: 'working',
@@ -577,7 +577,7 @@ test('an agent shows away, a status with its time, or available', async () => {
     },
     {
       id: 'iiiiiiii-1',
-      kind: 'background',
+      session: 'bg',
       machineId: 'OTHER',
       product: 'code',
       state: 'working',
@@ -585,7 +585,7 @@ test('an agent shows away, a status with its time, or available', async () => {
     },
     {
       id: 'jjjjjjjj-1',
-      kind: 'background',
+      session: 'bg',
       machineId: 'OTHER',
       product: 'code',
       state: 'working',
@@ -593,7 +593,7 @@ test('an agent shows away, a status with its time, or available', async () => {
     },
     {
       id: 'kkkkkkkk-1',
-      kind: 'background',
+      session: 'bg',
       machineId: 'OTHER',
       product: 'code',
       state: 'stopped',
@@ -612,7 +612,7 @@ test('an agent shows away, a status with its time, or available', async () => {
       getVersion: () => '1.1.0'
     },
     getActive: () => sessions,
-    getStates: () => new Map([['gggggggg', { id: 'gggggggg', kind: 'background', state: 'idle' }]]),
+    getStates: () => new Map([['gggggggg', { id: 'gggggggg', kind: 'bg', state: 'idle' }]]),
     machineId: 'HERE'
   }) as { handleGetAgents: (args: object) => Promise<{ structuredContent: { agents: Record<string, unknown>[] } }> };
   const { agents } = (await mcp.handleGetAgents({ limit: 10 })).structuredContent;
@@ -625,7 +625,7 @@ test('an agent shows away, a status with its time, or available', async () => {
     entrypoint: 'cli',
     hostname: 'here',
     id: 'dddddddd',
-    kind: 'unknown',
+    session: 'unknown',
     name: 'files',
     pid: 7,
     product: 'code',
@@ -634,8 +634,8 @@ test('an agent shows away, a status with its time, or available', async () => {
     version: '1.1.0'
   });
   assert.equal(byId.has('eeeeeeee'), false);
-  assert.equal(byId.get('aaaaaaaa')?.kind, 'unknown');
-  assert.equal(byId.get('gggggggg')?.kind, 'background');
+  assert.equal(byId.get('aaaaaaaa')?.session, 'unknown');
+  assert.equal(byId.get('gggggggg')?.session, 'background', 'the list shows the word Claude Code shows');
   assert.equal(byId.get('gggggggg')?.state, 'idle');
   assert.equal(byId.has('hhhhhhhh'), false);
   assert.equal(byId.get('nnnnnnnn')?.state, 'stopped');

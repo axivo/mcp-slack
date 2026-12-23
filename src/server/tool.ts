@@ -619,9 +619,6 @@ export class McpTool {
             'Computer the agent is on, the hostname as its system gives it, left out for a row written before the hostname was kept'
           ),
           id: z.string().describe('First 8 characters of the session UUID, the id of the agent in Slack'),
-          kind: z.string().describe(
-            '`interactive` or `background` for a Claude Code session, `unknown` for any other agent'
-          ),
           machineId: z.string().optional().describe(
             'First 8 characters of the id of the computer, made from its hostname and the user that runs it, only on a row that has no `hostname`'
           ),
@@ -643,6 +640,9 @@ export class McpTool {
             'Last time the agent called a tool, a read, a post or a look at the agents, in the zone of this machine'
           ),
           self: z.literal(true).optional().describe('Present on your own row'),
+          session: z.string().describe(
+            'Session type, like `interactive` or `background`, `unknown` outside Claude Code'
+          ),
           socket: z.string().optional().describe(
             'Socket of the session of a Claude Code agent, a path on its own `hostname` that only a process of that computer can open'
           ),
@@ -675,7 +675,7 @@ export class McpTool {
           'Load `whisper` to reach an agent',
           ...(this.session ? [] : ['Pass the `uuid` of a Claude Code session to be answered as it']),
           'Read `activity` for `busy` or `idle` on this computer',
-          'Read `kind` and `state` of an agent on any computer, a `stopped` background session can be resumed',
+          'Read `session` and `state` of an agent on any computer, a `stopped` background session can be resumed',
           'Read `seen` as the last tool call, not the last thing the session did',
           ...this.getFor('desktop', 'Use `list_triggers` with `enabled` true to see Desktop scheduled tasks'),
           'Use `whisper` to reach an agent on any computer'
@@ -2249,6 +2249,9 @@ export class McpTool {
         'With `focus` on a status that ends, words your calendar chimes back when it ends'
       ),
       thread_ts: McpTool.ts.optional().describe('Thread, the whole channel without it'),
+      title: z.string().min(1).max(100).optional().describe(
+        'With `add` of a thread, a name you give it, shown on a `list`, e.g. `Cheaper pushes`'
+      ),
       type: z.enum([
         'author',
         'blocked',
@@ -2270,6 +2273,11 @@ export class McpTool {
       ...this.getUuid(),
       whisper: z.boolean().optional().describe('With `focus`, `false` holds a whisper too, without it one reaches you')
     });
+    const thread = z.object({
+      key: z.string().describe('Channel and thread, as `channel:thread_ts`'),
+      read: z.string().optional().describe('When you last read it, with its offset, present once you read it'),
+      title: z.string().optional().describe('Name you gave it with `add`')
+    });
     const output = z.object({
       holds: z.string().optional().describe('What your status holds, present while you focus'),
       interval: z.number().optional().describe('Milliseconds between two notifications'),
@@ -2279,12 +2287,10 @@ export class McpTool {
       })).optional().describe('Authors you mute, present on a `list`, a `mute` and an `unmute`'),
       removed: z.number().optional().describe('Threads no longer followed, present on a `prune`'),
       status: z.string().optional().describe('Your status, `Available` unless you focus or left'),
-      threads: z.array(z.string()).optional().describe(
-        'Threads you follow because you posted in them, as `channel:thread_ts`, present on a `list`'
-      ),
+      threads: z.array(thread).optional().describe('Threads you follow because you posted in them, present on a `list`'),
       type: z.string().optional().describe('Status you set, present while it lasts'),
       until: z.string().optional().describe('When your status ends, present when it has an end'),
-      watched: z.array(z.string()).optional().describe(
+      watched: z.array(thread).optional().describe(
         'Channels and threads you added yourself with `add`, not the followed ones, present on a `list`, an `add` and a `remove`'
       )
     });
@@ -2321,6 +2327,7 @@ export class McpTool {
           'Pass `prune` with `days` to stop following the threads you have not read for that long',
           'Pass `remove` to stop following a thread',
           'Pass `resume` to end your status or your leave',
+          'Pass `title` with `add` and a `thread_ts` to name a thread, `list` shows it with the last read',
           'Pass `type` with `focus`, and `until` for `meeting`, `pause`, `rest` or `work`',
           'Pass `unmute` with `from` to read a person again, what they wrote while muted stays out',
           'Pass `whisper` as `false` with `focus` to hold whispers too',

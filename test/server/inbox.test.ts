@@ -834,3 +834,38 @@ test('a pushed chime names the status it replaced once, and a write that fails l
   assert.match(received, /\d{4}-\d\d-\d\dT[\d:]+[+-]\d\d:\d\d Previous Status: Author \u25cb Self-Note: back to work/);
   assert.equal(agentRow.statusQuo, null, 'named once, then cleared');
 });
+
+test('a thread added with a title is listed with it and its last read, a title with no thread is refused', async () => {
+  const thread = 'C0123456789:1797965960.361819';
+  const changes: { add: { key: string }[]; titles?: Record<string, string> }[] = [];
+  const store = {
+    getAgentId: async () => session,
+    getAgentState: async () => ({
+      created: new Date().toISOString(),
+      follows: [
+        { key: thread, kind: 'followed', title: 'Cheaper pushes' },
+        { key: 'C0123456789:1797965960.000001', kind: 'followed' }
+      ],
+      marks: { [thread]: '1798041192.383589' }
+    }),
+    getTime: (ms: number) => new Date(ms).toISOString(),
+    setFollows: async (_id: string, change: { add: { key: string }[]; titles?: Record<string, string> }) => {
+      changes.push(change);
+      return undefined;
+    }
+  };
+  const inbox = new Inbox(store as never);
+  const list = await inbox.setWatch(agent, 'list', {});
+  assert.deepEqual(list.threads?.[0], { key: thread, read: '2026-12-23T15:53:12.383Z', title: 'Cheaper pushes' });
+  assert.deepEqual(list.threads?.[1], { key: 'C0123456789:1797965960.000001' });
+  await inbox.setWatch(agent, 'add', { channelId: 'C0123456789', threadTs: '1797965960.361819', title: 'Named' });
+  assert.deepEqual(changes[0]?.titles, { [thread]: 'Named' });
+  assert.deepEqual(changes[0]?.add, [], 'a thread already followed gets no second row for its title');
+  await inbox.setWatch(agent, 'add', { channelId: 'C0123456789', threadTs: '1797965960.999999', title: 'New\u0001' });
+  assert.deepEqual(changes[1]?.add, [{ key: 'C0123456789:1797965960.999999', kind: 'watched' }]);
+  assert.deepEqual(changes[1]?.titles, { 'C0123456789:1797965960.999999': 'New' }, 'a title is cleaned');
+  await assert.rejects(inbox.setWatch(agent, 'add', { channelId: 'C0123456789', title: 'Named' }), TypeError);
+  await assert.rejects(inbox.setWatch(agent, 'list', { title: 'Named' }), TypeError);
+  const empty = { channelId: 'C0123456789', threadTs: '1797965960.361819', title: '\u0001 ' };
+  await assert.rejects(inbox.setWatch(agent, 'add', empty), TypeError, 'a title that cleans to nothing is refused');
+});

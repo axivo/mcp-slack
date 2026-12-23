@@ -43,8 +43,8 @@ test('a session shows its kind and state, and a background job with no process i
   try {
     assert.deepEqual(Session.getStates(), [
       { id: 'aaaaaaaa', kind: 'interactive', state: 'busy' },
-      { id: 'bbbbbbbb', kind: 'background', state: 'working' },
-      { id: 'cccccccc', kind: 'background', state: 'stopped' }
+      { id: 'bbbbbbbb', kind: 'bg', state: 'working' },
+      { id: 'cccccccc', kind: 'bg', state: 'stopped' }
     ]);
   } finally {
     child.kill();
@@ -64,7 +64,7 @@ test('a state that is not a word is unknown, and no folder gives no sessions', (
   const before = process.env.HOME;
   process.env.HOME = home;
   try {
-    assert.deepEqual(Session.getStates(), [{ id: 'aaaaaaaa', kind: 'interactive', state: 'unknown' }]);
+    assert.deepEqual(Session.getStates(), [{ id: 'aaaaaaaa', kind: 'unknown', state: 'unknown' }]);
     rmSync(join(home, '.claude'), { force: true, recursive: true });
     assert.deepEqual(Session.getStates(), []);
   } finally {
@@ -89,4 +89,17 @@ test('a file or a folder that cannot be read fails the call, and is not an empty
     process.env.HOME = before;
     rmSync(home, { force: true, recursive: true });
   }
+});
+
+test('a kind is kept as Claude Code wrote it, and only bg is a background session', () => {
+  assert.equal(Session.isBackground('bg'), true);
+  assert.equal(Session.isBackground('interactive'), false);
+  assert.equal(Session.isBackground('anything new'), false);
+  assert.equal(Session.isBackground(undefined), false);
+});
+
+test('the list shows background for bg, and any other kind as it is', () => {
+  assert.equal(Session.getName('bg'), 'background');
+  assert.equal(Session.getName('interactive'), 'interactive');
+  assert.equal(Session.getName('unknown'), 'unknown');
 });

@@ -1667,7 +1667,7 @@ export class Mcp {
    * @returns {string | undefined} The state, left out when the row has none
    */
   private static getState(
-    row: { kind?: string; state?: string; stateAt?: string },
+    row: { session?: string; state?: string; stateAt?: string },
     here: boolean,
     live?: SessionState
   ): string | undefined {
@@ -1675,7 +1675,7 @@ export class Mcp {
       return live.state;
     }
     if (here) {
-      return row.kind === 'background' ? 'stopped' : undefined;
+      return Session.isBackground(row.session) ? 'stopped' : undefined;
     }
     if (!row.state) {
       return undefined;
@@ -2095,7 +2095,7 @@ export class Mcp {
    * its session runs, and carries what the running process tells: its `pid`,
    * the `name` Claude Code gave it and whether it is `busy` or `idle`. A
    * session running here that has no row yet is listed too. Every agent
-   * carries its `kind`, `interactive` or `background` for a Code session
+   * carries its `session`, `interactive` or `background` for a Code session
    * and `unknown` for any other, and its `state`, as the server of its
    * computer wrote it within the last minutes. A background session that
    * stopped stays listed, so a peer can be woken. Every agent
@@ -2137,7 +2137,7 @@ export class Mcp {
         const session = here && row.product === 'code' ? sessions.get(id) : undefined;
         const live = here && row.product === 'code' ? states.get(id) : undefined;
         const name = session?.name || (!here && row.product === 'code' && row.name ? row.name : undefined);
-        if ((here && row.product === 'code' && !session && row.kind !== 'background') || listed.has(id)) {
+        if ((here && row.product === 'code' && !session && !Session.isBackground(row.session)) || listed.has(id)) {
           continue;
         }
         listed.add(id);
@@ -2151,17 +2151,17 @@ export class Mcp {
             ...(session?.entrypoint ? { entrypoint: session.entrypoint } : {}),
             ...(here ? { hostname } : row.hostname ? { hostname: row.hostname } : {}),
             id,
-            kind: live?.kind ?? row.kind ?? 'unknown',
             ...(!here && !row.hostname ? { machineId: row.machineId.slice(0, 8) } : {}),
             ...(name ? { name } : {}),
             ...(!here && row.owner ? { owner: row.owner } : {}),
             ...(session ? { pid: session.pid } : {}),
             product: row.product,
             ...(row.seen ? { seen: this.client.getTime(Date.parse(row.seen)) } : {}),
-            ...(state === 'stopped' && (live?.kind ?? row.kind) === 'background'
+            ...(state === 'stopped' && Session.isBackground(live?.kind ?? row.session)
               ? { resume: { command: `claude --bg --resume ${row.id}`, hostname: here ? hostname : row.hostname } }
               : {}),
             ...(id === self ? { self: true } : {}),
+            session: Session.getName(live?.kind ?? row.session ?? 'unknown'),
             ...(session?.socket ?? row.socket ? { socket: session?.socket ?? row.socket } : {}),
             ...(session ? { started: this.client.getTime(session.started) } : {}),
             ...(state ? { state } : {}),
@@ -2185,11 +2185,11 @@ export class Mcp {
             ...(session.entrypoint ? { entrypoint: session.entrypoint } : {}),
             hostname,
             id: session.id,
-            kind: states.get(session.id)?.kind ?? 'unknown',
             ...(session.name ? { name: session.name } : {}),
             pid: session.pid,
             product: 'code',
             ...(session.id === self ? { self: true } : {}),
+            session: Session.getName(states.get(session.id)?.kind ?? 'unknown'),
             ...(session.socket ? { socket: session.socket } : {}),
             started: this.client.getTime(session.started),
             ...(states.get(session.id) ? { state: states.get(session.id)?.state } : {}),
@@ -3040,6 +3040,7 @@ export class Mcp {
       interval: args.interval,
       note: args.note,
       threadTs: args.thread_ts,
+      title: args.title,
       type: args.type,
       until: args.action === 'focus' && args.until !== undefined ? Mcp.getOffsetTime(args.until, 'until') : args.until,
       whisper: args.whisper
@@ -3388,7 +3389,7 @@ export class Mcp {
   }
 
   /**
-   * Writes the kind and state of this session to its own row
+   * Writes the session and state of this agent to its own row
    *
    * One writer for each row, the server of that session, from the files
    * of Claude Code, when they change. A stopped session writes nothing, so
@@ -3457,7 +3458,7 @@ export class Mcp {
    * The folders are watched, not the files, since a file written by a rename
    * has a new inode and a watch on the old one goes quiet. A burst of events
    * is taken once, after `sessionMs` of quiet, and the row is written only
-   * when its `kind` or `state` moved. A folder that is not there is not
+   * when its `session` or `state` moved. A folder that is not there is not
    * watched, and any other failure is told.
    *
    * @private

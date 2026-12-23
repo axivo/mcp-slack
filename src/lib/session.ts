@@ -15,7 +15,7 @@ import { join } from 'node:path';
  */
 export type SessionState = {
   id: string;
-  kind: 'background' | 'interactive';
+  kind: string;
   state: string;
 };
 
@@ -25,6 +25,7 @@ export type SessionState = {
  * @class Session
  */
 export class Session {
+  private static readonly backgroundKind = 'bg';
   private static readonly statePattern = /^[a-z][a-z-]{0,30}$/;
 
   /**
@@ -75,6 +76,21 @@ export class Session {
   }
 
   /**
+   * Gives the word an agent reads for a session kind
+   *
+   * Claude Code keeps `bg` in its file and shows `background` in its own
+   * listing, so the row keeps the file's word and the list shows the word
+   * Claude Code shows. Any other kind is shown as it is.
+   *
+   * @static
+   * @param {string} kind - Kind of a session, as Claude Code wrote or the row kept it
+   * @returns {string} The word to show
+   */
+  static getName(kind: string): string {
+    return Session.isBackground(kind) ? 'background' : kind;
+  }
+
+  /**
    * Reads the sessions of this computer and what each is doing
    *
    * Claude Code keeps one file per running process in `~/.claude/sessions`
@@ -116,18 +132,34 @@ export class Session {
           continue;
         }
         const id = record.sessionId.slice(0, 8);
-        const background = record.kind === 'bg';
+        const kind = typeof record.kind === 'string' ? record.kind : 'unknown';
+        const background = Session.isBackground(kind);
         const state = (background ? jobs.get(id) : undefined) ?? Session.getWord(record.status) ?? 'unknown';
-        found.set(id, { id, kind: background ? 'background' : 'interactive', state });
+        found.set(id, { id, kind, state });
       } catch {
         continue;
       }
     }
     for (const id of jobs.keys()) {
       if (!found.has(id)) {
-        found.set(id, { id, kind: 'background', state: 'stopped' });
+        found.set(id, { id, kind: Session.backgroundKind, state: 'stopped' });
       }
     }
     return [...found.values()].sort((left, right) => left.id.localeCompare(right.id));
+  }
+
+  /**
+   * Tells whether a session kind, as the files of Claude Code word it, is a
+   * background one
+   *
+   * The one place that knows Claude Code's word for it, so a rename there is
+   * a change here and nowhere else.
+   *
+   * @static
+   * @param {string | undefined} kind - Kind of a session, as Claude Code wrote or the row kept it
+   * @returns {boolean} True for a background session
+   */
+  static isBackground(kind: string | undefined): boolean {
+    return kind === Session.backgroundKind;
   }
 }

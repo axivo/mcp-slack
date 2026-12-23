@@ -34,6 +34,7 @@ type AgentState = {
   since: number;
   statusQuo?: string;
   threads: string[];
+  titles: Record<string, string>;
   watched: string[];
 };
 
@@ -135,9 +136,20 @@ type WatchOptions = {
   interval?: number;
   note?: string;
   threadTs?: string;
+  title?: string;
   type?: string;
   until?: string;
   whisper?: boolean;
+};
+
+/**
+ * One thread of a `list`, with the title its subscriber gave it and the last
+ * post it read
+ */
+type WatchThread = {
+  key: string;
+  read?: string;
+  title?: string;
 };
 
 /**
@@ -148,10 +160,10 @@ type WatchResult = {
   interval: number;
   removed?: number;
   status: string;
-  threads?: string[];
+  threads?: WatchThread[];
   type?: string;
   until?: string;
-  watched?: string[];
+  watched?: WatchThread[];
 };
 
 /**
@@ -504,7 +516,7 @@ export class Inbox {
     const id = await this.getId(agent);
     const row = id ? await this.store.getAgentState(id) : undefined;
     if (!row) {
-      return { read: {}, since: Date.now() * 1000, threads: [], watched: [] };
+      return { read: {}, since: Date.now() * 1000, threads: [], titles: {}, watched: [] };
     }
     const until = row.until ? Date.parse(row.until) : 0;
     const status = until > Date.now() ? Status.get(row.status) : undefined;
@@ -520,6 +532,7 @@ export class Inbox {
       read: row.marks,
       since: Date.parse(row.created) * 1000,
       threads: row.follows.filter((follow) => follow.kind === 'followed').map((follow) => follow.key),
+      titles: Object.fromEntries(row.follows.flatMap((follow) => follow.title ? [[follow.key, follow.title]] : [])),
       watched: row.follows.filter((follow) => follow.kind === 'watched').map((follow) => follow.key)
     };
   }
@@ -1297,6 +1310,12 @@ export class Inbox {
     if (action === 'prune' && !days) {
       throw new TypeError('Pass `days`, the days without a read after which a thread is dropped');
     }
+    if (options.title !== undefined && (action !== 'add' || !threadTs)) {
+      throw new TypeError('Pass a `title` only with an `add` of a thread, with its `thread_ts`');
+    }
+    if (options.title !== undefined && !Message.clean(options.title).trim()) {
+      throw new TypeError('Pass a `title` with some text in it');
+    }
     if ((action === 'add' || action === 'remove') && !channelId) {
       throw new TypeError('Pass the `channel_id` to add or remove');
     }
@@ -1335,7 +1354,11 @@ export class Inbox {
     } else if (action === 'interval') {
       await this.store.setAgentState(id, { interval });
     } else if (action === 'add') {
-      await this.store.setFollows(id, { add: [{ key, kind: 'watched' }], marks: {}, remove: [] });
+      const title = Message.clean(options.title ?? '').trim();
+      const state = await this.getState(agent);
+      const followed = state.threads.includes(key) || state.watched.includes(key);
+      const add = title && followed ? [] : [{ key, kind: 'watched' as const }];
+      await this.store.setFollows(id, { add, marks: {}, remove: [], ...(title ? { titles: { [key]: title } } : {}) });
     } else if (action === 'prune') {
       pruned = await this.getDormant(agent, days ?? 0);
       const remove = pruned.map((key) => ({ key, kind: 'followed' as const }));
@@ -1358,13 +1381,18 @@ export class Inbox {
       ...((state.focusUntil ?? 0) >= Status.noEnd ? {} : { until: this.store.getTime(state.focusUntil ?? 0) })
     };
     const line = this.getLine(state);
+    const getThread = (thread: string): WatchThread => ({
+      key: thread,
+      ...(state.read[thread] ? { read: this.store.getTime(Number(state.read[thread]) * 1000) } : {}),
+      ...(state.titles[thread] ? { title: state.titles[thread] } : {})
+    });
     return {
       interval: state.interval ?? this.intervalMs,
       ...(action === 'prune' ? { removed: pruned.length } : {}),
-      ...(listed ? { threads: state.threads } : {}),
+      ...(listed ? { threads: state.threads.map(getThread) } : {}),
       ...(focused ? focus : {}),
       status: line,
-      ...(listed || action === 'add' || action === 'remove' ? { watched: state.watched } : {})
+      ...(listed || action === 'add' || action === 'remove' ? { watched: state.watched.map(getThread) } : {})
     };
   }
 

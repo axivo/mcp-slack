@@ -49,7 +49,7 @@ import type { Config } from './config.js';
  * One row of the `agent` table, as the list of agents reads it
  */
 type AgentRecord = {
-  kind: string | null;
+  session: string | null;
   end_at: Date | null;
   hostname: string | null;
   id: string;
@@ -71,7 +71,7 @@ type AgentRecord = {
  * One row of the `agent` table, as the tools read and write it
  */
 type AgentRow = {
-  kind?: string;
+  session?: string;
   hostname: string;
   id: string;
   left?: boolean;
@@ -126,7 +126,7 @@ type AgentStateChange = {
 type AgentStateRecord = {
   created_at: Date;
   end_at: Date | null;
-  follows: { channel_id: string; kind: 'followed' | 'watched'; thread_ts: string }[];
+  follows: { channel_id: string; kind: 'followed' | 'watched'; thread_ts: string; title: string | null }[];
   left_step: 'pending' | 'said' | null;
   marks: Record<string, string>;
   product: 'code' | 'desktop' | null;
@@ -411,6 +411,7 @@ type FollowChange = {
   add: FollowEntry[];
   marks: Record<string, string>;
   remove: FollowEntry[];
+  titles?: Record<string, string>;
 };
 
 /**
@@ -419,6 +420,7 @@ type FollowChange = {
 type FollowEntry = {
   key: string;
   kind: 'followed' | 'watched';
+  title?: string;
 };
 
 /**
@@ -3088,7 +3090,7 @@ export class Client {
   private async isFollowed(short: string, channelId: string, threadTs: string): Promise<boolean> {
     const rows = await this.getPool()<{ found: number }[]>`
       select 1 as found
-      from follow f
+      from subscription f
       join agent a on a.id = f.agent_id
       where a.short = ${short}
         and a.type = 'agent'
@@ -3863,8 +3865,14 @@ export class Client {
         a.status_quo,
         a.whisper,
         coalesce((
-          select jsonb_agg(jsonb_build_object('channel_id', f.channel_id, 'kind', f.kind, 'thread_ts', f.thread_ts))
-          from follow f
+          select jsonb_agg(jsonb_build_object(
+            'channel_id', f.channel_id,
+            'kind', f.kind,
+            'thread_ts', f.thread_ts,
+            'title', t.title
+          ))
+          from subscription f
+          left join thread t on t.channel_id = f.channel_id and t.thread_ts = f.thread_ts
           where f.agent_id = a.id
         ), '[]'::jsonb) as follows,
         coalesce((
@@ -3886,7 +3894,11 @@ export class Client {
       follow.thread_ts ? `${follow.channel_id}:${follow.thread_ts}` : follow.channel_id;
     return {
       created: row.created_at.toISOString(),
-      follows: row.follows.map((follow) => ({ key: getKey(follow), kind: follow.kind })),
+      follows: row.follows.map((follow) => ({
+        key: getKey(follow),
+        kind: follow.kind,
+        ...(follow.title ? { title: follow.title } : {})
+      })),
       ...(row.push_interval_ms ? { interval: row.push_interval_ms } : {}),
       ...(row.left_step ? { left: row.left_step } : {}),
       marks: row.marks,
@@ -3916,7 +3928,7 @@ export class Client {
     try {
       const rows = await sql<AgentRecord[]>`
         select product, id, seen_at, left_step, hostname, machine_id, name, owner, socket, status, end_at, task_minutes,
-          version, kind, state, state_at
+          version, session, state, state_at
         from agent
         where type = 'agent'
           and product is not null
@@ -3928,13 +3940,13 @@ export class Client {
       return rows.map((row) => ({
         hostname: row.hostname ?? '',
         id: row.id,
-        ...(row.kind ? { kind: row.kind } : {}),
         ...(row.left_step ? { left: true } : {}),
         machineId: row.machine_id,
         ...(row.name ? { name: row.name } : {}),
         owner: row.owner ?? '',
         product: row.product,
         seen: row.seen_at.toISOString(),
+        ...(row.session ? { session: row.session } : {}),
         ...(row.socket ? { socket: row.socket } : {}),
         ...(row.state ? { state: row.state } : {}),
         ...(row.state_at ? { stateAt: row.state_at.toISOString() } : {}),
@@ -6114,7 +6126,7 @@ export class Client {
             or ${Message.workspace} = any(e.to_names)
             or exists (
               select 1
-              from follow f
+              from subscription f
               where f.agent_id = a.id
                 and f.channel_id = e.channel_id
                 and (f.thread_ts = coalesce(e.thread_ts, '') or (f.kind = 'watched' and f.thread_ts = ''))
@@ -6930,26 +6942,26 @@ export class Client {
   /**
    * Writes what the files of Claude Code say about one session
    *
-   * The server of a session writes its own row, the `kind` and the `state`
+   * The server of a session writes its own row, the `session` and the `state`
    * of its session and the time it changed, so no server reads another's
    * files. A row that already says so is left as it is.
    *
    * @param {string} id - Session UUID of the agent
-   * @param {string} kind - `interactive` or `background`
+   * @param {string} session - `interactive` or `background`
    * @param {string} state - What the session is doing
    * @returns {Promise<void>}
    * @throws {Error} When the database cannot be reached
    */
-  async setAgentSession(id: string, kind: string, state: string): Promise<void> {
+  async setAgentSession(id: string, session: string, state: string): Promise<void> {
     await this.getPool()`
       update agent
       set
-        kind = ${kind},
+        session = ${session},
         state = ${state},
         state_at = now()
       where id = ${id}
         and (
-          kind is distinct from ${kind}
+          session is distinct from ${session}
           or state is distinct from ${state}
           or state_at is null
         )
@@ -6996,7 +7008,7 @@ export class Client {
       `;
       if (change.left === 'pending') {
         await tx`
-          delete from follow
+          delete from subscription
           where agent_id = ${id}
         `;
       }
@@ -7215,7 +7227,7 @@ export class Client {
    * it is missing, since the rows hang on it.
    *
    * @param {string} id - Session UUID of the agent
-   * @param {FollowChange} change - Follows to add and to remove, and marks to move, keyed by `channel` or `channel:thread_ts`
+   * @param {FollowChange} change - Follows to add and to remove, marks to move and titles to set, keyed by `channel` or `channel:thread_ts`
    * @returns {Promise<string | undefined>} Time the row of the agent was made, which changes when the table lost its rows
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
@@ -7233,6 +7245,8 @@ export class Client {
     const remove = columns(change.remove);
     const marks = Object.entries(change.marks);
     const markKeys = marks.map(([key]) => split(key));
+    const titles = Object.entries(change.titles ?? {});
+    const titleKeys = titles.map(([key]) => split(key));
     return this.getPool().begin(async (tx) => {
       await tx`
         insert into agent (id)
@@ -7246,7 +7260,7 @@ export class Client {
       `;
       if (change.remove.length > 0) {
         await tx`
-          delete from follow f
+          delete from subscription f
           using unnest(
             ${remove.channels}::text[],
             ${remove.threads}::text[],
@@ -7260,7 +7274,7 @@ export class Client {
       }
       if (change.add.length > 0) {
         await tx`
-          insert into follow (agent_id, channel_id, thread_ts, kind)
+          insert into subscription (agent_id, channel_id, thread_ts, kind)
           select ${id}, new.channel_id, new.thread_ts, new.kind::thread_kind
           from unnest(
             ${add.channels}::text[],
@@ -7268,6 +7282,19 @@ export class Client {
             ${add.kinds}::text[]
           ) as new(channel_id, thread_ts, kind)
           on conflict do nothing
+        `;
+      }
+      if (titles.length > 0) {
+        await tx`
+          insert into thread (channel_id, thread_ts, title, titled_by)
+          select named.channel_id, named.thread_ts, named.title, ${id}
+          from unnest(
+            ${titleKeys.map(([channel]) => channel)}::text[],
+            ${titleKeys.map(([, thread]) => thread)}::text[],
+            ${titles.map(([, title]) => title)}::text[]
+          ) as named(channel_id, thread_ts, title)
+          on conflict (channel_id, thread_ts) do update
+          set title = excluded.title, titled_by = excluded.titled_by, updated_at = now()
         `;
       }
       if (marks.length > 0) {

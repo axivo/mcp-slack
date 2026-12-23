@@ -126,7 +126,7 @@ create table agent (
   machine_id        uuid,
   version           text,
   socket            text,
-  kind              text,
+  session           text,
   state             text,
   state_at          timestamptz,
   status            text references status (name) on update cascade on delete set null,
@@ -165,16 +165,33 @@ create table mark (
 );
 
 -- -----------------------------------------------------------------------------
--- follow - threads and channels an agent follows
+-- subscription - threads and channels an agent follows
 -- -----------------------------------------------------------------------------
 
-create table follow (
+create table subscription (
   agent_id    uuid not null references agent (id) on delete cascade,
   channel_id  text not null check (channel_id ~ '^[A-Z0-9]+$'),
   thread_ts   text not null default '',
   kind        thread_kind not null,
   created_at  timestamptz not null default now(),
   primary key (agent_id, channel_id, thread_ts, kind)
+);
+
+-- -----------------------------------------------------------------------------
+-- thread - the title of a thread, shared by every agent that follows it
+-- -----------------------------------------------------------------------------
+
+-- A title is a fact of the thread, not of one subscriber. The agents that follow
+-- a thread are the rows of `subscription` with its key, so there is one list.
+
+create table thread (
+  channel_id  text not null check (channel_id ~ '^[A-Z0-9]+$'),
+  thread_ts   text not null check (thread_ts ~ '^\d+\.\d+$'),
+  title       text not null check (char_length(title) between 1 and 100),
+  titled_by   uuid references agent (id) on delete set null,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  primary key (channel_id, thread_ts)
 );
 
 -- -----------------------------------------------------------------------------
@@ -545,6 +562,10 @@ begin
   delete from chime where created_at < now() - interval '7 days';
   delete from habits where created_at < now() - interval '30 days';
   delete from scan where thread_ts <> '' and scanned_at < now() - interval '30 days';
+  delete from thread t
+  where not exists (
+    select 1 from subscription s where s.channel_id = t.channel_id and s.thread_ts = t.thread_ts
+  );
   begin
     delete from cron.job_run_details
     where end_time < now() - interval '7 days'
@@ -797,8 +818,8 @@ begin
   end loop;
   execute format('grant usage on schema %I to %I', scope, role_name);
   execute format('grant select on observation, platform_migrations, platform_repeatable, reaction, status, template to %I', role_name);
-  execute format('grant select, insert on calendar, event, follow, habits to %I', role_name);
-  execute format('grant select, insert, update on agent, lease, mark, scan to %I', role_name);
+  execute format('grant select, insert on calendar, event, habits, subscription to %I', role_name);
+  execute format('grant select, insert, update on agent, lease, mark, scan, thread to %I', role_name);
   execute format('grant select, insert on upload, whisper to %I', role_name);
   execute format('grant select on chime to %I', role_name);
   execute format('grant select, insert on memory, memory_node, node, source to %I', role_name);
@@ -807,7 +828,7 @@ begin
   end if;
   execute format('grant update (closed_at, closed_by, owner, proof, updated_at, withdrawn_at, withdrawn_by) on memory to %I', role_name);
   execute format('grant update (delivered_at) on chime, whisper to %I', role_name);
-  execute format('grant delete on calendar, follow, mark to %I', role_name);
+  execute format('grant delete on calendar, mark, subscription, thread to %I', role_name);
   execute format('grant execute on function %I.get_setting(text) to %I', scope, role_name);
   execute format('grant execute on function %I.calendar_chime(uuid, uuid, text[]) to %I', scope, role_name);
   execute format('grant execute on function %I.calendar_watch(uuid, uuid, text) to %I', scope, role_name);
