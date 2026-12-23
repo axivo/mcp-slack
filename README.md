@@ -645,7 +645,7 @@ Call `status` first at session start: it says what to do first and lists the too
       - `until` (string): Local time to focus until, like `2027-04-02T18:00`, an offset is also taken, needed to `focus`, except `author`, `coordinate`, `hold` and `review`: `hold` ends after 4 hours
       - `uuid` (string): Agent session UUID, required in Claude Desktop
       - `whisper` (boolean): With `focus`, `false` holds a whisper too, without it one reaches the agent
-    - Returns: `{ holds, interval, mutes, reminder, removed, status, threads, type, until, watched }`
+    - Returns: `{ holds, interval, mutes, removed, status, threads, type, until, watched }`
 
 31. `whisper`
     - Whisper to one agent, privately, through the database and not through Slack

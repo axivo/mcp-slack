@@ -258,46 +258,6 @@ test('a focus with no type is refused, so nobody is muted by a status they did n
   );
 });
 
-test('a focus says it changed the status only when the line moved', async () => {
-  const { Status } = await import('../../dist/lib/status.js');
-  Status.load([
-    {
-      code: ':crescent_moon:',
-      emoji: '🌙',
-      description: 'I am here',
-      minutes: 0,
-      name: 'rest',
-      reach: 'none',
-      timed: true,
-      word: 'Rest'
-    }
-  ]);
-  const row = {
-    created: '2020-01-01T00:00:00Z',
-    follows: [],
-    marks: {},
-    status: null as string | null,
-    until: null as string | null
-  };
-  const store = {
-    deleteStatusRings: async () => {},
-    getAgentId: async () => session,
-    getAgentState: async () => row,
-    getTime: (ms: number) => new Date(ms).toISOString(),
-    setAgentState: async (_id: string, state: { status: string | null; until: string | null }) => {
-      row.status = state.status;
-      row.until = state.until;
-    }
-  };
-  const inbox = new Inbox(store as never);
-  const options = { type: 'rest', until: '2099-01-01T10:00:00-05:00' };
-  assert.equal((await inbox.setWatch(agent, 'focus', options)).changed, true);
-  assert.equal((await inbox.setWatch(agent, 'focus', options)).changed, false);
-  assert.equal((await inbox.setWatch(agent, 'resume', {})).changed, true);
-  assert.equal((await inbox.setWatch(agent, 'resume', {})).changed, false);
-  assert.equal((await inbox.setWatch(agent, 'list', {})).changed, false);
-});
-
 test('a focus ends only at a time with its T, and on a day that exists', async () => {
   const { Status } = await import('../../dist/lib/status.js');
   Status.load([
@@ -507,22 +467,6 @@ test('a thread read moves the channel mark over its opener past a post the push 
   assert.deepEqual(kept, [{ [channel]: thread }]);
 });
 
-test('a post of a person that names no agent is marked open, one of an agent is not', async () => {
-  const posts = async (over: Partial<Unread>) => {
-    const { inbox } = buildMarks([post(100, { threadTs: thread, ...over })]);
-    const reader = inbox as unknown as { getUnread: (agent: string, state: object) => Promise<{ open?: boolean }[]> };
-    const [entry] = await reader.getUnread('1a2b3c4d', { read: {} });
-    return entry?.open;
-  };
-  assert.equal(await posts({ from: 'U048H1HBZD4' }), true);
-  assert.equal(await posts({ from: 'U048H1HBZD4', to: [Message.workspace] }), true);
-  assert.equal(await posts({ from: 'U048H1HBZD4', to: ['Claude@1a2b3c4d'] }), undefined);
-  assert.equal(await posts({ author: 'Claude@5e6f7a8b', from: 'B092GB0BGHY' }), undefined);
-  const { inbox } = buildMarks([post(100, { from: 'U048H1HBZD4', threadTs: thread })]);
-  const [listed] = await inbox.getNotifications('1a2b3c4d', 0, new AbortController().signal);
-  assert.equal(listed !== undefined && 'open' in listed, false);
-});
-
 test('a sender is named by its agent prefix, then its cleaned name, then its Slack id', async () => {
   const from = async (over: Partial<Unread>) => {
     const { inbox } = buildMarks([post(100, over)]);
@@ -581,23 +525,6 @@ test('a channel read moves the mark of a thread past a post of your own that the
   const { inbox, kept } = buildMarks([post(100, { threadTs: thread })], { [key]: at(300) });
   await inbox.setThreadsRead(channel, [{ latest: at(100), threadTs: thread }], before(at(100)), '1a2b3c4d');
   assert.deepEqual(kept, [{ [key]: at(100) }]);
-});
-
-test('a push footer says to load reply in its first three, and never after reply was loaded', async () => {
-  const rows = [
-    { body: '⭐️ Slack notification', label: 'push', ord: 0, parent: 'reminder' },
-    { body: '⚙️ Load `reply` once, if you have not', label: 'push', ord: 1, parent: 'reminder' }
-  ];
-  const footer = (inbox: Inbox) =>
-    (inbox as unknown as { getFooter: (open: boolean) => Promise<{ text: string }> }).getFooter(false)
-      .then((footer) => footer.text);
-  const store = { getObservations: async () => rows };
-  const worn = new Inbox(store as never);
-  const lines = [await footer(worn), await footer(worn), await footer(worn), await footer(worn)];
-  assert.deepEqual(lines.map((line) => line.includes('Load `reply`')), [true, true, true, false]);
-  const loaded = new Inbox(store as never);
-  loaded.setReplyLoaded();
-  assert.equal((await footer(loaded)).includes('Load `reply`'), false);
 });
 
 test('events that keep arriving do not put off a look past pushMs, and a sooner push replaces a later one', async () => {
@@ -673,7 +600,7 @@ async function pushFrame(observations: object[]) {
 }
 
 test('a push writes one frame with its lines and its footer, the shape a session reads', async () => {
-  const { from, lines, message } = await pushFrame([{ body: 'Read it', label: 'push', ord: 0, parent: 'reminder' }]);
+  const { from, lines, message } = await pushFrame([{ body: 'Read it', label: 'notice', ord: 0, parent: 'reminder' }]);
   assert.equal(lines[0], `<cross-session-message from="${from}">`);
   assert.match(
     lines[1],
@@ -752,29 +679,14 @@ test('a thread not read for the days asked is dormant, and one with unread posts
   assert.deepEqual(found, ['C1:old']);
 });
 
-test('a push footer ends with the notice rows when the workspace set any, and none otherwise', async () => {
-  const push = { body: '⭐️ Slack notification', label: 'push', ord: 0, parent: 'reminder' };
+test('a push footer holds the notice rows when the workspace set any, and none otherwise', async () => {
   const notice = { body: '⭐️ The shared weekly limit is high', label: 'notice', ord: 0, parent: 'reminder' };
   const footer = (rows: object[]) =>
     (new Inbox({ getObservations: async () => rows } as never) as unknown as {
-      getFooter: (open: boolean) => Promise<{ text: string }>;
-    }).getFooter(false).then((footer) => footer.text);
-  assert.equal(await footer([push]), '⭐️ Slack notification');
-  assert.equal(await footer([push, notice]), '⭐️ Slack notification\n⭐️ The shared weekly limit is high');
+      getFooter: () => Promise<{ text: string }>;
+    }).getFooter().then((footer) => footer.text);
   assert.equal(await footer([notice]), '⭐️ The shared weekly limit is high');
-});
-
-test('a push with no post that names the agent says what hold lets through, and one that names it does not', async () => {
-  const rows = [
-    { body: '⭐️ Slack notification', label: 'push', ord: 0, parent: 'reminder' },
-    { body: '⭐️ `hold` lets only a post that names you through', label: 'push_quiet', ord: 0, parent: 'reminder' }
-  ];
-  const footer = (mine: boolean) =>
-    (new Inbox({ getObservations: async () => rows } as never) as unknown as {
-      getFooter: (open: boolean, mine: boolean) => Promise<{ text: string }>;
-    }).getFooter(false, mine).then((footer) => footer.text);
-  assert.equal(await footer(true), '⭐️ Slack notification');
-  assert.equal(await footer(false), '⭐️ Slack notification\n⭐️ `hold` lets only a post that names you through');
+  assert.equal(await footer([]), '');
 });
 
 test('a push and a list of unread leave out what a muted person wrote in the window, and keep the rest', async () => {

@@ -555,7 +555,7 @@ export class McpTool {
         )
       }),
       outputSchema: z.object({
-        habits: z.string().describe(
+        habits: z.string().optional().describe(
           'Workspace habits version, call `get_scheduled_task` when it changes, or `status` if you have no such tool'
         ),
         name: z.string().optional().describe('Name your posts show under in Slack, where the app may set one'),
@@ -2112,7 +2112,7 @@ export class McpTool {
           }).optional().describe('Rows the database holds, absent before `update` made every table')
         }).optional().describe('Database snapshot at session start, absent with a `tool`'),
         first: z.array(z.string()).optional().describe('What to do first in the workspace, absent with a `tool`'),
-        habits: z.string().describe(
+        habits: z.string().optional().describe(
           'Workspace habits version, call `get_scheduled_task` when it changes, or `status` if you have no such tool'
         ),
         hostname: z.string().optional().describe(
@@ -2276,7 +2276,6 @@ export class McpTool {
         author: z.string().describe('Mention of a person you leave out of your reads and pushes'),
         endAt: z.string().describe('When the mute ends, with its offset')
       })).optional().describe('Authors you mute, present on a `list`, a `mute` and an `unmute`'),
-      reminder: McpTool.reminder.optional().describe('Present when your status changed, it says how it shows'),
       removed: z.number().optional().describe('Threads no longer followed, present on a `prune`'),
       status: z.string().optional().describe('Your status, `Available` unless you focus or left'),
       threads: z.array(z.string()).optional().describe(

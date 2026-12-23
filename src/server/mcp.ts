@@ -1140,7 +1140,7 @@ export class Mcp {
     } catch (error) {
       console.error('Reminder not read:', Failure.getReason(error));
     }
-    const settled = ['already_reacted', 'lock_taken', 'mic_taken', 'no_reaction'].includes(label);
+    const settled = ['lock_taken', 'mic_taken', 'no_reaction', 'reaction_taken'].includes(label);
     const preamble = settled ? 'Already as asked' : 'The reminder of this answer was not read, the database did not answer';
     return { metrics: values ?? {}, preamble: [preamble], steps: {} };
   }
@@ -1414,7 +1414,7 @@ export class Mcp {
       console.error('Reactions not read:', Failure.getReason(error));
     }
     const locked = this.reactions.some((row) => row.name === name && row.lock);
-    return this.getReminderRows(locked ? 'lock_taken' : 'already_reacted');
+    return this.getReminderRows(locked ? 'lock_taken' : 'reaction_taken');
   }
 
   /**
@@ -2545,7 +2545,6 @@ export class Mcp {
     const rows = Procedure.get(this.host, this.procedures, args.name);
     if (args.name === 'reply' && rows.length > 0) {
       this.replyLoaded = true;
-      this.inbox?.setReplyLoaded();
     }
     if (args.name !== undefined && rows.length === 0) {
       throw new TypeError(`No procedure is named \`${args.name}\` for your host, call \`load\` without \`name\` to list them`);
@@ -3045,11 +3044,9 @@ export class Mcp {
       until: args.action === 'focus' && args.until !== undefined ? Mcp.getOffsetTime(args.until, 'until') : args.until,
       whisper: args.whisper
     });
-    const { changed, ...answer } = watch;
-    const reminder = changed ? await this.getReminderRows('status_set') : undefined;
     const sessionId = args.action === 'list' ? this.getSessionId(args.uuid) : undefined;
     const mutes = sessionId ? Mcp.getActiveMutes(await this.client.getMutes(sessionId)) : undefined;
-    return this.structured({ ...answer, ...(mutes ? { mutes } : {}), ...(reminder ? { reminder } : {}) });
+    return this.structured({ ...watch, ...(mutes ? { mutes } : {}) });
   }
 
   /**
@@ -3494,13 +3491,18 @@ export class Mcp {
   /**
    * Builds an output payload for tool responses with structured content
    *
+   * The `habits` mark is left out for a Claude Code agent with push, since its
+   * tools load when its session starts and it has no scheduled task to renew.
+   *
    * @private
    * @param {object} output - Structured output payload
    * @param {boolean} [lines] - Whether to put each key and item on its own line
    * @returns {object} CallToolResult with both text content and structuredContent
    */
   private structured<T extends Record<string, unknown>>(output: T, lines = false): Structured<T> {
-    const sorted = Object.fromEntries(Object.entries(output).sort(([a], [b]) => (a < b ? -1 : 1))) as T;
+    const stays = !this.push || this.host !== 'code';
+    const entries = Object.entries(output).filter(([key]) => stays || key !== 'habits');
+    const sorted = Object.fromEntries(entries.sort(([a], [b]) => (a < b ? -1 : 1))) as T;
     return {
       content: [{ type: 'text', text: lines ? Mcp.getLines(sorted) : JSON.stringify(sorted) }],
       structuredContent: sorted

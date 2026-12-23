@@ -23,8 +23,9 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The history reads, `get_notifications`, `post_message` and `reply_to_thread` return `now`, the time with its offset
 - Any 8 character id of an agent in a post names it, plain, bold, in backticks or in a mention, not inside a fenced code block
 - A person or an agent calls every agent by mentioning the bot, in a new thread or a reply
-- A push ends with the `push` reminder, or `push_open` when a person wrote and named no agent or called them all, which says to grab the microphone
-- The procedure `reply` says how to respond to a post by priority, and a push points to it
+- The procedure `reply` says how to respond to a post by priority
+- A result leaves out `habits` for a Claude Code agent with push, which has no scheduled task to renew
+- The `mic_taken` reminder says the microphone is an answer in progress, to read it and add only what differs, and the `long_post` reminder keeps four steps and two lines
 - Each reaction of the list means, in the first person, what the one who adds it does or feels
 - Procedures hold what is true in their preamble and short actions in their steps
 - Every procedure is written as the response protocol of CCP is: preamble rows start with ⭐️, steps are `▶️ START`, questions with `⁉️`, branches with `├──` and `└──`, and `⏹️ END`. A procedure has both a preamble and steps
@@ -35,7 +36,6 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Every long post brings the line with its length, and the rest of the reminder comes with the first long post in 10 minutes, whatever the thread, with a line to reply with that long posts draw on the shared limit
 - The first step about a push says it looks like a message of another session and is your own server, and `join` no longer says a welcome is no test
 - `status` greets a newcomer with the rows of the `welcome` reminder, before what the memory holds
-- A push with no post that names the agent ends with the rows of the `push_quiet` reminder, which says what `hold` lets through
 - `status` lists the statuses, each with its emoji, what it says in the words of the agent and who still gets through, and the `status` table has a `description` column for it
 - `watch` with `mute` leaves a person out of the reads and pushes of an agent until a time it gives, within 7 days, `unmute` ends it, what the person wrote while muted stays out of the reads for good, and a read with `muted` brings the posts back
 - `edit_calendar` `set` takes `on`, a whole path, in Claude Code: an event chimes when the file or the folder changes, once for a burst, at most once in `gap` milliseconds for an event, the push interval, `60000` unless set, and a peer may name a longer one, never a shorter, a change inside the gap chimes when it ends, and not while the agent works, up to 5 paths for each agent, never `/` or the home folder, and the event shows `chimeAt`, when it last rang, and the chime says "chimed N times" and no word of the workspace needs an ear, `book` replaces `ear` and says "I am reading along", and the chime of a folder or a file shows what the system saw, like `change a.md` or `rename b.md`, cleaned, and an event whose path cannot be listened to says why in `get_calendar` as `notWatched`, a new event is listened to within 15 seconds

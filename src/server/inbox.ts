@@ -73,21 +73,17 @@ type Notification = {
   forYou: number;
   from: string[];
   latestTs: string;
-  open?: boolean;
   since: string;
   thread_ts?: string;
 };
 
 /**
- * What a push points at: the threads, their lines, their latest marks, and
- * whether a thread is open to everyone
+ * What a push points at: the threads, their lines and their latest marks
  */
 type PushLines = {
   keys: string[];
   lines: string[];
   marks: Map<string, string>;
-  mine: boolean;
-  unnamed: boolean;
 };
 
 /**
@@ -148,7 +144,6 @@ type WatchOptions = {
  * What a `watch` call gives back
  */
 type WatchResult = {
-  changed: boolean;
   holds?: string;
   interval: number;
   removed?: number;
@@ -173,7 +168,6 @@ type WatchResult = {
  */
 export class Inbox {
   private failures = new Map<string, number>();
-  private footers = 0;
   private ids = new Map<string, string>();
   private intervalMs: number;
   private lastPush = 0;
@@ -184,7 +178,6 @@ export class Inbox {
   private pushTimer: NodeJS.Timeout | undefined;
   private pushed = new Map<string, string>();
   private pushing = false;
-  private replyLoaded = false;
   private sessionId: string | undefined;
   private socketPath: string | undefined;
   private store: Store;
@@ -193,7 +186,6 @@ export class Inbox {
   private whisperFailed = false;
   private static readonly authorPattern = /^[A-Z][A-Za-z ]*@[0-9a-f]{8}$/;
   private static readonly claudePattern = /^Claude@([0-9a-f]{8})$/;
-  private static readonly footerHints = 3;
   private static readonly idPattern = /^[A-Z0-9]+$/;
   private static readonly markAheadSeconds = 300;
   private static readonly maxChimes = 10;
@@ -270,34 +262,25 @@ export class Inbox {
   }
 
   /**
-   * Builds the reminder that ends a push, from the rows of the `push` reminder
+   * Builds what ends a push, the rows of `status_quo` and then of `notice`
    *
-   * A push with a post of a person for anyone takes `push_open`, which says to
-   * grab the microphone. A push with no post that names the agent adds the
-   * rows of `push_quiet`. The rows of `notice`, a line the workspace sets for
-   * everyone, follow them when there are any. With the rows not read, the push
-   * goes without a reminder.
+   * `status_quo` names the status a timed status replaced, once after it
+   * ended. `notice` is a line the workspace sets for everyone. With the rows
+   * not read, the push goes without a footer.
    *
    * @private
-   * @param {boolean} open - Whether such a post is in the push
-   * @param {boolean} [mine] - Whether a post of the push names the agent
    * @param {string} [quo] - Status a timed status replaced, named once after it ended
    * @returns {Promise<{ named: boolean; text: string }>} Lines, or nothing, and whether they name the `quo`
    */
-  private async getFooter(open: boolean, mine = true, quo?: string): Promise<{ named: boolean; text: string }> {
-    const label = open ? 'push_open' : 'push';
-    this.footers += 1;
+  private async getFooter(quo?: string): Promise<{ named: boolean; text: string }> {
     try {
-      const hinted = this.replyLoaded || this.footers > Inbox.footerHints;
       const all = (await this.store.getObservations('payload')).filter((row) => row.parent === 'reminder');
-      const rows = all.filter((row) => row.label === label && !(hinted && row.body.includes('Load `reply`')));
       const notice = Reminders.build(all.filter((row) => row.label === 'notice'));
-      const quiet = mine ? undefined : Reminders.build(all.filter((row) => row.label === 'push_quiet'));
       const word = Status.get(quo)?.word;
       const back = word
         ? Reminders.build(all.filter((row) => row.label === 'status_quo'), { status: word })
         : undefined;
-      const built = [Reminders.build(rows), back, quiet, notice].flatMap((found) => (found ? [found] : []));
+      const built = [back, notice].flatMap((found) => (found ? [found] : []));
       const reminder = Reminders.merge(built);
       return { named: back !== undefined, text: reminder ? Reminders.getText(reminder) : '' };
     } catch (error) {
@@ -420,14 +403,12 @@ export class Inbox {
    * @private
    * @param {Notification[]} posts - Threads with unread posts
    * @param {string} reach - Whose posts get through, `all` or `named`
-   * @returns {PushLines} Threads, lines, their latest marks, and whether a thread is open to everyone
+   * @returns {PushLines} Threads, lines and their latest marks
    */
   private getPushLines(posts: Notification[], reach: string): PushLines {
     const keys: string[] = [];
     const lines: string[] = [];
     const marks = new Map<string, string>();
-    let mine = false;
-    let unnamed = false;
     for (const entry of [...posts.filter((item) => item.addressed), ...posts.filter((item) => !item.addressed)]) {
       const key = Inbox.getKey(entry.channel_id, entry.thread_ts);
       const stamps = [entry.thread_ts ?? entry.since, entry.since];
@@ -442,10 +423,8 @@ export class Inbox {
       keys.push(key);
       marks.set(key, entry.latestTs);
       lines.push(Inbox.getPushLine(entry));
-      mine = mine || entry.addressed;
-      unnamed = unnamed || entry.open === true;
     }
-    return { keys, lines, marks, mine, unnamed };
+    return { keys, lines, marks };
   }
 
   /**
@@ -598,9 +577,6 @@ export class Inbox {
       const from = writer ?? (named || sender);
       const mine = row.to.includes(own) || row.to.includes(Message.workspace);
       entry.addressed = entry.addressed || mine;
-      if (row.to.every((name) => name === Message.workspace) && !row.author && /^[UW]/.test(sender ?? '')) {
-        entry.open = true;
-      }
       entry.forYou += mine ? 1 : 0;
       entry.count++;
       entry.latestTs = Time.isNewer(row.ts, entry.latestTs) ? row.ts : entry.latestTs;
@@ -660,7 +636,7 @@ export class Inbox {
       this.schedulePush(quiet);
       return;
     }
-    const { keys, lines, marks, mine, unnamed } = this.getPushLines(await this.getUnread(agent, state), reach);
+    const { keys, lines, marks } = this.getPushLines(await this.getUnread(agent, state), reach);
     if (keys.length === 0) {
       return;
     }
@@ -669,7 +645,7 @@ export class Inbox {
     }
     this.lastPush = Date.now();
     const quo = focused ? undefined : state.statusQuo;
-    const { named, text: footer } = await this.getFooter(unnamed, mine, quo);
+    const { named, text: footer } = await this.getFooter(quo);
     const message = Message.getEnvelope(socketPath, [...lines, ...(footer ? [footer] : [])].join('\n'), randomUUID());
     const socket = createConnection(socketPath, () => {
       for (const key of keys) {
@@ -922,7 +898,7 @@ export class Inbox {
       await new Promise((resolve) => setTimeout(resolve, Inbox.waitStepMs));
       posts = await this.getUnread(agent, state);
     }
-    return posts.map(({ open: _open, ...entry }) => entry);
+    return posts;
   }
 
   /**
@@ -1199,17 +1175,6 @@ export class Inbox {
   }
 
   /**
-   * Notes that the agent loaded the procedure `reply`
-   *
-   * A push no longer tells it to load that procedure once it did.
-   *
-   * @returns {void}
-   */
-  setReplyLoaded(): void {
-    this.replyLoaded = true;
-  }
-
-  /**
    * Follows the thread an agent posted in
    *
    * @param {string | undefined} author - Reader prefix of the post, only `Claude@<id>` is followed
@@ -1342,7 +1307,6 @@ export class Inbox {
     const key = Inbox.getKey(channelId ?? '', threadTs);
     const shows = action === 'focus' || action === 'resume';
     const prior = shows ? await this.getState(agent) : undefined;
-    const before = prior ? this.getLine(prior) : undefined;
     let pruned: string[] = [];
     if (action === 'focus') {
       const ends = end < Status.noEnd;
@@ -1395,7 +1359,6 @@ export class Inbox {
     };
     const line = this.getLine(state);
     return {
-      changed: before !== undefined && before !== line,
       interval: state.interval ?? this.intervalMs,
       ...(action === 'prune' ? { removed: pruned.length } : {}),
       ...(listed ? { threads: state.threads } : {}),

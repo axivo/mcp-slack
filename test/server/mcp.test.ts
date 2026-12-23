@@ -197,24 +197,6 @@ test('a quiet row reads unknown after 2 hours, or after twice the minutes of its
   assert.equal(mcp.getSeen({ seen: ago(500), status: 'Available' }, true, 30).status, 'Available');
 });
 
-test('a watch answer carries the status_set reminder only when the status changed', async () => {
-  const answers: unknown[] = [];
-  const mcp = Object.assign(Object.create(Mcp.prototype), {
-    getAgent: () => ({
-      agent: 'aaaaaaaa',
-      inbox: { setWatch: async () => ({ changed: answers.length === 0, interval: 60000, status: 'Rest' }) }
-    }),
-    getReminderRows: async (label: string) => ({ label }),
-    structured: (value: unknown) => value
-  });
-  answers.push(await mcp.handleWatch({ action: 'focus', type: 'rest', until: '2099-01-01T10:00:00-05:00' }));
-  answers.push(await mcp.handleWatch({ action: 'focus', type: 'rest', until: '2099-01-01T10:00:00-05:00' }));
-  assert.deepEqual(answers, [
-    { interval: 60000, reminder: { label: 'status_set' }, status: 'Rest' },
-    { interval: 60000, status: 'Rest' }
-  ]);
-});
-
 test('the habits are not loaded while the procedures could not be read, so no row is kept for that mark', async () => {
   const kept: string[] = [];
   const client = {
@@ -253,7 +235,7 @@ test('with the database down, only a reaction already as asked reads Already as 
   const error = console.error;
   console.error = () => undefined;
   try {
-    assert.deepEqual((await server.getReminderRows('already_reacted')).preamble, ['Already as asked']);
+    assert.deepEqual((await server.getReminderRows('reaction_taken')).preamble, ['Already as asked']);
     assert.deepEqual((await server.getReminderRows('no_reaction')).preamble, ['Already as asked']);
     assert.deepEqual(
       (await server.getReminderRows('long_post')).preamble,

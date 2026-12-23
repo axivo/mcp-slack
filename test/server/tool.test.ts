@@ -17,11 +17,13 @@ type Parsed = { success: boolean; error?: { issues: { message: string; path: str
 type Shaped = { inputSchema?: { shape?: Record<string, unknown> }; outputSchema?: { shape?: Record<string, unknown> } };
 type Structured = {
   structured: (
+    this: object,
     output: Record<string, unknown>,
     lines?: boolean
   ) => { content: { text: string }[]; structuredContent: Record<string, unknown> };
 };
 
+const desktop = { host: 'desktop', push: false };
 const cases: Case[] = [];
 const maxChars = 120;
 const skipped = new Set(['constructor']);
@@ -106,9 +108,25 @@ test('the keys of every output schema are sorted by code point', () => {
   }
 });
 
+test('a result leaves out habits for a Claude Code agent with push, and keeps it for any other', () => {
+  const structured = (Mcp.prototype as unknown as Structured).structured;
+  const keys = (host: string, push: boolean) =>
+    Object.keys(structured.call({ host, push }, { habits: 'h', channel: 'C1' }).structuredContent);
+  assert.deepEqual(keys('code', true), ['channel']);
+  assert.deepEqual(keys('code', false), ['channel', 'habits']);
+  assert.deepEqual(keys('desktop', false), ['channel', 'habits']);
+  assert.deepEqual(keys('desktop', true), ['channel', 'habits']);
+});
+
 test('a result comes out with its keys sorted, the added ones included', () => {
   const structured = (Mcp.prototype as unknown as Structured).structured;
-  const result = structured({ habits: 'h', names: {}, channel: 'C1', messages: [{ ts: '1', text: 'x' }], context: 1 });
+  const result = structured.call(desktop, {
+    habits: 'h',
+    names: {},
+    channel: 'C1',
+    messages: [{ ts: '1', text: 'x' }],
+    context: 1
+  });
   assert.deepEqual(Object.keys(result.structuredContent), ['channel', 'context', 'habits', 'messages', 'names']);
   assert.equal(result.content[0].text, JSON.stringify(result.structuredContent));
   assert.match(result.content[0].text, /"messages":\[\{"ts":"1","text":"x"\}\]/, 'a row inside keeps its order');
@@ -126,7 +144,7 @@ test('the keys of every input schema are sorted by code point', () => {
 
 test('a result written in lines is the same JSON, a line for each item of a list', () => {
   const structured = (Mcp.prototype as unknown as Structured).structured;
-  const result = structured({ b: [{ x: 1 }, { x: 2 }], a: { c: 2 }, gone: undefined }, true);
+  const result = structured.call(desktop, { b: [{ x: 1 }, { x: 2 }], a: { c: 2 }, gone: undefined }, true);
   assert.deepEqual(JSON.parse(result.content[0].text), { a: { c: 2 }, b: [{ x: 1 }, { x: 2 }] });
   assert.equal(result.content[0].text.split('\n').length, 7);
 });
