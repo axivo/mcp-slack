@@ -3571,7 +3571,7 @@ export class Client {
         where id in (
           select id
           from chime
-          where agent = ${id}
+          where agent_id = ${id}
             and delivered_at is null
           order by due_at
           limit ${limit}
@@ -3668,7 +3668,7 @@ export class Client {
     const removed = await this.getPool()<{ id: string }[]>`
       delete from calendar
       where id = ${id}
-        and agent = ${agent}
+        and agent_id = ${agent}
       returning id
     `;
     return removed.length > 0;
@@ -3734,8 +3734,8 @@ export class Client {
   async deleteStatusRings(agent: string): Promise<void> {
     await this.getPool()`
       delete from calendar
-      where agent = ${agent}
-        and status_ring
+      where agent_id = ${agent}
+        and is_status_ring
     `;
   }
 
@@ -3863,7 +3863,7 @@ export class Client {
         a.quiet_at,
         a.status,
         a.status_quo,
-        a.whisper,
+        a.is_whisper as whisper,
         coalesce((
           select jsonb_agg(jsonb_build_object(
             'channel_id', f.channel_id,
@@ -4162,12 +4162,12 @@ export class Client {
         c.note,
         c.on_path,
         c.chime_at,
-        c.turn,
+        c.is_turn as turn,
         c.unit,
         c.watch_problem,
         c.zone
       from calendar c
-      join agent a on a.id = c.agent
+      join agent a on a.id = c.agent_id
       where (${options.agent ?? null}::text is null or a.short = ${options.agent ?? null})
         and (${options.id ?? null}::uuid is null or c.id = ${options.id ?? null})
       order by c.due_at, c.id
@@ -4567,7 +4567,7 @@ export class Client {
   async getHabits(product: 'code' | 'desktop', mark: string): Promise<HabitsSnapshot | undefined> {
     const rows = await this.getPool()<{ parts: Partial<HabitsSnapshot> | string }[]>`
       select parts
-      from habits
+      from habit
       where product = ${product}
         and mark = ${mark}
     `;
@@ -4745,7 +4745,7 @@ export class Client {
         from down
       ),
       dropped as (
-        select d.source, bool_or(x.peer = 'collaborator' and x.quote is not null) as requoted
+        select d.source_id, bool_or(x.peer = 'collaborator' and x.quote is not null) as requoted
         from memory d
         join later l on l.root = d.id
         join memory x on x.id = l.id
@@ -4753,7 +4753,7 @@ export class Client {
         where d.team_id = ${this.teamId}
           and d.kind = 'decision'
           and d.withdrawn_at is null
-        group by d.source
+        group by d.source_id
       ),
       standing as (
         select
@@ -4796,8 +4796,8 @@ export class Client {
         array(
           select n.name
           from memory_node mn
-          join node n on n.id = mn.node
-          where mn.memory = s.id
+          join node n on n.id = mn.node_id
+          where mn.memory_id = s.id
           order by n.name
         ) as about,
         (
@@ -4807,7 +4807,7 @@ export class Client {
             and x.withdrawn_at is null
         ) as replaced_by
       from standing s
-      join source c on c.id = s.source
+      join source c on c.id = s.source_id
       where (${filter.chain ?? null}::bigint is not null and s.id in (select id from chain))
         or (${filter.chain ?? null}::bigint is null and not (
           exists (
@@ -4832,13 +4832,13 @@ export class Client {
           and exists (
             select 1
             from dropped p
-            where p.source = s.source
+            where p.source_id = s.source_id
               and (s.state <> 'quoted' or p.requoted)
           )
           and not exists (
             select 1
             from memory d
-            where d.source = s.source
+            where d.source_id = s.source_id
               and d.team_id = s.team_id
               and d.kind = 'decision'
               and d.withdrawn_at is null
@@ -4858,8 +4858,8 @@ export class Client {
         and (${filter.about ?? null}::text is null or exists (
           select 1
           from memory_node mn
-          join node n on n.id = mn.node
-          where mn.memory = s.id
+          join node n on n.id = mn.node_id
+          where mn.memory_id = s.id
             and (
               lower(n.name) = lower(${filter.about ?? null})
               or (n.key <> '' and n.key = node_key(${filter.about ?? null}))
@@ -4946,7 +4946,7 @@ export class Client {
           else 'proposed'
         end as state
       from memory o
-      join memory p on p.source = o.source
+      join memory p on p.source_id = o.source_id
         and p.team_id = o.team_id
         and p.id <> all(${chain}::bigint[])
       where o.team_id = ${this.teamId}
@@ -4956,16 +4956,16 @@ export class Client {
     const nearby = await sql<MemoryAskRecord[]>`
       select distinct on (a.id) a.id, a.body, n.name as about
       from memory_node mine
-      join memory_node theirs on theirs.node = mine.node
-        and theirs.memory <> mine.memory
-      join memory a on a.id = theirs.memory
+      join memory_node theirs on theirs.node_id = mine.node_id
+        and theirs.memory_id <> mine.memory_id
+      join memory a on a.id = theirs.memory_id
         and a.kind = 'ask'
         and a.proof is not null
         and a.withdrawn_at is null
-      join memory o on o.id = mine.memory
-        and a.source <> o.source
-      join node n on n.id = mine.node
-      where mine.memory = ${id}
+      join memory o on o.id = mine.memory_id
+        and a.source_id <> o.source_id
+      join node n on n.id = mine.node_id
+      where mine.memory_id = ${id}
         and a.team_id = ${this.teamId}
         and a.id <> all(${chain}::bigint[])
       order by a.id desc, n.name
@@ -5376,8 +5376,8 @@ export class Client {
         (
           select count(*)
           from memory_node mn
-          join memory m on m.id = mn.memory
-          where mn.node = n.id
+          join memory m on m.id = mn.memory_id
+          where mn.node_id = n.id
             and m.withdrawn_at is null
             and not exists (
               select 1
@@ -5438,8 +5438,8 @@ export class Client {
         (
           select count(*)
           from memory_node mn
-          join memory m on m.id = mn.memory
-          where mn.node = c.id
+          join memory m on m.id = mn.memory_id
+          where mn.node_id = c.id
             and m.withdrawn_at is null
             and not exists (
               select 1
@@ -5485,7 +5485,7 @@ export class Client {
       const used = await sql`
         select 1
         from memory_embedding e
-        join memory m on m.id = e.memory
+        join memory m on m.id = e.memory_id
         where m.team_id = ${this.teamId}
         limit 1
       `;
@@ -5502,7 +5502,7 @@ export class Client {
         and not exists (
           select 1
           from memory_embedding e
-          where e.memory = m.id
+          where e.memory_id = m.id
             and e.model = ${asked.model}
         )
       order by m.id
@@ -5542,8 +5542,8 @@ export class Client {
     const rows = await this.getPool()<{ due_at: Date | null }[]>`
       select date_trunc('minute', min(due_at) + interval '59 seconds 999 milliseconds') as due_at
       from calendar
-      where agent = ${agent}
-        and turn
+      where agent_id = ${agent}
+        and is_turn
         and due_at < 'infinity'
     `;
     const due = rows[0]?.due_at;
@@ -5570,8 +5570,8 @@ export class Client {
     const [count] = await sql<{ earlier: string }[]>`
       select count(distinct m.id) as earlier
       from node n
-      join memory_node mn on mn.node = n.id
-      join memory m on m.id = mn.memory
+      join memory_node mn on mn.node_id = n.id
+      join memory m on m.id = mn.memory_id
         and m.withdrawn_at is null
       where n.team_id = ${this.teamId}
         and (lower(n.name) = lower(${about}) or (n.key <> '' and n.key = node_key(${about})))
@@ -5585,8 +5585,8 @@ export class Client {
     const related = await sql<{ memories: string; name: string }[]>`
       select o.name, count(distinct m.id) as memories
       from node n
-      join memory_node mn on mn.node = n.id
-      join memory m on m.id = mn.memory
+      join memory_node mn on mn.node_id = n.id
+      join memory m on m.id = mn.memory_id
         and m.withdrawn_at is null
         and not exists (
           select 1
@@ -5594,8 +5594,8 @@ export class Client {
           where x.replaces = m.id
             and x.withdrawn_at is null
         )
-      join memory_node theirs on theirs.memory = m.id
-      join node o on o.id = theirs.node
+      join memory_node theirs on theirs.memory_id = m.id
+      join node o on o.id = theirs.node_id
         and o.key <> n.key
       where n.team_id = ${this.teamId}
         and (lower(n.name) = lower(${about}) or (n.key <> '' and n.key = node_key(${about})))
@@ -5918,7 +5918,7 @@ export class Client {
     const sql = this.getQuickConnection();
     try {
       return [...await sql<StatusRow[]>`
-        select code, description, emoji, minutes, name, reach, timed, word
+        select code, description, emoji, is_timed as timed, minutes, name, reach, word
         from status
         where is_active
         order by name
@@ -5942,8 +5942,8 @@ export class Client {
     const rows = await this.getPool()<{ name: string }[]>`
       select n.name
       from node n
-      join memory_node mn on mn.node = n.id
-      join memory m on m.id = mn.memory
+      join memory_node mn on mn.node_id = n.id
+      join memory m on m.id = mn.memory_id
         and m.withdrawn_at is null
         and not exists (
           select 1
@@ -6301,7 +6301,7 @@ export class Client {
     return this.getPool()<WatchRow[]>`
       select gap_ms as gap, id, on_path as path
       from calendar
-      where agent = ${agent}
+      where agent_id = ${agent}
         and on_path is not null
       order by created_at, id
     `;
@@ -6445,7 +6445,7 @@ export class Client {
     const rows = await this.getPool()<Pick<ChimeRecord, 'late_ms'>[]>`
       select round(extract(epoch from (now() - due_at)) * 1000)::int as late_ms
       from chime
-      where agent = ${id}
+      where agent_id = ${id}
         and delivered_at is null
       order by due_at
       limit ${limit}
@@ -6992,7 +6992,7 @@ export class Client {
       ...(change.status !== undefined ? { status: change.status } : {}),
       ...(change.statusQuo !== undefined ? { status_quo: change.statusQuo } : {}),
       ...(change.until !== undefined ? { end_at: change.until } : {}),
-      ...(change.whisper !== undefined ? { whisper: change.whisper } : {}),
+      ...(change.whisper !== undefined ? { is_whisper: change.whisper } : {}),
       updated_at: new Date()
     };
     await this.getPool().begin(async (tx) => {
@@ -7142,7 +7142,7 @@ export class Client {
         const held = await tx<{ total: number }[]>`
           select count(*)::int as total
           from calendar
-          where agent = ${agent}
+          where agent_id = ${agent}
         `;
         if (held[0].total >= Calendar.maxEvents) {
           throw new TypeError(`You hold ${Calendar.maxEvents} events, remove one with \`edit_calendar\` before you set another`);
@@ -7151,7 +7151,7 @@ export class Client {
           const watching = await tx<{ total: number }[]>`
             select count(*)::int as total
             from calendar
-            where agent = ${agent}
+            where agent_id = ${agent}
               and on_path is not null
           `;
           if (watching[0].total >= Calendar.maxWatches) {
@@ -7159,7 +7159,7 @@ export class Client {
           }
         }
         const made = await tx<{ at: string; id: string }[]>`
-          insert into calendar (agent, due_at, every, unit, zone, turn, status_ring, on_path, gap_ms, note)
+          insert into calendar (agent_id, due_at, every, unit, zone, is_turn, is_status_ring, on_path, gap_ms, note)
           values (
             ${agent},
             ${event.at}::timestamptz,
@@ -7340,7 +7340,7 @@ export class Client {
    */
   async setHabits(product: 'code' | 'desktop', mark: string, snapshot: HabitsSnapshot): Promise<void> {
     await this.getPool()`
-      insert into habits (product, mark, parts)
+      insert into habit (product, mark, parts)
       values (${product}, ${mark}, ${JSON.stringify(snapshot)}::text::jsonb)
       on conflict (product, mark) do nothing
     `;
@@ -7408,7 +7408,7 @@ export class Client {
         }
         const source = await this.setSource(tx, entry.source);
         const made = await tx<{ id: string }[]>`
-          insert into memory (team_id, kind, body, quote, author, peer, saved_by, owner, source, replaces)
+          insert into memory (team_id, kind, body, quote, author, peer, saved_by, owner, source_id, replaces)
           values (
             ${this.teamId},
             ${entry.kind},
@@ -7428,7 +7428,7 @@ export class Client {
         for (const name of entry.about) {
           const node = await this.setNode(tx, name);
           await tx`
-            insert into memory_node (memory, node)
+            insert into memory_node (memory_id, node_id)
             values (${made[0].id}, ${node.id})
             on conflict do nothing
           `;
@@ -7572,7 +7572,7 @@ export class Client {
     try {
       return await sql.begin(async (tx) => {
         const found = await tx<WhisperTarget[]>`
-          select end_at, id, left_step, product, socket, status, whisper
+          select end_at, id, left_step, product, socket, status, is_whisper as whisper
           from agent
           where short = ${to}
             and type = 'agent'

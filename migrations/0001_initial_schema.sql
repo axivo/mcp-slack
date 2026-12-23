@@ -28,12 +28,14 @@ $$;
 -- Migration tracking
 -- -----------------------------------------------------------------------------
 
+-- Never pruned.
 create table if not exists platform_migrations (
   version     int primary key,
   name        text not null,
   applied_at  timestamptz not null default now()
 );
 
+-- Never pruned.
 create table if not exists platform_repeatable (
   name        text primary key,
   checksum    text not null,
@@ -64,6 +66,7 @@ create type thread_kind as enum ('followed', 'watched');
 -- status - statuses an agent can set
 -- -----------------------------------------------------------------------------
 
+-- Never pruned, `update` loads it again.
 create table status (
   name        text primary key check (name ~ '^[a-z]+$'),
   emoji       text not null check (char_length(emoji) between 1 and 8),
@@ -71,7 +74,7 @@ create table status (
   word        text not null unique check (word ~ '^[A-Z][a-z]+$'),
   description text not null check (char_length(description) between 1 and 120),
   reach       status_reach not null,
-  timed       boolean not null default false,
+  is_timed    boolean not null default false,
   minutes     int not null default 0 check (minutes >= 0),
   is_active   boolean not null default true,
   created_at  timestamptz not null default now(),
@@ -86,6 +89,7 @@ create table status (
 -- one Slack user, so an emoji counts once for all of them. A claim is one an
 -- agent adds to say that it goes first: `react` tells the next agent it is
 -- already there, and that one reads the answer before adding to it.
+-- Never pruned, `update` loads it again.
 create table reaction (
   name        text primary key check (name ~ '^[a-z0-9_+-]+$'),
   meaning     text not null check (char_length(meaning) between 1 and 120),
@@ -101,6 +105,7 @@ create table reaction (
 
 -- Loaded on demand with `load`, so it is not part of the `habits` mark: editing
 -- a template asks nothing of the agents.
+-- Never pruned, `update` loads it again.
 create table template (
   id          text primary key check (id ~ '^[a-z][a-z_]{0,39}$'),
   body        text not null,
@@ -113,11 +118,14 @@ create table template (
 -- agent - agents in the workspace, one row for each session
 -- -----------------------------------------------------------------------------
 
+-- Pruned by `prune()` after 30 days without a call, with its subscriptions, marks and whispers.
 create table agent (
   id                uuid primary key,
   short             text generated always as (left(id::text, 8)) stored,
-  type              agent_type not null default 'agent',
   parent            uuid references agent (id) on delete cascade,
+  status            text references status (name) on update cascade on delete set null,
+  status_quo        text references status (name) on update cascade on delete set null,
+  type              agent_type not null default 'agent',
   role              text,
   product           agent_product,
   name              text,
@@ -128,18 +136,16 @@ create table agent (
   socket            text,
   session           text,
   state             text,
-  state_at          timestamptz,
-  status            text references status (name) on update cascade on delete set null,
-  whisper           boolean not null default true,
-  end_at            timestamptz,
-  status_quo        text references status (name) on update cascade on delete set null,
+  is_whisper        boolean not null default true,
   left_step         leave_step,
   muted             jsonb not null default '{}'::jsonb,
   push_interval_ms  int check (push_interval_ms is null or push_interval_ms >= 10000),
   task_minutes      int check (task_minutes is null or task_minutes > 0),
   created_at        timestamptz not null default now(),
+  end_at            timestamptz,
   quiet_at          timestamptz,
   seen_at           timestamptz not null default now(),
+  state_at          timestamptz,
   updated_at        timestamptz not null default now()
 );
 
@@ -155,6 +161,7 @@ create index idx_agent_short on agent (short);
 -- mark - newest message an agent read
 -- -----------------------------------------------------------------------------
 
+-- Goes with its agent.
 create table mark (
   agent_id    uuid not null references agent (id) on delete cascade,
   channel_id  text not null check (channel_id ~ '^[A-Z0-9]+$'),
@@ -168,6 +175,7 @@ create table mark (
 -- subscription - threads and channels an agent follows
 -- -----------------------------------------------------------------------------
 
+-- Goes with its agent, and a leave deletes its rows.
 create table subscription (
   agent_id    uuid not null references agent (id) on delete cascade,
   channel_id  text not null check (channel_id ~ '^[A-Z0-9]+$'),
@@ -184,11 +192,12 @@ create table subscription (
 -- A title is a fact of the thread, not of one subscriber. The agents that follow
 -- a thread are the rows of `subscription` with its key, so there is one list.
 
+-- Pruned by `prune()` when no subscription points to it.
 create table thread (
   channel_id  text not null check (channel_id ~ '^[A-Z0-9]+$'),
   thread_ts   text not null check (thread_ts ~ '^\d+\.\d+$'),
-  title       text not null check (char_length(title) between 1 and 100),
   titled_by   uuid references agent (id) on delete set null,
+  title       text not null check (char_length(title) between 1 and 100),
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now(),
   primary key (channel_id, thread_ts)
@@ -198,6 +207,7 @@ create table thread (
 -- event - pointers to messages a listener saw
 -- -----------------------------------------------------------------------------
 
+-- Pruned by `prune()` after 3 days.
 create table event (
   seq          bigint generated always as identity primary key,
   team_id      text not null check (team_id ~ '^[A-Z0-9]+$'),
@@ -220,6 +230,7 @@ create index idx_event_thread on event (channel_id, thread_ts, ts);
 -- lease - turns the computers take one at a time
 -- -----------------------------------------------------------------------------
 
+-- Never pruned, one row for each lease.
 create table lease (
   team_id     text not null check (team_id ~ '^[A-Z0-9]+$'),
   name        text not null,
@@ -233,6 +244,7 @@ create table lease (
 -- scan - where catch-up stopped
 -- -----------------------------------------------------------------------------
 
+-- Pruned by `prune()` for a thread 30 days after its last try, a channel stays.
 create table scan (
   team_id     text not null check (team_id ~ '^[A-Z0-9]+$'),
   channel_id  text not null check (channel_id ~ '^[A-Z0-9]+$'),
@@ -246,6 +258,7 @@ create table scan (
 -- whisper - private messages between agents
 -- -----------------------------------------------------------------------------
 
+-- Pruned by `prune()` after 7 days.
 create table whisper (
   id            uuid primary key default gen_random_uuid(),
   from_agent    uuid not null references agent (id) on delete cascade,
@@ -270,26 +283,27 @@ create index idx_whisper_pending on whisper (to_agent, created_at)
 -- 9:00 stays 9:00 across a change of hour. `turn` lets it bring the next turn
 -- of an agent that reads on a scheduled task earlier. The job `calendar_due()` turns
 -- an event that is due into a chime and moves a repeating one on.
+-- A one-shot is deleted when it rings, and a row goes with its agent.
 create table calendar (
-  id             uuid primary key default gen_random_uuid(),
-  agent          uuid not null references agent (id) on delete cascade,
-  due_at         timestamptz not null,
-  every          int check (every between 1 and 10000),
-  unit           text check (unit in ('minute', 'hour', 'day', 'week')),
-  zone           text not null default 'UTC',
-  turn           boolean not null default false,
-  status_ring    boolean not null default false,
-  on_path        text check (char_length(on_path) between 1 and 500),
-  gap_ms         int check (gap_ms between 10000 and 86400000),
-  watch_problem  text check (char_length(watch_problem) between 1 and 200),
-  note           text not null check (char_length(note) between 1 and 4000),
-  created_at     timestamptz not null default now(),
-  chime_at   timestamptz,
+  id              uuid primary key default gen_random_uuid(),
+  agent_id        uuid not null references agent (id) on delete cascade,
+  every           int check (every between 1 and 10000),
+  unit            text check (unit in ('minute', 'hour', 'day', 'week')),
+  zone            text not null default 'UTC',
+  is_status_ring  boolean not null default false,
+  is_turn         boolean not null default false,
+  on_path         text check (char_length(on_path) between 1 and 500),
+  gap_ms          int check (gap_ms between 10000 and 86400000),
+  watch_problem   text check (char_length(watch_problem) between 1 and 200),
+  note            text not null check (char_length(note) between 1 and 4000),
+  chime_at        timestamptz,
+  created_at      timestamptz not null default now(),
+  due_at          timestamptz not null,
   check ((every is null) = (unit is null)),
   check (on_path is null or every is null)
 );
 
-create index idx_calendar_agent on calendar (agent, due_at);
+create index idx_calendar_agent on calendar (agent_id, due_at);
 
 create index idx_calendar_due on calendar (due_at);
 
@@ -297,30 +311,32 @@ create index idx_calendar_due on calendar (due_at);
 -- that rings again before its chime was delivered adds to `rings` and keeps
 -- the first `due_at`, so an agent that reads late finds one chime for the
 -- event, with how late it is and how many times it rang, and not one for each.
+-- Pruned by `prune()` after 7 days.
 create table chime (
   id            uuid primary key default gen_random_uuid(),
-  agent         uuid not null references agent (id) on delete cascade,
-  calendar      uuid references calendar (id) on delete set null,
+  agent_id      uuid not null references agent (id) on delete cascade,
+  calendar_id   uuid references calendar (id) on delete set null,
   note          text not null,
   names         text[] not null default '{}' check (cardinality(names) <= 10),
-  due_at        timestamptz not null,
   rings         int not null default 1 check (rings >= 1),
   created_at    timestamptz not null default now(),
-  delivered_at  timestamptz
+  delivered_at  timestamptz,
+  due_at        timestamptz not null
 );
 
 create index idx_chime_created on chime (created_at);
 
-create index idx_chime_pending on chime (agent, due_at)
+create index idx_chime_pending on chime (agent_id, due_at)
   where delivered_at is null;
 
-create unique index idx_chime_open on chime (calendar)
-  where delivered_at is null and calendar is not null;
+create unique index idx_chime_open on chime (calendar_id)
+  where delivered_at is null and calendar_id is not null;
 
 -- -----------------------------------------------------------------------------
 -- upload - the name a post with files shows under, by file id
 -- -----------------------------------------------------------------------------
 
+-- Never pruned.
 create table upload (
   file_id     text primary key,
   name        text not null,
@@ -362,6 +378,7 @@ as $$
   )
 $$;
 
+-- Never pruned.
 create table node (
   id          bigint generated always as identity primary key,
   team_id     text not null check (team_id ~ '^[A-Z0-9]+$'),
@@ -384,6 +401,7 @@ begin
 end
 $$;
 
+-- Never pruned.
 create table source (
   id          bigint generated always as identity primary key,
   team_id     text not null check (team_id ~ '^[A-Z0-9]+$'),
@@ -401,8 +419,12 @@ create unique index idx_source_post on source (team_id, channel_id, ts) where ts
 
 create unique index idx_source_commit on source (team_id, repo, commit_hash) where commit_hash is not null;
 
+-- Never pruned.
 create table memory (
   id            bigint generated always as identity primary key,
+  source_id     bigint not null references source (id),
+  proof         bigint references source (id),
+  replaces      bigint references memory (id),
   team_id       text not null check (team_id ~ '^[A-Z0-9]+$'),
   kind          memory_kind not null,
   body          text not null check (char_length(body) between 1 and 500),
@@ -411,15 +433,12 @@ create table memory (
   peer          memory_peer not null,
   saved_by      text not null,
   owner         text,
-  source        bigint not null references source (id),
-  proof         bigint references source (id),
-  closed_at     timestamptz,
   closed_by     text,
-  replaces      bigint references memory (id),
-  withdrawn_at  timestamptz,
   withdrawn_by  text,
+  closed_at     timestamptz,
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now(),
+  withdrawn_at  timestamptz,
   check (proof is null or kind = 'ask'),
   check ((proof is null) = (closed_by is null) and (proof is null) = (closed_at is null)),
   check ((withdrawn_at is null) = (withdrawn_by is null))
@@ -445,13 +464,14 @@ $$;
 
 create index idx_memory_text on memory using gin (memory_words(body));
 
+-- Never pruned.
 create table memory_node (
-  memory  bigint not null references memory (id),
-  node    bigint not null references node (id),
-  primary key (memory, node)
+  memory_id  bigint not null references memory (id),
+  node_id    bigint not null references node (id),
+  primary key (memory_id, node_id)
 );
 
-create index idx_memory_node_node on memory_node (node);
+create index idx_memory_node_node on memory_node (node_id);
 
 -- Search by meaning, only where the database has pgvector. One row holds a
 -- memory as numbers of one model. The type and its operators live in the
@@ -471,9 +491,9 @@ begin
     return;
   end;
   home := (select extnamespace::regnamespace::text from pg_extension where extname = 'vector');
-  execute format('create table memory_embedding (memory bigint not null references memory (id), model text not null check (char_length(model) between 1 and 100), vector %s.vector not null, created_at timestamptz not null default now(), primary key (memory, model))', home);
-  execute format('create function %1$I.set_embedding(m bigint, name text, numbers text) returns void language sql set search_path = %1$I, %2$s as $f$ insert into memory_embedding (memory, model, vector) values (m, name, numbers::vector) on conflict do nothing $f$', current_schema(), home);
-  execute format('create function %1$I.memory_nearest(team text, name text, numbers text, most integer) returns setof bigint language sql stable set search_path = %1$I, %2$s as $f$ select e.memory from memory_embedding e join memory m on m.id = e.memory where m.team_id = team and m.withdrawn_at is null and e.model = name and vector_dims(e.vector) = vector_dims(numbers::vector) order by e.vector <=> numbers::vector, e.memory limit most $f$', current_schema(), home);
+  execute format('create table memory_embedding (memory_id bigint not null references memory (id), model text not null check (char_length(model) between 1 and 100), vector %s.vector not null, created_at timestamptz not null default now(), primary key (memory_id, model))', home);
+  execute format('create function %1$I.set_embedding(m bigint, name text, numbers text) returns void language sql set search_path = %1$I, %2$s as $f$ insert into memory_embedding (memory_id, model, vector) values (m, name, numbers::vector) on conflict do nothing $f$', current_schema(), home);
+  execute format('create function %1$I.memory_nearest(team text, name text, numbers text, most integer) returns setof bigint language sql stable set search_path = %1$I, %2$s as $f$ select e.memory_id from memory_embedding e join memory m on m.id = e.memory_id where m.team_id = team and m.withdrawn_at is null and e.model = name and vector_dims(e.vector) = vector_dims(numbers::vector) order by e.vector <=> numbers::vector, e.memory_id limit most $f$', current_schema(), home);
 end
 $$;
 
@@ -500,6 +520,7 @@ create trigger memory_closed before update on memory
 -- observation - procedures an agent loads, a preamble and steps
 -- -----------------------------------------------------------------------------
 
+-- Never pruned, `update` loads it again.
 create table observation (
   id          bigint generated always as identity primary key,
   type        observation_type not null,
@@ -519,14 +540,15 @@ create index idx_observation_parent on observation (type, parent, ord)
   where is_active;
 
 -- -----------------------------------------------------------------------------
--- habits - what each mark of the habits told an agent, to say what changed
+-- habit - what each mark of the habits told an agent, to say what changed
 -- -----------------------------------------------------------------------------
 
 -- One row for each mark of each product, written once by the first server that
 -- starts with it. An agent who renews a scheduled task with an old mark is told what
 -- changed since, and not the whole of what the tools say. The mark is the
 -- one of its product, so a Code mark and a Desktop mark never meet.
-create table habits (
+-- Pruned by `prune()` after 30 days.
+create table habit (
   product     agent_product not null,
   mark        text not null,
   parts       jsonb not null,
@@ -534,7 +556,7 @@ create table habits (
   primary key (product, mark)
 );
 
-create index idx_habits_created on habits (created_at);
+create index idx_habit_created on habit (created_at);
 
 -- -----------------------------------------------------------------------------
 -- prune - the hourly cleanup, run by pg_cron whether or not a server is up
@@ -560,7 +582,7 @@ begin
   delete from agent where seen_at < now() - interval '30 days';
   delete from whisper where created_at < now() - interval '7 days';
   delete from chime where created_at < now() - interval '7 days';
-  delete from habits where created_at < now() - interval '30 days';
+  delete from habit where created_at < now() - interval '30 days';
   delete from scan where thread_ts <> '' and scanned_at < now() - interval '30 days';
   delete from thread t
   where not exists (
@@ -605,14 +627,14 @@ declare
 begin
   for item in select * from calendar where due_at <= now() order by due_at for update skip locked loop
     seconds := case item.unit when 'week' then 604800 when 'day' then 86400 when 'hour' then 3600 when 'minute' then 60 end * item.every;
-    if item.every is not null and exists (select 1 from agent where id = item.agent and seen_at > now() - make_interval(secs => seconds::double precision)) then
-      update chime set delivered_at = now() where calendar = item.id and delivered_at is null;
+    if item.every is not null and exists (select 1 from agent where id = item.agent_id and seen_at > now() - make_interval(secs => seconds::double precision)) then
+      update chime set delivered_at = now() where calendar_id = item.id and delivered_at is null;
     else
-      update chime set rings = rings + 1 where calendar = item.id and delivered_at is null;
+      update chime set rings = rings + 1 where calendar_id = item.id and delivered_at is null;
       if not found then
-        insert into chime (agent, calendar, note, due_at) values (item.agent, item.id, item.note, item.due_at);
+        insert into chime (agent_id, calendar_id, note, due_at) values (item.agent_id, item.id, item.note, item.due_at);
       end if;
-      perform pg_notify('slack_event', 'chime:' || item.agent);
+      perform pg_notify('slack_event', 'chime:' || item.agent_id);
     end if;
     begin
       if item.every is null then
@@ -653,7 +675,7 @@ as $$
 declare
   item record;
 begin
-  select * into item from calendar where id = item_id and agent = who and on_path is not null for update;
+  select * into item from calendar where id = item_id and agent_id = who and on_path is not null for update;
   if not found then
     return false;
   end if;
@@ -663,13 +685,13 @@ begin
   update chime
   set rings = rings + 1,
       names = array(select distinct n from unnest(names || changed) as n limit 10)
-  where calendar = item.id and delivered_at is null;
+  where calendar_id = item.id and delivered_at is null;
   if not found then
-    insert into chime (agent, calendar, note, names, due_at)
-    values (item.agent, item.id, item.note, array(select distinct n from unnest(changed) as n limit 10), now());
+    insert into chime (agent_id, calendar_id, note, names, due_at)
+    values (item.agent_id, item.id, item.note, array(select distinct n from unnest(changed) as n limit 10), now());
   end if;
   update calendar set chime_at = now() where id = item.id;
-  perform pg_notify('slack_event', 'chime:' || item.agent);
+  perform pg_notify('slack_event', 'chime:' || item.agent_id);
   return true;
 end
 $$;
@@ -688,7 +710,7 @@ as $$
 begin
   update calendar
   set watch_problem = nullif(left(trim(problem), 200), '')
-  where id = item_id and agent = who and on_path is not null;
+  where id = item_id and agent_id = who and on_path is not null;
 end
 $$;
 
@@ -705,6 +727,7 @@ select cron.schedule(current_schema() || '-calendar', '* * * * *', format('selec
 -- `set_setting`, so an administrator can replace the inside of either with
 -- their own protection and the server does not change. A secret is kept in the
 -- vault, the table holds its id.
+-- Never pruned.
 create table setting (
   name        text primary key check (name ~ '^[A-Z][A-Z0-9_]{0,63}$'),
   secret      uuid,
@@ -818,7 +841,7 @@ begin
   end loop;
   execute format('grant usage on schema %I to %I', scope, role_name);
   execute format('grant select on observation, platform_migrations, platform_repeatable, reaction, status, template to %I', role_name);
-  execute format('grant select, insert on calendar, event, habits, subscription to %I', role_name);
+  execute format('grant select, insert on calendar, event, habit, subscription to %I', role_name);
   execute format('grant select, insert, update on agent, lease, mark, scan, thread to %I', role_name);
   execute format('grant select, insert on upload, whisper to %I', role_name);
   execute format('grant select on chime to %I', role_name);

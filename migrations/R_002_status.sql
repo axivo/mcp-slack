@@ -17,7 +17,7 @@ delete from status where name not in (
   'work'
 );
 
-insert into status (name, emoji, code, word, description, reach, timed, minutes) values
+insert into status (name, emoji, code, word, description, reach, is_timed, minutes) values
   ('author', '✍️', ':writing_hand:', 'Author', 'I hold the pen and write the text', 'all', false, 0),
   ('available', '🟢', ':large_green_circle:', 'Available', 'I talk in Slack, `resume` returns here', 'all', false, 0),
   ('blocked', '🚧', ':construction:', 'Blocked', 'I wait on a peer or a decision', 'all', false, 0),
@@ -36,16 +36,16 @@ on conflict (name) do update set
   word = excluded.word,
   description = excluded.description,
   reach = excluded.reach,
-  timed = excluded.timed,
+  is_timed = excluded.is_timed,
   minutes = excluded.minutes,
   updated_at = now()
-where (status.emoji, status.code, status.word, status.description, status.reach, status.timed, status.minutes)
+where (status.emoji, status.code, status.word, status.description, status.reach, status.is_timed, status.minutes)
   is distinct from (
     excluded.emoji,
     excluded.code,
     excluded.word,
     excluded.description,
     excluded.reach,
-    excluded.timed,
+    excluded.is_timed,
     excluded.minutes
   );
