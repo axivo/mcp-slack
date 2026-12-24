@@ -61,6 +61,7 @@ export class Watcher {
   private readonly sources = new Map<string, Source>();
   private readonly store: Store;
   private readonly syncMs: number;
+  private syncing = false;
   private timer?: NodeJS.Timeout;
   private readonly problems = new Map<string, string | undefined>();
   private readonly warned = new Set<string>();
@@ -108,6 +109,8 @@ export class Watcher {
       source.timer = setTimeout(() => void this.chime(source), wait);
       return;
     }
+    const before = { chimedAt: source.chimedAt, signature: source.signature };
+    const names = [...source.names];
     try {
       if (!source.directory) {
         const now = (await this.getState(source.path)).signature;
@@ -117,11 +120,17 @@ export class Watcher {
         source.signature = now;
       }
       source.chimedAt = Date.now();
-      const names = [...source.names];
       source.names.clear();
       await this.store.chimeWatch(this.agent, source.id, names);
     } catch (error) {
       console.error(`Change of ${source.path} not told:`, Failure.getReason(error));
+      source.chimedAt = before.chimedAt;
+      source.signature = before.signature;
+      names.forEach((name) => source.names.add(name));
+      if (!source.closed) {
+        clearTimeout(source.timer);
+        source.timer = setTimeout(() => void this.chime(source), this.debounceMs);
+      }
     }
   }
 
@@ -268,6 +277,38 @@ export class Watcher {
   }
 
   /**
+   * Reads the events with a path and starts or stops the watching to match
+   *
+   * @private
+   * @returns {Promise<void>}
+   */
+  private async syncWatches(): Promise<void> {
+    let rows: { gap: number | null; id: string; path: string }[];
+    try {
+      rows = await this.store.getWatches(this.agent);
+    } catch (error) {
+      console.error('Events with a path not read:', Failure.getReason(error));
+      return;
+    }
+    const wanted = new Map(rows.map((row) => [row.id, row]));
+    const fallback = await this.getFallback();
+    const gap = (row: { gap: number | null }) => Math.max(row.gap ?? fallback, this.gapMs);
+    for (const source of [...this.sources.values()]) {
+      const row = wanted.get(source.id);
+      if (row?.path === source.path) {
+        source.gapMs = gap(row);
+      } else {
+        this.close(source);
+      }
+    }
+    for (const [id, row] of wanted) {
+      if (!this.sources.has(id)) {
+        await this.open(id, row.path, gap(row));
+      }
+    }
+  }
+
+  /**
    * Starts to watch, and reads the events again each minute
    *
    * @returns {void}
@@ -293,31 +334,20 @@ export class Watcher {
   /**
    * Reads the events with a path and starts or stops the watching to match
    *
+   * A sync still running makes the next one wait for the following turn of
+   * the timer, so two never open the same watch.
+   *
    * @returns {Promise<void>}
    */
   async sync(): Promise<void> {
-    let rows: { gap: number | null; id: string; path: string }[];
-    try {
-      rows = await this.store.getWatches(this.agent);
-    } catch (error) {
-      console.error('Events with a path not read:', Failure.getReason(error));
+    if (this.syncing) {
       return;
     }
-    const wanted = new Map(rows.map((row) => [row.id, row]));
-    const fallback = await this.getFallback();
-    const gap = (row: { gap: number | null }) => Math.max(row.gap ?? fallback, this.gapMs);
-    for (const source of [...this.sources.values()]) {
-      const row = wanted.get(source.id);
-      if (row?.path === source.path) {
-        source.gapMs = gap(row);
-      } else {
-        this.close(source);
-      }
-    }
-    for (const [id, row] of wanted) {
-      if (!this.sources.has(id)) {
-        await this.open(id, row.path, gap(row));
-      }
+    this.syncing = true;
+    try {
+      await this.syncWatches();
+    } finally {
+      this.syncing = false;
     }
   }
 }

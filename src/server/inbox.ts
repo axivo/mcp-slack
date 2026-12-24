@@ -702,7 +702,13 @@ export class Inbox {
   private async pushChimes(socketPath: string, sessionId: string): Promise<void> {
     const rows = await this.store.claimChimes(sessionId, Inbox.maxChimes);
     const agent = sessionId.slice(0, 8);
-    const quo = rows.length > 0 ? await this.getStatusQuo(agent, true) : undefined;
+    let quo: string | undefined;
+    try {
+      quo = rows.length > 0 ? await this.getStatusQuo(agent, true) : undefined;
+    } catch (error) {
+      await this.store.releaseChimes(rows.map((row) => row.id));
+      throw error;
+    }
     for (const [index, row] of rows.entries()) {
       const named = index === 0 && quo !== undefined;
       const head = { at: Time.toServerLocal(new Date()), ...(named ? { quo } : {}) };

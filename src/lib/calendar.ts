@@ -7,7 +7,7 @@
  */
 
 import { homedir } from 'node:os';
-import { isAbsolute, parse } from 'node:path';
+import { isAbsolute, parse, resolve } from 'node:path';
 import { Message } from './message.js';
 import { Time } from './time.js';
 
@@ -136,11 +136,12 @@ export class Calendar {
     if (input.at !== undefined || input.every !== undefined || input.unit !== undefined) {
       throw new TypeError('Pass `on` alone, a path chimes when it changes, with no `at`, `every` or `unit`');
     }
-    const on = typeof input.on === 'string' ? input.on.trim() : '';
-    if (on.length === 0 || on.length > Calendar.maxPath || !isAbsolute(on) || Calendar.controlPattern.test(on)) {
+    const given = typeof input.on === 'string' ? input.on.trim() : '';
+    if (given.length === 0 || given.length > Calendar.maxPath || !isAbsolute(given) || Calendar.controlPattern.test(given)) {
       throw new TypeError(`Pass \`on\` as a whole path, like \`/Users/you/notes.md\`, ${Calendar.maxPath} characters at most`);
     }
-    if (on === parse(on).root || on.replace(/[\\/]+$/, '') === homedir()) {
+    const on = resolve(given);
+    if (on === parse(on).root || on === homedir()) {
       throw new TypeError('Pass `on` as a file or a folder below the root and the home folder, they hold too much');
     }
     const gap = input.gap;

@@ -212,7 +212,7 @@ test('an event that waits for a path takes no time and no repeat, and its time i
 
 test('a path is a whole one, short, with no control character, and never the root or the home folder', () => {
   const long = `/${'x'.repeat(Calendar.maxPath)}`;
-  const refused = ['', 'notes.md', './notes.md', '/a\nb', long, '/', homedir(), `${homedir()}/`];
+  const refused = ['', 'notes.md', './notes.md', '/a\nb', long, '/', '//', '/a/../..', homedir(), `${homedir()}/`, `${homedir()}/.`];
   for (const on of refused) {
     const message = /Pass `on` as a (whole path|file or a folder)/;
     assert.throws(() => Calendar.getEvent({ note: 'n', on }, 'UTC'), message, on.slice(0, 20));

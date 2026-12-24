@@ -2366,11 +2366,11 @@ export class Mcp {
         void inbox.setRead(entry.channel_id, entry.latestTs, entry.thread_ts, agent);
       }
     }
-    const chimes = this.push ? [] : await inbox.getChimes(agent, args.peek);
     const nextDueAt = this.push ? undefined : await inbox.getNextDue(agent);
-    const whispers = this.push ? [] : await inbox.getWhispers(agent, args.peek);
     const quo = this.push ? undefined : await inbox.getStatusQuo(agent, args.peek ?? false);
     const reminder = quo ? await this.getReminderRows('status_quo', { status: quo }) : undefined;
+    const chimes = this.push ? [] : await inbox.getChimes(agent, args.peek);
+    const whispers = this.push ? [] : await inbox.getWhispers(agent, args.peek);
     return this.structured({
       ...(chimes.length > 0 ? { chimes } : {}),
       ...(nextDueAt ? { nextDueAt } : {}),

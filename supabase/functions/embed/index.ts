@@ -32,6 +32,9 @@ Deno.serve(async (request) => {
   if (!Array.isArray(input) || !input.every((text) => typeof text === 'string') || typeof schema !== 'string' || !/^[a-z_][a-z0-9_]{0,62}$/.test(schema)) {
     return Response.json({ error: 'Send `input`, a list of texts, and `schema`' }, { status: 400 });
   }
+  if (!(request.headers.get('authorization') ?? '').startsWith('Bearer ')) {
+    return Response.json({ error: 'Not allowed' }, { status: 401 });
+  }
   const held = await sql`select ${sql(`${schema}.get_setting`)}('SLACK_EMBED_KEY') as key`
     .then((rows) => rows[0])
     .catch((error: unknown) => {

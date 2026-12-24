@@ -185,6 +185,9 @@ export class Settings {
    * @returns {string | undefined} What it has to be, `undefined` when it is fine
    */
   static getInvalid(name: string, value: string): string | undefined {
+    if (Settings.isSecret(name) && !value.startsWith(Settings.prefixes[name])) {
+      return `it has to start with \`${Settings.prefixes[name]}\``;
+    }
     if (name === 'SLACK_EMBED_URL' && !/^https?:\/\/\S+$/.test(value)) {
       return 'it has to be an `http` or `https` address';
     }

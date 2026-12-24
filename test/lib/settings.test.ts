@@ -162,6 +162,14 @@ test('a time past the largest delay a timer and Postgres take is refused, the la
   }
 });
 
+test('a token without its prefix is not saved by an import, one with it is', () => {
+  assert.match(Settings.getInvalid('SLACK_BOT_TOKEN', 'xoxp-x') ?? '', /start with `xoxb-`/);
+  assert.match(Settings.getInvalid('SLACK_APP_TOKEN', 'xoxb-x') ?? '', /start with `xapp-`/);
+  assert.equal(Settings.getInvalid('SLACK_BOT_TOKEN', 'xoxb-x'), undefined);
+  assert.equal(Settings.getInvalid('SLACK_EMBED_KEY', 'anything'), undefined);
+  assert.equal(Settings.getImport('SLACK_BOT_TOKEN', 'xoxp-x', { value: null }).write, false);
+});
+
 test('an environment value that is not understood leaves the database value to be used, with the warning', () => {
   const row = Settings.resolve('SLACK_POOL_STATEMENT_TIMEOUT', 'soon', { value: '5000' });
   assert.equal(row.value, '5000');

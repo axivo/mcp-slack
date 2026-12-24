@@ -2809,7 +2809,7 @@ export class Client {
    * Only a message the bot posted is read.
    *
    * @private
-   * @param {string} [from] - Slack user id, or the session UUID of an agent or its first characters
+   * @param {string} [from] - Slack user id, or the session UUID of an agent or its first characters, or its name like `Claude@1a2b3c4d`
    * @returns {Function} Test that tells if a message was posted by them, true for every message without `from`
    */
   private getSender(from?: string): (message: MessageRow) => boolean {
@@ -2819,7 +2819,7 @@ export class Client {
     if (Client.userIdPattern.test(from)) {
       return (message) => message.user === from;
     }
-    const named = `@${from.toLowerCase().slice(0, Client.shortIdChars)}`;
+    const named = `@${from.replace(/^Claude@/i, '').toLowerCase().slice(0, Client.shortIdChars)}`;
     return (message) => message.botId !== undefined && (message.from ?? '').toLowerCase().includes(named);
   }
 
@@ -5668,6 +5668,9 @@ export class Client {
    * @throws {Error} When Slack refuses the request
    */
   async getPostAuthor(channelId: string, ts: string, signal?: AbortSignal): Promise<string | undefined> {
+    if (!this.botId) {
+      await this.getStatus(signal);
+    }
     const data = await this.request<SlackResponse & { messages?: SlackMessage[] }>(
       'conversations.replies',
       'GET',

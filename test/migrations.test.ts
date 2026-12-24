@@ -65,6 +65,11 @@ function readTables(): { body: string; columns: { name: string; type: string }[]
   }));
 }
 
+test('every table made at the start of a line is read by the checks, none is skipped', () => {
+  const made = [...text.matchAll(/^create table (?:if not exists )?(\w+)/gm)].map((match) => match[1]);
+  assert.deepEqual(readTables().map((table) => table.name), made);
+});
+
 test('the columns of a table end with its times, alphabetical, and every time has a zone', () => {
   for (const table of readTables()) {
     const times = table.columns.filter((column) => column.type === 'timestamptz').map((column) => column.name);

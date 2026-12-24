@@ -144,11 +144,13 @@ export class Usage {
       return false;
     }
     Usage.tried = now;
+    let locked = false;
     try {
       if (existsSync(lock) && now - statSync(lock).mtimeMs > Usage.refreshTimeoutMs * 2) {
         rmSync(lock, { force: true });
       }
       writeFileSync(lock, String(process.pid), { flag: 'wx' });
+      locked = true;
       const child = spawn('claude', Usage.refreshArgs, {
         cwd: tmpdir(),
         killSignal: 'SIGKILL',
@@ -168,6 +170,9 @@ export class Usage {
       child.unref();
       return true;
     } catch {
+      if (locked) {
+        rmSync(lock, { force: true });
+      }
       return false;
     }
   }
