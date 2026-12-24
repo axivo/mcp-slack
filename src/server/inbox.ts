@@ -1286,7 +1286,7 @@ export class Inbox {
    */
   async setWatch(agent: string, action: WatchAction, options: WatchOptions): Promise<WatchResult> {
     const { channelId, days, interval, threadTs, type, until } = options;
-    if (action === 'focus') {
+    if (action === 'focus' && !Status.get(type)) {
       Status.load(await this.store.getStatuses());
     }
     if (action === 'focus' && Status.getNames().length === 0) {

@@ -243,12 +243,6 @@ export class Mcp {
     this.sessionId = sessionId;
     this.push = push;
     this.tool = new McpTool(host, push, sessionId !== undefined);
-    if (!parent) {
-      void this.readRows();
-      if (push) {
-        this.listenRows();
-      }
-    }
     if (host === 'code' && sessionId) {
       this.setRow(sessionId);
       this.watchSession(sessionId);
@@ -3106,10 +3100,10 @@ export class Mcp {
    * and tries to listen again at that time.
    *
    * @private
-   * @returns {void}
+   * @returns {Promise<void>} Settles when the listening started or failed
    */
-  private listenRows(): void {
-    this.client.listenRows(() => void this.readRows()).then(() => {
+  private listenRows(): Promise<void> {
+    return this.client.listenRows(() => void this.readRows()).then(() => {
       this.listensRows = true;
     }).catch((error) => {
       console.error('Changes of the rows not listened to, read at a call instead:', Failure.getReason(error));
@@ -3195,7 +3189,8 @@ export class Mcp {
       return;
     }
     if (this.push && !this.listensRows) {
-      this.listenRows();
+      await this.loadRows();
+      return;
     }
     await this.readRows();
   }
@@ -3646,6 +3641,21 @@ export class Mcp {
   static getMachineId(host = hostname(), user: string | null = Mcp.getUsername()): string {
     const hex = createHash('sha256').update(user === null ? host : `${host}\0${user}`).digest('hex');
     return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20, 32)].join('-');
+  }
+
+  /**
+   * Reads the rows kept in memory, before the server takes its first call
+   *
+   * A server with push listens first, and the read its listening starts is the
+   * one waited for, so the rows are read once. The others read here.
+   *
+   * @returns {Promise<void>}
+   */
+  async loadRows(): Promise<void> {
+    if (this.push) {
+      await this.listenRows();
+    }
+    await (this.reading ?? (this.listensRows ? undefined : this.readRows()));
   }
 
   /**

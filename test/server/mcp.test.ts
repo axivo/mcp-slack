@@ -1141,3 +1141,25 @@ test('a server that listens reads again at a call after a read that failed', asy
   await build(1).refreshRows();
   assert.equal(reads, 1);
 });
+
+test('a server with push reads the rows once at its start, one without reads them itself', async () => {
+  let reads = 0;
+  const build = (push: boolean) => {
+    const mcp = Object.assign(Object.create(Mcp.prototype), {
+      listensRows: false,
+      push,
+      readRequested: false,
+      readRowsOnce: async () => {
+        reads += 1;
+      }
+    });
+    mcp.client = {
+      listenRows: async (onChange: () => void) => onChange()
+    };
+    return mcp as { loadRows: () => Promise<void> };
+  };
+  await build(true).loadRows();
+  assert.equal(reads, 1);
+  await build(false).loadRows();
+  assert.equal(reads, 2);
+});

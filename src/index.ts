@@ -17,7 +17,6 @@ import { fileURLToPath } from 'node:url';
 import { Embed } from './lib/embed.js';
 import { Failure } from './lib/failure.js';
 import { Settings } from './lib/settings.js';
-import { Status } from './lib/status.js';
 import { Client } from './server/client.js';
 import { Config } from './server/config.js';
 import { Inbox } from './server/inbox.js';
@@ -76,11 +75,6 @@ async function main(): Promise<void> {
   if (unset) {
     console.error(unset);
   }
-  try {
-    Status.load(await client.getStatuses());
-  } catch (error) {
-    console.error('Statuses not loaded, a post shows no status until the database answers:', Failure.getReason(error));
-  }
   const holder = randomUUID();
   const sessionId = client.detectSessionId() || undefined;
   const appToken = unset ? undefined : settings.SLACK_APP_TOKEN.value;
@@ -115,7 +109,6 @@ async function main(): Promise<void> {
     try {
       listener.start();
       inbox = new Inbox(client, settings.SLACK_NOTIFY_FROM.value, sessionId, push, interval);
-      inbox.start();
       if (process.env.CLAUDECODE && sessionId) {
         watcher = new Watcher(client, sessionId, { gapMs: interval });
         watcher.start();
@@ -150,6 +143,8 @@ async function main(): Promise<void> {
     undefined,
     settings.SLACK_POST_NUDGE.value
   );
+  await mcp.loadRows();
+  inbox?.start();
   await mcp.loadSkills();
   serveStdio(() => mcp.createServer());
 }
