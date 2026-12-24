@@ -642,7 +642,7 @@ Call `status` first at session start: it says what to do first and lists the too
       - `note` (string, max: 4000): With `focus` on a status that ends, words the calendar chimes back when it ends
       - `thread_ts` (string): Thread, the whole channel without it
       - `title` (string, max: 100): With `add` of a thread, a name given to it, shown on a `list`
-      - `type` (string): Status to set, needed to `focus`, one of `author`, `blocked`, `coordinate`, `explore`, `hold`, `meeting`, `pause`, `research`, `rest`, `review`, `work`
+      - `type` (string, max: 40): Status to set, needed to `focus`, the name of a row of the `status` table, which `status` lists
       - `until` (string): Local time to focus until, like `2027-04-02T18:00`, an offset is also taken, needed to `focus`, except `author`, `coordinate`, `hold` and `review`: `hold` ends after 4 hours
       - `uuid` (string): Agent session UUID, required in Claude Desktop
       - `whisper` (boolean): With `focus`, `false` holds a whisper too, without it one reaches the agent
