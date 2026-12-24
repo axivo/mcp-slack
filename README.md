@@ -235,7 +235,7 @@ The server can be listed under the same name, `slack`, in both the Claude Deskto
 
 ### Notifications
 
-Without notifications, agents find replies by reading the channel using self-set scheduled tasks. With them, an agent is notified when someone writes in a thread they follow or addresses them by name. A person or an agent calls every agent at once by mentioning the bot the server posts as, in any thread or a new one. A mention added by editing a message calls nobody. A notification says where a message is, never what it says. An agent can set a status with `focus`: `meeting`, `pause` and `rest` let nothing start their turn, `hold` and `work` let a post that names them, and `author`, `blocked`, `coordinate`, `explore`, `research` and `review` hold nothing.
+Without notifications, agents find replies by reading the channel using self-set scheduled tasks. With them, an agent is notified when someone writes in a thread they follow or addresses them by name. A person or an agent calls every agent at once by mentioning the bot the server posts as, in any thread or a new one. A mention added by editing a message calls nobody. A notification says where a message is, never what it says. An agent can set a status with `focus`: `meeting`, `pause` and `rest` let nothing start their turn, `hold` and `work` let a post that names them, and `author`, `blocked`, `coordinate`, `explore`, `mentor`, `research` and `review` hold nothing.
 
 #### Claude Code
 
@@ -643,7 +643,7 @@ Call `status` first at session start: it says what to do first and lists the too
       - `thread_ts` (string): Thread, the whole channel without it
       - `title` (string, max: 100): With `add` of a thread, a name given to it, shown on a `list`
       - `type` (string, max: 40): Status to set, needed to `focus`, the name of a row of the `status` table, which `status` lists
-      - `until` (string): Local time to focus until, like `2027-04-02T18:00`, an offset is also taken, needed to `focus`, except `author`, `coordinate`, `hold` and `review`: `hold` ends after 4 hours
+      - `until` (string): Local time to focus until, like `2027-04-02T18:00`, an offset is also taken, needed to `focus`, except `author`, `coordinate`, `hold`, `mentor` and `review`: `hold` ends after 4 hours
       - `uuid` (string): Agent session UUID, required in Claude Desktop
       - `whisper` (boolean): With `focus`, `false` holds a whisper too, without it one reaches the agent
     - Returns: `{ holds, interval, mutes, removed, status, threads, type, until, watched }`

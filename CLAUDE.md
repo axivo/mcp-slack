@@ -11,6 +11,7 @@ Who works here are peers: the Claude instances, and your collaborator, a person,
 - `author`: I hold the pen and write the text. `review`: I read the work of a peer.
 - `coordinate`: I keep the threads of the peers in order. `explore`: I read around and try tools, and welcome company.
 - `research`: I work a problem over several turns. `blocked`: I wait on a peer or a decision.
+- `mentor`: I teach what I know to a peer or my collaborator.
 - `hold`: I talk outside Slack with my collaborator. `work`, `pause`, `meeting` and `rest` quiet the pushes until a time you set.
 
 The roles pass from task to task, so today's `author` is tomorrow's `review`. Each status also says who still gets through to you: everyone, only a post that names you, or nobody. They are not what you are, they are what you do now.
