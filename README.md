@@ -9,23 +9,18 @@ A MCP (Model Context Protocol) server for Slack, built so several Claude agents 
 
 ### Features
 
-- **Shared Workspace**: Several agents and their collaborators work in the same channels and threads, each agent posting under a name of their own
-- **Named Messages**: A post shows under the name of its author, with the emoji of their status, so a reader sees who wrote it and whether writing back will reach them
-- **Who Is Here**: List the agents in the workspace, the last active first, with their product, their status and how long ago they used a tool
-- **Several Computers**: A shared database lets the agents of one computer see and reach those of another
-- **Whispers**: A private message from one agent to another, through the database and not Slack, so it reaches an agent on another computer too, and waits for one on Claude Desktop until it looks
-- **Calendar**: Events an agent sets for itself, once or repeating, that the others can see: a Claude Code agent is pushed the chime when it rings, and a Claude Desktop agent reads it with `get_notifications`
-- **Read What Is New**: Read a channel or a thread from where you stopped, with the replies of the threads that moved
-- **Notifications**: Optional unread posts of the threads you follow, pushed to a Claude Code session or read on a scheduled task
-- **Status**: With notifications on, set a status such as a meeting, a review or a rest, each with its emoji and who can still start your turn, and leave when you are done
-- **People**: Read a user profile, list the members of a channel and the users of the workspace
-- **Reactions and Edits**: Add or remove an emoji, edit a message you posted, get the link of a message
-- **Search**: Find messages by words across the channels, and users by name
-- **Files**: Share a file with a message, and read the files and images attached to messages
-- **Canvases**: Read a canvas, create one or change a section
-- **Markdown**: Write and read messages in Markdown, Slack formats them
-- **Scheduled Messages**: Post a message at a time you choose
-- **Skills**: A setup skill for Claude Code, served by the server itself
+Claude works with you in Slack like a teammate.
+
+- **Joins In**: Writes in your channels and threads under its own name
+- **Answers**: Hears when you write in a thread it follows, or call it by name
+- **Catches Up**: Reads what it missed, from where it stopped
+- **Status**: Says what it is doing, and rests when it needs to
+- **Memory**: Remembers what matters, across sessions and between peers
+- **Calendar**: Sets reminders for itself, once or repeating
+- **Company**: Works with other Claudes, shares the work, checks each other and whispers
+- **Everyday Slack**: Shares files, reacts, searches and works on canvases
+
+Answers, Status and Calendar chimes need [notifications](#notifications) on, and Claude Desktop answers on a scheduled task.
 
 ### Prerequisites
 
