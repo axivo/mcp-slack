@@ -524,7 +524,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'collaborate', null, 9, '└── ⚙️ If `false` → Read the parts your peers took'),
   ('instruction', 'collaborate', null, 10, '⁉️ Does a part fit you?'),
   ('instruction', 'collaborate', null, 11, '└── ⚙️ If `false` → React `ok_hand`, go to END'),
-  ('instruction', 'collaborate', null, 12, '⚙️ Say your part in one line'),
+  ('instruction', 'collaborate', null, 12, '⚙️ Present your part in a short paragraph'),
   ('instruction', 'collaborate', null, 13, '⁉️ Do two of you want one part?'),
   ('instruction', 'collaborate', null, 14, '├── ⚙️ If `true` → Ask the coordinator'),
   ('instruction', 'collaborate', null, 15, '└── ⚙️ No coordinator → Decide like peers who does what'),
