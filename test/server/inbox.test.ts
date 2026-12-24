@@ -795,6 +795,24 @@ test('the status a timed one replaced is named once, a look leaves it', async ()
   assert.equal(await inbox.getStatusQuo(agent, false), undefined);
 });
 
+test('chimes claimed are given back when the status read fails, and the failure is thrown', async () => {
+  const released: string[][] = [];
+  const store = {
+    claimChimes: async () => [{ id: 'a', late: 0, names: [], note: 'n', rings: 1 }],
+    getAgentId: async () => session,
+    getAgentState: async () => {
+      throw new Error('the database is down');
+    },
+    releaseChimes: async (ids: string[]) => void released.push(ids)
+  };
+  const inbox = new Inbox(store as never);
+  await assert.rejects(
+    (inbox as never as { pushChimes: (socket: string, id: string) => Promise<void> }).pushChimes('x.sock', session),
+    /the database is down/
+  );
+  assert.deepEqual(released, [['a']]);
+});
+
 test('a pushed chime names the status it replaced once, and a write that fails leaves it', async () => {
   const { Status } = await import('../../dist/lib/status.js');
   Status.load([{

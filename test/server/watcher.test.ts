@@ -123,6 +123,37 @@ test('a ring that fails is said and does not stop the watcher', async (context) 
   await rm(folder, { force: true, recursive: true });
 });
 
+test('a ring that failed is tried again, so the change is told once the database is back', async (context) => {
+  const folder = await mkdtemp(join(tmpdir(), 'watch-'));
+  const file = join(folder, 'notes.md');
+  await writeFile(file, 'one');
+  mock.method(console, 'error', () => undefined);
+  let tries = 0;
+  const told: string[][] = [];
+  const watcher = new Watcher({
+    getPushInterval: async () => undefined,
+    getWatches: async () => [{ gap: null, id: 'file', path: file }],
+    chimeWatch: async (_agent: string, _id: string, names?: string[]) => {
+      tries += 1;
+      if (tries === 1) {
+        throw new Error('the database is down');
+      }
+      told.push(names ?? []);
+      return true;
+    },
+    setWatch: async () => undefined
+  }, agent, { debounceMs: quiet, settleMs: quiet * 4 });
+  context.after(() => watcher.stop());
+  await watcher.sync();
+  await wait(quiet * 6);
+  await writeFile(file, 'two two');
+  await wait(quiet * 12);
+  assert.equal(told.length, 1, 'the change is told after the failed try');
+  watcher.stop();
+  mock.restoreAll();
+  await rm(folder, { force: true, recursive: true });
+});
+
 test('a change inside the gap of an event waits for its end and rings then, once', async (context) => {
   const folder = await mkdtemp(join(tmpdir(), 'watch-'));
   const file = join(folder, 'notes.md');
