@@ -286,20 +286,17 @@ test('a status name the cache does not know is looked for in the table, so a new
 });
 
 test('a focus ends only at a time with its T, and on a day that exists', async () => {
-  const { Status } = await import('../../dist/lib/status.js');
-  Status.load([
-    {
-      code: ':date:',
-      emoji: '📅',
-      description: 'I am here',
-      minutes: 0,
-      name: 'meeting',
-      reach: 'none',
-      timed: true,
-      word: 'Meeting'
-    }
-  ]);
-  const inbox = new Inbox({} as never);
+  const meeting = {
+    code: ':date:',
+    emoji: '📅',
+    description: 'I am here',
+    minutes: 0,
+    name: 'meeting',
+    reach: 'none' as const,
+    timed: true,
+    word: 'Meeting'
+  };
+  const inbox = new Inbox({ getStatuses: async () => [meeting] } as never);
   for (const until of ['2099-01-01 10:00:00-05:00', '2099-02-30T10:00:00-05:00']) {
     await assert.rejects(
       inbox.setWatch(agent, 'focus', { type: 'meeting', until }),
@@ -764,7 +761,8 @@ test('a timed status keeps the role it replaced, and a note rings at its end', a
     timed,
     word: `${name[0].toUpperCase()}${name.slice(1)}`
   });
-  Status.load([row('author', false), row('blocked', false), row('meeting', true), row('rest', true)]);
+  const rows = [row('author', false), row('blocked', false), row('meeting', true), row('rest', true)];
+  Status.load(rows);
   const agentRow: Record<string, string | undefined> = {};
   const rings: { note: string; statusRing?: boolean }[] = [];
   let removed = 0;
@@ -775,6 +773,7 @@ test('a timed status keeps the role it replaced, and a note rings at its end', a
     },
     getAgentId: async () => session,
     getAgentState: async () => ({ created: new Date().toISOString(), follows: [], marks: {}, ...agentRow }),
+    getStatuses: async () => rows,
     getTime: (ms: number) => new Date(ms).toISOString(),
     setAgentState: async (_id: string, change: Record<string, string | null | undefined>) => {
       for (const [key, value] of Object.entries(change)) {

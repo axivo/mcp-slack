@@ -1286,17 +1286,13 @@ export class Inbox {
    */
   async setWatch(agent: string, action: WatchAction, options: WatchOptions): Promise<WatchResult> {
     const { channelId, days, interval, threadTs, type, until } = options;
-    if (action === 'focus' && Status.getNames().length === 0) {
+    if (action === 'focus') {
       Status.load(await this.store.getStatuses());
     }
     if (action === 'focus' && Status.getNames().length === 0) {
       throw new Error('The `status` table holds no status to focus on, run `update`');
     }
-    let status = Status.get(type);
-    if (action === 'focus' && !status) {
-      Status.load(await this.store.getStatuses());
-      status = Status.get(type);
-    }
+    const status = Status.get(type);
     if (action === 'focus' && (!status || status.name === 'available')) {
       throw new TypeError(`Pass the \`type\` as one of ${Status.getNames().join(', ')}, and \`resume\` to be available again`);
     }
