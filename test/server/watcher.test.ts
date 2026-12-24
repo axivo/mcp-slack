@@ -5,6 +5,8 @@
  * made up store records the rings, so nothing needs a database.
  *
  * @module test/server/watcher
+ * @author AXIVO
+ * @license BSD-3-Clause
  */
 
 import assert from 'node:assert/strict';

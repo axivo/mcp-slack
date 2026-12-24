@@ -1,3 +1,12 @@
+/**
+ * Tests of the settings the workspace shares: where a value comes from, what an
+ * import writes and which forms are refused
+ *
+ * @module test/settings
+ * @author AXIVO
+ * @license BSD-3-Clause
+ */
+
 import assert from 'node:assert/strict';
 import { homedir } from 'node:os';
 import { join } from 'node:path';

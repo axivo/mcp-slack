@@ -3,6 +3,10 @@
  *
  * Every test runs with `HOME` set to a new folder, so the settings file of the
  * computer is never read.
+ *
+ * @module test/server/config
+ * @author AXIVO
+ * @license BSD-3-Clause
  */
 
 import assert from 'node:assert/strict';

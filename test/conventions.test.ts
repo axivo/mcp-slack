@@ -3,6 +3,10 @@
  * of each file, which the compiler never checks: private methods first, then
  * public ones, each group alphabetical. A method counts when its JSDoc closes
  * on the line above it.
+ *
+ * @module test/conventions
+ * @author AXIVO
+ * @license BSD-3-Clause
  */
 
 import assert from 'node:assert/strict';

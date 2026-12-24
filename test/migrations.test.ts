@@ -3,6 +3,10 @@
  * run: a database already at a version skips its file, so damage to the first
  * one shows only on a fresh install. The rows of the repeatable ones are
  * checked for order and for what they point at.
+ *
+ * @module test/migrations
+ * @author AXIVO
+ * @license BSD-3-Clause
  */
 
 import assert from 'node:assert/strict';
@@ -73,7 +77,8 @@ test('every table made at the start of a line is read by the checks, none is ski
 test('the columns of a table end with its times, alphabetical, and every time has a zone', () => {
   for (const table of readTables()) {
     const times = table.columns.filter((column) => column.type === 'timestamptz').map((column) => column.name);
-    assert.deepEqual(table.columns.slice(table.columns.length - times.length).map((column) => column.name), times, table.name);
+    const last = table.columns.slice(table.columns.length - times.length).map((column) => column.name);
+    assert.deepEqual(last, times, table.name);
     assert.deepEqual(times, [...times].sort(), `times of ${table.name}`);
     assert.doesNotMatch(table.body, /\btimestamp\b(?!tz)/, `${table.name} holds a time with no zone`);
   }

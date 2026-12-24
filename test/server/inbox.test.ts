@@ -673,8 +673,11 @@ test('a thread not read for the days asked is dormant, and one with unread posts
     })
   };
   const getKey = (Inbox as unknown as { getKey: (channel: string, ts?: string) => string }).getKey;
-  const proto = Inbox.prototype as unknown as { getDormant: (this: unknown, agent: string, days: number) => Promise<string[]> };
-  const found = await proto.getDormant.call({ ...self, getUnread: async () => [{ channel_id: 'C1', thread_ts: 'unread' }] }, 'abcd1234', 7);
+  const proto = Inbox.prototype as unknown as {
+    getDormant: (this: unknown, agent: string, days: number) => Promise<string[]>;
+  };
+  const unread = async () => [{ channel_id: 'C1', thread_ts: 'unread' }];
+  const found = await proto.getDormant.call({ ...self, getUnread: unread }, 'abcd1234', 7);
   assert.equal(getKey('C1', 'unread'), 'C1:unread');
   assert.deepEqual(found, ['C1:old']);
 });
