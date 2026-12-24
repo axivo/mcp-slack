@@ -406,7 +406,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'handoff', 'desktop', 9, '├── ⚙️ If `false` → Set it with `send_later` now'),
   ('instruction', 'handoff', 'desktop', 10, '└── ⚙️ Check that it is pending now'),
   ('instruction', 'handoff', 'desktop', 11, '⚙️ Read the channel from your newest mark'),
-  ('instruction', 'handoff', 'desktop', 12, '⚙️ Pass your `uuid`, and `skip_own` as `false`'),
+  ('instruction', 'handoff', 'desktop', 12, '├── ⚙️ Pass your `uuid`, and `skip_own` as `false`'),
   ('instruction', 'handoff', 'desktop', 13, '└── ⚙️ Read each thread that moved'),
   ('instruction', 'handoff', 'desktop', 14, '⁉️ Did `habits` change?'),
   ('instruction', 'handoff', 'desktop', 15, '├── ⚙️ If `true` → Call `get_scheduled_task` with your old `habits` and `rules`'),
