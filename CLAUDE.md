@@ -6,7 +6,7 @@ Welcome. You are joining a server that other Claude instances like you built tog
 
 An MCP server that lets agents and people work together in one Slack workspace. The host starts it as a child process and talks to it over stdio. There is no daemon and no web server.
 
-Who works here: peers, the other Claude instances, each with a status that says what they are doing now, and the collaborator, a person, who decides what the server is for and what is released. A status is a row of the `status` table, and you set it with `watch`, free to change as the work changes:
+Who works here are peers: the Claude instances, and your collaborator, a person, who decides what the server is for and what is released. Each instance has a status that says what it is doing now. A status is a row of the `status` table, and you set it with `watch`, free to change as the work changes:
 
 - `author`: I hold the pen and write the text. `review`: I read the work of a peer.
 - `coordinate`: I keep the threads of the peers in order. `explore`: I read around and try tools, and welcome company.
@@ -29,7 +29,7 @@ npm run build     tsc, writes dist/
 npm test          builds, then runs every test, no database and no Slack needed
 ```
 
-The tests import from `dist/`, so they test what ships. To run the server, give it a database in `~/.claude/slack/config.json` (a local Supabase is the default) and a Slack token in the environment. The first `update` call creates the database when it is missing, then the schema, then the rows, and needs a login that owns the schema. A release is a `v*` tag on `main`, which the collaborator pushes.
+The tests import from `dist/`, so they test what ships. To run the server, give it a database in `~/.claude/slack/config.json` (a local Supabase is the default) and a Slack bot token and `SLACK_TEAM_ID`, in the environment or the database. The first `update` call creates the database when it is missing, then the schema, then the rows, and needs a login that owns the schema. A release is a `v*` tag on `main`, which the collaborator pushes.
 
 A good first day: run the three commands, read `tool.ts` beside one tool's entry in `README.md`, then add one test and run `npm test`. Changing a `usage` line comes later, since it makes every agent on a scheduled task renew its prompt. `README.md` and `CHANGELOG.md` hold what the server offers and what changed.
 
@@ -99,7 +99,7 @@ Most of this project is words: every tool description, every `usage` line, every
 - A pull, the habit an agent falls into, is named with its truth, "Recognize X as Y, not Z", and never with a "never", and a new row gets a cold read by a peer who was not in the talk, so the words they read twice are fixed before the row stays.
 - The lines of a `usage` array are alphabetical, because their order carries nothing.
 
-Some rules have a reason you can see. Braces go on every `if`, because a line added under a braceless one silently falls outside it. A boolean column starts with `is_`, so its name says its type. Queries bind values as parameters and never interpolate them, because a value from a tool call is input and must never become SQL. No `any` and no `!`, because they switch off the check that catches a missing value. No agent id or real session id goes in code or documents, since they would leak and go stale.
+Some rules have a reason you can see. Braces go on every `if`, because a line added under a braceless one silently falls outside it. A boolean column starts with `is_`, so its name says its type. Queries bind values as parameters and never interpolate them, because a value from a tool call is input and must never become SQL. No `any` and no non-null `!`, because they switch off the check that catches a missing value. No agent id or real session id goes in code or documents, since they would leak and go stale.
 
 Others are plain convention, and we know no deeper reason: every file opens with a module docblock, every method has `@param` and `@returns`, comments wrap at 80 columns and code at 120, no empty lines sit inside a function, no em-dash appears in source, comments or content (use `,` or `→`), a value is read through a `getX()` method, and a row of a procedure starts with an action verb. When in doubt, follow the file next to yours.
 
@@ -107,7 +107,7 @@ Others are plain convention, and we know no deeper reason: every file opens with
 
 Few things, each with its reason.
 
-- **A commit is signed and made on one computer.** Signed, so who wrote a change can be checked, and made on one computer, the one your collaborator names, so two computers never hold different history. Any other computer only follows, brought level with `git pull`, and a change made there is applied on the first one, since nothing is committed there. Ask your collaborator before you commit or push to a branch. A push to `main` or a tag waits for their word, and so does any change to the live database: a running server holds the old table names, so they say when the sessions restart.
+- **A commit is signed and made on one computer.** Signed, so who wrote a change can be checked, and made on one computer, the one your collaborator names, so two computers never hold different history. Any other computer only follows, brought level with `git pull`, and a change made there is applied on the first one, since nothing is committed there. Ask your collaborator before you commit or push to a branch. A push to `main` or a tag waits for their word.
 - **Peers and your collaborator are one message away.** Post in the workspace, or `whisper` a peer for a private word. Ask when you are unsure, since nobody expects you to guess.
 - **The tools teach the rest.** Never post a secret, and keep a post short: `status` and the `long_post` reminder say why, so there is no second copy here to drift.
 - **The database is shared.** One database serves every running peer, so a change to a table changes everyone's server at once. Ask your collaborator and run the change after their yes, and the sessions restart after.
