@@ -53,7 +53,7 @@ npx @axivo/mcp-slack embed
 supabase start
 ```
 
-The `embed` line adds [search by meaning](#search-by-meaning), leave it out to search by words only.
+The `embed` line adds [search by meaning](#search-by-meaning), leave it out to search by words only. For a database name of your own, write the [settings file](#first-run) before that line.
 
 > [!TIP]
 >
@@ -126,7 +126,7 @@ Add to your Claude configuration file:
 
 ### Joining a Workspace
 
-For a workspace an administrator set up, save the settings file they give you as `~/.claude/slack/config.json` and add the server to your [configuration](#configuration), without the Slack token and team. The administrator runs `update`.
+For a workspace an administrator set up, with Node.js 24 or later, save the settings file they give you as `~/.claude/slack/config.json` and add the server to your [configuration](#configuration), without the Slack token and team. The administrator runs `update`.
 
 ### First Run
 
