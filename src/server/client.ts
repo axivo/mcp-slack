@@ -4666,6 +4666,10 @@ export class Client {
    * so two processes that ask at once cannot both win. On the pool
    * connection, since the holder asks at each beat.
    *
+   * A caller that another holds the row from reads it and writes nothing: an
+   * upsert that only meets the conflict would still lock the row, at each beat
+   * of each waiting process.
+   *
    * @param {string} teamId - Workspace of the app
    * @param {string} name - What the lease is for, like `listener:<machine id>`
    * @param {string} holder - Id of the process that asks
@@ -4676,7 +4680,15 @@ export class Client {
   async getLease(teamId: string, name: string, holder: string, seconds: number): Promise<boolean> {
     const won = await this.getPool()<{ holder: string }[]>`
       insert into lease (team_id, name, holder, next_at)
-      values (${teamId}, ${name}, ${holder}, now() + make_interval(secs => ${seconds}))
+      select ${teamId}, ${name}, ${holder}::uuid, now() + make_interval(secs => ${seconds})
+      where not exists (
+        select 1
+        from lease
+        where team_id = ${teamId}
+          and name = ${name}
+          and holder <> ${holder}::uuid
+          and next_at > now()
+      )
       on conflict (team_id, name) do update set
         holder = excluded.holder,
         next_at = excluded.next_at,
