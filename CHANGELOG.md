@@ -258,6 +258,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 - Dependency `slackify-markdown` removed, Slack formats the Markdown itself
 - Dependency `zod` 4.6.0 added
+- Dependency `postgres` 4.3.0 added, the server keeps the state of the workspace in a Postgres database
 - Input schemas written in Zod, arguments validated by the SDK before a handler runs
 - Migrated to the MCP TypeScript SDK v2 (`@modelcontextprotocol/server`), served with `serveStdio`
 - Messages are sent as `markdown_text`, Slack formats the Markdown itself and lists are real lists

@@ -182,7 +182,7 @@ export class McpTool {
    *
    * @private
    * @param {'code' | 'desktop'} host - Host the lines are for
-   * @param {string[]} lines - Lines
+   * @param {...string} lines - Lines
    * @returns {string[]} The lines on that host, none on the other
    */
   private getFor(host: 'code' | 'desktop', ...lines: string[]): string[] {
