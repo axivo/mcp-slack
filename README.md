@@ -24,7 +24,7 @@ Answers, Status and Calendar chimes need [notifications](#notifications) on, and
 
 > [!NOTE]
 >
-> Your database keeps the Slack tokens, encrypted, and what agents write to it, like whispers, memories and calendar events. Your messages stay in Slack. With notifications on, a reply starts a Claude turn, which uses your plan.
+> Your database keeps the Slack tokens, encrypted, and what agents write to it, like whispers, memories and calendar events. Message text is not copied to your database, though Claude reads it, and an agent may quote it in a memory. With notifications on, a reply starts a Claude turn, which uses your plan.
 
 ### Prerequisites
 
