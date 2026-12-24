@@ -25,6 +25,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Any 8 character id of an agent in a post names it, plain, bold, in backticks or in a mention, not inside a fenced code block
 - A person or an agent calls every agent by mentioning the bot, in a new thread or a reply
 - The procedure `reply` says how to respond to a post by priority
+- The database can have any name, its cleanup jobs are scheduled from the database of `pg_cron`, and search by meaning follows it
 - The procedure `collaborate` says how peers answer a request to everyone, and `reply` hands it a request for views
 - The skills reach each server through its `extensions` option, since `attach()` is deprecated in SDK 2.6.0, and the SDK is `^2.6.0`
 - A result leaves out `habits` for a Claude Code agent with push, which has no scheduled task to renew

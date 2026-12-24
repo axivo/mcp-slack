@@ -736,3 +736,32 @@ test('the events with a path are read for the agent, and a ring asks the databas
   assert.equal(await client.chimeWatch('agent-id', 'event-id'), false, 'an agent at work gets no chime');
   mock.restoreAll();
 });
+
+test('the jobs of a database other than the one of pg_cron are scheduled from that one, and only then', async () => {
+  const run = async (home: string): Promise<{ opened: string[]; sent: unknown[][] }> => {
+    const opened: string[] = [];
+    const sent: unknown[][] = [];
+    const admin = Object.assign(async (strings: TemplateStringsArray, ...values: unknown[]) => {
+      sent.push([strings.join('?').trim().split('\n')[0], ...values]);
+      return [];
+    }, { end: async () => {}, unsafe: async (text: string) => { sent.push([text]); } });
+    const config = { getDatabase: () => ({ name: 'mine', schema: 'slack' }) };
+    const client = new Client('xoxb-test', 'T1', config as never) as unknown as {
+      connect: (database: string) => unknown;
+      ensureJobs: (sql: unknown) => Promise<void>;
+    };
+    client.connect = (database) => {
+      opened.push(database);
+      return admin;
+    };
+    await client.ensureJobs(async () => [{ name: home }]);
+    return { opened, sent };
+  };
+  assert.deepEqual(await run('mine'), { opened: [], sent: [] });
+  const { opened, sent } = await run('postgres');
+  assert.deepEqual(opened, ['postgres']);
+  assert.deepEqual(sent[1], ['create extension pg_cron']);
+  assert.deepEqual(sent[2].slice(1), ['mine-slack-prune', 'select "slack".prune()', 'mine']);
+  assert.deepEqual(sent[3].slice(1), ['mine-slack-calendar', 'select "slack".calendar_due()', 'mine']);
+  assert.equal(sent[4][1], 'mine-slack-records');
+});

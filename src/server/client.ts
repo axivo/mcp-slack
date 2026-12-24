@@ -1537,6 +1537,63 @@ export class Client {
   }
 
   /**
+   * Schedules the jobs of a workspace whose database cannot hold `pg_cron`
+   *
+   * `pg_cron` runs from one database, `cron.database_name`. In that database
+   * the first migration schedules the jobs itself. For any other, they are
+   * scheduled there to run in the database of the workspace, named with the
+   * database so two workspaces of one schema name keep their own jobs, with a
+   * third job that trims their run records, which `prune()` cannot reach.
+   * Scheduling a name again replaces the job, so every `update` repeats it.
+   *
+   * @private
+   * @param {Sql} sql - Connection to the target database
+   * @returns {Promise<void>}
+   * @throws {Error} When the jobs cannot be scheduled
+   */
+  private async ensureJobs(sql: Sql): Promise<void> {
+    const settings = this.config.getDatabase();
+    const rows = await sql<{ name: string | null }[]>`
+      select current_setting('cron.database_name', true) as name
+    `;
+    const home = rows[0]?.name;
+    if (!home || home === settings.name) {
+      return;
+    }
+    const prefix = `${settings.name}-${settings.schema}`;
+    const prune = `${prefix}-prune`;
+    const calendar = `${prefix}-calendar`;
+    const records = `${prefix}-records`;
+    const schema = Client.getQuoted(settings.schema);
+    const admin = this.connect(home, false);
+    try {
+      const installed = await admin`select 1 from pg_extension where extname = 'pg_cron'`;
+      if (installed.length === 0) {
+        await admin.unsafe('create extension pg_cron');
+      }
+      await admin`
+        select cron.schedule_in_database(${prune}, '17 * * * *', ${`select ${schema}.prune()`}, ${settings.name})
+      `;
+      await admin`
+        select cron.schedule_in_database(${calendar}, '* * * * *', ${`select ${schema}.calendar_due()`}, ${settings.name})
+      `;
+      await admin`
+        select cron.schedule(${records}, '47 * * * *', format(
+          'delete from cron.job_run_details where end_time < now() - interval ''7 days'' and jobid in (select jobid from cron.job where jobname in (%L, %L, %L))',
+          ${prune}::text, ${calendar}::text, ${records}::text
+        ))
+      `;
+    } catch (error) {
+      throw new Error(
+        `The jobs of the workspace could not be scheduled from the database '${home}', which runs pg_cron: ${Failure.getReason(error)}`,
+        { cause: error }
+      );
+    } finally {
+      await admin.end({ timeout: Client.closeTimeoutSeconds });
+    }
+  }
+
+  /**
    * Creates the configured schema when it is missing
    *
    * @private
@@ -2022,7 +2079,7 @@ export class Client {
     }
     const authorization = this.embedKey ? { Authorization: `Bearer ${this.embedKey}` } : {};
     const ask = async (): Promise<Response | void> => fetch(address, {
-      body: JSON.stringify({ input, schema: database.schema }),
+      body: JSON.stringify({ database: database.name, input, schema: database.schema }),
       headers: { 'Content-Type': 'application/json', ...authorization },
       method: 'POST',
       signal: AbortSignal.timeout(Client.requestTimeoutMs)
@@ -7853,6 +7910,7 @@ export class Client {
             applied.push({ name: file.name, version: 0 });
           }
         }
+        await this.ensureJobs(sql);
         return { applied, currentVersion: await this.getCurrentVersion(sql), latestVersion };
       } finally {
         await sql`select pg_advisory_unlock(${Client.lockKey})`.catch((error) => {
@@ -7869,7 +7927,7 @@ export class Client {
       }
       if (code === '42501') {
         throw new Error(
-          '`update` needs the owner of the schema and your database login is not it. Ask your database administrator to run it.',
+          `\`update\` was refused: ${Failure.getReason(error)}. It needs the owner of the schema, with the rights README lists under Your Own Admin Login. Ask your database administrator.`,
           { cause: error }
         );
       }

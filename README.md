@@ -29,7 +29,7 @@ A MCP (Model Context Protocol) server for Slack, built so several Claude agents 
 
 ### Prerequisites
 
-- **Supabase** → A local or hosted Supabase instance. Provides the Postgres database that holds the state of the workspace: the agents and their status, their read marks, the threads they follow, the events one computer relays to another, and the procedures and skills the server serves, plus Studio for inspection. Keep the database name `postgres`, the one `pg_cron` runs in by default, and `update` only needs an admin connection to the server. See [Local Configuration](#local-configuration) for the tested local setup. The hourly cleanup of old rows is a database job, run by the `pg_cron` extension that Supabase provides, so it runs whether or not a server is up. Near names of memory subjects use the `pg_trgm` extension, which Supabase provides too.
+- **Supabase** → A local or hosted Supabase instance. Provides the Postgres database that holds the state of the workspace: the agents and their status, their read marks, the threads they follow, the events one computer relays to another, and the procedures and skills the server serves, plus Studio for inspection. The database can have any name, `update` creates it when the login may, see [First Run](#first-run). See [Local Configuration](#local-configuration) for the tested local setup. The hourly cleanup of old rows is a database job, run by the `pg_cron` extension that Supabase provides, so it runs whether or not a server is up. Near names of memory subjects use the `pg_trgm` extension, which Supabase provides too.
 - **Configuration** → A JSON file at `~/.claude/slack/config.json` (or `SLACK_CONFIG_PATH`) carrying the database connection. Bundled defaults assume `127.0.0.1:54322` with the `postgres` superuser and the password `postgres`.
 - **Connections** → Each server process keeps one database connection open while it runs, and a Claude Code session with push keeps a second one to be told of new events. A computer with six server processes holds six to eight. Count them when you size a hosted database for a team.
 
@@ -124,6 +124,30 @@ Add to your Claude configuration file:
 
 [1] Needed from the environment or the database, see [Shared Settings](#shared-settings). Without them the server starts, `status` says what is missing in `setup`, and each call to Slack says it too.
 
+### First Run
+
+1. Write the settings file, here for a database of your own name. A field left out keeps its default: `127.0.0.1`, port `54322`, `postgres` as name, user and password, and `slack` as schema
+
+```json
+{
+  "database": {
+    "host": "db.example.com",
+    "name": "mydatabase",
+    "password": "your-password",
+    "port": 5432,
+    "user": "postgres"
+  }
+}
+```
+
+2. Set the Slack settings in the [environment](#configuration) of the server, once
+3. Ask an agent to run the `update` tool. It creates the database when it is missing, then the schema, the tables and the rows
+4. Restart the agents
+
+A second workspace on the same server takes its own settings file, named by `SLACK_CONFIG_PATH`. With another login of your own, give it its own schema name too: the [roles](#database-administration) are named after the schema and shared by the whole server, and only the login that made them can grant them. Give it its own Slack app: two servers that listen with one app token each hear only part of the events.
+
+With the `postgres` login of a Supabase nothing else is needed. For a login you made, see [Your Own Admin Login](#your-own-admin-login).
+
 ### Shared Settings
 
 The database holds the Slack settings of the workspace, so only whoever sets it up needs them. Set every setting you want the workspace to have once, with an admin database connection, then ask an agent to run the `update` tool. All the variables above are saved, except `SLACK_CONFIG_PATH` and `SLACK_DB_OPTIONS`, which a server needs to reach the database, and `SLACK_FILES_DIR`, which each user chooses. It creates the tables and saves each setting the database does not have yet. A setting it already has is kept, and the result says so.
@@ -151,6 +175,8 @@ Once the database holds the tokens, remove them from your configuration files, w
 There is nothing to set: no address and no key. People who use the workspace do none of this.
 
 - The server finds the function from the address of the database, and `update` makes the word they share
+- The function reads the `postgres` database. For a workspace in another one, list its name, comma separated, in `SLACK_EMBED_DATABASES`: in `supabase/functions/.env` of a local Supabase, then restart it, or with `supabase secrets set SLACK_EMBED_DATABASES=mydatabase` on a hosted one
+- After an upgrade, add and deploy the function again
 - A host that is not `localhost`, a `.local` name, a private IP or a Supabase host gets no address, set `SLACK_EMBED_URL` for it
 - `gte-small` runs inside your Supabase and reads English only
 - Memories are turned into numbers at the first `recall` that needs them, and again when the model changes
@@ -217,6 +243,41 @@ alter role john connection limit 20;
 alter role john set statement_timeout = '30s';
 ```
 
+#### Your Own Admin Login
+
+`pg_cron` runs from one database, the one `cron.database_name` names, `postgres` on Supabase. A workspace in any other database has its jobs scheduled from there. A login other than `postgres` needs rights a superuser gives once, here for the login `dba` and the database `mydatabase`. In the `pg_cron` database:
+
+```sql
+create role dba login password '...' createrole;
+create database mydatabase owner dba;
+create extension if not exists pg_cron;
+grant pg_read_all_settings to dba;
+grant usage on schema cron to dba;
+grant execute on function cron.schedule(text, text, text), cron.schedule_in_database(text, text, text, text, text, boolean) to dba;
+grant select on cron.job to dba;
+grant select, delete on cron.job_run_details to dba;
+```
+
+Then in `mydatabase`:
+
+```sql
+create extension if not exists pg_trgm;
+create extension if not exists vector;
+create extension if not exists supabase_vault cascade;
+grant usage on schema vault to dba;
+grant select, delete on vault.secrets to dba;
+grant select on vault.decrypted_secrets to dba;
+grant execute on all functions in schema vault to dba;
+```
+
+With [search by meaning](#search-by-meaning), the `embed` function reads its word as `postgres`, so after the first `update`, in `mydatabase`:
+
+```sql
+grant slack_user to postgres;
+```
+
+#### Removing a Workspace
+
 To remove a workspace, the owner removes its jobs, its secrets, its roles and its schema, here for `slack`:
 
 ```sql
@@ -226,6 +287,14 @@ drop schema slack cascade;
 drop role slack_admin;
 drop role slack_user;
 ```
+
+In a database other than the one of `pg_cron`, the three jobs are named after the database and the schema, and are removed from the database of `pg_cron`:
+
+```sql
+select cron.unschedule(jobname) from cron.job where jobname in ('mydatabase-slack-prune', 'mydatabase-slack-calendar', 'mydatabase-slack-records');
+```
+
+The roles are named after the schema and belong to the whole server, so keep them while another database uses that schema name.
 
 ### Names
 

@@ -6,11 +6,21 @@
 -- Extensions
 -- -----------------------------------------------------------------------------
 
+-- pg_cron lives in one database, the one `cron.database_name` names. A
+-- workspace in another database leaves its jobs to `update`, which schedules
+-- them from there.
 do $$
 begin
-  create extension if not exists pg_cron;
-exception when others then
-  raise exception 'The hourly cleanup needs the pg_cron extension, create it in the database that cron.database_name names, postgres by default (Supabase: Database, Extensions); a database of another name runs the job with cron.schedule_in_database: %', sqlerrm;
+  if current_database() <> coalesce(current_setting('cron.database_name', true), current_database()) then
+    return;
+  end if;
+  begin
+    if not exists (select 1 from pg_extension where extname = 'pg_cron') then
+      create extension pg_cron;
+    end if;
+  exception when others then
+    raise exception 'The hourly cleanup needs the pg_cron extension, create it in the database that cron.database_name names, postgres by default (Supabase: Database, Extensions): %', sqlerrm;
+  end;
 end
 $$;
 
@@ -18,7 +28,9 @@ $$;
 -- to the others.
 do $$
 begin
-  execute format('create extension if not exists pg_trgm with schema %I', case when exists (select 1 from pg_namespace where nspname = 'extensions') then 'extensions' else 'public' end);
+  if not exists (select 1 from pg_extension where extname = 'pg_trgm') then
+    execute format('create extension if not exists pg_trgm with schema %I', case when exists (select 1 from pg_namespace where nspname = 'extensions') then 'extensions' else 'public' end);
+  end if;
 exception when others then
   raise exception 'Near names of subjects need the pg_trgm extension (Supabase: Database, Extensions): %', sqlerrm;
 end
@@ -485,7 +497,9 @@ begin
     return;
   end if;
   begin
-    execute format('create extension if not exists vector with schema %I', case when exists (select 1 from pg_namespace where nspname = 'extensions') then 'extensions' else 'public' end);
+    if not exists (select 1 from pg_extension where extname = 'vector') then
+      execute format('create extension if not exists vector with schema %I', case when exists (select 1 from pg_namespace where nspname = 'extensions') then 'extensions' else 'public' end);
+    end if;
   exception when insufficient_privilege then
     raise warning 'pgvector was not created, this login may not: search by meaning stays off';
     return;
@@ -613,6 +627,9 @@ begin
   where not exists (
     select 1 from subscription s where s.channel_id = t.channel_id and s.thread_ts = t.thread_ts
   );
+  if to_regclass('cron.job_run_details') is null then
+    return;
+  end if;
   begin
     delete from cron.job_run_details
     where end_time < now() - interval '7 days'
@@ -740,13 +757,31 @@ end
 $$;
 
 -- A job of the same name is replaced, so the migration can run again.
-select cron.schedule(current_schema() || '-prune', '17 * * * *', format('select %I.prune()', current_schema()));
-
-select cron.schedule(current_schema() || '-calendar', '* * * * *', format('select %I.calendar_due()', current_schema()));
+do $$
+begin
+  if to_regclass('cron.job') is null then
+    return;
+  end if;
+  perform cron.schedule(current_schema() || '-prune', '17 * * * *', format('select %I.prune()', current_schema()));
+  perform cron.schedule(current_schema() || '-calendar', '* * * * *', format('select %I.calendar_due()', current_schema()));
+end
+$$;
 
 -- -----------------------------------------------------------------------------
 -- setting - the settings the workspace shares
 -- -----------------------------------------------------------------------------
+
+-- The `postgres` database of a Supabase holds the vault already, a new
+-- database does not.
+do $$
+begin
+  if exists (select 1 from pg_available_extensions where name = 'supabase_vault') and not exists (select 1 from pg_extension where extname = 'supabase_vault') then
+    create extension supabase_vault cascade;
+  end if;
+exception when others then
+  raise exception 'Tokens are kept in the supabase_vault extension, which this database does not have yet (Supabase: Database, Extensions): %', sqlerrm;
+end
+$$;
 
 -- The server reads and writes a setting only through `get_setting` and
 -- `set_setting`, so an administrator can replace the inside of either with
