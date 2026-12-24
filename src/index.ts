@@ -12,6 +12,7 @@
 
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Embed } from './lib/embed.js';
 import { Failure } from './lib/failure.js';
@@ -39,7 +40,8 @@ import { Watcher } from './server/watcher.js';
 async function main(): Promise<void> {
   if (process.argv[2] === 'embed') {
     const source = fileURLToPath(new URL('../supabase/functions/embed/index.ts', import.meta.url));
-    console.log(Embed.install(process.env.SUPABASE_WORKDIR || process.cwd(), source));
+    const manifest = readFileSync(new URL('../package.json', import.meta.url), 'utf8');
+    console.log(Embed.install(process.env.SUPABASE_WORKDIR || process.cwd(), source, Embed.getPostgres(manifest)));
     return;
   }
   process.on('uncaughtException', (error) => {

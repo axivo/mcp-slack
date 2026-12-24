@@ -30,14 +30,16 @@ test('install copies the function, and asks for `supabase init` when there is no
   const workdir = mkdtempSync(join(tmpdir(), 'embed-'));
   const source = join(workdir, 'source.ts');
   writeFileSync(source, 'code');
-  assert.throws(() => Embed.install(workdir, source), /supabase init/);
+  assert.throws(() => Embed.install(workdir, source, '4.3.0'), /supabase init/);
   mkdirSync(join(workdir, 'supabase'));
   writeFileSync(join(workdir, 'supabase', 'config.jsonc'), '{\n  "project_id": "demo",\n}\n');
-  const said = Embed.install(workdir, source);
+  const said = Embed.install(workdir, source, '4.3.0');
   const folder = join(workdir, 'supabase');
   const next = 'Now run `supabase start`, or `supabase stop` and `supabase start` if it runs.';
   assert.equal(said, `Added \`embed\` to ${folder}. ${next}`);
   assert.equal(readFileSync(join(workdir, 'supabase', 'functions', 'embed', 'index.ts'), 'utf8'), 'code');
+  const deno = JSON.parse(readFileSync(join(folder, 'functions', 'embed', 'deno.json'), 'utf8'));
+  assert.deepEqual(deno, { imports: { postgres: 'npm:postgres@4.3.0' } });
 });
 
 test('the embedding function is found from the database', () => {
@@ -49,4 +51,14 @@ test('the embedding function is found from the database', () => {
   assert.equal(Embed.getAddress('127.0.0.1', 'postgres'), 'http://127.0.0.1:54321/functions/v1/embed');
   assert.equal(Embed.getAddress('perses.local', 'postgres'), 'http://perses.local:54321/functions/v1/embed');
   assert.equal(Embed.getAddress('db.example.com', 'postgres'), undefined);
+});
+
+test('the version of postgres comes from package.json, the one source, and the function names none', () => {
+  assert.equal(Embed.getPostgres('{"dependencies":{"postgres":"^4.3.0"}}'), '4.3.0');
+  assert.throws(() => Embed.getPostgres('{"dependencies":{}}'), /names no version of `postgres`/);
+  const manifest = readFileSync(new URL('../../package.json', import.meta.url), 'utf8');
+  assert.match(Embed.getPostgres(manifest), /^\d+\.\d+\.\d+$/);
+  const embed = readFileSync(new URL('../../supabase/functions/embed/index.ts', import.meta.url), 'utf8');
+  assert.match(embed, /^import postgres from 'postgres';$/m);
+  assert.doesNotMatch(embed, /npm:postgres@/);
 });

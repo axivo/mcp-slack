@@ -213,12 +213,3 @@ test('every list of rows is whole: each row ends with a comma, the last with a s
     });
   }
 });
-
-test('the embedding function imports the version of postgres that package.json holds', () => {
-  const embed = readFileSync(new URL('../supabase/functions/embed/index.ts', import.meta.url), 'utf8');
-  const pinned = /npm:postgres@([\d.]+)/.exec(embed);
-  const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
-    dependencies: Record<string, string>;
-  };
-  assert.equal(pinned?.[1], manifest.dependencies.postgres.replace(/^\D+/, ''));
-});

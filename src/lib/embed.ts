@@ -77,17 +77,37 @@ export class Embed {
   }
 
   /**
+   * Reads the version of `postgres` a manifest holds
+   *
+   * @static
+   * @param {string} manifest - Text of the `package.json` of this package
+   * @returns {string} The version without its range sign, like `4.3.0`
+   * @throws {Error} When the manifest names no version of `postgres`
+   */
+  static getPostgres(manifest: string): string {
+    const found = /^\D*(\d+\.\d+\.\d+)$/.exec(String(JSON.parse(manifest).dependencies?.postgres ?? ''));
+    if (!found) {
+      throw new Error('The `package.json` names no version of `postgres`');
+    }
+    return found[1];
+  }
+
+  /**
    * Copies the function into the Supabase folder of a working folder
    *
    * The function is copied to `functions/embed`, and the config declares it.
+   * Deno reads no `package.json`, so a `deno.json` beside the function says
+   * which `postgres` the bare import of the function means: the version this
+   * package holds, so the manifest is the one source of it.
    *
    * @static
    * @param {string} workdir - Folder that holds the `supabase` folder, as `SUPABASE_WORKDIR` names it
    * @param {string} source - The function of this package
+   * @param {string} postgres - Version of `postgres` this package holds, like `4.3.0`
    * @returns {string} What was done and what comes next
    * @throws {Error} When the folder holds no Supabase config
    */
-  static install(workdir: string, source: string): string {
+  static install(workdir: string, source: string, postgres: string): string {
     const folder = join(workdir, 'supabase');
     const name = ['config.jsonc', 'config.toml'].find((file) => existsSync(join(folder, file)));
     if (!name) {
@@ -98,6 +118,8 @@ export class Embed {
     const target = join(folder, 'functions', 'embed', 'index.ts');
     mkdirSync(dirname(target), { recursive: true });
     copyFileSync(source, target);
+    const imports = { imports: { postgres: `npm:postgres@${postgres}` } };
+    writeFileSync(join(dirname(target), 'deno.json'), `${JSON.stringify(imports, null, 2)}\n`);
     writeFileSync(path, config);
     return `Added \`embed\` to ${folder}. ` +
       'Now run `supabase start`, or `supabase stop` and `supabase start` if it runs.';

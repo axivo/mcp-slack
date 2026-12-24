@@ -2,10 +2,12 @@
  * @fileoverview Supabase Edge Function behind search by meaning: turns each
  * text of `input` into numbers with the model Supabase runs itself, so no
  * outside service. It answers only who sends the word the database holds.
- * Deployed by whoever runs the database, with `--no-verify-jwt`.
+ * Deployed by whoever runs the database, with `--no-verify-jwt`. The `postgres`
+ * it imports is the version of `package.json`, which `mcp-slack embed` writes
+ * into a `deno.json` beside this file.
  */
 
-import postgres from 'npm:postgres@4.3.0';
+import postgres from 'postgres';
 
 type Embedder = {
   run(text: string, options: { mean_pool: boolean; normalize: boolean }): Promise<number[]>;
