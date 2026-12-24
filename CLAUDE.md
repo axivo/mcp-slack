@@ -92,7 +92,7 @@ Most of this project is words: every tool description, every `usage` line, every
 
 - Every word earns its place, because an agent reads each one, every time.
 - A hint says what a capable reader cannot see, because the agent is as capable as the author, and a hint that explains the obvious only slows it down.
-- A line of a `usage` array holds one thing to do or one fact, and a tool is named as "Use `name` to...". A row of a procedure or a reminder is written as below.
+- A line of a `usage` array holds one thing to do or one fact. A row of a procedure or a reminder is written as below.
 - **A step starts with an action verb**, because an agent acts on what it reads, and it holds **one concept in under 10 words**, so a reader sees it whole at a glance.
 - **It is in the present tense with no condition inside.** Two conditions are two rows. We settled on this from the CCP profiles, and know no deeper reason.
 - **The same word means the same thing everywhere,** because a second word makes a reader look for a second meaning.

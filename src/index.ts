@@ -134,6 +134,7 @@ async function main(): Promise<void> {
       listener.stop().catch((failure) => console.error('Listener did not stop:', Failure.getReason(failure)));
       watcher?.stop();
       watcher = undefined;
+      inbox?.stop();
       inbox = undefined;
       console.error('Notifications are off:', Failure.getReason(error));
     }

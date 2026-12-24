@@ -67,7 +67,8 @@ export class Procedure {
    * Builds the procedures a host reads from the rows of the table
    *
    * A reader gets one procedure for each name, the one written for its host
-   * before the one written for both. A row that cannot be used is left out.
+   * before the one written for both. A row that cannot be used is left out
+   * and said in the log, since the steps that follow are numbered again.
    *
    * @static
    * @param {'code' | 'desktop'} host - Host of the reader, a row with no host is for both
@@ -77,7 +78,11 @@ export class Procedure {
    */
   static get(host: 'code' | 'desktop', rows: ProcedureRow[], name?: string): ProcedureEntry[] {
     const groups = new Map<string, ProcedureRow[]>();
-    for (const row of rows.filter((entry) => Procedure.isRow(entry))) {
+    for (const row of rows) {
+      if (!Procedure.isRow(row)) {
+        console.error(`A row of the procedure ${String(row?.parent)} was left out, its order or its text is not valid`);
+        continue;
+      }
       const key = `${row.parent}\u0000${row.label ?? ''}`;
       const group = groups.get(key) ?? [];
       group.push(row);

@@ -146,6 +146,9 @@ export class Config {
   /**
    * Reads and validates the settings file
    *
+   * A file that is not JSON is refused without the error of Node, which holds a
+   * piece of the file, and the file holds a password.
+   *
    * @static
    * @param {string} [path] - Path given by `SLACK_CONFIG_PATH`, `~/` allowed
    * @returns {Config} Settings, the defaults when no file exists
@@ -156,11 +159,17 @@ export class Config {
     if (!file) {
       return Config.validate({});
     }
+    let text: string;
+    try {
+      text = readFileSync(file, 'utf8');
+    } catch (error) {
+      throw new Error(`Settings file '${file}' cannot be read: ${Failure.getReason(error)}`);
+    }
     let raw: unknown;
     try {
-      raw = JSON.parse(readFileSync(file, 'utf8'));
-    } catch (error) {
-      throw new Error(`Settings file '${file}' is not valid JSON: ${Failure.getReason(error)}`);
+      raw = JSON.parse(text);
+    } catch {
+      throw new Error(`Settings file '${file}' is not valid JSON`);
     }
     return Config.validate(raw);
   }

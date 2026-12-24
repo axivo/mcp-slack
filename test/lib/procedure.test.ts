@@ -7,7 +7,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import { Procedure, type ProcedureRow } from '../../dist/lib/procedure.js';
 
 const rows: ProcedureRow[] = [
@@ -61,4 +61,17 @@ test('a row that cannot be used is left out', () => {
     { body: 'x', label: 'phone', ord: 1, parent: 'host' }
   ];
   assert.deepEqual(Procedure.get('code', bad as ProcedureRow[]), []);
+});
+
+test('a row that cannot be used is left out and said, since the steps after it are numbered again', () => {
+  const logged = mock.method(console, 'error', () => undefined);
+  const [entry] = Procedure.get('code', [
+    { body: 'One', ord: 1, parent: 'wait' },
+    { body: '', ord: 2, parent: 'wait' },
+    { body: 'Three', ord: 3, parent: 'wait' }
+  ]);
+  assert.deepEqual(entry.steps, { '1': 'One', '2': 'Three' });
+  assert.equal(logged.mock.calls.length, 1);
+  assert.match(String(logged.mock.calls[0].arguments[0]), /procedure wait was left out/);
+  mock.restoreAll();
 });

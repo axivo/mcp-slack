@@ -139,6 +139,7 @@ export class Watcher {
    *
    * @private
    * @param {Source} source - The path to stop watching
+   * @returns {void}
    */
   private close(source: Source): void {
     source.closed = true;

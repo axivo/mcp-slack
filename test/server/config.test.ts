@@ -57,3 +57,12 @@ test('a schema name that is not a lowercase name is refused', () => {
     message: 'Invalid Slack settings: database.schema: a lowercase name with letters, digits and underscores'
   });
 });
+
+test('a file that is not JSON is refused without a piece of the file in the message', () => {
+  writeFileSync(join(home, 'bad.json'), '{"database": {"password": hunter2secret}}');
+  assert.throws(() => Config.load('~/bad.json'), (error: Error) => {
+    assert.match(error.message, /is not valid JSON$/);
+    assert.doesNotMatch(error.message, /hunter|secret/);
+    return true;
+  });
+});

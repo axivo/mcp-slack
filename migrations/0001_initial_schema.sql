@@ -593,7 +593,7 @@ begin
     where end_time < now() - interval '7 days'
       and jobid in (select jobid from cron.job where jobname in (current_schema() || '-prune', current_schema() || '-calendar'));
   exception when insufficient_privilege then
-    null;
+    raise warning 'prune: the run records of pg_cron were not cleaned, the role has no privilege on them';
   end;
 end
 $$;

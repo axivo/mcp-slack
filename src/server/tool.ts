@@ -620,7 +620,7 @@ export class McpTool {
           ),
           id: z.string().describe('First 8 characters of the session UUID, the id of the agent in Slack'),
           machineId: z.string().optional().describe(
-            'First 8 characters of the id of the computer, made from its hostname and the user that runs it, only on a row that has no `hostname`'
+            'First 8 characters of the id of the computer, made from its hostname and the account that runs it, only on a row that has no `hostname`'
           ),
           name: z.string().optional().describe(
             'Name Claude Code gives the session, the one `SendMessage` takes, present for a Claude Code session'
@@ -2061,6 +2061,7 @@ export class McpTool {
    * stand until the table is read, or when it cannot be.
    *
    * @param {string} text - Reminder written as text
+   * @returns {void}
    */
   setUuidReminder(text: string): void {
     this.uuidReminder = text;

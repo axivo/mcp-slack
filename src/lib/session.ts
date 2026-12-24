@@ -36,6 +36,7 @@ export class Session {
    * `idle` or `done`. The file stays after the session stopped.
    *
    * @private
+   * @static
    * @returns {Map<string, string | undefined>} State of each job, by its first 8 characters
    */
   private static getJobs(): Map<string, string | undefined> {
@@ -68,6 +69,7 @@ export class Session {
    * Reads one word of a state, or nothing when it is not a word
    *
    * @private
+   * @static
    * @param {unknown} value - Value read from a file
    * @returns {string | undefined} The word
    */
@@ -101,6 +103,7 @@ export class Session {
    * short list would mark the sessions it misses as stopped. A folder that is
    * not there is no sessions.
    *
+   * @static
    * @returns {SessionState[]} One entry for each session, running or stopped
    * @throws {Error} When a folder or a file of the sessions cannot be read
    */
@@ -128,17 +131,19 @@ export class Session {
       }
       try {
         process.kill(Number(file.slice(0, -5)), 0);
-        if (typeof record.sessionId !== 'string') {
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EPERM') {
           continue;
         }
-        const id = record.sessionId.slice(0, 8);
-        const kind = typeof record.kind === 'string' ? record.kind : 'unknown';
-        const background = Session.isBackground(kind);
-        const state = (background ? jobs.get(id) : undefined) ?? Session.getWord(record.status) ?? 'unknown';
-        found.set(id, { id, kind, state });
-      } catch {
+      }
+      if (typeof record.sessionId !== 'string') {
         continue;
       }
+      const id = record.sessionId.slice(0, 8);
+      const kind = typeof record.kind === 'string' ? record.kind : 'unknown';
+      const background = Session.isBackground(kind);
+      const state = (background ? jobs.get(id) : undefined) ?? Session.getWord(record.status) ?? 'unknown';
+      found.set(id, { id, kind, state });
     }
     for (const id of jobs.keys()) {
       if (!found.has(id)) {

@@ -1422,6 +1422,7 @@ export class Client {
    *
    * @private
    * @param {string} endpoint - Slack Web API method
+   * @returns {void}
    * @throws {Error} When Slack asked to wait, or the endpoint has reached its limit for the current window
    */
   private checkRateLimit(endpoint: string): void {
