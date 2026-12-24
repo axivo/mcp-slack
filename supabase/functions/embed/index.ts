@@ -5,7 +5,7 @@
  * Deployed by whoever runs the database, with `--no-verify-jwt`.
  */
 
-import postgres from 'npm:postgres@3.4.7';
+import postgres from 'npm:postgres@4.3.0';
 
 type Embedder = {
   run(text: string, options: { mean_pool: boolean; normalize: boolean }): Promise<number[]>;
