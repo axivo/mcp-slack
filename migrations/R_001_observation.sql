@@ -693,6 +693,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'write', null, 0, '⭐️ Messages you read come back in Markdown'),
   ('instruction', 'write', null, 0, '⭐️ Results carry `mention`, `mentions` and `linked`'),
   ('instruction', 'write', null, 0, '⭐️ To change the author name of a post, post again'),
+  ('instruction', 'write', null, 0, '⭐️ Use a blank line before a markdown table to avoid raw pipes'),
   ('instruction', 'write', null, 0, '⭐️ Without `thread_ts` the message goes to the channel'),
   ('instruction', 'write', null, 1, '▶️ START → Write a post'),
   ('instruction', 'write', null, 2, '├── ⚙️ Answer in the thread with `reply_to_thread`'),
