@@ -12,6 +12,11 @@ import { basename, dirname } from 'node:path';
 import { Failure } from '../lib/failure.js';
 import type { Client } from './client.js';
 
+/**
+ * What a test or the entry point can set: the quiet time before a change
+ * counts, the least time between two chimes, the time to settle after a start
+ * and the time between two reads of the events
+ */
 type Options = {
   debounceMs?: number;
   gapMs?: number;
@@ -19,6 +24,9 @@ type Options = {
   syncMs?: number;
 };
 
+/**
+ * A path being watched for one event, with what the watching has seen of it
+ */
 type Source = {
   armedAt: number;
   chimedAt: number;
@@ -33,6 +41,9 @@ type Source = {
   watcher?: FSWatcher;
 };
 
+/**
+ * The part of `Client` the watcher uses
+ */
 type Store = Pick<Client, 'getPushInterval' | 'getWatches' | 'chimeWatch' | 'setWatch'>;
 
 /**
@@ -48,8 +59,9 @@ type Store = Pick<Client, 'getPushInterval' | 'getWatches' | 'chimeWatch' | 'set
  * when its size or its modified time moved. A system may report what happened
  * just before the watching began, so the first moments are left out. The
  * database decides whether the agent gets it: an agent at work gets no chime
- * for what it changed itself. An event chimes at most once in its gap, never under
- * the interval of the server, and a change inside the gap chimes when it ends.
+ * for what it changed itself. An event chimes at most once in its gap, never
+ * under the interval of the server, and a change inside the gap chimes when
+ * it ends.
  *
  * @class Watcher
  */
@@ -57,21 +69,21 @@ export class Watcher {
   private readonly agent: string;
   private readonly debounceMs: number;
   private readonly gapMs: number;
+  private readonly problems: Map<string, string | undefined> = new Map();
   private readonly settleMs: number;
-  private readonly sources = new Map<string, Source>();
+  private readonly sources: Map<string, Source> = new Map();
   private readonly store: Store;
   private readonly syncMs: number;
-  private syncing = false;
+  private readonly warned: Set<string> = new Set();
+  private syncing: boolean = false;
   private timer?: NodeJS.Timeout;
-  private readonly problems = new Map<string, string | undefined>();
-  private readonly warned = new Set<string>();
-  private static readonly defaultDebounceMs = 1500;
-  private static readonly controlPattern = /[\u0000-\u001f]/g;
-  private static readonly defaultGapMs = 60000;
-  private static readonly defaultSettleMs = 500;
-  private static readonly defaultSyncMs = 15000;
-  private static readonly maxName = 100;
-  private static readonly maxNames = 20;
+  private static readonly controlPattern: RegExp = /[\u0000-\u001f]/g;
+  private static readonly defaultDebounceMs: number = 1500;
+  private static readonly defaultGapMs: number = 60000;
+  private static readonly defaultSettleMs: number = 500;
+  private static readonly defaultSyncMs: number = 15000;
+  private static readonly maxName: number = 100;
+  private static readonly maxNames: number = 20;
 
   /**
    * Creates the watcher of one agent
@@ -90,7 +102,8 @@ export class Watcher {
   }
 
   /**
-   * Sends the chime of an event after the burst of changes of its path was quiet
+   * Sends the chime of an event after the burst of changes of its path was
+   * quiet
    *
    * An event chimes at most once in `gapMs`. A change in the gap waits for its
    * end and chimes then, so a busy folder wakes the agent now and then, and

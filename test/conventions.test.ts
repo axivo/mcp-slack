@@ -1,7 +1,8 @@
 /**
- * @fileoverview Guards the order of the members of each class, which the
- * compiler never checks: private methods first, then public ones, each group
- * alphabetical. A method counts when its JSDoc closes on the line above it.
+ * @fileoverview Guards the order of the members of each class and of the types
+ * of each file, which the compiler never checks: private methods first, then
+ * public ones, each group alphabetical. A method counts when its JSDoc closes
+ * on the line above it.
  */
 
 import assert from 'node:assert/strict';
@@ -49,5 +50,22 @@ test('the methods of each class are private first, then public, each group alpha
     }
   }
   assert.ok(seen > 300, `only ${seen} methods were read`);
+  assert.deepEqual(bad, []);
+});
+
+test('the types at the top of each file are alphabetical', () => {
+  const bad: string[] = [];
+  let seen = 0;
+  for (const file of files) {
+    const text = readFileSync(new URL(file, import.meta.url), 'utf8');
+    const names = [...text.matchAll(/^(?:export )?(?:type|interface) (\w+)/gm)].map((match) => match[1]);
+    seen += names.length;
+    const sorted = [...names].sort();
+    const at = names.findIndex((name, index) => name !== sorted[index]);
+    if (at >= 0) {
+      bad.push(`${file}: ${names[at]} where ${sorted[at]} comes`);
+    }
+  }
+  assert.ok(seen > 50, `only ${seen} types were read`);
   assert.deepEqual(bad, []);
 });

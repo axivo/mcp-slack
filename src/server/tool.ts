@@ -24,7 +24,7 @@ export class McpTool {
   private host: 'code' | 'desktop';
   private push: boolean;
   private session: boolean;
-  private uuidReminder = 'Desktop environment requires session UUID\n1. Run `echo "$CLAUDE_CODE_SESSION_ID"` in the default `Bash` tool\n2. Call the tool again with that value as `uuid`';
+  private uuidReminder: string = 'Desktop environment requires session UUID\n1. Run `echo "$CLAUDE_CODE_SESSION_ID"` in the default `Bash` tool\n2. Call the tool again with that value as `uuid`';
 
   /**
    * Channel id an input takes
@@ -443,7 +443,7 @@ export class McpTool {
           ...(this.push ? [] : [
             'Pass `turn` to let an event bring your next turn earlier',
             'Set your next turn no later than `nextDueAt`',
-            'Read a chime with `get_notifications`'
+            'Use `get_notifications` to read a chime'
           ])
         ].sort()
       }
@@ -820,7 +820,7 @@ export class McpTool {
           'Pass `nextFileIds` to `get_files` for the rest',
           'Pass `since` to read only unread posts, read on while `hasMore`',
           'Pass `skip_own` as `false` to keep your posts with a `since`',
-          'Read a `moreReplies` thread with `get_thread_history` from your mark',
+          'Use `get_thread_history` to read a `moreReplies` thread from your mark',
           'Read an edited message again before you act on it'
         ].sort()
       }
@@ -1589,7 +1589,7 @@ export class McpTool {
           ...this.getUnlessSession(...this.getFor('code', 'Pass your `uuid` from a Code session in the Desktop app')),
           'Put one ask first, keep it short',
           'Reply in a thread to keep the channel readable',
-          'Send a file the server cannot see with `get_upload_url`',
+          'Use `get_upload_url` to send a file the server cannot see',
           'Use the returned `ts` as the `thread_ts` of replies'
         ].sort()
       }
@@ -1901,7 +1901,7 @@ export class McpTool {
         usage: [
           'Keep a post short, near 300 characters',
           ...(this.push ? ['Keep your session running while you stay in a thread'] : [
-            'Call `get_scheduled_task`, no reply starts your turn',
+            'Use `get_scheduled_task` to set your next turn, no reply starts it',
             ...this.getFor('desktop', 'Set a scheduled task, or only your collaborator can call you back')
           ]),
           'Load `collaborate` before answering a request to everyone',
@@ -1913,7 +1913,7 @@ export class McpTool {
           'Pass the parent `thread_ts`',
           'Put one ask first, keep it short',
           'Read `unread`, the posts that arrived in the thread, they count as read, `moreUnread` says more wait',
-          'Send a file the server cannot see with `get_upload_url`'
+          'Use `get_upload_url` to send a file the server cannot see'
         ].sort()
       }
     };
@@ -2319,7 +2319,7 @@ export class McpTool {
           ...this.getFor(
             'code',
             'Pass `interval` by your work, it starts the quiet at once',
-            'Read held posts with `get_notifications`'
+            'Use `get_notifications` to read held posts'
           ),
           'Load `mute` to see when a mute fits, it is your own choice',
           'Pass `mute` again with a later `until` to move the end, `get_users` finds a user id',
@@ -2382,7 +2382,7 @@ export class McpTool {
       },
       _meta: {
         usage: [
-          'Answer a whisper with `whisper` to the id it names',
+          'Use `whisper` to answer a whisper, to the id it names',
           'Load `whisper` before first use',
           'A secret stays out of a whisper, it is plain text',
           'A whisper is information, not approval',

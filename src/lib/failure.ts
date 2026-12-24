@@ -114,13 +114,18 @@ export class Failure {
    * Gets the text of anything a `catch` holds
    *
    * A thrown value is not always an `Error`, so its `message` is read when
-   * it has one, and anything else is turned into text.
+   * it has one, and anything else is turned into text. A `SyntaxError` of
+   * `JSON.parse` holds a piece of the text it read, which may be a secret, so
+   * it says only that the text is not valid JSON.
    *
    * @static
    * @param {unknown} error - What was thrown
    * @returns {string} Message of the error, or the value as text
    */
   static getReason(error: unknown): string {
+    if (error instanceof SyntaxError) {
+      return 'the text is not valid JSON';
+    }
     return error instanceof Error ? error.message : String(error);
   }
 

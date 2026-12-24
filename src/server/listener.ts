@@ -111,33 +111,33 @@ type Target = {
  */
 export class Listener {
   private appToken: () => Promise<string>;
-  private asking = new Map<string, Promise<void>>();
-  private beating = false;
+  private asking: Map<string, Promise<void>> = new Map();
+  private beating: boolean = false;
   private botId: string | undefined;
-  private botIdWarned = false;
+  private botIdWarned: boolean = false;
   private catchUpDelay: number;
-  private catching = false;
+  private catching: boolean = false;
   private channelIds: string[];
-  private connecting = false;
-  private cutKeys = new Set<string>();
+  private connecting: boolean = false;
+  private cutKeys: Set<string> = new Set();
   private getBotId: (() => Promise<string | undefined>) | undefined;
   private getMissedMessages: ListenerOptions['getMissedMessages'];
   private getName: ((userId: string) => Promise<string | undefined>) | undefined;
   private getNamed: ((username?: string, botId?: string) => string | undefined) | undefined;
   private getUploadNames: ((fileIds: string[]) => Promise<Map<string, string>>) | undefined;
-  private lastBeat = 0;
-  private lastCatchUp = 0;
-  private names = new Map<string, string>();
+  private lastBeat: number = 0;
+  private lastCatchUp: number = 0;
+  private names: Map<string, string> = new Map();
   private notifyFrom: string[];
-  private owner = false;
+  private owner: boolean = false;
   private relay: Relay | undefined;
-  private relayDown = false;
+  private relayDown: boolean = false;
   private relayQueue: Promise<void> = Promise.resolve();
-  private relayWaiting = 0;
-  private retries = 0;
-  private seen = new Set<string>();
+  private relayWaiting: number = 0;
+  private retries: number = 0;
+  private seen: Set<string> = new Set();
   private socket: WebSocket | undefined;
-  private stopped = false;
+  private stopped: boolean = false;
   private timer: NodeJS.Timeout | undefined;
   private static readonly apiUrl = 'https://slack.com/api/apps.connections.open';
   private static readonly beatMs = 10000;
@@ -452,8 +452,9 @@ export class Listener {
             this.names.delete(userId);
           }
         })
-        .catch(() => {
+        .catch((error) => {
           this.names.delete(userId);
+          console.error(`Name of ${userId} not read, tried again at its next post:`, Failure.getReason(error));
         })
         .finally(() => {
           this.asking.delete(userId);

@@ -16,14 +16,6 @@ export type Authored = {
 };
 
 /**
- * A time from a start to an end, in milliseconds since the epoch
- */
-export type MessageWindow = {
-  from: number;
-  until: number;
-};
-
-/**
  * One line the Claude Code session of an agent takes at its inbox socket
  */
 export type MessageEnvelope = {
@@ -42,6 +34,14 @@ export type MessageSender = {
   id: string;
 } | {
   name: string;
+};
+
+/**
+ * A time from a start to an end, in milliseconds since the epoch
+ */
+export type MessageWindow = {
+  from: number;
+  until: number;
 };
 
 /**

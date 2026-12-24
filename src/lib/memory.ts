@@ -82,6 +82,14 @@ export type MemoryNear = {
 export type MemoryPeer = 'agent' | 'collaborator';
 
 /**
+ * The reminder a search brings, by its label, and the values its words take
+ */
+export type MemoryReminder = {
+  label: string;
+  values: Record<string, string>;
+};
+
+/**
  * A memory as it is read from the database
  */
 export type MemoryRow = {
@@ -119,14 +127,6 @@ export type MemoryStep = {
   replacedBy?: number;
   state: MemoryState;
   summary: string;
-};
-
-/**
- * The reminder a search brings, by its label, and the values its words take
- */
-export type MemoryReminder = {
-  label: string;
-  values: Record<string, string>;
 };
 
 /**

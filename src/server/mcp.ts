@@ -32,7 +32,7 @@ import { Skill } from '../lib/skill.js';
 import { Status, type StatusRow } from '../lib/status.js';
 import { Time } from '../lib/time.js';
 import { Usage, type UsageContext, type UsagePlan } from '../lib/usage.js';
-import type { Client, PostFile } from './client.js';
+import type { Client } from './client.js';
 import { Inbox } from './inbox.js';
 import { McpTool } from './tool.js';
 
@@ -94,6 +94,11 @@ type InputSchema = { '~standard'?: { jsonSchema: { input: (options: { target: 'd
 type Output<K extends ToolName> = z.output<ReturnType<McpTool[K]>['outputSchema']>;
 
 /**
+ * A file sent with a post, by the id of an upload or the path of a file
+ */
+type PostFile = { fileId?: string; name?: string; path?: string };
+
+/**
  * Messages of a read, as `getNames` takes them
  */
 type ReadMessages = { messages: Parameters<Client['getNames']>[0] };
@@ -141,24 +146,24 @@ type UsageFields = { context?: number; limit?: UsagePlan; tokens?: UsageContext[
 export class Mcp {
   private chatShown: Map<string, number> = new Map();
   private client: Client;
-  private habits = '';
-  private handlers = new Map<string, (...args: never[]) => Promise<unknown>>();
+  private habits: string = '';
+  private handlers: Map<string, (...args: never[]) => Promise<unknown>> = new Map();
   private host: 'code' | 'desktop';
   private inbox: Inbox | undefined;
   private inputs: Record<string, unknown> = {};
-  private kept = '';
-  private loaded = false;
+  private kept: string = '';
+  private loaded: boolean = false;
   private machineId: string | undefined;
   private nudge: number;
   private postShown: Map<string, number> = new Map();
   private procedures: ProcedureRow[] | undefined;
   private push: boolean;
   private reactions: Awaited<ReturnType<Client['getReactions']>> = [];
-  private replyLoaded = false;
-  private rowFailed = false;
-  private rows = new Map<string, number>();
-  private sentUsage = new Map<string, { context: number; limit: string }>();
-  private sessionFailed = false;
+  private replyLoaded: boolean = false;
+  private rowFailed: boolean = false;
+  private rows: Map<string, number> = new Map();
+  private sentUsage: Map<string, { context: number; limit: string }> = new Map();
+  private sessionFailed: boolean = false;
   private sessionId: string | undefined;
   private shadow: Mcp | undefined;
   private skills: SkillCatalog | undefined;

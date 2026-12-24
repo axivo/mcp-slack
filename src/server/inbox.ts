@@ -31,7 +31,6 @@ type AgentState = {
   muted?: boolean;
   quietFrom?: number;
   read: Record<string, string>;
-  since: number;
   statusQuo?: string;
   threads: string[];
   titles: Record<string, string>;
@@ -46,7 +45,7 @@ type AgentState = {
  * waited a minute or more. A look, `peek`, gives how late it is and never
  * the note.
  */
-export type HeldChime = {
+type HeldChime = {
   late?: string;
   text?: string;
 };
@@ -58,7 +57,7 @@ export type HeldChime = {
  * a minute or more. A look, `peek`, gives how long it has waited and never
  * the text.
  */
-export type HeldWhisper = {
+type HeldWhisper = {
   from: string;
   text?: string;
   waited?: string;
@@ -143,16 +142,6 @@ type WatchOptions = {
 };
 
 /**
- * One thread of a `list`, with the title its subscriber gave it and the last
- * post it read
- */
-type WatchThread = {
-  key: string;
-  read?: string;
-  title?: string;
-};
-
-/**
  * What a `watch` call gives back
  */
 type WatchResult = {
@@ -164,6 +153,16 @@ type WatchResult = {
   type?: string;
   until?: string;
   watched?: WatchThread[];
+};
+
+/**
+ * One thread of a `list`, with the title its subscriber gave it and the last
+ * post it read
+ */
+type WatchThread = {
+  key: string;
+  read?: string;
+  title?: string;
 };
 
 /**
@@ -179,23 +178,23 @@ type WatchResult = {
  * @class Inbox
  */
 export class Inbox {
-  private failures = new Map<string, number>();
-  private ids = new Map<string, string>();
+  private failures: Map<string, number> = new Map();
+  private ids: Map<string, string> = new Map();
   private intervalMs: number;
-  private lastPush = 0;
-  private listenFailed = false;
-  private listening = false;
+  private lastPush: number = 0;
+  private listenFailed: boolean = false;
+  private listening: boolean = false;
   private notifyFrom: string[];
-  private pushAt = 0;
+  private pushAt: number = 0;
   private pushTimer: NodeJS.Timeout | undefined;
-  private pushed = new Map<string, string>();
-  private pushing = false;
+  private pushed: Map<string, string> = new Map();
+  private pushing: boolean = false;
   private sessionId: string | undefined;
   private socketPath: string | undefined;
   private store: Store;
   private timer: NodeJS.Timeout | undefined;
-  private unsaved = new Map<string, unknown>();
-  private whisperFailed = false;
+  private unsaved: Map<string, unknown> = new Map();
+  private whisperFailed: boolean = false;
   private static readonly authorPattern = /^[A-Z][A-Za-z ]*@[0-9a-f]{8}$/;
   private static readonly claudePattern = /^Claude@([0-9a-f]{8})$/;
   private static readonly idPattern = /^[A-Z0-9]+$/;
@@ -497,7 +496,7 @@ export class Inbox {
     const id = await this.getId(agent);
     const row = id ? await this.store.getAgentState(id) : undefined;
     if (!row) {
-      return { read: {}, since: Date.now() * 1000, threads: [], titles: {}, watched: [] };
+      return { read: {}, threads: [], titles: {}, watched: [] };
     }
     const until = row.until ? Date.parse(row.until) : 0;
     const status = until > Date.now() ? Status.get(row.status) : undefined;
@@ -511,7 +510,6 @@ export class Inbox {
       ...(row.statusQuo ? { statusQuo: row.statusQuo } : {}),
       ...(row.quiet ? { quietFrom: Date.parse(row.quiet) } : {}),
       read: row.marks,
-      since: Date.parse(row.created) * 1000,
       threads: row.follows.filter((follow) => follow.kind === 'followed').map((follow) => follow.key),
       titles: Object.fromEntries(row.follows.flatMap((follow) => follow.title ? [[follow.key, follow.title]] : [])),
       watched: row.follows.filter((follow) => follow.kind === 'watched').map((follow) => follow.key)

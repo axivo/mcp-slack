@@ -49,7 +49,6 @@ import type { Config } from './config.js';
  * One row of the `agent` table, as the list of agents reads it
  */
 type AgentRecord = {
-  session: string | null;
   end_at: Date | null;
   hostname: string | null;
   id: string;
@@ -59,6 +58,7 @@ type AgentRecord = {
   owner: string | null;
   product: 'code' | 'desktop';
   seen_at: Date;
+  session: string | null;
   socket: string | null;
   state: string | null;
   state_at: Date | null;
@@ -71,7 +71,6 @@ type AgentRecord = {
  * One row of the `agent` table, as the tools read and write it
  */
 type AgentRow = {
-  session?: string;
   hostname: string;
   id: string;
   left?: boolean;
@@ -82,6 +81,7 @@ type AgentRow = {
   product: 'code' | 'desktop';
   role?: string;
   seen?: string;
+  session?: string;
   socket?: string;
   state?: string;
   stateAt?: string;
@@ -691,22 +691,6 @@ type MissedRecord = {
 };
 
 /**
- * An event that is an unread post for an agent, with the first unread one of
- * its place
- */
-type UnreadRecord = {
-  author: string | null;
-  channel_id: string;
-  created_at: Date;
-  first_ts: string;
-  sender: string | null;
-  sender_name: string | null;
-  thread_ts: string | null;
-  to_names: string[];
-  ts: string;
-};
-
-/**
  * A time an agent left an author out of its reads, from its start to its end
  */
 type MuteRow = {
@@ -756,7 +740,7 @@ type PageOptions = {
 /**
  * A file sent with a post, by the id of an upload or the path of a file
  */
-export type PostFile = {
+type PostFile = {
   fileId?: string;
   name?: string;
   path?: string;
@@ -1059,6 +1043,22 @@ type ThreadOptions = {
 };
 
 /**
+ * An event that is an unread post for an agent, with the first unread one of
+ * its place
+ */
+type UnreadRecord = {
+  author: string | null;
+  channel_id: string;
+  created_at: Date;
+  first_ts: string;
+  sender: string | null;
+  sender_name: string | null;
+  thread_ts: string | null;
+  to_names: string[];
+  ts: string;
+};
+
+/**
  * Result of unscheduling a message
  */
 type UnscheduleResult = {
@@ -1221,7 +1221,7 @@ export class Client {
   private appToken: string | undefined;
   private appTokenWarning: string | undefined;
   private botId: string | undefined;
-  private botIdAsked = false;
+  private botIdAsked: boolean = false;
   private botToken: string;
   private channelIds: string[];
   private config: Config;
@@ -1237,7 +1237,7 @@ export class Client {
   private pool: Sql | undefined;
   private rateBlocks: Map<string, number>;
   private rateCounters: Map<string, RateCounter>;
-  private settingMissing = false;
+  private settingMissing: boolean = false;
   private statementMs: number;
   private teamId: string;
   private unset: string | undefined;
@@ -2387,7 +2387,7 @@ export class Client {
    * @private
    * @param {string} link - Link to a Slack message
    * @returns {LinkTarget} Message the link points to
-   * @throws {Error} When the address is not a link to a Slack message
+   * @throws {TypeError} When the address is not a link to a Slack message
    */
   private getLinkTarget(link: string): LinkTarget {
     const url = URL.canParse(link) ? new URL(link) : undefined;
@@ -2580,7 +2580,7 @@ export class Client {
    * @private
    * @param {string} text - Message text in Markdown, Slack formats it
    * @returns {string} The same text
-   * @throws {Error} When the text is longer than one Slack message
+   * @throws {TypeError} When the text is longer than one Slack message
    */
   private getPost(text: string): string {
     if (text.length > Client.maxPostChars) {
@@ -2784,6 +2784,7 @@ export class Client {
    * @private
    * @param {AbortSignal} [signal] - Cancellation signal
    * @returns {Promise<string[]>} Channel ids
+   * @throws {TypeError} When the bot is in more channels than one search covers
    */
   private async getSearchChannels(signal?: AbortSignal): Promise<string[]> {
     const ids: string[] = [];
@@ -3135,6 +3136,7 @@ export class Client {
    * @param {AbortSignal} [signal] - Cancellation signal
    * @param {string} [author] - Name the message shows under
    * @returns {Promise<PostResult>} Posted message, without `ts` when Slack gave none
+   * @throws {TypeError} When a file has neither a `path` nor a `file_id`
    */
   private async postFiles(
     channelId: string,
@@ -3947,8 +3949,23 @@ export class Client {
     const sql = this.getQuickConnection();
     try {
       const rows = await sql<AgentRecord[]>`
-        select product, id, seen_at, left_step, hostname, machine_id, name, owner, socket, status, end_at, task_minutes,
-          version, session, state, state_at
+        select
+          product,
+          id,
+          seen_at,
+          left_step,
+          hostname,
+          machine_id,
+          name,
+          owner,
+          socket,
+          status,
+          end_at,
+          task_minutes,
+          version,
+          session,
+          state,
+          state_at
         from agent
         where type = 'agent'
           and product is not null
@@ -4226,7 +4243,7 @@ export class Client {
    * @param {CanvasContentOptions} options - Canvas or channel id, and a text to look for
    * @param {AbortSignal} [signal] - Cancellation signal
    * @returns {Promise<CanvasContentResult>} Content, or the ids of the sections that contain the text
-   * @throws {Error} When no canvas is named or the channel has none
+   * @throws {TypeError} When no canvas is named or the channel has none
    */
   async getCanvas(options: CanvasContentOptions, signal?: AbortSignal): Promise<CanvasContentResult> {
     let canvasId = options.canvasId;
@@ -4626,7 +4643,10 @@ export class Client {
     const won = await this.getPool()<{ holder: string }[]>`
       insert into lease (team_id, name, holder, next_at)
       values (${teamId}, ${name}, ${holder}, now() + make_interval(secs => ${seconds}))
-      on conflict (team_id, name) do update set holder = excluded.holder, next_at = excluded.next_at, updated_at = now()
+      on conflict (team_id, name) do update set
+        holder = excluded.holder,
+        next_at = excluded.next_at,
+        updated_at = now()
       where lease.next_at <= now() or lease.holder = excluded.holder
       returning holder
     `;
@@ -4647,7 +4667,7 @@ export class Client {
    * @param {LinkedOptions} options - Link and the replies to return after the linked message
    * @param {AbortSignal} [signal] - Cancellation signal
    * @returns {Promise<MessagesResult>} Messages in order, with the linked one named and the replies skipped counted
-   * @throws {Error} When the link is not one, or no message with its timestamp is found
+   * @throws {TypeError} When the link is not one, or no message with its timestamp is found
    */
   async getLinkedHistory(options: LinkedOptions, signal?: AbortSignal): Promise<MessagesResult> {
     const target = this.getLinkTarget(options.link);
@@ -5941,7 +5961,15 @@ export class Client {
     const sql = this.getQuickConnection();
     try {
       return [...await sql<StatusRow[]>`
-        select code, description, emoji, is_timed as timed, minutes, name, reach, word
+        select
+          code,
+          description,
+          emoji,
+          is_timed as timed,
+          minutes,
+          name,
+          reach,
+          word
         from status
         where is_active
         order by name
@@ -6682,6 +6710,7 @@ export class Client {
    * @param {ScheduleOptions} options - Channel, optional thread, text and the time to post at
    * @param {AbortSignal} [signal] - Cancellation signal
    * @returns {Promise<ScheduleResult>} Scheduled message id, and the time as given
+   * @throws {TypeError} When the time to post has no offset
    */
   async scheduleMessage(options: ScheduleOptions, signal?: AbortSignal): Promise<ScheduleResult> {
     const seconds = Math.floor(Time.parseOffsetTime(options.postAt) / 1000);
@@ -7298,7 +7327,9 @@ export class Client {
             ${titles.map(([, title]) => title)}::text[]
           ) as named(channel_id, thread_ts, title)
           on conflict (channel_id, thread_ts) do update
-          set title = excluded.title, titled_by = excluded.titled_by, updated_at = now()
+          set title = excluded.title,
+            titled_by = excluded.titled_by,
+            updated_at = now()
         `;
       }
       if (marks.length > 0) {
@@ -7310,7 +7341,9 @@ export class Client {
             ${markKeys.map(([, thread]) => thread)}::text[],
             ${marks.map(([, ts]) => ts)}::text[]
           ) as new(channel_id, thread_ts, ts)
-          on conflict (agent_id, channel_id, thread_ts) do update set ts = excluded.ts, updated_at = now()
+          on conflict (agent_id, channel_id, thread_ts) do update set
+            ts = excluded.ts,
+            updated_at = now()
           where excluded.ts::numeric > mark.ts::numeric
         `;
         await tx`
