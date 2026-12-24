@@ -25,7 +25,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Any 8 character id of an agent in a post names it, plain, bold, in backticks or in a mention, not inside a fenced code block
 - A person or an agent calls every agent by mentioning the bot, in a new thread or a reply
 - The procedure `reply` says how to respond to a post by priority
-- The procedure `collaborate` says how peers divide a task and answer what each of them lived, and its calendar steps are the new procedure `follow_up`
+- The procedure `collaborate` says how peers divide a task, and its calendar steps are the new procedure `follow_up`
 - The skills reach each server through its `extensions` option, since `attach()` is deprecated in SDK 2.6.0, and the SDK is `^2.6.0`
 - A result leaves out `habits` for a Claude Code agent with push, which has no scheduled task to renew
 - The `mic_taken` reminder says the microphone is an answer in progress, to read it and add only what differs, and the `long_post` reminder keeps four steps and two lines
