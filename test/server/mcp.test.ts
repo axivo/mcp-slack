@@ -1089,7 +1089,7 @@ test('get_notifications reads what can fail before it claims, and marks posts re
   assert.deepEqual(calls, ['due'], 'nothing is claimed or marked read when a read fails');
 });
 
-test('a server that listens reads no row at a call, one that does not reads only when its copy is old', async () => {
+test('a call reads the rows only when the copy is old, whether the server listens or not', async () => {
   let reads = 0;
   const build = (listensRows: boolean, readAt: number) => Object.assign(Object.create(Mcp.prototype), {
     listensRows,
@@ -1099,11 +1099,12 @@ test('a server that listens reads no row at a call, one that does not reads only
       reads += 1;
     }
   }) as { refreshRows: () => Promise<void> };
-  await build(true, 1).refreshRows();
+  await build(true, Date.now()).refreshRows();
   await build(false, Date.now()).refreshRows();
   assert.equal(reads, 0);
+  await build(true, 1).refreshRows();
   await build(false, 1).refreshRows();
-  assert.equal(reads, 1);
+  assert.equal(reads, 2);
 });
 
 test('a change told while the rows are read asks for one more read, never two at once', async () => {

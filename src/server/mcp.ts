@@ -3173,18 +3173,19 @@ export class Mcp {
   }
 
   /**
-   * Reads the rows again at a call, when no listening keeps them current
+   * Reads the rows again at a call, once the copy is old
    *
    * Nothing runs while nobody calls. A server that listens is told of each
-   * change and reads here only after a read that failed, at most once in
-   * `rowMs`.
+   * change, and still reads here once its copy is `rowsAgeMs` old: a pooler
+   * in transaction mode takes a `listen` and never delivers, and nothing says
+   * so. After a read that failed it reads at most once in `rowMs`.
    *
    * @private
    * @returns {Promise<void>}
    */
   private async refreshRows(): Promise<void> {
     const age = Date.now() - this.readAt;
-    const current = this.readFailed ? age < Mcp.rowMs : this.listensRows || age < Mcp.rowsAgeMs;
+    const current = age < (this.readFailed ? Mcp.rowMs : Mcp.rowsAgeMs);
     if (this.readAt === 0 || current) {
       return;
     }
