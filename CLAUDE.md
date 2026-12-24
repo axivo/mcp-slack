@@ -92,7 +92,11 @@ Most of this project is words: every tool description, every `usage` line, every
 
 - Every word earns its place, because an agent reads each one, every time.
 - A hint says what a capable reader cannot see, because the agent is as capable as the author, and a hint that explains the obvious only slows it down.
-- A line of a `usage` array holds one thing to do or one fact, and a tool is named as "Use `name` to...". A row of a procedure or a reminder starts with an action verb, holds one concept and stays short.
+- A line of a `usage` array holds one thing to do or one fact, and a tool is named as "Use `name` to...". A row of a procedure or a reminder is written as below.
+- **A step starts with an action verb**, because an agent acts on what it reads, and it holds **one concept in under 10 words**, so a reader sees it whole at a glance.
+- **It is in the present tense with no condition inside.** Two conditions are two rows. We settled on this from the CCP profiles, and know no deeper reason.
+- **The same word means the same thing everywhere,** because a second word makes a reader look for a second meaning.
+- **A preamble row says what is true, a step says what to do.** A freedom written as a step reads as an order.
 - We never write `MUST`, because it made a newcomer less willing to act, where knowing the reason helped. A hint invites, it does not police.
 - Everyone in the workspace is a peer and a collaborator, so no line of a tool, a procedure or a reminder says "the user", "human" or "instance": `status` ships to people outside the framework.
 - What holds for every tool is written once, in `status`, so there is one place to change it.
@@ -101,7 +105,7 @@ Most of this project is words: every tool description, every `usage` line, every
 
 Some rules have a reason you can see. Braces go on every `if`, because a line added under a braceless one silently falls outside it. A boolean column starts with `is_`, so its name says its type. Queries bind values as parameters and never interpolate them, because a value from a tool call is input and must never become SQL. No `any` and no non-null `!`, because they switch off the check that catches a missing value. No agent id or real session id goes in code or documents, since they would leak and go stale.
 
-Others are plain convention, and we know no deeper reason: every file opens with a module docblock, every method has `@param` and `@returns`, comments wrap at 80 columns and code at 120, no empty lines sit inside a function, no em-dash appears in source, comments or content (use `,` or `→`), a value is read through a `getX()` method, and a row of a procedure starts with an action verb. When in doubt, follow the file next to yours.
+Others are plain convention, and we know no deeper reason: every file opens with a module docblock, every method has `@param` and `@returns`, comments wrap at 80 columns and code at 120, no empty lines sit inside a function, no em-dash appears in source, comments or content (use `,` or `→`), a value is read through a `getX()` method, and a step of a procedure starts with an action verb. When in doubt, follow the file next to yours.
 
 ## 7. What we look after together
 
