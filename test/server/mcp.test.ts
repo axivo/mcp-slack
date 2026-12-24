@@ -1057,3 +1057,34 @@ test('a gap under the push interval of the workspace is refused, at it or over i
   await mcp.handleEditCalendar({ ...args, gap: 120000 });
   assert.equal(made.length, 2);
 });
+
+test('get_notifications reads what can fail before it claims, and marks posts read only at the end', async () => {
+  const calls: string[] = [];
+  const inbox = {
+    getChimes: async () => {
+      calls.push('chimes');
+      return [];
+    },
+    getNextDue: async () => {
+      calls.push('due');
+      throw new Error('the database is down');
+    },
+    getNotifications: async () => [{ channel_id: 'C1', latestTs: '2.0', thread_ts: undefined }],
+    getStatusQuo: async () => undefined,
+    getWhispers: async () => {
+      calls.push('whispers');
+      return [];
+    },
+    setRead: async () => void calls.push('read')
+  };
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    getAgent: () => ({ agent: 'aaaaaaaa', inbox }),
+    host: 'desktop',
+    push: false,
+    sessionId: undefined
+  });
+  const args = { peek: false, wait_seconds: 0 };
+  const call = Mcp.prototype['handleGetNotifications' as never] as (a: unknown, c: unknown) => Promise<unknown>;
+  await assert.rejects(call.call(mcp, args, { mcpReq: {} }), /the database is down/);
+  assert.deepEqual(calls, ['due'], 'nothing is claimed or marked read when a read fails');
+});
