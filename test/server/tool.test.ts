@@ -262,16 +262,11 @@ test('a search for only spaces is refused, and the words found are trimmed', () 
   assert.equal(tool.search().inputSchema.safeParse({ text: ' good to have you ' }).data?.text, 'good to have you');
 });
 
-test('the statuses watch can focus on are the ones R_002 inserts, apart from available', async () => {
-  const { readFileSync } = await import('node:fs');
-  const sql = readFileSync(new URL('../../migrations/R_002_status.sql', import.meta.url), 'utf8');
-  const inserted = [...sql.matchAll(/^  \('(\w+)', /gm)]
-    .map((match) => match[1])
-    .filter((name) => name !== 'available');
-  type Watch = { inputSchema: { shape: { type: { unwrap: () => { options: string[] } } } } };
+test('watch takes any status name, the table of statuses decides which one is real', () => {
+  type Watch = { inputSchema: { safeParse: (input: object) => { success: boolean } } };
   const tool = new McpTool('code', false, true) as unknown as { watch: () => Watch };
-  assert.equal(inserted.length, 11);
-  assert.deepEqual([...tool.watch().inputSchema.shape.type.unwrap().options].sort(), inserted.sort());
+  assert.ok(tool.watch().inputSchema.safeParse({ action: 'focus', type: 'a_status_a_row_added' }).success);
+  assert.ok(!tool.watch().inputSchema.safeParse({ action: 'focus', type: '' }).success);
 });
 
 test('every tool that carries a reminder gives it the same shape', () => {

@@ -258,6 +258,33 @@ test('a focus with no type is refused, so nobody is muted by a status they did n
   );
 });
 
+test('a status name the cache does not know is looked for in the table, so a new row needs no restart', async () => {
+  const row = (name: string, word: string) => ({
+    code: ':x:',
+    emoji: 'x',
+    description: 'd',
+    minutes: 0,
+    name,
+    reach: 'all' as const,
+    timed: false,
+    word
+  });
+  const { Status } = await import('../../dist/lib/status.js');
+  Status.load([row('rest', 'Rest')]);
+  let asked = 0;
+  const inbox = new Inbox({
+    getStatuses: async () => {
+      asked += 1;
+      return [row('rest', 'Rest'), row('trial', 'Trial')];
+    }
+  } as never);
+  await assert.rejects(
+    inbox.setWatch(agent, 'focus', { type: 'nonesuch' }),
+    (error: Error) => error instanceof TypeError && /one of rest, trial,/.test(error.message)
+  );
+  assert.equal(asked, 1);
+});
+
 test('a focus ends only at a time with its T, and on a day that exists', async () => {
   const { Status } = await import('../../dist/lib/status.js');
   Status.load([

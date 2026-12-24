@@ -118,8 +118,10 @@ export class Embed {
     const target = join(folder, 'functions', 'embed', 'index.ts');
     mkdirSync(dirname(target), { recursive: true });
     copyFileSync(source, target);
-    const imports = { imports: { postgres: `npm:postgres@${postgres}` } };
-    writeFileSync(join(dirname(target), 'deno.json'), `${JSON.stringify(imports, null, 2)}\n`);
+    const deno = join(dirname(target), 'deno.json');
+    const kept = existsSync(deno) ? JSON.parse(readFileSync(deno, 'utf8')) : {};
+    const imports = { ...kept, imports: { ...kept.imports, postgres: `npm:postgres@${postgres}` } };
+    writeFileSync(deno, `${JSON.stringify(imports, null, 2)}\n`);
     writeFileSync(path, config);
     return `Added \`embed\` to ${folder}. ` +
       'Now run `supabase start`, or `supabase stop` and `supabase start` if it runs.';

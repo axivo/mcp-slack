@@ -2253,19 +2253,7 @@ export class McpTool {
       title: z.string().min(1).max(100).optional().describe(
         'With `add` of a thread, a name you give it, shown on a `list`, e.g. `Cheaper pushes`'
       ),
-      type: z.enum([
-        'author',
-        'blocked',
-        'coordinate',
-        'explore',
-        'hold',
-        'meeting',
-        'pause',
-        'research',
-        'rest',
-        'review',
-        'work'
-      ]).optional().describe(
+      type: z.string().min(1).max(40).optional().describe(
         'Status to set, needed to focus, the usage of this tool says who each one lets through'
       ),
       until: z.string().optional().describe(

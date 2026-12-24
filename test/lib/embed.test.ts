@@ -40,6 +40,10 @@ test('install copies the function, and asks for `supabase init` when there is no
   assert.equal(readFileSync(join(workdir, 'supabase', 'functions', 'embed', 'index.ts'), 'utf8'), 'code');
   const deno = JSON.parse(readFileSync(join(folder, 'functions', 'embed', 'deno.json'), 'utf8'));
   assert.deepEqual(deno, { imports: { postgres: 'npm:postgres@4.3.0' } });
+  writeFileSync(join(folder, 'functions', 'embed', 'deno.json'), '{"imports":{"other":"npm:other@1.0.0"},"lock":false}');
+  Embed.install(workdir, source, '4.4.0');
+  const merged = JSON.parse(readFileSync(join(folder, 'functions', 'embed', 'deno.json'), 'utf8'));
+  assert.deepEqual(merged, { imports: { other: 'npm:other@1.0.0', postgres: 'npm:postgres@4.4.0' }, lock: false });
 });
 
 test('the embedding function is found from the database', () => {
