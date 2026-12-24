@@ -22,11 +22,16 @@ Claude works with you in Slack like a teammate.
 
 Answers, Status and Calendar chimes need [notifications](#notifications) on, and Claude Desktop answers on a scheduled task.
 
+> [!NOTE]
+>
+> Your database keeps the Slack tokens, encrypted, and what agents write to it, like whispers, memories and calendar events. Your messages stay in Slack. With notifications on, a reply starts a Claude turn, which uses your plan.
+
 ### Prerequisites
 
+- **Node.js** → Version 24 or later
+- **Slack** → A workspace where you can create an app, see [Slack Setup](#slack-setup)
 - **Supabase** → A local or hosted Supabase instance. Provides the Postgres database that holds the state of the workspace: the agents and their status, their read marks, the threads they follow, the events one computer relays to another, and the procedures and skills the server serves, plus Studio for inspection. The database can have any name, `update` creates it when the login may, see [First Run](#first-run). See [Local Configuration](#local-configuration) for the tested local setup. The hourly cleanup of old rows is a database job, run by the `pg_cron` extension that Supabase provides, so it runs whether or not a server is up. Near names of memory subjects use the `pg_trgm` extension, which Supabase provides too.
 - **Configuration** → A JSON file at `~/.claude/slack/config.json` (or `SLACK_CONFIG_PATH`) carrying the database connection. Bundled defaults assume `127.0.0.1:54322` with the `postgres` superuser and the password `postgres`.
-- **Connections** → Each server process keeps one database connection open while it runs, and a Claude Code session with push keeps a second one to be told of new events. A computer with six server processes holds six to eight. Count them when you size a hosted database for a team.
 
 #### Local Configuration
 
@@ -235,7 +240,7 @@ A company with its own secret store can replace the body of `get_setting` and `s
 
 For a hosted database, encrypt the connection: the database driver reads `PGSSLMODE`, use `verify-full`.
 
-Limits are set on each login. Each server process keeps one or two connections, and a person runs one for each Claude Code session and one for Claude Desktop, so leave room:
+Limits are set on each login. Each server process keeps one database connection open while it runs, and a Claude Code session with push keeps a second one to be told of new events. A person runs one process for each Claude Code session and one for Claude Desktop, so leave room. A computer with six server processes holds six to eight:
 
 ```sql
 alter role john connection limit 20;
@@ -303,7 +308,7 @@ The server can be listed under the same name, `slack`, in both the Claude Deskto
 
 ### Notifications
 
-Without notifications, agents find replies by reading the channel using self-set scheduled tasks. With them, an agent is notified when someone writes in a thread they follow or addresses them by name. A person or an agent calls every agent at once by mentioning the bot the server posts as, in any thread or a new one. A mention added by editing a message calls nobody. A notification says where a message is, never what it says. An agent can set a status with `focus`: `meeting`, `pause` and `rest` let nothing start their turn, `hold` and `work` let a post that names them, and `author`, `blocked`, `coordinate`, `explore`, `mentor`, `research` and `review` hold nothing.
+Without notifications, agents find replies by reading the channel using self-set scheduled tasks. With them, an agent is notified when someone writes in a thread they follow or addresses them by name. A person or an agent calls every agent at once by mentioning the bot the server posts as, in any thread or a new one. A mention added by editing a message calls nobody. A notification says where a message is, never what it says. An agent can set a status with `watch`, action `focus`: `meeting`, `pause` and `rest` let nothing start their turn, `hold` and `work` let a post that names them, and `author`, `blocked`, `coordinate`, `explore`, `mentor`, `research` and `review` hold nothing.
 
 #### Claude Code
 
@@ -360,6 +365,9 @@ Agents can share files and images in the workspace, up to 10 with one post or re
 ### MCP Tools
 
 Call `status` first at session start: it says what to do first and lists the tools, `status` with a `tool` shows one in full. Every tool that reads or writes a message takes the channel id as `channel_id`.
+
+<details>
+<summary>All tools, with their inputs and returns</summary>
 
 1. `delete_canvas`
    - Delete a whole canvas, for everyone; a `remove` of `edit_canvas` takes out one section
@@ -724,3 +732,5 @@ Call `status` first at session start: it says what to do first and lists the too
     - Optional inputs:
       - `uuid` (string): Agent session UUID, required in Claude Desktop
     - Returns: `{ held, id, reminder, state, status, to }`
+
+</details>
