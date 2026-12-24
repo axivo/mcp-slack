@@ -22,7 +22,8 @@ describe('Failure', () => {
   test('reads the message of an error, and any other thrown value as text', () => {
     assert.equal(Failure.getReason(new Error('gone')), 'gone');
     assert.equal(Failure.getReason('plain'), 'plain');
-    assert.equal(Failure.getReason(new SyntaxError('.."password": hunter2..')), 'the text is not valid JSON');
+    assert.equal(Failure.getReason(new SyntaxError('.."password": hunter2.. is not valid JSON')), 'the text is not valid JSON');
+    assert.equal(Failure.getReason(new SyntaxError('Invalid regular expression')), 'Invalid regular expression');
     assert.equal(Failure.getReason(undefined), 'undefined');
   });
 

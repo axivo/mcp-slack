@@ -1901,7 +1901,7 @@ export class McpTool {
         usage: [
           'Keep a post short, near 300 characters',
           ...(this.push ? ['Keep your session running while you stay in a thread'] : [
-            'Use `get_scheduled_task` to set your next turn, no reply starts it',
+            'Use `get_scheduled_task` to get its steps, no reply starts your turn',
             ...this.getFor('desktop', 'Set a scheduled task, or only your collaborator can call you back')
           ]),
           'Load `collaborate` before answering a request to everyone',

@@ -927,9 +927,7 @@ export class Mcp {
    * @returns {Promise<object>} Reminder, unsaved problem, time and status
    */
   private async getPostTail(text: string, author?: string, uuid?: string) {
-    const reminder = await this.getPostReminder(text, author, uuid);
-    const unsaved = this.getUnsaved(uuid);
-    return { ...reminder, ...unsaved, now: this.getNow(), status: await this.inbox?.getStatus() };
+    return this.getTail(await this.getPostReminder(text, author, uuid), uuid);
   }
 
   /**
@@ -1074,9 +1072,7 @@ export class Mcp {
    * @returns {Promise<object>} Reminder, unsaved problem, time and status
    */
   private async getReadTail(left: string | undefined, count: number, since?: string, uuid?: string) {
-    const reminder = await this.getReadReminder(left, count, since, uuid);
-    const unsaved = this.getUnsaved(uuid);
-    return { ...reminder, ...unsaved, now: this.getNow(), status: await this.inbox?.getStatus() };
+    return this.getTail(await this.getReadReminder(left, count, since, uuid), uuid);
   }
 
   /**
@@ -1474,8 +1470,9 @@ export class Mcp {
    * nothing writes nothing and only its own computer can say it stopped.
    *
    * @private
-   * @param {{ state?: string; stateAt?: string }} row - Row of the agent
-   * @param {ActiveSession} [session] - The session, when it runs on this computer
+   * @param {{ session?: string; state?: string; stateAt?: string }} row - Row of the agent
+   * @param {boolean} here - True when the session runs on this computer
+   * @param {SessionState} [live] - What the files of Claude Code say of the session, when they have it
    * @returns {string | undefined} The state, left out when the row has none
    */
   private static getState(
@@ -1530,6 +1527,18 @@ export class Mcp {
       console.error('Role of a subagent not read:', Failure.getReason(error));
       return 'Subagent';
     });
+  }
+
+  /**
+   * Builds the end of a post or a read: its reminder, the unsaved problem, the time and the status
+   *
+   * @private
+   * @param {object} reminder - What the post or the read adds, from its own reminder
+   * @param {string} [uuid] - Session UUID the caller passed
+   * @returns {Promise<object>} Reminder, unsaved problem, time and status
+   */
+  private async getTail(reminder: object, uuid?: string) {
+    return { ...reminder, ...this.getUnsaved(uuid), now: this.getNow(), status: await this.inbox?.getStatus() };
   }
 
   /**

@@ -123,7 +123,7 @@ export class Failure {
    * @returns {string} Message of the error, or the value as text
    */
   static getReason(error: unknown): string {
-    if (error instanceof SyntaxError) {
+    if (error instanceof SyntaxError && /\bJSON\b/.test(error.message)) {
       return 'the text is not valid JSON';
     }
     return error instanceof Error ? error.message : String(error);
