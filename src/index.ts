@@ -40,7 +40,9 @@ async function main(): Promise<void> {
   if (process.argv[2] === 'embed') {
     const source = fileURLToPath(new URL('../supabase/functions/embed/index.ts', import.meta.url));
     const manifest = readFileSync(new URL('../package.json', import.meta.url), 'utf8');
-    console.log(Embed.install(process.env.SUPABASE_WORKDIR || process.cwd(), source, Embed.getPostgres(manifest)));
+    const workdir = process.env.SUPABASE_WORKDIR || process.cwd();
+    const database = Config.load(process.env.SLACK_CONFIG_PATH).getDatabase().name;
+    console.log(Embed.install(workdir, source, Embed.getPostgres(manifest), database));
     return;
   }
   process.on('uncaughtException', (error) => {

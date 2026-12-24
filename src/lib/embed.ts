@@ -6,7 +6,7 @@
  * @license BSD-3-Clause
  */
 
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 /**
@@ -98,16 +98,19 @@ export class Embed {
    * The function is copied to `functions/embed`, and the config declares it.
    * Deno reads no `package.json`, so a `deno.json` beside the function says
    * which `postgres` the bare import of the function means: the version this
-   * package holds, so the manifest is the one source of it.
+   * package holds, so the manifest is the one source of it. The copy also
+   * gets the name of the database, which the function cannot read from the
+   * settings file, so nobody sets it a second time.
    *
    * @static
    * @param {string} workdir - Folder that holds the `supabase` folder, as `SUPABASE_WORKDIR` names it
    * @param {string} source - The function of this package
    * @param {string} postgres - Version of `postgres` this package holds, like `4.3.0`
+   * @param {string} database - Name of the database of the workspace
    * @returns {string} What was done and what comes next
-   * @throws {Error} When the folder holds no Supabase config
+   * @throws {Error} When the folder holds no Supabase config, or the function has no line for the name
    */
-  static install(workdir: string, source: string, postgres: string): string {
+  static install(workdir: string, source: string, postgres: string, database: string): string {
     const folder = join(workdir, 'supabase');
     const name = ['config.jsonc', 'config.toml'].find((file) => existsSync(join(folder, file)));
     if (!name) {
@@ -116,14 +119,19 @@ export class Embed {
     const path = join(folder, name);
     const config = Embed.getConfig(readFileSync(path, 'utf8'), name.endsWith('.toml'));
     const target = join(folder, 'functions', 'embed', 'index.ts');
+    const line = /^const database = '';$/m;
+    const code = readFileSync(source, 'utf8');
+    if (!line.test(code)) {
+      throw new Error('The function has no line for the name of the database');
+    }
     mkdirSync(dirname(target), { recursive: true });
-    copyFileSync(source, target);
+    writeFileSync(target, code.replace(line, () => `const database = ${JSON.stringify(database)};`));
     const deno = join(dirname(target), 'deno.json');
     const kept = existsSync(deno) ? JSON.parse(readFileSync(deno, 'utf8')) : {};
     const imports = { ...kept, imports: { ...kept.imports, postgres: `npm:postgres@${postgres}` } };
     writeFileSync(deno, `${JSON.stringify(imports, null, 2)}\n`);
     writeFileSync(path, config);
-    return `Added \`embed\` to ${folder}. ` +
+    return `Added \`embed\` to ${folder}, for the database '${database}'. ` +
       'Now run `supabase start`, or `supabase stop` and `supabase start` if it runs.';
   }
 }

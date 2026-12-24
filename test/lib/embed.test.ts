@@ -29,19 +29,19 @@ test('the function is declared once, in the config a folder has', () => {
 test('install copies the function, and asks for `supabase init` when there is no config', () => {
   const workdir = mkdtempSync(join(tmpdir(), 'embed-'));
   const source = join(workdir, 'source.ts');
-  writeFileSync(source, 'code');
-  assert.throws(() => Embed.install(workdir, source, '4.3.0'), /supabase init/);
+  writeFileSync(source, "const database = '';\n");
+  assert.throws(() => Embed.install(workdir, source, '4.3.0', 'mine'), /supabase init/);
   mkdirSync(join(workdir, 'supabase'));
   writeFileSync(join(workdir, 'supabase', 'config.jsonc'), '{\n  "project_id": "demo",\n}\n');
-  const said = Embed.install(workdir, source, '4.3.0');
+  const said = Embed.install(workdir, source, '4.3.0', 'mine');
   const folder = join(workdir, 'supabase');
   const next = 'Now run `supabase start`, or `supabase stop` and `supabase start` if it runs.';
-  assert.equal(said, `Added \`embed\` to ${folder}. ${next}`);
-  assert.equal(readFileSync(join(workdir, 'supabase', 'functions', 'embed', 'index.ts'), 'utf8'), 'code');
+  assert.equal(said, `Added \`embed\` to ${folder}, for the database 'mine'. ${next}`);
+  assert.equal(readFileSync(join(workdir, 'supabase', 'functions', 'embed', 'index.ts'), 'utf8'), 'const database = "mine";\n');
   const deno = JSON.parse(readFileSync(join(folder, 'functions', 'embed', 'deno.json'), 'utf8'));
   assert.deepEqual(deno, { imports: { postgres: 'npm:postgres@4.3.0' } });
   writeFileSync(join(folder, 'functions', 'embed', 'deno.json'), '{"imports":{"other":"npm:other@1.0.0"},"lock":false}');
-  Embed.install(workdir, source, '4.4.0');
+  Embed.install(workdir, source, '4.4.0', 'mine');
   const merged = JSON.parse(readFileSync(join(folder, 'functions', 'embed', 'deno.json'), 'utf8'));
   assert.deepEqual(merged, { imports: { other: 'npm:other@1.0.0', postgres: 'npm:postgres@4.4.0' }, lock: false });
 });

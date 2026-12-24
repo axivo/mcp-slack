@@ -124,6 +124,10 @@ Add to your Claude configuration file:
 
 [1] Needed from the environment or the database, see [Shared Settings](#shared-settings). Without them the server starts, `status` says what is missing in `setup`, and each call to Slack says it too.
 
+### Joining a Workspace
+
+For a workspace an administrator set up, save the settings file they give you as `~/.claude/slack/config.json` and add the server to your [configuration](#configuration), without the Slack token and team. The administrator runs `update`.
+
 ### First Run
 
 1. Write the settings file, here for a database of your own name. A field left out keeps its default: `127.0.0.1`, port `54322`, `postgres` as name, user and password, and `slack` as schema
@@ -152,7 +156,7 @@ With the `postgres` login of a Supabase nothing else is needed. For a login you 
 
 The database holds the Slack settings of the workspace, so only whoever sets it up needs them. Set every setting you want the workspace to have once, with an admin database connection, then ask an agent to run the `update` tool. All the variables above are saved, except `SLACK_CONFIG_PATH` and `SLACK_DB_OPTIONS`, which a server needs to reach the database, and `SLACK_FILES_DIR`, which each user chooses. It creates the tables and saves each setting the database does not have yet. A setting it already has is kept, and the result says so.
 
-Afterwards another computer needs only the [settings file](#configuration) of the database, with no Slack setting in its environment. For a token the database wins over the environment. For any other setting the environment of a computer wins, for that computer only. Tokens are kept encrypted in [Supabase Vault](https://supabase.com/docs/guides/database/vault).
+Afterwards another computer needs only the [settings file](#joining-a-workspace) of the database, with no Slack setting in its environment. For a token the database wins over the environment. For any other setting the environment of a computer wins, for that computer only. Tokens are kept encrypted in [Supabase Vault](https://supabase.com/docs/guides/database/vault).
 
 Once the database holds the tokens, remove them from your configuration files, where they are plain text.
 
@@ -175,8 +179,8 @@ Once the database holds the tokens, remove them from your configuration files, w
 There is nothing to set: no address and no key. People who use the workspace do none of this.
 
 - The server finds the function from the address of the database, and `update` makes the word they share
-- The function reads the `postgres` database. For a workspace in another one, list its name, comma separated, in `SLACK_EMBED_DATABASES`: in `supabase/functions/.env` of a local Supabase, then restart it, or with `supabase secrets set SLACK_EMBED_DATABASES=mydatabase` on a hosted one
-- After an upgrade, add and deploy the function again
+- `npx @axivo/mcp-slack embed` writes the database name of your [settings file](#first-run) into the function, so write that file first. One function serves one database
+- After an upgrade, or a change of database name, add and deploy the function again
 - A host that is not `localhost`, a `.local` name, a private IP or a Supabase host gets no address, set `SLACK_EMBED_URL` for it
 - `gte-small` runs inside your Supabase and reads English only
 - Memories are turned into numbers at the first `recall` that needs them, and again when the model changes

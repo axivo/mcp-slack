@@ -2079,7 +2079,7 @@ export class Client {
     }
     const authorization = this.embedKey ? { Authorization: `Bearer ${this.embedKey}` } : {};
     const ask = async (): Promise<Response | void> => fetch(address, {
-      body: JSON.stringify({ database: database.name, input, schema: database.schema }),
+      body: JSON.stringify({ input, schema: database.schema }),
       headers: { 'Content-Type': 'application/json', ...authorization },
       method: 'POST',
       signal: AbortSignal.timeout(Client.requestTimeoutMs)

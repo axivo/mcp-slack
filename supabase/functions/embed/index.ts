@@ -21,11 +21,11 @@ declare const Supabase: { ai: { Session: new (model: string) => Embedder } };
 
 const name = 'gte-small';
 const model = new Supabase.ai.Session(name);
+// The database of the workspace, written here by `mcp-slack embed` from the
+// settings file. Empty means the one of `SUPABASE_DB_URL`.
+const database = '';
 const url = Deno.env.get('SUPABASE_DB_URL') ?? '';
-const sql = postgres(url, { max: 1, prepare: false });
-const own = url ? decodeURIComponent(new URL(url).pathname.slice(1)) : '';
-const listed = (Deno.env.get('SLACK_EMBED_DATABASES') ?? '').split(',').map((item) => item.trim()).filter(Boolean);
-const connections = new Map<string, typeof sql>();
+const sql = postgres(url, { ...(database && { database }), max: 1, prepare: false });
 
 /**
  * Tells if two texts are the same, in the same time whatever they hold
@@ -48,40 +48,17 @@ const same = (left: string, right: string): boolean => {
 };
 
 /**
- * Gives the connection of a database the function may read
- *
- * The database of `SUPABASE_DB_URL` is always one. Any other has to be named
- * in `SLACK_EMBED_DATABASES`, so whoever calls picks no database the
- * administrator did not.
- *
- * @param {unknown} database - Name the request sent, the one of `SUPABASE_DB_URL` when absent
- * @returns {typeof sql | undefined} Its connection, `undefined` when the name is not listed
- */
-const getConnection = (database: unknown): typeof sql | undefined => {
-  if (database === undefined || database === own) {
-    return sql;
-  }
-  if (typeof database !== 'string' || !listed.includes(database)) {
-    return undefined;
-  }
-  const connection = connections.get(database) ?? postgres(url, { database, max: 1, prepare: false });
-  connections.set(database, connection);
-  return connection;
-};
-
-/**
  * Answers one request with the numbers of its texts
  *
- * A request with no `Bearer` header is refused before any query. A database
- * that is not listed, a word that cannot be read and a wrong word get the
- * same answer, so a caller learns nothing about what the server holds.
+ * A request with no `Bearer` header is refused before any query. A word that
+ * cannot be read and a wrong word get the same answer, so a caller learns
+ * nothing about what the server holds.
  *
- * @param {Request} request - Request with `input`, a list of texts, `schema` and `database`
+ * @param {Request} request - Request with `input`, a list of texts, and `schema`
  * @returns {Promise<Response>} The numbers of each text, or why it was refused
  */
 const answer = async (request: Request): Promise<Response> => {
-  const body = (await request.json().catch(() => ({}))) as { database?: unknown; input?: unknown; schema?: unknown };
-  const { database, input, schema } = body;
+  const { input, schema } = (await request.json().catch(() => ({}))) as { input?: unknown; schema?: unknown };
   const valid = Array.isArray(input) && input.every((text) => typeof text === 'string');
   if (!valid || typeof schema !== 'string' || !/^[a-z_][a-z0-9_]{0,62}$/.test(schema)) {
     return Response.json({ error: 'Send `input`, a list of texts, and `schema`' }, { status: 400 });
@@ -90,10 +67,9 @@ const answer = async (request: Request): Promise<Response> => {
   if (!sent.startsWith('Bearer ')) {
     return Response.json({ error: 'Not allowed' }, { status: 401 });
   }
-  const connection = getConnection(database);
   let held: { key?: string } | undefined;
   try {
-    [held] = connection ? await connection`select ${connection(`${schema}.get_setting`)}('SLACK_EMBED_KEY') as key` : [];
+    [held] = await sql`select ${sql(`${schema}.get_setting`)}('SLACK_EMBED_KEY') as key`;
   } catch (error) {
     console.error('The key was not read:', error instanceof Error ? error.message : error);
   }
