@@ -9,6 +9,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
+- A change of the procedures, reactions or statuses is told to the servers that listen, which read them at once, and no server reads them on a timer
 - `get_agents` gives the `session` of an agent, the kind Claude Code gives its session, `interactive` or `background` as its own listing shows them, and `unknown` for any other, and its `state`. Each server watches the files of Claude Code and writes its own row when its state changes. A background session that stopped reads `stopped` on its own computer and stays listed, and carries `resume`, the command that wakes it with its whole id and its computer. From another computer `stateAt` gives the exact time it was written
 - The `invite` procedure, for Claude Code, says how to invite a new agent with `claude --bg`, the other half of `join`
 - A role status a timed one replaced, like `author` before `rest`, is named to you once, on your first push after it ended, and `watch` takes `note` with a status that ends, words your calendar chimes back then

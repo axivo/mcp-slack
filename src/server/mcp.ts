@@ -152,6 +152,7 @@ export class Mcp {
   private inbox: Inbox | undefined;
   private inputs: Record<string, unknown> = {};
   private kept: string = '';
+  private listensRows: boolean = false;
   private loaded: boolean = false;
   private machineId: string | undefined;
   private nudge: number;
@@ -159,6 +160,10 @@ export class Mcp {
   private procedures: ProcedureRow[] | undefined;
   private push: boolean;
   private reactions: Awaited<ReturnType<Client['getReactions']>> = [];
+  private readAt: number = 0;
+  private readFailed: boolean = false;
+  private reading: Promise<void> | undefined;
+  private readRequested: boolean = false;
   private replyLoaded: boolean = false;
   private rowFailed: boolean = false;
   private rows: Map<string, number> = new Map();
@@ -190,13 +195,13 @@ export class Mcp {
   private static readonly maxSocketChars = 200;
   private static readonly maxTaskThreads = 5;
   private static readonly postNudgeChars = 300;
-  private static readonly procedureMs = 5 * 60 * 1000;
   private static readonly quietMs = 2 * 60 * 60 * 1000;
   private static readonly recallBest = 3;
   private static readonly recallChars = 6000;
   private static readonly recallSubjects = 20;
   private static readonly replacedChars = 120;
   private static readonly rowMs = 30000;
+  private static readonly rowsAgeMs = 5 * 60 * 1000;
   private static readonly sampleUuid = '00000000-0000-4000-8000-000000000000';
   private static readonly sessionMs = 2000;
   private static readonly stampPattern = /^\d+\.\d+$/;
@@ -239,33 +244,10 @@ export class Mcp {
     this.push = push;
     this.tool = new McpTool(host, push, sessionId !== undefined);
     if (!parent) {
-      const read = () => {
-        Promise.allSettled([client.getObservations(), client.getReactions()]).then(([procedures, reactions]) => {
-          for (const [name, result] of [['Procedures', procedures], ['Reactions', reactions]] as const) {
-            if (result.status === 'rejected') {
-              console.error(`${name} not read:`, Failure.getReason(result.reason));
-            }
-          }
-          for (const target of this.shadow ? [this, this.shadow] : [this]) {
-            if (procedures.status === 'fulfilled') {
-              target.procedures = procedures.value;
-            }
-            if (reactions.status === 'fulfilled') {
-              target.reactions = reactions.value;
-            }
-            if (procedures.status === 'fulfilled' && reactions.status === 'fulfilled') {
-              target.loaded = true;
-            }
-            target.setHabits();
-          }
-        });
-        client.getStatuses().then((rows) => Status.load(rows)).catch((error) => {
-          console.error('Statuses not read:', Failure.getReason(error));
-        });
-        this.setUuidReminder();
-      };
-      read();
-      setInterval(read, Mcp.procedureMs).unref();
+      void this.readRows();
+      if (push) {
+        this.listenRows();
+      }
     }
     if (host === 'code' && sessionId) {
       this.setRow(sessionId);
@@ -1860,6 +1842,7 @@ export class Mcp {
           return (await run(...(args as unknown as never[]))) as R;
         }
       }
+      await this.refreshRows();
       const given = (args[0] as { uuid?: unknown } | undefined)?.uuid;
       this.setRow(this.getSessionId(typeof given === 'string' ? given : undefined));
       try {
@@ -3117,6 +3100,107 @@ export class Mcp {
   }
 
   /**
+   * Listens for changes of the rows kept in memory, and reads them again then
+   *
+   * A server that could not listen reads them at a call once its copy is old,
+   * and tries to listen again at that time.
+   *
+   * @private
+   * @returns {void}
+   */
+  private listenRows(): void {
+    this.client.listenRows(() => void this.readRows()).then(() => {
+      this.listensRows = true;
+    }).catch((error) => {
+      console.error('Changes of the rows not listened to, read at a call instead:', Failure.getReason(error));
+    });
+  }
+
+  /**
+   * Reads the rows kept in memory, one read at a time
+   *
+   * A change told while a read runs asks for one more read after it, so an
+   * older read never ends last and leaves its old rows.
+   *
+   * @private
+   * @returns {Promise<void>} Settles when the rows asked for are read
+   */
+  private readRows(): Promise<void> {
+    this.readRequested = true;
+    this.reading ??= (async () => {
+      while (this.readRequested) {
+        this.readRequested = false;
+        await this.readRowsOnce();
+      }
+      this.reading = undefined;
+    })();
+    return this.reading;
+  }
+
+  /**
+   * Reads the procedures, the reactions, the statuses and the words of a
+   * refused call into memory
+   *
+   * A read that fails keeps what was there, is said in the log, and leaves the
+   * copy to be read again at a call.
+   *
+   * @private
+   * @returns {Promise<void>}
+   */
+  private async readRowsOnce(): Promise<void> {
+    this.readAt = Date.now();
+    const [procedures, reactions, statuses] = await Promise.allSettled([
+      this.client.getObservations(),
+      this.client.getReactions(),
+      this.client.getStatuses()
+    ]);
+    this.readFailed = [procedures, reactions, statuses].some((result) => result.status === 'rejected');
+    for (const [name, result] of [['Procedures', procedures], ['Reactions', reactions], ['Statuses', statuses]] as const) {
+      if (result.status === 'rejected') {
+        console.error(`${name} not read:`, Failure.getReason(result.reason));
+      }
+    }
+    if (statuses.status === 'fulfilled') {
+      Status.load(statuses.value);
+    }
+    for (const target of this.shadow ? [this, this.shadow] : [this]) {
+      if (procedures.status === 'fulfilled') {
+        target.procedures = procedures.value;
+      }
+      if (reactions.status === 'fulfilled') {
+        target.reactions = reactions.value;
+      }
+      if (procedures.status === 'fulfilled' && reactions.status === 'fulfilled') {
+        target.loaded = true;
+      }
+      target.setHabits();
+    }
+    await this.setUuidReminder();
+  }
+
+  /**
+   * Reads the rows again at a call, when no listening keeps them current
+   *
+   * Nothing runs while nobody calls. A server that listens is told of each
+   * change and reads here only after a read that failed, at most once in
+   * `rowMs`.
+   *
+   * @private
+   * @returns {Promise<void>}
+   */
+  private async refreshRows(): Promise<void> {
+    const age = Date.now() - this.readAt;
+    const current = this.readFailed ? age < Mcp.rowMs : this.listensRows || age < Mcp.rowsAgeMs;
+    if (this.readAt === 0 || current) {
+      return;
+    }
+    if (this.push && !this.listensRows) {
+      this.listenRows();
+    }
+    await this.readRows();
+  }
+
+  /**
    * Registers one tool, its handler checked against its schemas by the compiler
    *
    * `registerTool` alone accepts any result. Naming the output schema in the
@@ -3294,9 +3378,10 @@ export class Mcp {
    * The first steps, the usage lines and input schemas of every tool, the
    * identity texts, the scheduled task, the reactions and the procedures `load`
    * returns for this host, hashed into 8 characters. It is computed again each
-   * time the procedures of the table are read, at start, at each `load` and
-   * every `procedureMs`, so a procedure changed in the table moves the mark
-   * without a restart, as a changed line does with one.
+   * time the procedures of the table are read, at start, at each `load`, at
+   * each change of the table, and at a call once the copy is `rowsAgeMs` old
+   * on a server that does not listen, so a procedure changed in the table
+   * moves the mark without a restart, as a changed line does with one.
    *
    * What the mark was made of is kept in the table `habits`, once for each mark
    * of a product, so a later `get_scheduled_task` with this mark can say what

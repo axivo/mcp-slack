@@ -540,6 +540,31 @@ create index idx_observation_parent on observation (type, parent, ord)
   where is_active;
 
 -- -----------------------------------------------------------------------------
+-- rows_changed - tells the servers to read again the rows they keep
+-- -----------------------------------------------------------------------------
+
+-- A server keeps the procedures, the reactions and the statuses in memory. A
+-- statement that changes one of their tables sends one notification, so a
+-- listening server reads them again at once and no server reads on a timer.
+create function rows_changed() returns trigger
+language plpgsql
+as $$
+begin
+  perform pg_notify('slack_rows', tg_table_schema);
+  return null;
+end
+$$;
+
+create trigger observation_changed after insert or update or delete or truncate on observation
+for each statement execute function rows_changed();
+
+create trigger reaction_changed after insert or update or delete or truncate on reaction
+for each statement execute function rows_changed();
+
+create trigger status_changed after insert or update or delete or truncate on status
+for each statement execute function rows_changed();
+
+-- -----------------------------------------------------------------------------
 -- habit - what each mark of the habits told an agent, to say what changed
 -- -----------------------------------------------------------------------------
 

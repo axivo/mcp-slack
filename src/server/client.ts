@@ -1224,6 +1224,7 @@ export class Client {
   private botIdAsked: boolean = false;
   private botToken: string;
   private channelIds: string[];
+  private readonly channels: Set<string> = new Set();
   private config: Config;
   private customize: Promise<boolean> | undefined;
   private embedKey: string = '';
@@ -1335,6 +1336,7 @@ export class Client {
     '42501': 'it needs the database administrator',
     [Client.noFunctionCode]: 'the database has no setting functions, its schema is older than this package'
   };
+  private static readonly rowsChannel = 'slack_rows';
   private static readonly settingTimeoutMs = 5000;
   private static readonly shareAttempts = 5;
   private static readonly shareDelayMs = 1000;
@@ -3529,6 +3531,38 @@ export class Client {
       `;
     } catch (error) {
       console.error('Name of a file post not saved:', Failure.getReason(error));
+    }
+  }
+
+  /**
+   * Listens to one channel of the database, on the one connection held for it
+   *
+   * A channel already listened to is left as it is. When the listening fails
+   * the channel is given back, so a later call tries again.
+   *
+   * @private
+   * @param {string} channel - Channel name
+   * @param {() => void} onMessage - Called at each notification
+   * @param {() => void} [onListen] - Called each time the driver starts to listen
+   * @returns {Promise<void>}
+   * @throws {Error} When the database cannot be reached
+   */
+  private async subscribe(channel: string, onMessage: () => void, onListen?: () => void): Promise<void> {
+    if (this.channels.has(channel)) {
+      return;
+    }
+    this.channels.add(channel);
+    this.listening ??= this.connect(this.config.getDatabase().name);
+    const sql = this.listening;
+    try {
+      await sql.listen(channel, () => onMessage(), onListen);
+    } catch (error) {
+      this.channels.delete(channel);
+      if (this.channels.size === 0 && this.listening === sql) {
+        this.listening = undefined;
+        await sql.end({ timeout: Client.closeTimeoutSeconds });
+      }
+      throw error;
     }
   }
 
@@ -6411,18 +6445,22 @@ export class Client {
    * @throws {Error} When the database cannot be reached
    */
   async listen(onEvent: () => void): Promise<void> {
-    if (this.listening) {
-      return;
-    }
-    const sql = this.connect(this.config.getDatabase().name);
-    this.listening = sql;
-    try {
-      await sql.listen(Client.eventChannel, () => onEvent());
-    } catch (error) {
-      this.listening = undefined;
-      await sql.end({ timeout: Client.closeTimeoutSeconds });
-      throw error;
-    }
+    await this.subscribe(Client.eventChannel, onEvent);
+  }
+
+  /**
+   * Listens for changes of the rows a server keeps in memory
+   *
+   * It shares the connection of `listen`. A notification sent while the
+   * connection was down is lost, so the call also comes each time the driver
+   * listens again.
+   *
+   * @param {() => void} onChange - Called at each change, and each time the listening starts
+   * @returns {Promise<void>}
+   * @throws {Error} When the database cannot be reached
+   */
+  async listenRows(onChange: () => void): Promise<void> {
+    await this.subscribe(Client.rowsChannel, onChange, onChange);
   }
 
   /**
@@ -7726,6 +7764,7 @@ export class Client {
    */
   async stop(): Promise<void> {
     const open = [this.listening, this.pool];
+    this.channels.clear();
     this.listening = undefined;
     this.pool = undefined;
     await Promise.all(open.map((sql) => sql?.end({ timeout: Client.closeTimeoutSeconds })));
