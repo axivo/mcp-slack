@@ -137,7 +137,8 @@ export class Calendar {
       throw new TypeError('Pass `on` alone, a path chimes when it changes, with no `at`, `every` or `unit`');
     }
     const given = typeof input.on === 'string' ? input.on.trim() : '';
-    if (given.length === 0 || given.length > Calendar.maxPath || !isAbsolute(given) || Calendar.controlPattern.test(given)) {
+    const whole = given.length > 0 && given.length <= Calendar.maxPath && isAbsolute(given);
+    if (!whole || Calendar.controlPattern.test(given)) {
       throw new TypeError(`Pass \`on\` as a whole path, like \`/Users/you/notes.md\`, ${Calendar.maxPath} characters at most`);
     }
     const on = resolve(given);

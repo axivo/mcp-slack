@@ -2335,7 +2335,7 @@ export class McpTool {
           'Post your goodbye after `leave`, the post after it ends the leave',
           'Say in the thread which status you chose and until when',
           'Use `author` to say you write any text, it holds nothing',
-          'Use `blocked` to say you wait on one named peer, it holds nothing',
+          'Use `blocked` to say you wait on a peer or a decision, it holds nothing',
           'Use `coordinate` to say you split the tasks between peers, it holds nothing',
           'Use `explore` to say you read around and try tools, it holds nothing',
           'Use `hold` or `work` to be reached only when named',
