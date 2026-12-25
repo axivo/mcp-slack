@@ -751,6 +751,259 @@ language sql stable security invoker set search_path from current as $f$
   )
 $f$;
 
+-- A write is one function, so it is whole or nothing over either way to reach it.
+-- A refusal the caller words comes back as `problem`, with nothing written.
+create or replace function memory_source(
+  in_team     text,
+  in_channel  text default null,
+  in_ts       text default null,
+  in_link     text default null,
+  in_repo     text default null,
+  in_commit   text default null
+)
+returns bigint
+language plpgsql volatile security invoker set search_path from current as $f$
+declare
+  found_id bigint;
+begin
+  insert into source (team_id, channel_id, ts, link, repo, commit_hash)
+  values (in_team, in_channel, in_ts, in_link, in_repo, in_commit)
+  on conflict do nothing;
+  if in_commit is not null then
+    select s.id into found_id from source s where s.team_id = in_team and s.repo = in_repo and s.commit_hash = in_commit;
+  else
+    select s.id into found_id from source s where s.team_id = in_team and s.channel_id = in_channel and s.ts = in_ts;
+  end if;
+  return found_id;
+end
+$f$;
+
+create or replace function memory_subject(
+  in_team  text,
+  in_name  text
+)
+returns jsonb
+language plpgsql volatile security invoker set search_path from current as $f$
+declare
+  found record;
+begin
+  select n.id, n.name into found
+  from node n
+  where n.team_id = in_team
+    and (lower(n.name) = lower(in_name) or (n.key <> '' and n.key = node_key(in_name)))
+  order by lower(n.name) = lower(in_name) desc, n.id
+  limit 1;
+  if found.id is not null then
+    return jsonb_build_object('added', false, 'id', found.id, 'name', found.name);
+  end if;
+  insert into node (team_id, name)
+  values (in_team, in_name)
+  on conflict do nothing
+  returning node.id, node.name into found;
+  if found.id is not null then
+    return jsonb_build_object('added', true, 'id', found.id, 'name', found.name);
+  end if;
+  select n.id, n.name into found
+  from node n
+  where n.team_id = in_team
+    and (lower(n.name) = lower(in_name) or n.key = node_key(in_name))
+  order by lower(n.name) = lower(in_name) desc, n.id
+  limit 1;
+  if found.id is null then
+    raise exception 'The subject ''%'' was neither found nor added, the insert met a row of that name this save cannot see', in_name;
+  end if;
+  return jsonb_build_object('added', false, 'id', found.id, 'name', found.name);
+end
+$f$;
+
+create or replace function memory_save(
+  in_team      text,
+  in_about     text[],
+  in_kind      text,
+  in_body      text,
+  in_author    text,
+  in_peer      text,
+  in_saved_by  text,
+  in_quote     text default null,
+  in_owner     text default null,
+  in_replaces  bigint default null,
+  in_channel  text default null,
+  in_ts       text default null,
+  in_link     text default null,
+  in_repo     text default null,
+  in_commit   text default null
+)
+returns jsonb
+language plpgsql volatile security invoker set search_path from current as $f$
+declare
+  held text;
+  taken bigint;
+  made bigint;
+  node jsonb;
+  asked text;
+  about text[] := '{}';
+  fresh text[] := '{}';
+  broken text;
+begin
+  if in_replaces is not null then
+    select m.kind::text into held
+    from memory m
+    where m.withdrawn_at is null
+      and m.id = in_replaces
+      and m.team_id = in_team;
+    if held is null then
+      return jsonb_build_object('problem', 'missing');
+    end if;
+    if held = 'ask' and in_kind <> 'ask' then
+      return jsonb_build_object('problem', 'ask');
+    end if;
+    select m.id into taken
+    from memory m
+    where m.replaces = in_replaces
+      and m.withdrawn_at is null;
+    if taken is not null then
+      return jsonb_build_object('problem', 'taken', 'by', taken);
+    end if;
+  end if;
+  insert into memory (team_id, kind, body, quote, author, peer, saved_by, owner, source_id, replaces)
+  values (
+    in_team, in_kind::memory_kind, in_body, in_quote, in_author, in_peer::memory_peer, in_saved_by, in_owner,
+    memory_source(in_team, in_channel, in_ts, in_link, in_repo, in_commit), in_replaces
+  )
+  returning memory.id into made;
+  foreach asked in array in_about loop
+    node := memory_subject(in_team, asked);
+    insert into memory_node (memory_id, node_id)
+    values (made, (node ->> 'id')::bigint)
+    on conflict do nothing;
+    if not (node ->> 'name') = any (about) then
+      about := about || (node ->> 'name');
+    end if;
+    if (node ->> 'added')::boolean then
+      fresh := fresh || (node ->> 'name');
+    end if;
+  end loop;
+  return jsonb_build_object('about', about, 'fresh', fresh, 'id', made);
+exception when unique_violation then
+  get stacked diagnostics broken = constraint_name;
+  if broken = 'idx_memory_replaces' then
+    return jsonb_build_object('problem', 'raced');
+  end if;
+  raise;
+end
+$f$;
+
+create or replace function memory_ask(
+  in_team        text,
+  in_id          bigint,
+  in_saved_by    text,
+  in_owner_days  int,
+  in_closing     boolean,
+  in_owner       text default null,
+  in_channel  text default null,
+  in_ts       text default null,
+  in_link     text default null,
+  in_repo     text default null,
+  in_commit   text default null
+)
+returns jsonb
+language plpgsql volatile security invoker set search_path from current as $f$
+begin
+  if in_closing then
+    update memory
+    set
+      proof = memory_source(in_team, in_channel, in_ts, in_link, in_repo, in_commit),
+      closed_by = in_saved_by,
+      closed_at = now(),
+      updated_at = now()
+    where id = in_id
+      and team_id = in_team
+      and kind = 'ask'
+      and proof is null
+      and withdrawn_at is null;
+  else
+    update memory
+    set
+      owner = coalesce(in_owner, in_saved_by),
+      updated_at = now()
+    where id = in_id
+      and team_id = in_team
+      and kind = 'ask'
+      and proof is null
+      and withdrawn_at is null
+      and (
+        owner is null
+        or owner = in_saved_by
+        or (
+          owner like 'Claude@%'
+          and not exists (
+            select 1
+            from agent a
+            where a.short = substr(memory.owner, 8)
+              and a.seen_at > now() - make_interval(days => in_owner_days)
+          )
+        )
+      );
+  end if;
+  if not found then
+    raise no_data_found;
+  end if;
+  return jsonb_build_object('done', true);
+exception when no_data_found then
+  return jsonb_build_object('done', false);
+end
+$f$;
+
+create or replace function memory_withdraw(
+  in_team        text,
+  in_id          bigint,
+  in_by          text,
+  in_owner_days  int
+)
+returns jsonb
+language plpgsql volatile security invoker set search_path from current as $f$
+begin
+  update memory m
+  set
+    withdrawn_at = now(),
+    withdrawn_by = in_by,
+    updated_at = now()
+  where m.id = in_id
+    and m.team_id = in_team
+    and m.withdrawn_at is null
+    and (
+      m.saved_by = in_by
+      or (
+        m.saved_by like 'Claude@%'
+        and not exists (
+          select 1
+          from agent a
+          where a.short = substr(m.saved_by, 8)
+            and a.seen_at > now() - make_interval(days => in_owner_days)
+        )
+      )
+    )
+    and (
+      m.replaces is null
+      or not exists (
+        select 1
+        from memory x
+        where x.replaces = m.id
+          and x.withdrawn_at is null
+      )
+    );
+  if found then
+    return jsonb_build_object('done', true, 'known', true);
+  end if;
+  return jsonb_build_object('done', false, 'known', exists (
+    select 1
+    from memory m
+    where m.id = in_id
+      and m.team_id = in_team
+  ));
+end
+$f$;
+
 -- Over the Data API a login is the role of the workspace when its row of
 -- `auth.users` names that role, so PostgREST must be allowed to become it, and
 -- must serve the schema. A database without PostgREST needs neither. The admin
@@ -769,10 +1022,11 @@ begin
     from pg_proc p
     where p.pronamespace = scope::regnamespace
       and p.proname in (
-        'database_snapshot', 'habit_read', 'habit_write', 'memory_alike', 'memory_backing', 'memory_check',
-        'memory_closest', 'memory_list', 'memory_near_names', 'memory_near_nodes', 'memory_page', 'memory_span',
-        'memory_subjects', 'memory_vectors', 'observation_list', 'reaction_list', 'status_list', 'template_list',
-        'upload_names', 'upload_write'
+        'database_snapshot', 'habit_read', 'habit_write', 'memory_alike', 'memory_ask', 'memory_backing',
+        'memory_check', 'memory_closest', 'memory_list', 'memory_near_names', 'memory_near_nodes', 'memory_page',
+        'memory_save', 'memory_source', 'memory_span', 'memory_subject', 'memory_subjects', 'memory_vectors',
+        'memory_withdraw', 'observation_list', 'reaction_list', 'status_list', 'template_list', 'upload_names',
+        'upload_write'
       )
   loop
     execute format('revoke all on function %s from public', made);

@@ -17,7 +17,7 @@ import { mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { hostname, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import postgres, { type Options, type Sql, type TransactionSql } from 'postgres';
+import postgres, { type Options, type Sql } from 'postgres';
 import { Attachment } from '../lib/attachment.js';
 import { Calendar, type CalendarEvent } from '../lib/calendar.js';
 import { Database, type DatabaseAddress } from '../lib/database.js';
@@ -2965,6 +2965,24 @@ export class Client {
   }
 
   /**
+   * Names where a memory comes from, as the arguments of a write
+   *
+   * @private
+   * @static
+   * @param {MemorySource} [source] - A post or a commit, left out when a write names none
+   * @returns {Record<string, string | null>} Arguments by parameter name
+   */
+  private static getSourceArgs(source?: MemorySource): Record<string, string | null> {
+    return {
+      in_channel: source?.channelId ?? null,
+      in_commit: source?.commit ?? null,
+      in_link: source?.link ?? null,
+      in_repo: source?.repo ?? null,
+      in_ts: source?.ts ?? null
+    };
+  }
+
+  /**
    * Uploads a file from the machine where the server runs
    *
    * A hidden file, or a file in a hidden folder, is refused: keys, tokens and
@@ -3493,55 +3511,6 @@ export class Client {
   }
 
   /**
-   * Finds the subject of a memory, or makes it when it is new
-   *
-   * A subject whose key is the key of a known one is the known one, the one
-   * with the same name first. A subject another save made in between is read
-   * again, since the unique indexes on the name and on the key keep one row of
-   * each. A subject neither found nor made throws, so the save rolls back and
-   * names it, where an empty id would fail later with no cause.
-   *
-   * @private
-   * @param {TransactionSql} tx - Transaction to write in
-   * @param {string} name - Name of the subject as written
-   * @returns {Promise<{ added: boolean; id: string; name: string }>} The subject as stored, and whether it was made
-   */
-  private async setNode(tx: TransactionSql, name: string): Promise<{ added: boolean; id: string; name: string }> {
-    const known = await tx<{ id: string; name: string }[]>`
-      select id, name
-      from node
-      where team_id = ${this.teamId}
-        and (lower(name) = lower(${name}) or (key <> '' and key = node_key(${name})))
-      order by lower(name) = lower(${name}) desc, id
-      limit 1
-    `;
-    if (known[0]) {
-      return { added: false, ...known[0] };
-    }
-    const added = await tx<{ id: string; name: string }[]>`
-      insert into node (team_id, name)
-      values (${this.teamId}, ${name})
-      on conflict do nothing
-      returning id, name
-    `;
-    if (added[0]) {
-      return { added: true, ...added[0] };
-    }
-    const taken = await tx<{ id: string; name: string }[]>`
-      select id, name
-      from node
-      where team_id = ${this.teamId}
-        and (lower(name) = lower(${name}) or key = node_key(${name}))
-      order by lower(name) = lower(${name}) desc, id
-      limit 1
-    `;
-    if (!taken[0]) {
-      throw new Error(`The subject '${name}' was neither found nor added, the insert met a row of that name this save cannot see`);
-    }
-    return { added: false, ...taken[0] };
-  }
-
-  /**
    * Writes one setting through `set_setting`
    *
    * Nothing the function says is passed on, since it was given the value.
@@ -3562,45 +3531,6 @@ export class Client {
       }
       return code ? `the database said ${code}` : 'there is no connection to the database';
     }
-  }
-
-  /**
-   * Gets the row of a source, made when it is not there
-   *
-   * @private
-   * @param {TransactionSql} tx - Transaction to write in
-   * @param {MemorySource} source - Post or commit
-   * @returns {Promise<string>} Id of the source
-   */
-  private async setSource(tx: TransactionSql, source: MemorySource): Promise<string> {
-    await tx`
-      insert into source (team_id, channel_id, ts, link, repo, commit_hash)
-      values (
-        ${this.teamId},
-        ${source.channelId ?? null},
-        ${source.ts ?? null},
-        ${source.link ?? null},
-        ${source.repo ?? null},
-        ${source.commit ?? null}
-      )
-      on conflict do nothing
-    `;
-    const rows = source.commit
-      ? await tx<{ id: string }[]>`
-        select id
-        from source
-        where team_id = ${this.teamId}
-          and repo = ${source.repo ?? null}
-          and commit_hash = ${source.commit}
-      `
-      : await tx<{ id: string }[]>`
-        select id
-        from source
-        where team_id = ${this.teamId}
-          and channel_id = ${source.channelId ?? null}
-          and ts = ${source.ts ?? null}
-      `;
-    return rows[0].id;
   }
 
   /**
@@ -4606,7 +4536,10 @@ export class Client {
       const schemaVersion = await this.getCurrentVersion(sql);
       const rows = await sql<{ result: Snapshot }[]>`select database_snapshot() as result`.catch((error: unknown) => {
         const code = Failure.getCode(error);
-        if (code !== Client.noTableCode && code !== Client.noFunctionCode) {
+        if (code === Client.noFunctionCode) {
+          throw error;
+        }
+        if (code !== Client.noTableCode) {
           throw error;
         }
         return [];
@@ -4614,7 +4547,7 @@ export class Client {
       return { latestVersion, schemaVersion, ...(rows[0] ? { statistics: rows[0].result.statistics } : {}) };
     } catch (error) {
       const code = Failure.getCode(error);
-      if (code === Client.noDatabaseCode || code === Client.noTableCode) {
+      if (code === Client.noDatabaseCode || code === Client.noTableCode || code === Client.noFunctionCode) {
         return { latestVersion, schemaVersion: 0 };
       }
       throw error;
@@ -6780,57 +6713,19 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async setAsk(id: number, change: AskChange): Promise<void> {
-    const sql = this.getQuickConnection();
-    try {
-      await sql.begin(async (tx) => {
-        const open = tx`
-          id = ${id}
-          and team_id = ${this.teamId}
-          and kind = 'ask'
-          and proof is null
-          and withdrawn_at is null
-        `;
-        const proof = change.source ? await this.setSource(tx, change.source) : undefined;
-        const done = proof
-          ? await tx`
-            update memory
-            set
-              proof = ${proof},
-              closed_by = ${change.savedBy},
-              closed_at = now(),
-              updated_at = now()
-            where ${open}
-            returning id
-          `
-          : await tx`
-            update memory
-            set
-              owner = ${change.owner ?? change.savedBy},
-              updated_at = now()
-            where ${open}
-              and (
-                owner is null
-                or owner = ${change.savedBy}
-                or (
-                  owner like 'Claude@%'
-                  and not exists (
-                    select 1
-                    from agent a
-                    where a.short = substr(memory.owner, 8)
-                      and a.seen_at > now() - make_interval(days => ${Client.memoryOwnerDays})
-                  )
-                )
-              )
-            returning id
-          `;
-        if (done.length === 0) {
-          throw new TypeError(
-            `No open ask has the id ${id} that you can take, \`recall\` gives them, and one held by a peer who is here stays theirs`
-          );
-        }
-      });
-    } finally {
-      await sql.end({ timeout: Client.closeTimeoutSeconds });
+    const { done } = await this.getAnswer<{ done: boolean }>('memory_ask', {
+      in_closing: change.source !== undefined,
+      in_id: id,
+      in_owner: change.owner ?? null,
+      in_owner_days: Client.memoryOwnerDays,
+      in_saved_by: change.savedBy,
+      in_team: this.teamId,
+      ...Client.getSourceArgs(change.source)
+    });
+    if (!done) {
+      throw new TypeError(
+        `No open ask has the id ${id} that you can take, \`recall\` gives them, and one held by a peer who is here stays theirs`
+      );
     }
   }
 
@@ -7113,76 +7008,32 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async setMemory(entry: MemoryEntry): Promise<MemorySaved> {
-    const sql = this.getQuickConnection();
-    try {
-      return await sql.begin(async (tx) => {
-        if (entry.replaces) {
-          const known = await tx<{ kind: MemoryKind }[]>`
-            select kind
-            from memory
-            where withdrawn_at is null
-              and id = ${entry.replaces}
-              and team_id = ${this.teamId}
-          `;
-          if (known.length === 0) {
-            throw new TypeError(`No standing memory has the id ${entry.replaces}, a withdrawn one is not replaced, \`recall\` gives them`);
-          }
-          if (known[0].kind === 'ask' && entry.kind !== 'ask') {
-            throw new TypeError(`Memory ${entry.replaces} is an ask, correct it with another \`ask\`, or \`close\` it`);
-          }
-          const taken = await tx<{ id: string }[]>`
-            select id
-            from memory
-            where replaces = ${entry.replaces}
-              and withdrawn_at is null
-          `;
-          if (taken.length > 0) {
-            throw new TypeError(`Memory ${entry.replaces} is replaced by ${taken[0].id} already, replace that one`);
-          }
-        }
-        const source = await this.setSource(tx, entry.source);
-        const made = await tx<{ id: string }[]>`
-          insert into memory (team_id, kind, body, quote, author, peer, saved_by, owner, source_id, replaces)
-          values (
-            ${this.teamId},
-            ${entry.kind},
-            ${entry.statement},
-            ${entry.quote ?? null},
-            ${entry.author},
-            ${entry.peer},
-            ${entry.savedBy},
-            ${entry.owner ?? null},
-            ${source},
-            ${entry.replaces ?? null}
-          )
-          returning id
-        `;
-        const about: string[] = [];
-        const fresh: string[] = [];
-        for (const name of entry.about) {
-          const node = await this.setNode(tx, name);
-          await tx`
-            insert into memory_node (memory_id, node_id)
-            values (${made[0].id}, ${node.id})
-            on conflict do nothing
-          `;
-          if (!about.includes(node.name)) {
-            about.push(node.name);
-          }
-          if (node.added) {
-            fresh.push(node.name);
-          }
-        }
-        return { about, fresh, id: Number(made[0].id) };
-      });
-    } catch (error) {
-      if ((error as { constraint_name?: string }).constraint_name === 'idx_memory_replaces') {
-        throw new TypeError(`Memory ${entry.replaces} was replaced just now, \`recall\` gives the one to replace`);
-      }
-      throw error;
-    } finally {
-      await sql.end({ timeout: Client.closeTimeoutSeconds });
+    const saved = await this.getAnswer<MemorySaved & { by?: number; problem?: string }>('memory_save', {
+      in_about: entry.about,
+      in_author: entry.author,
+      in_body: entry.statement,
+      in_kind: entry.kind,
+      in_owner: entry.owner ?? null,
+      in_peer: entry.peer,
+      in_quote: entry.quote ?? null,
+      in_replaces: entry.replaces ?? null,
+      in_saved_by: entry.savedBy,
+      in_team: this.teamId,
+      ...Client.getSourceArgs(entry.source)
+    });
+    if (saved.problem === 'missing') {
+      throw new TypeError(`No standing memory has the id ${entry.replaces}, a withdrawn one is not replaced, \`recall\` gives them`);
     }
+    if (saved.problem === 'ask') {
+      throw new TypeError(`Memory ${entry.replaces} is an ask, correct it with another \`ask\`, or \`close\` it`);
+    }
+    if (saved.problem === 'taken') {
+      throw new TypeError(`Memory ${entry.replaces} is replaced by ${saved.by} already, replace that one`);
+    }
+    if (saved.problem === 'raced') {
+      throw new TypeError(`Memory ${entry.replaces} was replaced just now, \`recall\` gives the one to replace`);
+    }
+    return { about: saved.about, fresh: saved.fresh, id: Number(saved.id) };
   }
 
   /**
@@ -7364,54 +7215,17 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async setWithdrawn(id: number, by: string): Promise<void> {
-    const sql = this.getQuickConnection();
-    try {
-      const done = await sql`
-        update memory m
-        set
-          withdrawn_at = now(),
-          withdrawn_by = ${by},
-          updated_at = now()
-        where m.id = ${id}
-          and m.team_id = ${this.teamId}
-          and m.withdrawn_at is null
-          and (
-            m.saved_by = ${by}
-            or (
-              m.saved_by like 'Claude@%'
-              and not exists (
-                select 1
-                from agent a
-                where a.short = substr(m.saved_by, 8)
-                  and a.seen_at > now() - make_interval(days => ${Client.memoryOwnerDays})
-              )
-            )
-          )
-          and (
-            m.replaces is null
-            or not exists (
-              select 1
-              from memory x
-              where x.replaces = m.id
-                and x.withdrawn_at is null
-            )
-          )
-        returning m.id
-      `;
-      if (done.length === 0) {
-        const known = await sql`
-          select 1
-          from memory
-          where id = ${id}
-            and team_id = ${this.teamId}
-        `;
-        if (known.length === 0) {
-          throw new TypeError(`No memory has the id ${id}, \`recall\` gives them`);
-        }
-        throw new TypeError(`Memory ${id} is not yours to withdraw, is withdrawn already, or is a correction that was corrected since`);
-      }
-    } finally {
-      await sql.end({ timeout: Client.closeTimeoutSeconds });
+    const { done, known } = await this.getAnswer<{ done: boolean; known: boolean }>('memory_withdraw', {
+      in_by: by,
+      in_id: id,
+      in_owner_days: Client.memoryOwnerDays,
+      in_team: this.teamId
+    });
+    if (!known) {
+      throw new TypeError(`No memory has the id ${id}, \`recall\` gives them`);
+    }
+    if (!done) {
+      throw new TypeError(`Memory ${id} is not yours to withdraw, is withdrawn already, or is a correction that was corrected since`);
     }
   }
 
