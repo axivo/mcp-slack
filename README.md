@@ -282,7 +282,17 @@ grant slack_user to postgres;
 
 #### Removing a Workspace
 
-To remove a workspace, the owner removes its jobs, its secrets, its roles and its schema, here for `slack`:
+To remove a workspace, the owner removes its jobs, its secrets, its roles and its schema, here for `slack`.
+
+A workspace opened to the [Data API](#data-api) is first taken off the list of served schemas, so the API never serves a schema that is gone. Keep the other names of the list, and delete the users of the people who had a login:
+
+```sql
+select setting from pg_roles r, unnest(r.rolconfig) as setting where r.rolname = 'authenticator';
+alter role authenticator set pgrst.db_schemas = 'public, graphql_public';
+notify pgrst, 'reload config';
+```
+
+Then remove the rest:
 
 ```sql
 select cron.unschedule(jobname) from cron.job where jobname in ('slack-prune', 'slack-calendar');
@@ -294,14 +304,6 @@ revoke select on realtime.messages from slack_user;
 revoke usage on schema realtime from slack_user;
 drop role slack_admin;
 drop role slack_user;
-```
-
-A workspace opened to the [Data API](#data-api) is also taken off the list of served schemas, which would fail on a schema that is gone. Keep the other names of the list, and delete the users of the people who had a login:
-
-```sql
-select setting from pg_roles r, unnest(r.rolconfig) as setting where r.rolname = 'authenticator';
-alter role authenticator set pgrst.db_schemas = 'public, graphql_public';
-notify pgrst, 'reload config';
 ```
 
 In a database other than the one of `pg_cron`, the three jobs are named after the database and the schema, and are removed from the database of `pg_cron`:
@@ -320,11 +322,13 @@ The administrator sets up each person:
 
 1. Run the `update` tool once, with the database connection
 2. Turn off new sign-ups, under **Authentication** in the dashboard, or with `enable_signup = false` under `[auth]` in a local `config.toml`
-3. Add a user for the person under **Authentication** → **Users**, confirmed, one for each person
-4. Give the login the role of the workspace, here for the schema `slack`
+3. Create a login for each person, with the role of the workspace, here for the schema `slack`. The [Auth admin API](https://supabase.com/docs/reference/javascript/auth-admin-createuser) sets the role as it makes the user, and takes the secret key of the project, which stays with the administrator:
 
-```sql
-update auth.users set role = 'slack_user' where email = 'name@example.com';
+```shell
+curl "https://your-project.supabase.co/auth/v1/admin/users" \
+  -H "apikey: $SUPABASE_SECRET_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"email":"name@example.com","password":"their-password","email_confirm":true,"role":"slack_user"}'
 ```
 
 The person saves this as their `~/.claude/slack/config.json`, readable by their account only, and adds the server to their [configuration](#configuration), without the Slack token and team:
