@@ -2110,7 +2110,10 @@ export class Client {
    */
   private async getEmbeddings(input: string[]): Promise<{ embeddings: number[][]; model: string } | undefined> {
     const database = this.config.getDatabase();
-    const address = this.embedUrl || Embed.getAddress(database.host, database.user);
+    const access = this.config.getApi();
+    // A computer on the Data API names no database host, the function is beside the API.
+    const address = this.embedUrl ||
+      (access ? new URL('/functions/v1/embed', access.url).href : Embed.getAddress(database.host, database.user));
     if (!address || (!this.embedUrl && Date.now() < this.embedQuietUntil)) {
       return undefined;
     }

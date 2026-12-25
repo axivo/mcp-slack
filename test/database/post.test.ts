@@ -166,3 +166,9 @@ test('wake_servers wakes a server on the Data API for a post, a whisper and a ch
   assert.equal(await until(() => heard.rows === 2), true, 'a change of the rows');
   await assert.rejects(outsider.listen(() => undefined), /Realtime refused/);
 });
+
+test('a login with no way to the database reads the settings and the state of the workspace', { skip }, async (context) => {
+  const { direct, member } = await openWorkspace(context);
+  assert.deepEqual(await member.getSetting('SLACK_EMBED_KEY'), await direct.getSetting('SLACK_EMBED_KEY'));
+  assert.deepEqual(await member.getDatabase(), await direct.getDatabase());
+});

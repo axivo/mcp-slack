@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { mock, test } from 'node:test';
 import { Status } from '../../dist/lib/status.js';
 import { Client } from '../../dist/server/client.js';
+import { Config } from '../../dist/server/config.js';
 
 test('the text of a post with files is sent as a Markdown block, with no comment beside it', async () => {
   const sent: Record<string, unknown>[] = [];
@@ -688,4 +689,17 @@ test('the jobs of a database other than the one of pg_cron are scheduled from th
   assert.deepEqual(sent[2].slice(1), ['mine-slack-prune', 'select "slack".prune()', 'mine']);
   assert.deepEqual(sent[3].slice(1), ['mine-slack-calendar', 'select "slack".calendar_due()', 'mine']);
   assert.equal(sent[4][1], 'mine-slack-records');
+});
+
+test('a server on the Data API finds the embedding function beside it, not at the database host', async () => {
+  const asked: string[] = [];
+  mock.method(globalThis, 'fetch', async (url: string | URL) => {
+    asked.push(String(url));
+    return new Response(JSON.stringify({ embeddings: [[1]], model: 'm' }));
+  });
+  const config = Config.validate({ api: { email: 'a@b.test', key: 'k', password: 'p', url: 'https://example.test' } });
+  const client = new Client('xoxb-test', 'T1', config) as unknown as { getEmbeddings(input: string[]): Promise<unknown> };
+  await client.getEmbeddings(['text']);
+  assert.deepEqual(asked, ['https://example.test/functions/v1/embed']);
+  mock.restoreAll();
 });

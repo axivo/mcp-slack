@@ -148,8 +148,9 @@ export const openWorkspace = async (context: TestContext): Promise<Workspace> =>
     role
   }));
   const direct = new Client('xoxb-test', team, Config.validate(file));
+  // A login has no way to the database itself, so no SQL path can pass for it.
   const [member, outsider] = logins.map((login) => new Client('xoxb-test', team, Config.validate({
-    ...file,
+    database: { host: 'database.invalid', password: 'none', schema },
     api: { email: login.email, key, password: login.password, url }
   })));
   const seed = async (work: (tx: postgres.TransactionSql) => Promise<void>): Promise<void> => {
