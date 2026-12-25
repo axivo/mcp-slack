@@ -66,7 +66,20 @@ The part of `src/server/` that needs no database, with a store that is made up i
 
 Two files stand beside the folders: `migrations.test.ts` checks the shape of the migrations, and `readme.test.ts` that the tool list of the README matches the tools.
 
-`Client` is tested only for a post with files and the query of its unread posts, `Listener` only the name of a first message and the workspace mention, `Mcp` only the reminders of a read and a post, and `Inbox` the held whispers, the push line and the read marks. They need a database or Slack, so they are checked by hand against a running server. A test that needs a database belongs in `test/server/`.
+`Client` is tested only for a post with files and the query of its unread posts, `Listener` only the name of a first message and the workspace mention, `Mcp` only the reminders of a read and a post, and `Inbox` the held whispers, the push line and the read marks. They need a database or Slack, so they are checked by hand against a running server.
+
+### Tests on a Database
+
+The files of `test/database/` run the SQL functions on a real database, over SQL and over the Data API. Without a database they are skipped. Name one with three variables:
+
+```shell
+SLACK_TEST_CONFIG=~/test.json \
+SLACK_TEST_API_URL=http://127.0.0.1:54321 \
+SLACK_TEST_API_KEY=sb_publishable_... \
+npm test
+```
+
+The settings file holds a `database` and no `api`, for a local or a hosted Supabase. Each test makes a schema with a random name through `harness.ts`, with its own roles and logins, and removes it after. Every function of `R_005_function.sql` needs a test here, which `migrations.test.ts` checks.
 
 ### Adding a Test
 

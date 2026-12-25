@@ -10,7 +10,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 const text = readFileSync(new URL('../migrations/0001_initial_schema.sql', import.meta.url), 'utf8');
@@ -211,5 +211,19 @@ test('every list of rows is whole: each row ends with a comma, the last with a s
         `${name} line ${index + 1}`
       );
     });
+  }
+});
+
+test('every function of the server has a test on a real database that names it', () => {
+  const sql = readFileSync(new URL('../migrations/R_005_function.sql', import.meta.url), 'utf8');
+  const folder = new URL('database/', import.meta.url);
+  const tests = readdirSync(folder)
+    .filter((name) => name.endsWith('.test.ts'))
+    .map((name) => readFileSync(new URL(name, folder), 'utf8'))
+    .join('\n');
+  const names = [...sql.matchAll(/^create or replace function (\w+)\(/gm)].map((match) => match[1]);
+  assert.ok(names.length, 'R_005 makes no function the check reads');
+  for (const name of names) {
+    assert.ok(new RegExp(`\\b${name}\\b`).test(tests), name);
   }
 });
