@@ -325,10 +325,11 @@ The administrator sets up each person:
 3. Create a login for each person, with the role of the workspace, here for the schema `slack`. The [Auth admin API](https://supabase.com/docs/reference/javascript/auth-admin-createuser) sets the role as it makes the user, and takes the secret key of the project, which stays with the administrator:
 
 ```shell
+read -rs PASSWORD # type the password of the person, so it stays out of the shell history
 curl "https://your-project.supabase.co/auth/v1/admin/users" \
   -H "apikey: $SUPABASE_SECRET_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"email":"name@example.com","password":"their-password","email_confirm":true,"role":"slack_user"}'
+  -d '{"email":"name@example.com","password":"'"$PASSWORD"'","email_confirm":true,"role":"slack_user"}'
 ```
 
 The person saves this as their `~/.claude/slack/config.json`, readable by their account only, and adds the server to their [configuration](#configuration), without the Slack token and team:
