@@ -32,6 +32,7 @@ export interface Workspace {
   member: Client;
   outsider: Client;
   seed: (work: (tx: postgres.TransactionSql) => Promise<void>) => Promise<void>;
+  settings: Record<string, unknown>;
   team: string;
 }
 
@@ -149,10 +150,11 @@ export const openWorkspace = async (context: TestContext): Promise<Workspace> =>
   }));
   const direct = new Client('xoxb-test', team, Config.validate(file));
   // A login has no way to the database itself, so no SQL path can pass for it.
-  const [member, outsider] = logins.map((login) => new Client('xoxb-test', team, Config.validate({
+  const [mine, refused] = logins.map((login) => ({
     database: { host: 'database.invalid', password: 'none', schema },
     api: { email: login.email, key, password: login.password, url }
-  })));
+  }));
+  const [member, outsider] = [mine, refused].map((each) => new Client('xoxb-test', team, Config.validate(each)));
   const seed = async (work: (tx: postgres.TransactionSql) => Promise<void>): Promise<void> => {
     await owner.begin(async (tx) => {
       await tx.unsafe(`set local search_path = ${schema}`);
@@ -181,5 +183,5 @@ export const openWorkspace = async (context: TestContext): Promise<Workspace> =>
       await new Promise((resolve) => setTimeout(resolve, 500));
     }
   }
-  return { direct, member, outsider, seed, team };
+  return { direct, member, outsider, seed, settings: mine, team };
 };
