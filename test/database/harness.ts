@@ -105,6 +105,12 @@ const remove = async (owner: postgres.Sql, schema: string, emails: string[]): Pr
     if (vector) {
       await tx.unsafe(`revoke usage on schema ${vector.home} from ${schema}_user`);
     }
+    const [realtime] = await tx`select to_regclass('realtime.messages') is not null as found`;
+    if (realtime.found) {
+      await tx.unsafe(`drop policy if exists ${schema}_wake on realtime.messages`);
+      await tx.unsafe(`revoke select on realtime.messages from ${schema}_user`);
+      await tx.unsafe(`revoke usage on schema realtime from ${schema}_user`);
+    }
   });
   await owner.unsafe(`drop role if exists ${schema}_admin`);
   await owner.unsafe(`drop role if exists ${schema}_user`);

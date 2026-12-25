@@ -1890,6 +1890,40 @@ begin
 end
 $f$;
 
+-- A server on the Data API has no `LISTEN`, so what wakes a server is also sent
+-- through Realtime. The message is empty: the server reads what is new itself.
+-- The triggers cover every writer, a build that writes over SQL too.
+create or replace function wake_servers()
+returns trigger
+language plpgsql security definer set search_path from current as $f$
+begin
+  if to_regprocedure('realtime.send(jsonb, text, text, boolean)') is not null then
+    perform realtime.send('{}'::jsonb, 'wake', tg_table_schema || ':' || tg_argv[0], true);
+  end if;
+  return null;
+end
+$f$;
+
+revoke all on function wake_servers() from public;
+
+create or replace trigger chime_wake after insert or update of rings on chime
+for each row execute function wake_servers('event');
+
+create or replace trigger event_wake after insert on event
+for each row execute function wake_servers('event');
+
+create or replace trigger whisper_wake after insert on whisper
+for each row execute function wake_servers('event');
+
+create or replace trigger observation_wake after insert or update or delete or truncate on observation
+for each statement execute function wake_servers('rows');
+
+create or replace trigger reaction_wake after insert or update or delete or truncate on reaction
+for each statement execute function wake_servers('rows');
+
+create or replace trigger status_wake after insert or update or delete or truncate on status
+for each statement execute function wake_servers('rows');
+
 -- Over the Data API a login is the role of the workspace when its row of
 -- `auth.users` names that role, so PostgREST must be allowed to become it, and
 -- must serve the schema. A database without PostgREST needs neither. The admin
@@ -1942,6 +1976,20 @@ begin
       execute format('grant usage on schema %I to %I', home, role_name);
     exception when insufficient_privilege then
       raise warning 'The role % may not use the schema %, search by meaning is refused to it', role_name, home;
+    end;
+  end if;
+  -- A member may only hear the two topics of its workspace, and sends nothing.
+  if to_regclass('realtime.messages') is not null then
+    begin
+      execute format('grant usage on schema realtime to %I', role_name);
+      execute format('grant select on realtime.messages to %I', role_name);
+      execute format('drop policy if exists %I on realtime.messages', scope || '_wake');
+      execute format(
+        'create policy %I on realtime.messages for select to %I using (realtime.topic() in (%L, %L))',
+        scope || '_wake', role_name, scope || ':event', scope || ':rows'
+      );
+    exception when insufficient_privilege then
+      raise warning 'Realtime was not opened to %, a server on the Data API looks each minute instead', scope;
     end;
   end if;
   if not exists (select 1 from pg_roles where rolname = 'authenticator') then

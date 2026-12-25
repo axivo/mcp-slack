@@ -289,6 +289,9 @@ select cron.unschedule(jobname) from cron.job where jobname in ('slack-prune', '
 delete from vault.secrets where name like 'slack.%';
 drop schema slack cascade;
 revoke usage on schema extensions from slack_user; -- the schema of pgvector, leave out without it
+drop policy slack_wake on realtime.messages;        -- this line and the two after, leave out without Realtime
+revoke select on realtime.messages from slack_user;
+revoke usage on schema realtime from slack_user;
 drop role slack_admin;
 drop role slack_user;
 ```

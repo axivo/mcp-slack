@@ -131,3 +131,38 @@ test('update drops the old event_save and whisper_send, which took a channel fro
     assert.deepEqual(rows.map((row) => [row.proname, row.held]), [['event_save', 1], ['whisper_send', 1]]);
   });
 });
+
+test('wake_servers wakes a server on the Data API for a post, a whisper and a changed row', { skip }, async (context) => {
+  const { direct, member, outsider, seed, team } = await openWorkspace(context);
+  const heard = { event: 0, rows: 0 };
+  const until = async (done: () => boolean): Promise<boolean> => {
+    for (const limit = Date.now() + 10_000; !done() && Date.now() < limit;) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    return done();
+  };
+  const join = async (listen: () => Promise<void>): Promise<void> => {
+    await listen().catch(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await listen();
+    });
+  };
+  await join(() => member.listen(() => {
+    heard.event += 1;
+  }));
+  await join(() => member.listenRows(() => {
+    heard.rows += 1;
+  }));
+  assert.equal(heard.rows, 1, 'joining reads the rows once');
+  const to = randomUUID();
+  await direct.setAgent({ hostname: 'host', id: to, machineId: randomUUID(), owner: 'me', product: 'code' });
+  await member.setEvent(team, { channel: 'CWAKE', to: [], ts: '1.000001' });
+  assert.equal(await until(() => heard.event === 1), true, 'a post over the Data API');
+  await direct.setWhisper(randomUUID(), to.slice(0, 8), 'hello');
+  assert.equal(await until(() => heard.event === 2), true, 'a whisper over SQL');
+  await seed(async (tx) => {
+    await tx`delete from status where false`;
+  });
+  assert.equal(await until(() => heard.rows === 2), true, 'a change of the rows');
+  await assert.rejects(outsider.listen(() => undefined), /Realtime refused/);
+});

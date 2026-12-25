@@ -3543,7 +3543,8 @@ export class Client {
   }
 
   /**
-   * Listens to one channel of the database, on the one connection held for it
+   * Listens to one channel of the database, on the one connection held for it,
+   * or over Realtime when the settings name the Data API
    *
    * A channel already listened to is left as it is. When the listening fails
    * the channel is given back, so a later call tries again.
@@ -3560,6 +3561,16 @@ export class Client {
       return;
     }
     this.channels.add(channel);
+    const api = this.getApi();
+    if (api) {
+      try {
+        await api.listen(channel === Client.rowsChannel ? 'rows' : 'event', onMessage, onListen);
+      } catch (error) {
+        this.channels.delete(channel);
+        throw error;
+      }
+      return;
+    }
     this.listening ??= this.connect(this.config.getDatabase().name);
     const sql = this.listening;
     try {

@@ -22,6 +22,7 @@ import type { ApiSettings } from './config.js';
  */
 export class Api {
   private client: ReturnType<typeof Api.connect>;
+  private schema: string;
   private session?: Promise<void>;
   private settings: ApiSettings;
   private timeoutMs: number;
@@ -35,6 +36,7 @@ export class Api {
    */
   constructor(settings: ApiSettings, schema: string, timeoutMs: number) {
     this.client = Api.connect(settings, schema);
+    this.schema = schema;
     this.settings = settings;
     this.timeoutMs = timeoutMs;
   }
@@ -118,11 +120,44 @@ export class Api {
   }
 
   /**
-   * Stops the timer that renews the session
+   * Hears the wake messages of one topic of the workspace, over Realtime
+   *
+   * The client joins the topic again by itself after the connection is lost,
+   * and `onListen` is called each time, since what was sent meanwhile is gone.
+   *
+   * @param {string} name - Topic within the workspace, `event` or `rows`
+   * @param {() => void} onMessage - Called at each message
+   * @param {() => void} [onListen] - Called each time the topic is joined
+   * @returns {Promise<void>} Settles when the topic is joined
+   * @throws {Error} When the sign-in or the first join is refused
+   */
+  async listen(name: string, onMessage: () => void, onListen?: () => void): Promise<void> {
+    await this.signIn();
+    await this.client.realtime.setAuth();
+    const topic = `${this.schema}:${name}`;
+    const channel = this.client.channel(topic, { config: { private: true } });
+    await new Promise<void>((resolve, reject) => {
+      let joined = false;
+      channel.on('broadcast', { event: 'wake' }, () => onMessage()).subscribe((status, error) => {
+        if (status === 'SUBSCRIBED') {
+          joined = true;
+          onListen?.();
+          resolve();
+        } else if (!joined && status !== 'CLOSED') {
+          void this.client.removeChannel(channel);
+          reject(new Error(`Realtime refused the topic ${topic}: ${error?.message ?? status}`));
+        }
+      });
+    });
+  }
+
+  /**
+   * Leaves every topic and stops the timer that renews the session
    *
    * @returns {Promise<void>}
    */
   async stop(): Promise<void> {
+    await this.client.removeAllChannels();
     await this.client.auth.stopAutoRefresh();
   }
 }
