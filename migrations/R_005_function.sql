@@ -1594,6 +1594,298 @@ begin
 end
 $f$;
 
+create or replace function lease_take(
+  in_team     text,
+  in_name     text,
+  in_holder   text,
+  in_seconds  int
+)
+returns jsonb
+language sql volatile security invoker set search_path from current as $f$
+  with won as (
+    insert into lease (team_id, name, holder, next_at)
+    select in_team, in_name, in_holder::uuid, now() + make_interval(secs => in_seconds)
+    where not exists (
+      select 1
+      from lease
+      where team_id = in_team
+        and name = in_name
+        and holder <> in_holder::uuid
+        and next_at > now()
+    )
+    on conflict (team_id, name) do update set
+      holder = excluded.holder,
+      next_at = excluded.next_at,
+      updated_at = now()
+    where lease.next_at <= now() or lease.holder = excluded.holder
+    returning holder
+  )
+  select to_jsonb(count(*) > 0) from won
+$f$;
+
+create or replace function lease_release(
+  in_team    text,
+  in_name    text,
+  in_holder  text
+)
+returns void
+language sql volatile security invoker set search_path from current as $f$
+  update lease
+  set
+    next_at = now(),
+    updated_at = now()
+  where team_id = in_team
+    and name = in_name
+    and holder = in_holder::uuid
+$f$;
+
+-- One server scans at a time, so the targets are given only to the one that wins
+-- the lease, null to the others.
+create or replace function scan_due(
+  in_team         text,
+  in_holder       text,
+  in_seconds      int,
+  in_event_days   int,
+  in_parent_days  int,
+  in_most         int
+)
+returns jsonb
+language plpgsql volatile security invoker set search_path from current as $f$
+declare
+  due jsonb;
+begin
+  insert into lease (team_id, name, holder, next_at)
+  values (in_team, 'catch_up', in_holder::uuid, now() + make_interval(secs => in_seconds))
+  on conflict (team_id, name) do update set
+    holder = excluded.holder,
+    next_at = excluded.next_at,
+    updated_at = now()
+  where lease.next_at <= now();
+  if not found then
+    return null;
+  end if;
+  select coalesce(jsonb_agg(to_jsonb(t) - 'scanned_at' order by t.scanned_at asc nulls first, t.newest_ts desc), '[]')
+  into due
+  from (
+    select e.channel_id, e.newest_ts, s.scanned_ts, e.thread_ts, s.scanned_at
+    from (
+      select channel_id, thread_ts, max(ts) as newest_ts
+      from (
+        select channel_id, coalesce(thread_ts, ts) as thread_ts, ts
+        from event
+        where team_id = in_team
+          and created_at > now() - make_interval(days => in_event_days)
+          and (thread_ts is not null or created_at > now() - make_interval(days => in_parent_days))
+        union all
+        select channel_id, '' as thread_ts, ts
+        from event
+        where team_id = in_team
+          and created_at > now() - make_interval(days => in_event_days)
+        union all
+        select channel_id, '' as thread_ts, coalesce(scanned_ts, '0.0') as ts
+        from scan
+        where team_id = in_team
+          and thread_ts = ''
+      ) candidates
+      group by 1, 2
+    ) e
+    left join scan s on s.team_id = in_team
+      and s.channel_id = e.channel_id
+      and s.thread_ts = e.thread_ts
+    order by s.scanned_at asc nulls first, e.newest_ts desc
+    limit in_most
+  ) t;
+  return due;
+end
+$f$;
+
+create or replace function scan_save(
+  in_team     text,
+  in_channel  text,
+  in_thread   text default '',
+  in_ts       text default null
+)
+returns void
+language sql volatile security invoker set search_path from current as $f$
+  insert into scan (team_id, channel_id, thread_ts, scanned_ts)
+  values (in_team, in_channel, in_thread, in_ts)
+  on conflict (team_id, channel_id, thread_ts) do update
+  set
+    scanned_at = now(),
+    scanned_ts = coalesce(excluded.scanned_ts, scan.scanned_ts)
+$f$;
+
+create or replace function read_by(
+  in_channel  text,
+  in_thread   text,
+  in_ts       text,
+  in_except   text default ''
+)
+returns jsonb
+language sql stable security invoker set search_path from current as $f$
+  select coalesce(jsonb_agg(a.short order by a.short), '[]')
+  from mark m
+  join agent a on a.id = m.agent_id
+  where m.channel_id = in_channel
+    and m.thread_ts = in_thread
+    and m.ts::numeric >= in_ts::numeric
+    and a.type = 'agent'
+    and a.short <> in_except
+$f$;
+
+create or replace function follow_held(
+  in_short    text,
+  in_channel  text,
+  in_thread   text
+)
+returns jsonb
+language sql stable security invoker set search_path from current as $f$
+  select to_jsonb(exists (
+    select 1
+    from subscription f
+    join agent a on a.id = f.agent_id
+    where a.short = in_short
+      and a.type = 'agent'
+      and f.channel_id = in_channel
+      and f.thread_ts = in_thread
+      and f.kind = 'followed'
+  ))
+$f$;
+
+create or replace function unread_list(
+  in_agent      text,
+  in_own        text,
+  in_team       text,
+  in_channels   text[],
+  in_workspace  text,
+  in_most       int
+)
+returns jsonb
+language sql stable security invoker set search_path from current as $f$
+  select coalesce(jsonb_agg(to_jsonb(newest) order by newest.ts::numeric), '[]')
+  from (
+    select
+      min(e.ts::numeric) over (partition by e.channel_id, coalesce(e.thread_ts, ''))::text as first_ts,
+      e.channel_id,
+      e.created_at,
+      e.sender,
+      e.sender_name,
+      e.author,
+      e.thread_ts,
+      e.to_names,
+      e.ts
+    from event e
+    join agent a on a.id = in_agent::uuid
+    where e.team_id = in_team
+      and e.created_at > a.created_at
+      and e.author is distinct from in_own
+      and (cardinality(in_channels) = 0 or e.channel_id = any(in_channels))
+      and (
+        in_own = any(e.to_names)
+        or in_workspace = any(e.to_names)
+        or exists (
+          select 1
+          from subscription f
+          where f.agent_id = a.id
+            and f.channel_id = e.channel_id
+            and (f.thread_ts = coalesce(e.thread_ts, '') or (f.kind = 'watched' and f.thread_ts = ''))
+        )
+      )
+      and not exists (
+        select 1
+        from mark m
+        where m.agent_id = a.id
+          and m.channel_id = e.channel_id
+          and m.thread_ts = coalesce(e.thread_ts, '')
+          and m.ts::numeric >= e.ts::numeric
+      )
+    order by e.ts::numeric desc
+    limit in_most
+  ) newest
+$f$;
+
+create or replace function event_save(
+  in_team     text,
+  in_channel  text,
+  in_ts       text,
+  in_to       text[],
+  in_notify   text,
+  in_thread   text default null,
+  in_sender   text default null,
+  in_name     text default null,
+  in_author   text default null
+)
+returns void
+language plpgsql volatile security invoker set search_path from current as $f$
+declare
+  made bigint;
+begin
+  insert into event (team_id, channel_id, ts, thread_ts, sender, sender_name, author, to_names)
+  values (in_team, in_channel, in_ts, in_thread, in_sender, in_name, in_author, in_to)
+  on conflict (channel_id, ts) do nothing
+  returning event.seq into made;
+  if made is not null then
+    perform pg_notify(in_notify, made::text);
+  end if;
+end
+$f$;
+
+-- One change of what an agent follows and has read, all of it or none.
+create or replace function follow_save(
+  in_agent   text,
+  in_change  text,
+  in_marks   int
+)
+returns jsonb
+language plpgsql volatile security invoker set search_path from current as $f$
+declare
+  holder constant uuid := in_agent::uuid;
+  change constant jsonb := in_change::jsonb;
+  made timestamptz;
+begin
+  insert into agent (id)
+  values (holder)
+  on conflict (id) do nothing;
+  select a.created_at into made from agent a where a.id = holder;
+  delete from subscription f
+  using jsonb_to_recordset(change -> 'remove') as gone(channel text, thread text, kind text)
+  where f.agent_id = holder
+    and f.channel_id = gone.channel
+    and f.thread_ts = gone.thread
+    and f.kind = gone.kind::thread_kind;
+  insert into subscription (agent_id, channel_id, thread_ts, kind)
+  select holder, new.channel, new.thread, new.kind::thread_kind
+  from jsonb_to_recordset(change -> 'add') as new(channel text, thread text, kind text)
+  on conflict do nothing;
+  insert into thread (channel_id, thread_ts, title, titled_by)
+  select named.channel, named.thread, named.title, holder
+  from jsonb_to_recordset(change -> 'titles') as named(channel text, thread text, title text)
+  on conflict (channel_id, thread_ts) do update
+  set title = excluded.title,
+    titled_by = excluded.titled_by,
+    updated_at = now();
+  if jsonb_array_length(change -> 'marks') > 0 then
+    insert into mark (agent_id, channel_id, thread_ts, ts)
+    select holder, new.channel, new.thread, new.ts
+    from jsonb_to_recordset(change -> 'marks') as new(channel text, thread text, ts text)
+    on conflict (agent_id, channel_id, thread_ts) do update set
+      ts = excluded.ts,
+      updated_at = now()
+    where excluded.ts::numeric > mark.ts::numeric;
+    delete from mark
+    where agent_id = holder
+      and (channel_id, thread_ts) in (
+        select m.channel_id, m.thread_ts
+        from mark m
+        where m.agent_id = holder
+        order by m.ts::numeric desc
+        offset in_marks
+      );
+  end if;
+  return to_jsonb(made);
+end
+$f$;
+
 -- Over the Data API a login is the role of the workspace when its row of
 -- `auth.users` names that role, so PostgREST must be allowed to become it, and
 -- must serve the schema. A database without PostgREST needs neither. The admin
@@ -1617,13 +1909,14 @@ begin
       and p.proname in (
         'agent_interval', 'agent_leave', 'agent_list', 'agent_newcomer', 'agent_of', 'agent_role', 'agent_save',
         'agent_session', 'agent_state', 'agent_task', 'agent_watch', 'calendar_add', 'calendar_list', 'calendar_next',
-        'calendar_remove', 'chime_claim', 'chime_peek', 'chime_release', 'database_snapshot', 'habit_read',
-        'habit_write', 'memory_alike', 'memory_ask', 'memory_backing', 'memory_check', 'memory_closest',
-        'memory_list', 'memory_near_names', 'memory_near_nodes', 'memory_page', 'memory_save', 'memory_source',
-        'memory_span', 'memory_subject', 'memory_subjects', 'memory_vectors', 'memory_withdraw', 'mute_read',
-        'mute_add', 'mute_lift', 'observation_list', 'reaction_list', 'ring_remove', 'status_list', 'template_list',
-        'upload_names', 'upload_write', 'watch_list', 'whisper_claim', 'whisper_peek', 'whisper_release',
-        'whisper_send'
+        'calendar_remove', 'chime_claim', 'chime_peek', 'chime_release', 'database_snapshot', 'event_save',
+        'follow_held', 'follow_save', 'habit_read', 'habit_write', 'lease_release', 'lease_take', 'memory_alike',
+        'memory_ask', 'memory_backing', 'memory_check', 'memory_closest', 'memory_list', 'memory_near_names',
+        'memory_near_nodes', 'memory_page', 'memory_save', 'memory_source', 'memory_span', 'memory_subject',
+        'memory_subjects', 'memory_vectors', 'memory_withdraw', 'mute_add', 'mute_lift', 'mute_read',
+        'observation_list', 'reaction_list', 'read_by', 'ring_remove', 'scan_due', 'scan_save', 'status_list',
+        'template_list', 'unread_list', 'upload_names', 'upload_write', 'watch_list', 'whisper_claim', 'whisper_peek',
+        'whisper_release', 'whisper_send'
       )
   loop
     execute format('revoke all on function %s from public', made);

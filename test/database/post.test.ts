@@ -1,0 +1,88 @@
+/**
+ * @fileoverview Runs the functions of posts, follows and leases on a real
+ * database, over SQL and over the Data API. It is skipped unless the
+ * environment names a database, see `harness.ts`.
+ *
+ * @module test/database/post
+ * @author AXIVO
+ * @license BSD-3-Clause
+ */
+
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { test } from 'node:test';
+import { openWorkspace, skip } from './harness.ts';
+
+test('follow_save, follow_held, read_by, event_save and unread_list work over either way', { skip }, async (context) => {
+  const { direct, member, outsider, seed, team } = await openWorkspace(context);
+  for (const [index, client] of [direct, member].entries()) {
+    const id = randomUUID();
+    const own = `Claude@${id.slice(0, 8)}`;
+    const channel = `C${index}`;
+    const created = await client.setFollows(id, {
+      add: [{ key: `${channel}:1.000001`, kind: 'followed' }, { key: channel, kind: 'watched' }],
+      marks: {},
+      remove: [],
+      titles: { [`${channel}:1.000001`]: 'a title' }
+    });
+    assert.match(created ?? '', /Z$/);
+    const state = await client.getAgentState(id);
+    assert.deepEqual(state?.follows.map((follow) => follow.title).filter(Boolean), ['a title']);
+    await client.setEvent(team, { channel, to: [], ts: '2.000001' });
+    await client.setEvent(team, { channel, to: [], ts: '2.000001' });
+    await client.setEvent(team, { author: own, channel, to: [], ts: '2.000002' });
+    await client.setEvent(team, { channel, from: 'U1', name: 'n', threadTs: '1.000001', to: [own], ts: '3.000001' });
+    const unread = await client.getUnread(id, own);
+    assert.deepEqual(unread, await direct.getUnread(id, own));
+    assert.deepEqual(unread.map((row) => [row.ts, row.threadTs, row.from]),
+      [['2.000001', undefined, undefined], ['3.000001', '1.000001', 'U1']]);
+    await client.setFollows(id, { add: [], marks: { [channel]: '2.000001' }, remove: [{ key: channel, kind: 'watched' }] });
+    await client.setFollows(id, { add: [], marks: { [channel]: '1.000001' }, remove: [] });
+    assert.equal((await client.getAgentState(id))?.marks[channel], '2.000001', 'a mark never goes back');
+    assert.deepEqual(await client.getReadBy(channel, '', '2.000001'), [own]);
+    assert.deepEqual(await client.getReadBy(channel, '', '2.000001', id.slice(0, 8)), []);
+    const held = client as unknown as { isFollowed(short: string, channel: string, thread: string): Promise<boolean> };
+    assert.equal(await held.isFollowed(id.slice(0, 8), channel, '1.000001'), true);
+    assert.equal(await held.isFollowed(id.slice(0, 8), channel, '9.000001'), false);
+  }
+  const busy = randomUUID();
+  await member.setFollows(busy, { add: [{ key: 'CBUSY', kind: 'followed' }], marks: {}, remove: [] });
+  await seed(async (tx) => {
+    await tx`
+      insert into event (team_id, channel_id, ts, to_names)
+      select ${team}, 'CBUSY', n || '.000001', '{}'
+      from generate_series(1, 1002) n
+    `;
+  });
+  const newest = await member.getUnread(busy, 'Claude@busy');
+  assert.deepEqual([newest.length, newest[0]?.ts, newest.at(-1)?.ts], [1000, '3.000001', '1002.000001'],
+    'past the limit the newest are kept, oldest first');
+  await assert.rejects(outsider.getUnread(busy, 'Claude@busy'), /permission denied/);
+});
+
+test('lease_take, lease_release, scan_due and scan_save work over either way', { skip }, async (context) => {
+  const { direct, member, team } = await openWorkspace(context);
+  for (const [index, client] of [direct, member].entries()) {
+    const name = `job${index}`;
+    const first = randomUUID();
+    const second = randomUUID();
+    assert.equal(await client.getLease(team, name, first, 60), true);
+    assert.equal(await client.getLease(team, name, first, 60), true);
+    assert.equal(await client.getLease(team, name, second, 60), false);
+    await client.setLease(team, name, first);
+    assert.equal(await client.getLease(team, name, second, 60), true);
+    const space = `${team}${index}`;
+    await client.setEvent(space, { channel: `CS${index}`, threadTs: '1.000001', to: [], ts: '2.000001' });
+    const due = await client.getScans(space, first);
+    assert.deepEqual(due, [
+      { channel: `CS${index}`, oldest: '2.000001' },
+      { channel: `CS${index}`, oldest: '1.000001', threadTs: '1.000001' }
+    ]);
+    assert.equal(await client.getScans(space, second), undefined);
+    await client.setScan(space, `CS${index}`, '1.000001', '2.000001');
+    await client.setScan(space, `CS${index}`, '1.000001');
+    await client.setLease(space, 'catch_up', first);
+    const again = await client.getScans(space, second);
+    assert.deepEqual(again?.at(-1), { channel: `CS${index}`, oldest: '2.000001', threadTs: '1.000001' });
+  }
+});

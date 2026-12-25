@@ -1050,7 +1050,7 @@ type ThreadOptions = {
 type UnreadRecord = {
   author: string | null;
   channel_id: string;
-  created_at: Date;
+  created_at: string;
   first_ts: string;
   sender: string | null;
   sender_name: string | null;
@@ -3204,18 +3204,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   private async isFollowed(short: string, channelId: string, threadTs: string): Promise<boolean> {
-    const rows = await this.getPool()<{ found: number }[]>`
-      select 1 as found
-      from subscription f
-      join agent a on a.id = f.agent_id
-      where a.short = ${short}
-        and a.type = 'agent'
-        and f.channel_id = ${channelId}
-        and f.thread_ts = ${threadTs}
-        and f.kind = 'followed'
-      limit 1
-    `;
-    return rows.length > 0;
+    return this.getAnswer<boolean>('follow_held', { in_channel: channelId, in_short: short, in_thread: threadTs });
   }
 
   /**
@@ -4508,25 +4497,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getLease(teamId: string, name: string, holder: string, seconds: number): Promise<boolean> {
-    const won = await this.getPool()<{ holder: string }[]>`
-      insert into lease (team_id, name, holder, next_at)
-      select ${teamId}, ${name}, ${holder}::uuid, now() + make_interval(secs => ${seconds})
-      where not exists (
-        select 1
-        from lease
-        where team_id = ${teamId}
-          and name = ${name}
-          and holder <> ${holder}::uuid
-          and next_at > now()
-      )
-      on conflict (team_id, name) do update set
-        holder = excluded.holder,
-        next_at = excluded.next_at,
-        updated_at = now()
-      where lease.next_at <= now() or lease.holder = excluded.holder
-      returning holder
-    `;
-    return won.length > 0;
+    return this.getAnswer<boolean>('lease_take', { in_holder: holder, in_name: name, in_seconds: seconds, in_team: teamId });
   }
 
   /**
@@ -5258,18 +5229,13 @@ export class Client {
    * @throws {Error} When the database cannot be reached
    */
   async getReadBy(channelId: string, threadTs: string, ts: string, except?: string): Promise<string[]> {
-    const rows = await this.getPool()<{ short: string }[]>`
-      select a.short
-      from mark m
-      join agent a on a.id = m.agent_id
-      where m.channel_id = ${channelId}
-        and m.thread_ts = ${threadTs}
-        and m.ts::numeric >= ${ts}::numeric
-        and a.type = 'agent'
-        and a.short <> ${except ?? ''}
-      order by a.short
-    `;
-    return rows.map((row) => `${Client.agentPrefix}${row.short}`);
+    const shorts = await this.getAnswer<string[]>('read_by', {
+      in_channel: channelId,
+      in_except: except ?? '',
+      in_thread: threadTs,
+      in_ts: ts
+    });
+    return shorts.map((short) => `${Client.agentPrefix}${short}`);
   }
 
   /**
@@ -5309,58 +5275,19 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getScans(teamId: string, holder: string): Promise<ScanTarget[] | undefined> {
-    const sql = this.getQuickConnection();
-    try {
-      const won = await sql<{ holder: string }[]>`
-        insert into lease (team_id, name, holder, next_at)
-        values (${teamId}, 'catch_up', ${holder}, now() + make_interval(secs => ${Client.catchUpSeconds}))
-        on conflict (team_id, name) do update set
-          holder = excluded.holder,
-          next_at = excluded.next_at,
-          updated_at = now()
-        where lease.next_at <= now()
-        returning holder
-      `;
-      if (!won[0]) {
-        return undefined;
-      }
-      const rows = await sql<ScanRecord[]>`
-        select e.channel_id, e.newest_ts, s.scanned_ts, e.thread_ts
-        from (
-          select channel_id, thread_ts, max(ts) as newest_ts
-          from (
-            select channel_id, coalesce(thread_ts, ts) as thread_ts, ts
-            from event
-            where team_id = ${teamId}
-              and created_at > now() - make_interval(days => ${Client.maxEventDays})
-              and (thread_ts is not null or created_at > now() - make_interval(days => ${Client.maxParentDays}))
-            union all
-            select channel_id, '' as thread_ts, ts
-            from event
-            where team_id = ${teamId}
-              and created_at > now() - make_interval(days => ${Client.maxEventDays})
-            union all
-            select channel_id, '' as thread_ts, coalesce(scanned_ts, '0.0') as ts
-            from scan
-            where team_id = ${teamId}
-              and thread_ts = ''
-          ) candidates
-          group by 1, 2
-        ) e
-        left join scan s on s.team_id = ${teamId}
-          and s.channel_id = e.channel_id
-          and s.thread_ts = e.thread_ts
-        order by s.scanned_at asc nulls first, e.newest_ts desc
-        limit ${Client.maxScans}
-      `;
-      return rows.map((row) => ({
-        channel: row.channel_id,
-        oldest: row.scanned_ts ?? (row.thread_ts || row.newest_ts),
-        ...(row.thread_ts ? { threadTs: row.thread_ts } : {})
-      }));
-    } finally {
-      await sql.end({ timeout: Client.closeTimeoutSeconds });
-    }
+    const rows = await this.getAnswer<ScanRecord[] | null>('scan_due', {
+      in_event_days: Client.maxEventDays,
+      in_holder: holder,
+      in_most: Client.maxScans,
+      in_parent_days: Client.maxParentDays,
+      in_seconds: Client.catchUpSeconds,
+      in_team: teamId
+    });
+    return rows?.map((row) => ({
+      channel: row.channel_id,
+      oldest: row.scanned_ts ?? (row.thread_ts || row.newest_ts),
+      ...(row.thread_ts ? { threadTs: row.thread_ts } : {})
+    }));
   }
 
   /**
@@ -5599,49 +5526,14 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getUnread(id: string, own: string): Promise<EventRow[]> {
-    const rows = await this.getPool()<UnreadRecord[]>`
-      select *
-      from (
-        select
-          min(e.ts::numeric) over (partition by e.channel_id, coalesce(e.thread_ts, ''))::text as first_ts,
-          e.channel_id,
-          e.created_at,
-          e.sender,
-          e.sender_name,
-          e.author,
-          e.thread_ts,
-          e.to_names,
-          e.ts
-        from event e
-        join agent a on a.id = ${id}
-        where e.team_id = ${this.teamId}
-          and e.created_at > a.created_at
-          and e.author is distinct from ${own}
-          and (cardinality(${this.channelIds}::text[]) = 0 or e.channel_id = any(${this.channelIds}::text[]))
-          and (
-            ${own} = any(e.to_names)
-            or ${Message.workspace} = any(e.to_names)
-            or exists (
-              select 1
-              from subscription f
-              where f.agent_id = a.id
-                and f.channel_id = e.channel_id
-                and (f.thread_ts = coalesce(e.thread_ts, '') or (f.kind = 'watched' and f.thread_ts = ''))
-            )
-          )
-          and not exists (
-            select 1
-            from mark m
-            where m.agent_id = a.id
-              and m.channel_id = e.channel_id
-              and m.thread_ts = coalesce(e.thread_ts, '')
-              and m.ts::numeric >= e.ts::numeric
-          )
-        order by e.ts::numeric desc
-        limit ${Client.maxEvents}
-      ) newest
-      order by ts::numeric
-    `;
+    const rows = await this.getAnswer<UnreadRecord[]>('unread_list', {
+      in_agent: id,
+      in_channels: this.channelIds,
+      in_most: Client.maxEvents,
+      in_own: own,
+      in_team: this.teamId,
+      in_workspace: Message.workspace
+    });
     return rows.map((row) => ({
       ...(row.author ? { author: row.author } : {}),
       channel: row.channel_id,
@@ -6469,25 +6361,16 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async setEvent(teamId: string, row: EventRow): Promise<void> {
-    await this.getPool().begin(async (tx) => {
-      const written = await tx<{ seq: string }[]>`
-        insert into event (team_id, channel_id, ts, thread_ts, sender, sender_name, author, to_names)
-        values (
-          ${teamId},
-          ${row.channel},
-          ${row.ts},
-          ${row.threadTs ?? null},
-          ${row.from ?? null},
-          ${row.name ?? null},
-          ${row.author ?? null},
-          ${row.to}::text[]
-        )
-        on conflict (channel_id, ts) do nothing
-        returning seq
-      `;
-      if (written[0]) {
-        await tx`select pg_notify(${Client.eventChannel}, ${String(written[0].seq)})`;
-      }
+    await this.getAnswer('event_save', {
+      in_author: row.author ?? null,
+      in_channel: row.channel,
+      in_name: row.name ?? null,
+      in_notify: Client.eventChannel,
+      in_sender: row.from ?? null,
+      in_team: teamId,
+      in_thread: row.threadTs ?? null,
+      in_to: row.to,
+      in_ts: row.ts
     });
   }
 
@@ -6506,101 +6389,23 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async setFollows(id: string, change: FollowChange): Promise<string | undefined> {
-    const split = (key: string) => {
+    const split = (key: string): { channel: string; thread: string } => {
       const at = key.indexOf(':');
-      return at < 0 ? [key, ''] : [key.slice(0, at), key.slice(at + 1)];
+      return at < 0 ? { channel: key, thread: '' } : { channel: key.slice(0, at), thread: key.slice(at + 1) };
     };
-    const columns = (rows: FollowEntry[]) => ({
-      channels: rows.map((row) => split(row.key)[0]),
-      kinds: rows.map((row) => row.kind),
-      threads: rows.map((row) => split(row.key)[1])
+    const follows = (rows: FollowEntry[]) => rows.map((row) => ({ ...split(row.key), kind: row.kind }));
+    const sent = {
+      add: follows(change.add),
+      marks: Object.entries(change.marks).map(([key, ts]) => ({ ...split(key), ts })),
+      remove: follows(change.remove),
+      titles: Object.entries(change.titles ?? {}).map(([key, title]) => ({ ...split(key), title }))
+    };
+    const created = await this.getAnswer<string | null>('follow_save', {
+      in_agent: id,
+      in_change: JSON.stringify(sent),
+      in_marks: Client.maxMarks
     });
-    const add = columns(change.add);
-    const remove = columns(change.remove);
-    const marks = Object.entries(change.marks);
-    const markKeys = marks.map(([key]) => split(key));
-    const titles = Object.entries(change.titles ?? {});
-    const titleKeys = titles.map(([key]) => split(key));
-    return this.getPool().begin(async (tx) => {
-      await tx`
-        insert into agent (id)
-        values (${id})
-        on conflict (id) do nothing
-      `;
-      const made = await tx<{ created_at: Date }[]>`
-        select created_at
-        from agent
-        where id = ${id}
-      `;
-      if (change.remove.length > 0) {
-        await tx`
-          delete from subscription f
-          using unnest(
-            ${remove.channels}::text[],
-            ${remove.threads}::text[],
-            ${remove.kinds}::text[]
-          ) as gone(channel_id, thread_ts, kind)
-          where f.agent_id = ${id}
-            and f.channel_id = gone.channel_id
-            and f.thread_ts = gone.thread_ts
-            and f.kind = gone.kind::thread_kind
-        `;
-      }
-      if (change.add.length > 0) {
-        await tx`
-          insert into subscription (agent_id, channel_id, thread_ts, kind)
-          select ${id}, new.channel_id, new.thread_ts, new.kind::thread_kind
-          from unnest(
-            ${add.channels}::text[],
-            ${add.threads}::text[],
-            ${add.kinds}::text[]
-          ) as new(channel_id, thread_ts, kind)
-          on conflict do nothing
-        `;
-      }
-      if (titles.length > 0) {
-        await tx`
-          insert into thread (channel_id, thread_ts, title, titled_by)
-          select named.channel_id, named.thread_ts, named.title, ${id}
-          from unnest(
-            ${titleKeys.map(([channel]) => channel)}::text[],
-            ${titleKeys.map(([, thread]) => thread)}::text[],
-            ${titles.map(([, title]) => title)}::text[]
-          ) as named(channel_id, thread_ts, title)
-          on conflict (channel_id, thread_ts) do update
-          set title = excluded.title,
-            titled_by = excluded.titled_by,
-            updated_at = now()
-        `;
-      }
-      if (marks.length > 0) {
-        await tx`
-          insert into mark (agent_id, channel_id, thread_ts, ts)
-          select ${id}, new.channel_id, new.thread_ts, new.ts
-          from unnest(
-            ${markKeys.map(([channel]) => channel)}::text[],
-            ${markKeys.map(([, thread]) => thread)}::text[],
-            ${marks.map(([, ts]) => ts)}::text[]
-          ) as new(channel_id, thread_ts, ts)
-          on conflict (agent_id, channel_id, thread_ts) do update set
-            ts = excluded.ts,
-            updated_at = now()
-          where excluded.ts::numeric > mark.ts::numeric
-        `;
-        await tx`
-          delete from mark
-          where agent_id = ${id}
-            and (channel_id, thread_ts) in (
-              select channel_id, thread_ts
-              from mark
-              where agent_id = ${id}
-              order by ts::numeric desc
-              offset ${Client.maxMarks}
-            )
-        `;
-      }
-      return made[0]?.created_at.toISOString();
-    });
+    return created ? new Date(created).toISOString() : undefined;
   }
 
   /**
@@ -6630,15 +6435,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async setLease(teamId: string, name: string, holder: string): Promise<void> {
-    await this.getPool()`
-      update lease
-      set
-        next_at = now(),
-        updated_at = now()
-      where team_id = ${teamId}
-        and name = ${name}
-        and holder = ${holder}
-    `;
+    await this.getAnswer('lease_release', { in_holder: holder, in_name: name, in_team: teamId });
   }
 
   /**
@@ -6716,14 +6513,12 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async setScan(teamId: string, channel: string, threadTs?: string, ts?: string): Promise<void> {
-    await this.getPool()`
-      insert into scan (team_id, channel_id, thread_ts, scanned_ts)
-      values (${teamId}, ${channel}, ${threadTs ?? ''}, ${ts ?? null})
-      on conflict (team_id, channel_id, thread_ts) do update
-      set
-        scanned_at = now(),
-        scanned_ts = coalesce(excluded.scanned_ts, scan.scanned_ts)
-    `;
+    await this.getAnswer('scan_save', {
+      in_channel: channel,
+      in_team: teamId,
+      in_thread: threadTs ?? '',
+      in_ts: ts ?? null
+    });
   }
 
   /**

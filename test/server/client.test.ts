@@ -59,22 +59,6 @@ test('the text of a post with files is sent as a Markdown block, with no comment
   mock.restoreAll();
 });
 
-test('unread posts past the limit keep the newest events, given oldest first', async () => {
-  let query = '';
-  const pool = async (strings: TemplateStringsArray) => {
-    query += strings.join('?');
-    return [];
-  };
-  mock.method(Client.prototype as unknown as Record<'getPool', () => unknown>, 'getPool', () => pool);
-  await new Client('xoxb-test', 'T1', {} as never).getUnread('00000000-1111-4222-8333-444444444444', 'Claude@00000000');
-  assert.match(query, /order by e\.ts::numeric desc\s+limit \?\s+\) newest\s+order by ts::numeric/);
-  assert.match(
-    query,
-    /min\(e\.ts::numeric\) over \(partition by e\.channel_id, coalesce\(e\.thread_ts, ''\)\)::text as first_ts/
-  );
-  mock.restoreAll();
-});
-
 test('a refused auth.test is not kept as no custom names', async () => {
   const answers = [
     { body: { error: 'invalid_auth', ok: false }, scopes: '' },
@@ -99,12 +83,13 @@ test('a reply in a thread the agent follows asks the table, not Slack, whether i
     asked.push(String(url));
     return new Response(JSON.stringify({ messages: [], ok: true }));
   });
-  let rows: unknown[] = [{ found: 1 }];
-  mock.method(Client.prototype as unknown as Record<'getPool', () => unknown>, 'getPool', () => async () => rows);
+  let followed = true;
+  mock.method(Client.prototype as unknown as Record<'getAnswer', (...args: never[]) => unknown>, 'getAnswer',
+    async () => followed);
   const client = new Client('xoxb-test', 'T1', {} as never);
   assert.equal(await client.getArrival('C1', 'Claude@0a1b2c3d', '2.0', '1.0'), undefined);
   assert.equal(asked.length, 0);
-  rows = [];
+  followed = false;
   assert.equal(await client.getArrival('C1', 'Claude@0a1b2c3d', '2.0', '1.0'), 'named');
   assert.equal(asked.length, 1);
   mock.restoreAll();
