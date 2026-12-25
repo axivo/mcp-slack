@@ -288,6 +288,7 @@ To remove a workspace, the owner removes its jobs, its secrets, its roles and it
 select cron.unschedule(jobname) from cron.job where jobname in ('slack-prune', 'slack-calendar');
 delete from vault.secrets where name like 'slack.%';
 drop schema slack cascade;
+revoke usage on schema extensions from slack_user; -- the schema of pgvector, leave out without it
 drop role slack_admin;
 drop role slack_user;
 ```

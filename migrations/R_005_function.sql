@@ -220,6 +220,408 @@ language sql stable security invoker set search_path from current as $f$
   limit in_most
 $f$;
 
+create or replace function memory_alike(
+  in_team       text,
+  in_statement  text,
+  in_any        text,
+  in_except     bigint
+)
+returns jsonb
+language sql stable security invoker set search_path from current as $f$
+  with w as (
+    select distinct lower(word) as word
+    from regexp_split_to_table(in_statement, '[^[:alnum:]_]+') as word
+    where word <> ''
+      and numnode(plainto_tsquery('english', word)) > 0
+  ),
+  found as (
+    select
+      m.id,
+      m.kind,
+      m.body,
+      m.created_at,
+      (
+        select x.id
+        from memory x
+        where x.replaces = m.id
+          and x.withdrawn_at is null
+      ) as replaced_by,
+      array(
+        select w.word
+        from w
+        where memory_words(m.body) @@ plainto_tsquery('english', w.word)
+        order by w.word
+      ) as shared
+    from memory m
+    where m.team_id = in_team
+      and m.withdrawn_at is null
+      and m.id <> in_except
+      and memory_words(m.body) @@ websearch_to_tsquery('english', in_any)
+  ),
+  best as (
+    select *
+    from found
+    where cardinality(shared) >= 2
+      and cardinality(shared) * 3 >= (select count(*) from w) * 2
+    order by cardinality(shared) desc, created_at desc, id desc
+    limit 3
+  )
+  select coalesce(jsonb_agg(
+    jsonb_build_object('id', id, 'kind', kind, 'body', body, 'replaced_by', replaced_by, 'shared', shared)
+    order by cardinality(shared) desc, created_at desc, id desc
+  ), '[]')
+  from best
+$f$;
+
+create or replace function memory_backing(
+  in_team   text,
+  in_chain  bigint[],
+  in_id     bigint
+)
+returns jsonb
+language sql stable security invoker set search_path from current as $f$
+  select jsonb_build_object(
+    'posts', (
+      select coalesce(jsonb_agg(
+        jsonb_build_object(
+          'id', p.id,
+          'kind', p.kind,
+          'body', p.body,
+          'of', o.id,
+          'replaced_by', (
+            select x.id
+            from memory x
+            where x.replaces = p.id
+              and x.withdrawn_at is null
+          ),
+          'state', case
+            when p.withdrawn_at is not null then 'withdrawn'
+            when p.proof is not null then 'done'
+            when p.peer = 'collaborator' and p.quote is not null then 'quoted'
+            else 'proposed'
+          end
+        )
+        order by o.id, p.created_at, p.id
+      ), '[]')
+      from memory o
+      join memory p on p.source_id = o.source_id
+        and p.team_id = o.team_id
+        and p.id <> all(in_chain)
+      where o.team_id = in_team
+        and o.id = any(in_chain)
+    ),
+    'nearby', (
+      select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'body', n.body, 'about', n.about) order by n.id desc), '[]')
+      from (
+        select distinct on (a.id) a.id, a.body, n.name as about
+        from memory_node mine
+        join memory_node theirs on theirs.node_id = mine.node_id
+          and theirs.memory_id <> mine.memory_id
+        join memory a on a.id = theirs.memory_id
+          and a.kind = 'ask'
+          and a.proof is not null
+          and a.withdrawn_at is null
+        join memory o on o.id = mine.memory_id
+          and a.source_id <> o.source_id
+        join node n on n.id = mine.node_id
+        where mine.memory_id = in_id
+          and a.team_id = in_team
+          and a.id <> all(in_chain)
+        order by a.id desc, n.name
+        limit 3
+      ) n
+    ),
+    'standing', count(*),
+    'backed', count(*) filter (where m.proof is not null or (m.peer = 'collaborator' and m.quote is not null))
+  )
+  from memory m
+  where m.team_id = in_team
+    and m.withdrawn_at is null
+    and not exists (
+      select 1
+      from memory x
+      where x.replaces = m.id
+        and x.withdrawn_at is null
+    )
+$f$;
+
+create or replace function memory_check(
+  in_team  text,
+  in_text  text,
+  in_ids   bigint[]
+)
+returns jsonb
+language sql stable security invoker set search_path from current as $f$
+  with words as (
+    select distinct lower(word) as word
+    from regexp_split_to_table(coalesce(in_text, ''), '[^[:alnum:]_]+') as word
+    where word <> ''
+      and numnode(plainto_tsquery('english', word)) > 0
+  )
+  select jsonb_build_object(
+    'standing', (
+      select count(*)
+      from memory m
+      where m.team_id = in_team
+        and m.withdrawn_at is null
+        and not exists (
+          select 1
+          from memory x
+          where x.replaces = m.id
+            and x.withdrawn_at is null
+        )
+    ),
+    'words', (select coalesce(jsonb_agg(word order by word), '[]') from words),
+    'held', (
+      select coalesce(jsonb_agg(jsonb_build_object(
+        'id', m.id,
+        'held', array(
+          select w.word
+          from words w
+          where memory_words(m.body) @@ plainto_tsquery('english', w.word)
+          order by w.word
+        )
+      )), '[]')
+      from memory m
+      where m.team_id = in_team
+        and m.id = any(in_ids)
+        and exists (select 1 from words)
+    )
+  )
+$f$;
+
+create or replace function memory_subjects(
+  in_team    text,
+  in_longest int,
+  in_most    int
+)
+returns jsonb
+language sql stable security invoker set search_path from current as $f$
+  select coalesce(jsonb_agg(t.name order by t.held desc, t.name), '[]')
+  from (
+    select n.name, count(*) as held
+    from node n
+    join memory_node mn on mn.node_id = n.id
+    join memory m on m.id = mn.memory_id
+      and m.withdrawn_at is null
+      and not exists (
+        select 1
+        from memory x
+        where x.replaces = m.id
+          and x.withdrawn_at is null
+      )
+    where n.team_id = in_team
+      and position('<' in n.name) = 0
+      and length(n.name) <= in_longest
+    group by n.name
+    order by held desc, n.name
+    limit in_most
+  ) t
+$f$;
+
+create or replace function memory_span(
+  in_team  text
+)
+returns jsonb
+language sql stable security invoker set search_path from current as $f$
+  select jsonb_build_object('since', min(m.created_at), 'last', max(m.created_at))
+  from memory m
+  where m.team_id = in_team
+    and m.withdrawn_at is null
+    and not exists (
+      select 1
+      from memory x
+      where x.replaces = m.id
+        and x.withdrawn_at is null
+    )
+$f$;
+
+create or replace function memory_near_names(
+  in_team   text,
+  in_fresh  text[],
+  in_about  text[]
+)
+returns jsonb
+language sql stable security invoker set search_path from current as $f$
+  select coalesce(jsonb_agg(
+    jsonb_build_object('fresh', f.fresh, 'name', n.name, 'memories', (
+      select count(*)
+      from memory_node mn
+      join memory m on m.id = mn.memory_id
+      where mn.node_id = n.id
+        and m.withdrawn_at is null
+        and not exists (
+          select 1
+          from memory x
+          where x.replaces = m.id
+            and x.withdrawn_at is null
+        )
+    ))
+    order by f.fresh, node_similarity(n.name, f.fresh) desc, n.name
+  ), '[]')
+  from unnest(in_fresh) as f(fresh)
+  cross join lateral (
+    select n.id, n.name
+    from node n
+    where n.team_id = in_team
+      and lower(n.name) <> all(select lower(x) from unnest(in_about) as x)
+      and node_similarity(n.name, f.fresh) >= 0.5
+    order by node_similarity(n.name, f.fresh) desc, n.name
+    limit 3
+  ) n
+$f$;
+
+create or replace function memory_near_nodes(
+  in_team   text,
+  in_parts  text[]
+)
+returns jsonb
+language sql stable security invoker set search_path from current as $f$
+  with asked as (select unnest(in_parts) as part),
+  close as (
+    select
+      n.id,
+      n.name,
+      bool_or(
+        node_key(a.part) <> ''
+        and numnode(plainto_tsquery('english', a.part)) > 0
+        and position(node_key(a.part) in n.key) > 0
+      ) as holds,
+      max(node_similarity(n.name, a.part)) as alike
+    from node n cross join asked a
+    where n.team_id = in_team
+    group by n.id, n.name
+  ),
+  best as (
+    select
+      c.name,
+      c.holds,
+      c.alike,
+      (
+        select count(*)
+        from memory_node mn
+        join memory m on m.id = mn.memory_id
+        where mn.node_id = c.id
+          and m.withdrawn_at is null
+          and not exists (
+            select 1
+            from memory x
+            where x.replaces = m.id
+              and x.withdrawn_at is null
+          )
+      ) as memories
+    from close c
+    where c.holds or c.alike >= 0.3
+    order by c.holds desc, c.alike desc, memories desc, c.name
+    limit 5
+  )
+  select coalesce(jsonb_agg(
+    jsonb_build_object('name', name, 'memories', memories)
+    order by holds desc, alike desc, memories desc, name
+  ), '[]')
+  from best
+$f$;
+
+create or replace function memory_page(
+  in_team   text,
+  in_about  text
+)
+returns jsonb
+language sql stable security invoker set search_path from current as $f$
+  select jsonb_build_object(
+    'earlier', (
+      select count(distinct m.id)
+      from node n
+      join memory_node mn on mn.node_id = n.id
+      join memory m on m.id = mn.memory_id
+        and m.withdrawn_at is null
+      where n.team_id = in_team
+        and (lower(n.name) = lower(in_about) or (n.key <> '' and n.key = node_key(in_about)))
+        and exists (
+          select 1
+          from memory x
+          where x.replaces = m.id
+            and x.withdrawn_at is null
+        )
+    ),
+    'related', (
+      select coalesce(jsonb_agg(jsonb_build_object('name', t.name, 'memories', t.memories) order by t.memories desc, t.name), '[]')
+      from (
+        select o.name, count(distinct m.id) as memories
+        from node n
+        join memory_node mn on mn.node_id = n.id
+        join memory m on m.id = mn.memory_id
+          and m.withdrawn_at is null
+          and not exists (
+            select 1
+            from memory x
+            where x.replaces = m.id
+              and x.withdrawn_at is null
+          )
+        join memory_node theirs on theirs.memory_id = m.id
+        join node o on o.id = theirs.node_id
+          and o.key <> n.key
+        where n.team_id = in_team
+          and (lower(n.name) = lower(in_about) or (n.key <> '' and n.key = node_key(in_about)))
+        group by o.name
+        order by memories desc, o.name
+        limit 5
+      ) t
+    )
+  )
+$f$;
+
+-- The two below name what only a database with pgvector has, so their bodies
+-- are read when they run, not when they are made.
+create or replace function memory_vectors(
+  in_team   text,
+  in_model  text default null
+)
+returns jsonb
+language plpgsql stable security invoker set search_path from current as $f$
+begin
+  if to_regclass('memory_embedding') is null then
+    return jsonb_build_object('ready', false);
+  end if;
+  if in_model is null then
+    return jsonb_build_object('ready', true, 'used', exists (
+      select 1
+      from memory_embedding e
+      join memory m on m.id = e.memory_id
+      where m.team_id = in_team
+    ));
+  end if;
+  return jsonb_build_object('ready', true, 'missing', (
+    select coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'body', m.body) order by m.id), '[]')
+    from memory m
+    where m.team_id = in_team
+      and m.withdrawn_at is null
+      and not exists (
+        select 1
+        from memory_embedding e
+        where e.memory_id = m.id
+          and e.model = in_model
+      )
+  ));
+end
+$f$;
+
+create or replace function memory_closest(
+  in_team     text,
+  in_model    text,
+  in_numbers  text,
+  in_most     int
+)
+returns jsonb
+language plpgsql stable security invoker set search_path from current as $f$
+begin
+  return (
+    select coalesce(jsonb_agg(t.id order by t.at), '[]')
+    from memory_nearest(in_team, in_model, in_numbers, in_most) with ordinality as t(id, at)
+  );
+end
+$f$;
+
 -- Over the Data API a login is the role of the workspace when its row of
 -- `auth.users` names that role, so PostgREST must be allowed to become it, and
 -- must serve the schema. A database without PostgREST needs neither. The admin
@@ -229,17 +631,46 @@ declare
   scope constant text := current_schema();
   admin_name constant text := current_schema() || '_admin';
   role_name constant text := current_schema() || '_user';
+  home text;
+  made regprocedure;
   served text;
 begin
-  execute format('revoke all on function %I.memory_list(text, text, int, int, text, text, bigint, bigint[], text, text, text, text) from public', scope);
+  for made in
+    select p.oid::regprocedure
+    from pg_proc p
+    where p.pronamespace = scope::regnamespace
+      and p.proname in (
+        'memory_alike', 'memory_backing', 'memory_check', 'memory_closest', 'memory_list', 'memory_near_names',
+        'memory_near_nodes', 'memory_page', 'memory_span', 'memory_subjects', 'memory_vectors'
+      )
+  loop
+    execute format('revoke all on function %s from public', made);
+    if exists (select 1 from pg_roles where rolname = role_name) then
+      execute format('grant execute on function %s to %I', made, role_name);
+    end if;
+  end loop;
   if not exists (select 1 from pg_roles where rolname = role_name) then
     return;
   end if;
-  execute format('grant execute on function %I.memory_list(text, text, int, int, text, text, bigint, bigint[], text, text, text, text) to %I', scope, role_name);
+  -- A member turns memories into vectors, so it must reach the type: a schema
+  -- it may not use is left out of the search path without a word.
+  select n.nspname into home
+  from pg_extension e
+  join pg_namespace n on n.oid = e.extnamespace
+  where e.extname = 'vector';
+  if home is not null then
+    begin
+      execute format('grant usage on schema %I to %I', home, role_name);
+    exception when insufficient_privilege then
+      raise warning 'The role % may not use the schema %, search by meaning is refused to it', role_name, home;
+    end;
+  end if;
   if not exists (select 1 from pg_roles where rolname = 'authenticator') then
     return;
   end if;
   begin
+    -- The list of served schemas is read and written whole, one update at a time.
+    perform pg_advisory_xact_lock(hashtext('pgrst.db_schemas'));
     execute format('grant %I to authenticator', role_name);
     if exists (
       select 1

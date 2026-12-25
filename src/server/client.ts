@@ -1648,6 +1648,27 @@ export class Client {
   }
 
   /**
+   * Asks a function of the workspace for its answer, over the Data API when
+   * the settings have `api` and over SQL when they do not
+   *
+   * @private
+   * @param {string} name - Function that returns one value
+   * @param {Record<string, unknown>} args - Arguments by parameter name, names written in the code
+   * @returns {Promise<T>} The value, a timestamp in it as text
+   * @throws {Error} When the database cannot be reached or refuses the call
+   */
+  private async getAnswer<T>(name: string, args: Record<string, unknown>): Promise<T> {
+    const api = this.getApi();
+    if (api) {
+      return api.call<T>(name, args);
+    }
+    const names = Object.keys(args);
+    const list = names.map((key, index) => `${key} => $${index + 1}`).join(', ');
+    const [row] = await this.getPool().unsafe(`select ${name}(${list}) as result`, names.map((key) => args[key]) as never[]);
+    return row.result as T;
+  }
+
+  /**
    * Gets the Data API access, made at the first call that may use it
    *
    * @private
@@ -4123,44 +4144,12 @@ export class Client {
     if (!any) {
       return [];
     }
-    const rows = await this.getPool()<AlikeRecord[]>`
-      with w as (
-        select distinct lower(word) as word
-        from regexp_split_to_table(${statement}, '[^[:alnum:]_]+') as word
-        where word <> ''
-          and numnode(plainto_tsquery('english', word)) > 0
-      ),
-      found as (
-        select
-          m.id,
-          m.kind,
-          m.body,
-          m.created_at,
-          (
-            select x.id
-            from memory x
-            where x.replaces = m.id
-              and x.withdrawn_at is null
-          ) as replaced_by,
-          array(
-            select w.word
-            from w
-            where memory_words(m.body) @@ plainto_tsquery('english', w.word)
-            order by w.word
-          ) as shared
-        from memory m
-        where m.team_id = ${this.teamId}
-          and m.withdrawn_at is null
-          and m.id <> ${except}
-          and memory_words(m.body) @@ websearch_to_tsquery('english', ${any})
-      )
-      select id, kind, body, replaced_by, shared
-      from found
-      where cardinality(shared) >= 2
-        and cardinality(shared) * 3 >= (select count(*) from w) * 2
-      order by cardinality(shared) desc, created_at desc, id desc
-      limit 3
-    `;
+    const rows = await this.getAnswer<AlikeRecord[]>('memory_alike', {
+      in_any: any,
+      in_except: except,
+      in_statement: statement,
+      in_team: this.teamId
+    });
     return rows.map((row) => ({
       id: Number(row.id),
       kind: row.kind,
@@ -4882,7 +4871,7 @@ export class Client {
     };
     const api = this.getApi();
     const rows = api
-      ? await api.call<MemoryRecord>('memory_list', args)
+      ? await api.call<MemoryRecord[]>('memory_list', args)
       : await this.getPool()<MemoryRecord[]>`
         select *
         from memory_list(
@@ -4936,65 +4925,12 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getMemoryBacking(chain: number[], id: number): Promise<MemoryBacking> {
-    const sql = this.getPool();
-    const posts = await sql<MemoryStepRecord[]>`
-      select
-        p.id,
-        p.kind,
-        p.body,
-        o.id as of,
-        (
-          select x.id
-          from memory x
-          where x.replaces = p.id
-            and x.withdrawn_at is null
-        ) as replaced_by,
-        case
-          when p.withdrawn_at is not null then 'withdrawn'
-          when p.proof is not null then 'done'
-          when p.peer = 'collaborator' and p.quote is not null then 'quoted'
-          else 'proposed'
-        end as state
-      from memory o
-      join memory p on p.source_id = o.source_id
-        and p.team_id = o.team_id
-        and p.id <> all(${chain}::bigint[])
-      where o.team_id = ${this.teamId}
-        and o.id = any(${chain}::bigint[])
-      order by o.id, p.created_at, p.id
-    `;
-    const nearby = await sql<MemoryAskRecord[]>`
-      select distinct on (a.id) a.id, a.body, n.name as about
-      from memory_node mine
-      join memory_node theirs on theirs.node_id = mine.node_id
-        and theirs.memory_id <> mine.memory_id
-      join memory a on a.id = theirs.memory_id
-        and a.kind = 'ask'
-        and a.proof is not null
-        and a.withdrawn_at is null
-      join memory o on o.id = mine.memory_id
-        and a.source_id <> o.source_id
-      join node n on n.id = mine.node_id
-      where mine.memory_id = ${id}
-        and a.team_id = ${this.teamId}
-        and a.id <> all(${chain}::bigint[])
-      order by a.id desc, n.name
-      limit 3
-    `;
-    const [count] = await sql<{ backed: string; standing: string }[]>`
-      select
-        count(*) as standing,
-        count(*) filter (where m.proof is not null or (m.peer = 'collaborator' and m.quote is not null)) as backed
-      from memory m
-      where m.team_id = ${this.teamId}
-        and m.withdrawn_at is null
-        and not exists (
-          select 1
-          from memory x
-          where x.replaces = m.id
-            and x.withdrawn_at is null
-        )
-    `;
+    const { backed, nearby, posts, standing } = await this.getAnswer<{
+      backed: number;
+      nearby: MemoryAskRecord[];
+      posts: MemoryStepRecord[];
+      standing: number;
+    }>('memory_backing', { in_chain: chain, in_id: id, in_team: this.teamId });
     const samePost = new Map<number, MemoryStep[]>();
     for (const row of posts) {
       const of = Number(row.of);
@@ -5008,7 +4944,7 @@ export class Client {
       samePost.set(of, [...(samePost.get(of) ?? []), step]);
     }
     return {
-      backed: Number(count.backed),
+      backed: Number(backed),
       nearby: nearby.map((row) => ({
         about: row.about,
         id: Number(row.id),
@@ -5017,7 +4953,7 @@ export class Client {
         summary: row.body
       })),
       samePost,
-      standing: Number(count.standing)
+      standing: Number(standing)
     };
   }
 
@@ -5036,46 +4972,13 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getMemoryCheck(text: string | undefined, ids: number[]): Promise<MemoryCheck> {
-    const sql = this.getPool();
-    const [count] = await sql<{ standing: string }[]>`
-      select count(*) as standing
-      from memory m
-      where m.team_id = ${this.teamId}
-        and m.withdrawn_at is null
-        and not exists (
-          select 1
-          from memory x
-          where x.replaces = m.id
-            and x.withdrawn_at is null
-        )
-    `;
-    const words = text
-      ? (await sql<{ word: string }[]>`
-          select distinct lower(word) as word
-          from regexp_split_to_table(${text}, '[^[:alnum:]_]+') as word
-          where word <> ''
-            and numnode(plainto_tsquery('english', word)) > 0
-          order by 1
-        `).map((row) => row.word)
-      : [];
-    const held = new Map<number, string[]>();
-    if (words.length && ids.length) {
-      const rows = await sql<{ held: string[]; id: string }[]>`
-        select
-          m.id,
-          array(
-            select w
-            from unnest(${words}::text[]) as w
-            where memory_words(m.body) @@ plainto_tsquery('english', w)
-            order by w
-          ) as held
-        from memory m
-        where m.team_id = ${this.teamId}
-          and m.id = any(${ids}::bigint[])
-      `;
-      rows.forEach((row) => held.set(Number(row.id), row.held));
-    }
-    return { held, standing: Number(count.standing), words };
+    const found = await this.getAnswer<{
+      held: { held: string[]; id: number }[];
+      standing: number;
+      words: string[];
+    }>('memory_check', { in_ids: ids, in_team: this.teamId, in_text: text ?? null });
+    const held = new Map(found.held.map((row) => [Number(row.id), row.held]));
+    return { held, standing: Number(found.standing), words: found.words };
   }
 
   /**
@@ -5139,22 +5042,12 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getMemorySummary(): Promise<MemorySummary> {
-    const sql = this.getPool();
-    const [span] = await sql<{ last: Date | null; since: Date | null }[]>`
-      select min(m.created_at) as since, max(m.created_at) as last
-      from memory m
-      where m.team_id = ${this.teamId}
-        and m.withdrawn_at is null
-        and not exists (
-          select 1
-          from memory x
-          where x.replaces = m.id
-            and x.withdrawn_at is null
-        )
-    `;
+    const span = await this.getAnswer<{ last: string | null; since: string | null }>('memory_span', {
+      in_team: this.teamId
+    });
     return {
-      ...(span.last ? { last: span.last } : {}),
-      ...(span.since ? { since: span.since } : {}),
+      ...(span.last ? { last: new Date(span.last) } : {}),
+      ...(span.since ? { since: new Date(span.since) } : {}),
       subjects: await this.getSubjects(3)
     };
   }
@@ -5379,35 +5272,11 @@ export class Client {
     if (fresh.length === 0) {
       return [];
     }
-    const rows = await this.getPool()<{ fresh: string; memories: string; name: string }[]>`
-      select
-        f.fresh,
-        n.name,
-        (
-          select count(*)
-          from memory_node mn
-          join memory m on m.id = mn.memory_id
-          where mn.node_id = n.id
-            and m.withdrawn_at is null
-            and not exists (
-              select 1
-              from memory x
-              where x.replaces = m.id
-                and x.withdrawn_at is null
-            )
-        ) as memories
-      from unnest(${fresh}::text[]) as f(fresh)
-      cross join lateral (
-        select n.id, n.name
-        from node n
-        where n.team_id = ${this.teamId}
-          and lower(n.name) <> all(select lower(x) from unnest(${about}::text[]) as x)
-          and node_similarity(n.name, f.fresh) >= 0.5
-        order by node_similarity(n.name, f.fresh) desc, n.name
-        limit 3
-      ) n
-      order by f.fresh, node_similarity(n.name, f.fresh) desc, n.name
-    `;
+    const rows = await this.getAnswer<{ fresh: string; memories: number; name: string }[]>('memory_near_names', {
+      in_about: about,
+      in_fresh: fresh,
+      in_team: this.teamId
+    });
     return rows.map((row) => ({ memories: Number(row.memories), name: row.name, to: row.fresh }));
   }
 
@@ -5426,43 +5295,10 @@ export class Client {
    */
   async getNearNodes(words: string): Promise<MemoryNear[]> {
     const pieces = words.split(Client.wordSplitPattern).filter((word) => word.length > 2);
-    const parts = [...new Set([words, ...pieces])];
-    const rows = await this.getPool()<{ memories: string; name: string }[]>`
-      with asked as (select unnest(${parts}::text[]) as part),
-      close as (
-        select
-          n.id,
-          n.name,
-          bool_or(
-            node_key(a.part) <> ''
-            and numnode(plainto_tsquery('english', a.part)) > 0
-            and position(node_key(a.part) in n.key) > 0
-          ) as holds,
-          max(node_similarity(n.name, a.part)) as alike
-        from node n cross join asked a
-        where n.team_id = ${this.teamId}
-        group by n.id, n.name
-      )
-      select
-        c.name,
-        (
-          select count(*)
-          from memory_node mn
-          join memory m on m.id = mn.memory_id
-          where mn.node_id = c.id
-            and m.withdrawn_at is null
-            and not exists (
-              select 1
-              from memory x
-              where x.replaces = m.id
-                and x.withdrawn_at is null
-            )
-        ) as memories
-      from close c
-      where c.holds or c.alike >= 0.3
-      order by c.holds desc, c.alike desc, 2 desc, c.name
-      limit 5
-    `;
+    const rows = await this.getAnswer<{ memories: number; name: string }[]>('memory_near_nodes', {
+      in_parts: [...new Set([words, ...pieces])],
+      in_team: this.teamId
+    });
     return rows.map((row) => ({ memories: Number(row.memories), name: row.name }));
   }
 
@@ -5480,11 +5316,8 @@ export class Client {
    * @throws {Error} When the function or the database cannot be reached, or the database has no pgvector
    */
   async getNearestMemories(text: string): Promise<number[] | undefined> {
-    const sql = this.getPool();
-    const [table] = await sql<{ found: boolean }[]>`
-      select to_regclass('memory_embedding') is not null as found
-    `;
-    if (!table.found) {
+    const state = await this.getAnswer<{ ready: boolean }>('memory_vectors', { in_team: this.teamId });
+    if (!state.ready) {
       if (this.embedUrl) {
         throw new Error('The database has no `memory_embedding` table, it needs pgvector');
       }
@@ -5492,31 +5325,15 @@ export class Client {
     }
     const asked = await this.getEmbeddings([text]);
     if (!asked) {
-      const used = await sql`
-        select 1
-        from memory_embedding e
-        join memory m on m.id = e.memory_id
-        where m.team_id = ${this.teamId}
-        limit 1
-      `;
-      if (used.length) {
+      if ((state as { used?: boolean }).used) {
         throw new Error('The embedding function did not answer');
       }
       return undefined;
     }
-    const missing = await sql<{ body: string; id: string }[]>`
-      select m.id, m.body
-      from memory m
-      where m.team_id = ${this.teamId}
-        and m.withdrawn_at is null
-        and not exists (
-          select 1
-          from memory_embedding e
-          where e.memory_id = m.id
-            and e.model = ${asked.model}
-        )
-      order by m.id
-    `;
+    const { missing } = await this.getAnswer<{ missing: { body: string; id: number }[] }>('memory_vectors', {
+      in_model: asked.model,
+      in_team: this.teamId
+    });
     for (let at = 0; at < missing.length; at += Client.embedBatch) {
       const rows = missing.slice(at, at + Client.embedBatch);
       const made = await this.getEmbeddings(rows.map((row) => row.body));
@@ -5524,15 +5341,17 @@ export class Client {
         throw new Error('The embedding function stopped answering while memories were turned into numbers');
       }
       for (const [index, row] of rows.entries()) {
-        await sql`select set_embedding(${row.id}, ${made.model}, ${JSON.stringify(made.embeddings[index])})`;
+        const numbers = JSON.stringify(made.embeddings[index]);
+        await this.getAnswer('set_embedding', { m: row.id, name: made.model, numbers });
       }
     }
-    const vector = JSON.stringify(asked.embeddings[0]);
-    const found = await sql<{ id: string }[]>`
-      select memory_nearest as id
-      from memory_nearest(${this.teamId}, ${asked.model}, ${vector}, ${Client.embedNearest})
-    `;
-    return found.map((row) => Number(row.id));
+    const found = await this.getAnswer<number[]>('memory_closest', {
+      in_model: asked.model,
+      in_most: Client.embedNearest,
+      in_numbers: JSON.stringify(asked.embeddings[0]),
+      in_team: this.teamId
+    });
+    return found.map(Number);
   }
 
   /**
@@ -5576,46 +5395,13 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getNodePage(about: string): Promise<MemoryNodePage> {
-    const sql = this.getPool();
-    const [count] = await sql<{ earlier: string }[]>`
-      select count(distinct m.id) as earlier
-      from node n
-      join memory_node mn on mn.node_id = n.id
-      join memory m on m.id = mn.memory_id
-        and m.withdrawn_at is null
-      where n.team_id = ${this.teamId}
-        and (lower(n.name) = lower(${about}) or (n.key <> '' and n.key = node_key(${about})))
-        and exists (
-          select 1
-          from memory x
-          where x.replaces = m.id
-            and x.withdrawn_at is null
-        )
-    `;
-    const related = await sql<{ memories: string; name: string }[]>`
-      select o.name, count(distinct m.id) as memories
-      from node n
-      join memory_node mn on mn.node_id = n.id
-      join memory m on m.id = mn.memory_id
-        and m.withdrawn_at is null
-        and not exists (
-          select 1
-          from memory x
-          where x.replaces = m.id
-            and x.withdrawn_at is null
-        )
-      join memory_node theirs on theirs.memory_id = m.id
-      join node o on o.id = theirs.node_id
-        and o.key <> n.key
-      where n.team_id = ${this.teamId}
-        and (lower(n.name) = lower(${about}) or (n.key <> '' and n.key = node_key(${about})))
-      group by o.name
-      order by 2 desc, o.name
-      limit 5
-    `;
+    const page = await this.getAnswer<{ earlier: number; related: { memories: number; name: string }[] }>(
+      'memory_page',
+      { in_about: about, in_team: this.teamId }
+    );
     return {
-      earlier: Number(count.earlier),
-      related: related.map((row) => ({ memories: Number(row.memories), name: row.name }))
+      earlier: Number(page.earlier),
+      related: page.related.map((row) => ({ memories: Number(row.memories), name: row.name }))
     };
   }
 
@@ -5960,26 +5746,11 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getSubjects(limit: number): Promise<string[]> {
-    const rows = await this.getPool()<{ name: string }[]>`
-      select n.name
-      from node n
-      join memory_node mn on mn.node_id = n.id
-      join memory m on m.id = mn.memory_id
-        and m.withdrawn_at is null
-        and not exists (
-          select 1
-          from memory x
-          where x.replaces = m.id
-            and x.withdrawn_at is null
-        )
-      where n.team_id = ${this.teamId}
-        and position('<' in n.name) = 0
-        and length(n.name) <= ${Client.maxWelcomeSubject}
-      group by n.name
-      order by count(*) desc, n.name
-      limit ${limit}
-    `;
-    return rows.map((row) => row.name);
+    return this.getAnswer<string[]>('memory_subjects', {
+      in_longest: Client.maxWelcomeSubject,
+      in_most: limit,
+      in_team: this.teamId
+    });
   }
 
   /**

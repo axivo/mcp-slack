@@ -89,7 +89,7 @@ export class Api {
   }
 
   /**
-   * Calls a function of the workspace that returns rows
+   * Calls a function of the workspace
    *
    * A session that is lost, as when a renewal is refused, sends the call with
    * no login, which answers 401. The call then signs in again and is made once
@@ -98,10 +98,10 @@ export class Api {
    *
    * @param {string} name - Function name
    * @param {Record<string, unknown>} args - Arguments by parameter name
-   * @returns {Promise<T[]>} Rows, a timestamp as text
+   * @returns {Promise<T>} What the function returns, rows or one value, a timestamp as text
    * @throws {Error} When the sign-in or the call is refused
    */
-  async call<T>(name: string, args: Record<string, unknown>): Promise<T[]> {
+  async call<T>(name: string, args: Record<string, unknown>): Promise<T> {
     let answer = await this.send(name, args);
     if (answer.status === 401) {
       this.session = undefined;
@@ -111,7 +111,7 @@ export class Api {
     if (error) {
       throw Object.assign(new Error(`The Data API refused '${name}': ${error.message}`), { code: error.code });
     }
-    return data as T[];
+    return data as T;
   }
 
   /**

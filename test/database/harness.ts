@@ -76,18 +76,30 @@ const remove = async (owner: postgres.Sql, schema: string, emails: string[]): Pr
     await owner`select cron.unschedule(jobname) from cron.job where jobname like ${`%${schema.replaceAll('_', '\\_')}-%`}`;
   }
   await owner`delete from vault.secrets where name like ${`${schema.replaceAll('_', '\\_')}.%`}`;
-  const [served] = await owner`
-    select split_part(setting, '=', 2) as schemas
-    from pg_roles r, unnest(r.rolconfig) as setting
-    where r.rolname = 'authenticator'
-      and setting like 'pgrst.db_schemas=%'
-  `;
-  if (served) {
-    const rest = (served.schemas as string).split(',').map((name) => name.trim()).filter((name) => name !== schema);
-    await owner.unsafe(`alter role authenticator set pgrst.db_schemas = '${rest.join(', ')}'`);
-    await owner`notify pgrst, 'reload config'`;
-  }
+  await owner.begin(async (tx) => {
+    await tx`select pg_advisory_xact_lock(hashtext('pgrst.db_schemas'))`;
+    const [served] = await tx`
+      select split_part(setting, '=', 2) as schemas
+      from pg_roles r, unnest(r.rolconfig) as setting
+      where r.rolname = 'authenticator'
+        and setting like 'pgrst.db_schemas=%'
+    `;
+    if (served) {
+      const rest = (served.schemas as string).split(',').map((name) => name.trim()).filter((name) => name !== schema);
+      await tx.unsafe(`alter role authenticator set pgrst.db_schemas = '${rest.join(', ')}'`);
+      await tx`notify pgrst, 'reload config'`;
+    }
+  });
   await owner.unsafe(`drop schema if exists ${schema} cascade`);
+  const [vector] = await owner`
+    select n.nspname as home
+    from pg_extension e
+    join pg_namespace n on n.oid = e.extnamespace
+    where e.extname = 'vector'
+  `;
+  if (vector) {
+    await owner.unsafe(`revoke usage on schema ${vector.home} from ${schema}_user`);
+  }
   await owner.unsafe(`drop role if exists ${schema}_admin`);
   await owner.unsafe(`drop role if exists ${schema}_user`);
 };
