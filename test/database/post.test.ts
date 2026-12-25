@@ -164,6 +164,14 @@ test('wake_servers wakes a server on the Data API for a post, a whisper and a ch
     await tx`delete from status where false`;
   });
   assert.equal(await until(() => heard.rows === 2), true, 'a change of the rows');
+  await seed(async (tx) => {
+    const [made] = await tx`
+      select prosecdef, proconfig
+      from pg_proc
+      where oid = 'wake_servers'::regproc
+    `;
+    assert.deepEqual([made?.prosecdef, made?.proconfig], [true, ['search_path=""']]);
+  });
   await assert.rejects(outsider.listen(() => undefined), /Realtime refused/);
 });
 

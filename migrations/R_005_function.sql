@@ -1892,10 +1892,11 @@ $f$;
 
 -- A server on the Data API has no `LISTEN`, so what wakes a server is also sent
 -- through Realtime. The message is empty: the server reads what is new itself.
--- The triggers cover every writer, a build that writes over SQL too.
+-- The triggers cover every writer, a build that writes over SQL too. It runs
+-- with the rights of its owner, so it searches no schema another could write to.
 create or replace function wake_servers()
 returns trigger
-language plpgsql security definer set search_path from current as $f$
+language plpgsql security definer set search_path = '' as $f$
 begin
   if to_regprocedure('realtime.send(jsonb, text, text, boolean)') is not null then
     perform realtime.send('{}'::jsonb, 'wake', tg_table_schema || ':' || tg_argv[0], true);
