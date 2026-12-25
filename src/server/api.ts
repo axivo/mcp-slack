@@ -10,6 +10,7 @@
  */
 
 import { createClient } from '@supabase/supabase-js';
+import { Failure } from '../lib/failure.js';
 import type { ApiSettings } from './config.js';
 
 /**
@@ -21,9 +22,12 @@ import type { ApiSettings } from './config.js';
  * @class Api
  */
 export class Api {
+  private static readonly rejoinMs = 5000;
+
   private client: ReturnType<typeof Api.connect>;
   private schema: string;
   private session?: Promise<void>;
+  private stopped = false;
   private settings: ApiSettings;
   private timeoutMs: number;
 
@@ -35,7 +39,7 @@ export class Api {
    * @param {number} timeoutMs - Longest wait for one call
    */
   constructor(settings: ApiSettings, schema: string, timeoutMs: number) {
-    this.client = Api.connect(settings, schema);
+    this.client = Api.connect(settings, schema, timeoutMs);
     this.schema = schema;
     this.settings = settings;
     this.timeoutMs = timeoutMs;
@@ -44,14 +48,90 @@ export class Api {
   /**
    * Makes the Supabase client of one schema
    *
+   * A request that carries no time limit of its own, as a sign-in or a renewal,
+   * gets one, so an address that never answers fails it.
+   *
    * @private
    * @static
    * @param {ApiSettings} settings - Address and publishable key
    * @param {string} schema - Schema of the workspace
+   * @param {number} timeoutMs - Longest wait for one request
    * @returns {SupabaseClient} Client that keeps its session in memory
    */
-  private static connect(settings: ApiSettings, schema: string) {
-    return createClient(settings.url, settings.key, { auth: { persistSession: false }, db: { schema } });
+  private static connect(settings: ApiSettings, schema: string, timeoutMs: number) {
+    const limited: typeof fetch = (input, init) =>
+      fetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(timeoutMs) });
+    return createClient(settings.url, settings.key, {
+      auth: { persistSession: false },
+      db: { schema },
+      global: { fetch: limited }
+    });
+  }
+
+  /**
+   * Joins one private topic
+   *
+   * The library rejoins after a lost connection, but not after Realtime closes
+   * a topic, as when a token is refused. A joined topic that closes is then
+   * joined again here.
+   *
+   * @private
+   * @param {string} topic - Full topic name
+   * @param {() => void} onMessage - Called at each message
+   * @param {() => void} [onListen] - Called each time the topic is joined
+   * @returns {Promise<void>} Settles when the topic is joined
+   * @throws {Error} When the join is refused
+   */
+  private async join(topic: string, onMessage: () => void, onListen?: () => void): Promise<void> {
+    await this.client.realtime.setAuth();
+    const channel = this.client.channel(topic, { config: { private: true } });
+    await new Promise<void>((resolve, reject) => {
+      let joined = false;
+      let gone = false;
+      channel.on('broadcast', { event: 'wake' }, () => onMessage()).subscribe((status, error) => {
+        if (status === 'SUBSCRIBED') {
+          joined = true;
+          onListen?.();
+          resolve();
+        } else if (!gone && (!joined || status === 'CLOSED')) {
+          gone = true;
+          const removed = this.client.removeChannel(channel);
+          if (!joined) {
+            reject(new Error(`Realtime refused the topic ${topic}: ${error?.message ?? status}`));
+          } else if (!this.stopped) {
+            console.error(`Realtime closed the topic ${topic}, joining it again`);
+            void removed.then(() => this.rejoin(topic, onMessage, onListen));
+          }
+        }
+      });
+    });
+  }
+
+  /**
+   * Joins a closed topic again, signed in anew, until it is joined or the
+   * access stops
+   *
+   * @private
+   * @param {string} topic - Full topic name
+   * @param {() => void} onMessage - Called at each message
+   * @param {() => void} [onListen] - Called each time the topic is joined
+   * @returns {Promise<void>}
+   */
+  private async rejoin(topic: string, onMessage: () => void, onListen?: () => void): Promise<void> {
+    while (!this.stopped) {
+      await new Promise((resolve) => setTimeout(resolve, Api.rejoinMs).unref());
+      if (this.stopped) {
+        return;
+      }
+      try {
+        this.session = undefined;
+        await this.signIn();
+        await this.join(topic, onMessage, onListen);
+        return;
+      } catch (error) {
+        console.error(`Topic ${topic} not joined again yet:`, Failure.getReason(error));
+      }
+    }
   }
 
   /**
@@ -122,7 +202,7 @@ export class Api {
   /**
    * Hears the wake messages of one topic of the workspace, over Realtime
    *
-   * The client joins the topic again by itself after the connection is lost,
+   * The topic is joined again after the connection is lost or Realtime closes it,
    * and `onListen` is called each time, since what was sent meanwhile is gone.
    *
    * @param {string} name - Topic within the workspace, `event` or `rows`
@@ -133,22 +213,7 @@ export class Api {
    */
   async listen(name: string, onMessage: () => void, onListen?: () => void): Promise<void> {
     await this.signIn();
-    await this.client.realtime.setAuth();
-    const topic = `${this.schema}:${name}`;
-    const channel = this.client.channel(topic, { config: { private: true } });
-    await new Promise<void>((resolve, reject) => {
-      let joined = false;
-      channel.on('broadcast', { event: 'wake' }, () => onMessage()).subscribe((status, error) => {
-        if (status === 'SUBSCRIBED') {
-          joined = true;
-          onListen?.();
-          resolve();
-        } else if (!joined && status !== 'CLOSED') {
-          void this.client.removeChannel(channel);
-          reject(new Error(`Realtime refused the topic ${topic}: ${error?.message ?? status}`));
-        }
-      });
-    });
+    await this.join(`${this.schema}:${name}`, onMessage, onListen);
   }
 
   /**
@@ -157,6 +222,7 @@ export class Api {
    * @returns {Promise<void>}
    */
   async stop(): Promise<void> {
+    this.stopped = true;
     await this.client.removeAllChannels();
     await this.client.auth.stopAutoRefresh();
   }

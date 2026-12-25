@@ -240,7 +240,7 @@ A company with its own secret store can replace the body of `get_setting` and `s
 
 For a hosted database, encrypt the connection: the database driver reads `PGSSLMODE`, use `verify-full`.
 
-Limits are set on each login. Each server process keeps one database connection open while it runs, and a Claude Code session with push keeps a second one to be told of new events. A person runs one process for each Claude Code session and one for Claude Desktop, so leave room. A computer with six server processes holds six to eight:
+Limits are set on each login. They concern a server that connects to the database itself, not one on the [Data API](#data-api). Each such server process keeps one database connection open while it runs, and a Claude Code session with push keeps a second one to be told of new events. A person runs one process for each Claude Code session and one for Claude Desktop, so leave room. A computer with six server processes holds six to eight:
 
 ```sql
 alter role john connection limit 20;

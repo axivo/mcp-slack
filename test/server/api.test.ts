@@ -8,7 +8,9 @@
  */
 
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { mock, test } from 'node:test';
 import { Database } from '../../dist/lib/database.js';
 import { Api } from '../../dist/server/api.js';
 
@@ -62,4 +64,68 @@ test('a login that lacks a grant is not tried again', async () => {
   const member = fake(403);
   await assert.rejects(member.api.call('memory_list', {}), /refused/);
   assert.equal(member.signIns(), 1);
+});
+
+test('a topic Realtime closes is joined again, a stopped access joins nothing', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  mock.method(console, 'error', () => undefined);
+  const told: ((status: string) => void)[] = [];
+  let joins = 0;
+  const { api } = fake();
+  const client = (api as unknown as { client: Record<string, unknown> }).client;
+  Object.assign(client, {
+    channel: () => ({
+      on() {
+        return this;
+      },
+      subscribe: (callback: (status: string) => void) => {
+        told.push(callback);
+      }
+    }),
+    realtime: { setAuth: async () => undefined },
+    removeAllChannels: async () => undefined,
+    removeChannel: async () => 'ok'
+  });
+  Object.assign(client.auth as object, { stopAutoRefresh: async () => undefined });
+  const turn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+  const listening = api.listen('event', () => undefined, () => {
+    joins += 1;
+  });
+  await turn();
+  told[0]?.('SUBSCRIBED');
+  await listening;
+  told[0]?.('CLOSED');
+  await turn();
+  mock.timers.tick(5000);
+  await turn();
+  told[1]?.('CHANNEL_ERROR');
+  await turn();
+  mock.timers.tick(5000);
+  await turn();
+  told[2]?.('SUBSCRIBED');
+  assert.equal(joins, 2, 'joined again after a refused try');
+  await turn();
+  await api.stop();
+  told[2]?.('CLOSED');
+  await turn();
+  mock.timers.tick(5000);
+  await turn();
+  assert.equal(told.length, 3);
+  mock.timers.reset();
+  mock.restoreAll();
+});
+
+test('a sign-in to an address that never answers fails within the time of a call', async (context) => {
+  const silent = createServer(() => undefined);
+  await new Promise<void>((resolve) => silent.listen(0, '127.0.0.1', resolve));
+  context.after(() => {
+    silent.closeAllConnections();
+    silent.close();
+  });
+  const { port } = silent.address() as AddressInfo;
+  const api = new Api({ email: 'a@example.test', key: 'k', password: 'p', url: `http://127.0.0.1:${port}` }, 'slack', 500);
+  const started = Date.now();
+  await assert.rejects(api.call('memory_list', {}), /refused the sign-in/);
+  assert.ok(Date.now() - started < 5000);
+  await api.stop();
 });
