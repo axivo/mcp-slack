@@ -6,6 +6,10 @@
 -- are what protects the rows, over SQL and over the Data API alike.
 -- After a release, a changed parameter list needs a `drop function` of the old
 -- one first: `create or replace` keeps both, and the old one stays callable.
+
+-- The two that once took the notification channel from the caller.
+drop function if exists event_save(text, text, text, text[], text, text, text, text, text);
+drop function if exists whisper_send(text, text, text, text);
 create or replace function memory_list(
   in_team        text,
   in_viewer      text,

@@ -106,3 +106,28 @@ test('event_save and whisper_send notify the channel the servers listen on', { s
   await settle();
   assert.equal(heard, before + 1, 'a whisper notifies once');
 });
+
+test('update drops the old event_save and whisper_send, which took a channel from the caller', { skip }, async (context) => {
+  const { direct, seed } = await openWorkspace(context);
+  await seed(async (tx) => {
+    await tx.unsafe(`create function event_save(
+      in_team text, in_channel text, in_ts text, in_to text[], in_notify text,
+      in_thread text default null, in_sender text default null, in_name text default null, in_author text default null
+    ) returns void language sql as 'select null::void'`);
+    await tx.unsafe(`create function whisper_send(in_from text, in_to text, in_body text, in_channel text)
+      returns jsonb language sql as 'select null::jsonb'`);
+    await tx`delete from platform_repeatable`;
+  });
+  await direct.update();
+  await seed(async (tx) => {
+    const rows = await tx`
+      select p.proname, count(*)::int as held
+      from pg_proc p
+      where p.pronamespace = current_schema()::regnamespace
+        and p.proname in ('event_save', 'whisper_send')
+      group by p.proname
+      order by p.proname
+    `;
+    assert.deepEqual(rows.map((row) => [row.proname, row.held]), [['event_save', 1], ['whisper_send', 1]]);
+  });
+});
