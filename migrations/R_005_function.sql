@@ -1179,6 +1179,367 @@ language sql volatile security invoker set search_path from current as $f$
     and is_status_ring
 $f$;
 
+create or replace function agent_of(
+  in_short  text
+)
+returns jsonb
+language sql stable security invoker set search_path from current as $f$
+  select to_jsonb((
+    select id
+    from agent
+    where short = in_short
+      and type = 'agent'
+    order by seen_at desc
+    limit 1
+  ))
+$f$;
+
+create or replace function agent_state(
+  in_agent  text
+)
+returns jsonb
+language sql stable security invoker set search_path from current as $f$
+  select (
+    select jsonb_build_object(
+      'created_at', a.created_at,
+      'end_at', a.end_at,
+      'product', a.product,
+      'left_step', a.left_step,
+      'push_interval_ms', a.push_interval_ms,
+      'quiet_at', a.quiet_at,
+      'status', a.status,
+      'status_quo', a.status_quo,
+      'whisper', a.is_whisper,
+      'follows', coalesce((
+        select jsonb_agg(jsonb_build_object(
+          'channel_id', f.channel_id,
+          'kind', f.kind,
+          'thread_ts', f.thread_ts,
+          'title', t.title
+        ))
+        from subscription f
+        left join thread t on t.channel_id = f.channel_id and t.thread_ts = f.thread_ts
+        where f.agent_id = a.id
+      ), '[]'::jsonb),
+      'marks', coalesce((
+        select jsonb_object_agg(
+          case when m.thread_ts = '' then m.channel_id else m.channel_id || ':' || m.thread_ts end,
+          m.ts
+        )
+        from mark m
+        where m.agent_id = a.id
+      ), '{}'::jsonb)
+    )
+    from agent a
+    where a.id = in_agent::uuid
+  )
+$f$;
+
+create or replace function agent_list(
+  in_days  int,
+  in_most  int
+)
+returns jsonb
+language sql stable security invoker set search_path from current as $f$
+  select coalesce(jsonb_agg(to_jsonb(t) order by t.seen_at desc), '[]')
+  from (
+    select
+      product, id, seen_at, left_step, hostname, machine_id, name, owner, socket, status, end_at, task_minutes,
+      version, session, state, state_at
+    from agent
+    where type = 'agent'
+      and product is not null
+      and machine_id is not null
+      and seen_at > now() - make_interval(days => in_days)
+    order by seen_at desc
+    limit in_most
+  ) t
+$f$;
+
+create or replace function agent_interval(
+  in_agent  text
+)
+returns jsonb
+language sql stable security invoker set search_path from current as $f$
+  select to_jsonb((select push_interval_ms from agent where id = in_agent::uuid))
+$f$;
+
+create or replace function agent_role(
+  in_parent  text,
+  in_short   text
+)
+returns jsonb
+language sql stable security invoker set search_path from current as $f$
+  select to_jsonb((
+    select role
+    from agent
+    where short = in_short
+      and parent = in_parent::uuid
+      and type = 'subagent'
+    limit 1
+  ))
+$f$;
+
+create or replace function agent_newcomer(
+  in_agent  text,
+  in_days   int
+)
+returns jsonb
+language sql stable security invoker set search_path from current as $f$
+  select to_jsonb(not exists (
+    select 1
+    from agent a
+    where a.id = in_agent::uuid
+      and a.created_at < now() - make_interval(days => in_days)
+  ))
+$f$;
+
+create or replace function agent_save(
+  in_id        text,
+  in_product   text,
+  in_owner     text,
+  in_hostname  text,
+  in_machine   text,
+  in_parent    text default null,
+  in_role      text default null,
+  in_name      text default null,
+  in_socket    text default null,
+  in_status    text default null,
+  in_until     text default null,
+  in_version   text default null
+)
+returns void
+language plpgsql volatile security invoker set search_path from current as $f$
+begin
+  if in_parent is not null then
+    insert into agent (id)
+    values (in_parent::uuid)
+    on conflict (id) do nothing;
+  end if;
+  insert into agent (
+    id, type, parent, role, product, name, owner, hostname, machine_id, socket, status, end_at, version
+  )
+  values (
+    in_id::uuid,
+    case when in_parent is null then 'agent' else 'subagent' end::agent_type,
+    in_parent::uuid, in_role, in_product::agent_product, in_name, in_owner, in_hostname, in_machine::uuid, in_socket,
+    in_status, in_until::timestamptz, in_version
+  )
+  on conflict (id) do update set
+    product = excluded.product,
+    version = coalesce(excluded.version, agent.version),
+    seen_at = now(),
+    hostname = excluded.hostname,
+    machine_id = excluded.machine_id,
+    name = coalesce(excluded.name, agent.name),
+    owner = excluded.owner,
+    socket = excluded.socket,
+    status = coalesce(excluded.status, agent.status),
+    end_at = case when excluded.status is null then agent.end_at else excluded.end_at end,
+    updated_at = now();
+end
+$f$;
+
+create or replace function agent_leave(
+  in_agent  text
+)
+returns void
+language sql volatile security invoker set search_path from current as $f$
+  update agent
+  set
+    left_step = case when left_step = 'pending' then 'said'::leave_step else null end,
+    updated_at = now()
+  where id = in_agent::uuid
+    and left_step is not null
+$f$;
+
+create or replace function agent_session(
+  in_agent    text,
+  in_session  text,
+  in_state    text
+)
+returns void
+language sql volatile security invoker set search_path from current as $f$
+  update agent
+  set
+    session = in_session,
+    state = in_state,
+    state_at = now()
+  where id = in_agent::uuid
+    and (
+      session is distinct from in_session
+      or state is distinct from in_state
+      or state_at is null
+    )
+$f$;
+
+-- A field of the change that is left out keeps what the row holds, a null clears it.
+create or replace function agent_watch(
+  in_agent   text,
+  in_change  text
+)
+returns void
+language plpgsql volatile security invoker set search_path from current as $f$
+declare
+  change constant jsonb := in_change::jsonb;
+begin
+  insert into agent (id)
+  values (in_agent::uuid)
+  on conflict (id) do nothing;
+  update agent
+  set
+    push_interval_ms = case when change ? 'interval' then (change ->> 'interval')::int else push_interval_ms end,
+    quiet_at = case when change ? 'interval' then now() else quiet_at end,
+    left_step = case when change ? 'left' then (change ->> 'left')::leave_step else left_step end,
+    status = case when change ? 'status' then change ->> 'status' else status end,
+    status_quo = case when change ? 'statusQuo' then change ->> 'statusQuo' else status_quo end,
+    end_at = case when change ? 'until' then (change ->> 'until')::timestamptz else end_at end,
+    is_whisper = case when change ? 'whisper' then (change ->> 'whisper')::boolean else is_whisper end,
+    updated_at = now()
+  where id = in_agent::uuid;
+  if change ->> 'left' = 'pending' then
+    delete from subscription
+    where agent_id = in_agent::uuid;
+  end if;
+end
+$f$;
+
+create or replace function agent_task(
+  in_agent    text,
+  in_minutes  int
+)
+returns void
+language sql volatile security invoker set search_path from current as $f$
+  update agent
+  set
+    task_minutes = in_minutes,
+    updated_at = now()
+  where id = in_agent::uuid
+$f$;
+
+create or replace function whisper_claim(
+  in_agent  text,
+  in_most   int
+)
+returns jsonb
+language sql volatile security invoker set search_path from current as $f$
+  with claimed as (
+    update whisper
+    set delivered_at = now()
+    where id in (
+      select id
+      from whisper
+      where to_agent = in_agent::uuid
+        and delivered_at is null
+      order by created_at
+      limit in_most
+      for update skip locked
+    )
+    returning id, from_agent, body, created_at
+  )
+  select coalesce(jsonb_agg(
+    jsonb_build_object(
+      'id', c.id, 'body', c.body, 'from_short', a.short,
+      'waited_ms', round(extract(epoch from (now() - c.created_at)) * 1000)::int
+    )
+    order by c.created_at
+  ), '[]')
+  from claimed c
+  join agent a on a.id = c.from_agent
+$f$;
+
+create or replace function whisper_peek(
+  in_agent  text,
+  in_most   int
+)
+returns jsonb
+language sql stable security invoker set search_path from current as $f$
+  select coalesce(jsonb_agg(
+    jsonb_build_object('from_short', t.short, 'waited_ms', t.waited_ms) order by t.created_at
+  ), '[]')
+  from (
+    select a.short, w.created_at, round(extract(epoch from (now() - w.created_at)) * 1000)::int as waited_ms
+    from whisper w
+    join agent a on a.id = w.from_agent
+    where w.to_agent = in_agent::uuid
+      and w.delivered_at is null
+    order by w.created_at
+    limit in_most
+  ) t
+$f$;
+
+create or replace function whisper_release(
+  in_ids  text[]
+)
+returns void
+language sql volatile security invoker set search_path from current as $f$
+  update whisper
+  set delivered_at = null
+  where id = any (in_ids::uuid[])
+$f$;
+
+create or replace function whisper_send(
+  in_from     text,
+  in_to       text,
+  in_body     text,
+  in_channel  text
+)
+returns jsonb
+language plpgsql volatile security invoker set search_path from current as $f$
+declare
+  target record;
+  found_count int;
+  made uuid;
+begin
+  select count(*) into found_count from agent a where a.short = in_to and a.type = 'agent';
+  if found_count <> 1 then
+    return jsonb_build_object('found', found_count);
+  end if;
+  select a.id, a.end_at, a.left_step, a.product, a.socket, a.status, a.is_whisper into target
+  from agent a
+  where a.short = in_to
+    and a.type = 'agent';
+  insert into agent (id)
+  values (in_from::uuid)
+  on conflict (id) do nothing;
+  insert into whisper (from_agent, to_agent, body)
+  values (in_from::uuid, target.id, in_body)
+  returning whisper.id into made;
+  perform pg_notify(in_channel, 'whisper:' || made);
+  return jsonb_build_object(
+    'found', 1, 'id', made, 'end_at', target.end_at, 'left_step', target.left_step, 'product', target.product,
+    'socket', target.socket, 'status', target.status, 'whisper', target.is_whisper
+  );
+end
+$f$;
+
+create or replace function mute_read(
+  in_agent  text
+)
+returns jsonb
+language sql stable security invoker set search_path from current as $f$
+  select to_jsonb((select muted from agent where id = in_agent::uuid))
+$f$;
+
+-- The windows are written only over what was read, so a write made from an old
+-- read changes nothing and is made again.
+create or replace function mute_write(
+  in_agent  text,
+  in_read   text,
+  in_muted  text
+)
+returns jsonb
+language sql volatile security invoker set search_path from current as $f$
+  with written as (
+    update agent
+    set muted = in_muted::jsonb
+    where id = in_agent::uuid
+      and muted = in_read::jsonb
+    returning id
+  )
+  select to_jsonb(count(*) > 0) from written
+$f$;
+
 -- Over the Data API a login is the role of the workspace when its row of
 -- `auth.users` names that role, so PostgREST must be allowed to become it, and
 -- must serve the schema. A database without PostgREST needs neither. The admin
@@ -1200,12 +1561,15 @@ begin
     from pg_proc p
     where p.pronamespace = scope::regnamespace
       and p.proname in (
-        'calendar_add', 'calendar_list', 'calendar_next', 'calendar_remove', 'chime_claim', 'chime_peek',
-        'chime_release', 'database_snapshot', 'habit_read', 'habit_write', 'memory_alike', 'memory_ask',
-        'memory_backing', 'memory_check', 'memory_closest', 'memory_list', 'memory_near_names', 'memory_near_nodes',
-        'memory_page', 'memory_save', 'memory_source', 'memory_span', 'memory_subject', 'memory_subjects',
-        'memory_vectors', 'memory_withdraw', 'observation_list', 'reaction_list', 'ring_remove', 'status_list',
-        'template_list', 'upload_names', 'upload_write', 'watch_list'
+        'agent_interval', 'agent_leave', 'agent_list', 'agent_newcomer', 'agent_of', 'agent_role', 'agent_save',
+        'agent_session', 'agent_state', 'agent_task', 'agent_watch', 'calendar_add', 'calendar_list', 'calendar_next',
+        'calendar_remove', 'chime_claim', 'chime_peek', 'chime_release', 'database_snapshot', 'habit_read',
+        'habit_write', 'memory_alike', 'memory_ask', 'memory_backing', 'memory_check', 'memory_closest',
+        'memory_list', 'memory_near_names', 'memory_near_nodes', 'memory_page', 'memory_save', 'memory_source',
+        'memory_span', 'memory_subject', 'memory_subjects', 'memory_vectors', 'memory_withdraw', 'mute_read',
+        'mute_write', 'observation_list', 'reaction_list', 'ring_remove', 'status_list', 'template_list',
+        'upload_names', 'upload_write', 'watch_list', 'whisper_claim', 'whisper_peek', 'whisper_release',
+        'whisper_send'
       )
   loop
     execute format('revoke all on function %s from public', made);

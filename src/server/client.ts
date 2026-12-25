@@ -50,7 +50,7 @@ import type { Config } from './config.js';
  * One row of the `agent` table, as the list of agents reads it
  */
 type AgentRecord = {
-  end_at: Date | null;
+  end_at: string | null;
   hostname: string | null;
   id: string;
   left_step: string | null;
@@ -58,11 +58,11 @@ type AgentRecord = {
   name: string | null;
   owner: string | null;
   product: 'code' | 'desktop';
-  seen_at: Date;
+  seen_at: string;
   session: string | null;
   socket: string | null;
   state: string | null;
-  state_at: Date | null;
+  state_at: string | null;
   status: string | null;
   task_minutes: number | null;
   version: string | null;
@@ -125,14 +125,14 @@ type AgentStateChange = {
  * The row of one agent, with its follows and read marks gathered in
  */
 type AgentStateRecord = {
-  created_at: Date;
-  end_at: Date | null;
+  created_at: string;
+  end_at: string | null;
   follows: { channel_id: string; kind: 'followed' | 'watched'; thread_ts: string; title: string | null }[];
   left_step: 'pending' | 'said' | null;
   marks: Record<string, string>;
   product: 'code' | 'desktop' | null;
   push_interval_ms: number | null;
-  quiet_at: Date | null;
+  quiet_at: string | null;
   status: string | null;
   status_quo: string | null;
   whisper: boolean;
@@ -1199,7 +1199,7 @@ type WhisperSent = {
  * The agent a whisper goes to, as its row stands
  */
 type WhisperTarget = {
-  end_at: Date | null;
+  end_at: string | null;
   id: string;
   left_step: string | null;
   product: string | null;
@@ -1414,6 +1414,35 @@ export class Client {
         `;
       }
     });
+  }
+
+  /**
+   * Writes the mute windows of an agent over what was read, so two changes at
+   * once keep both
+   *
+   * @private
+   * @param {string} agent - Session UUID of the agent
+   * @param {Function} change - Gives the windows to write from those held and the time, `undefined` to write nothing
+   * @returns {Promise<boolean>} True when the windows were written
+   * @throws {Error} When other changes kept winning
+   */
+  private async changeMutes(
+    agent: string,
+    change: (muted: MuteWindows | undefined, now: number) => MuteWindows | undefined
+  ): Promise<boolean> {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const read = await this.getAnswer<MuteWindows | null>('mute_read', { in_agent: agent });
+      const before = JSON.stringify(read);
+      const muted = change(read ?? undefined, Date.now());
+      if (!muted) {
+        return false;
+      }
+      const args = { in_agent: agent, in_muted: JSON.stringify(muted), in_read: before };
+      if (await this.getAnswer<boolean>('mute_write', args)) {
+        return true;
+      }
+    }
+    throw new Error('Your mutes changed while this one was written, ask again');
   }
 
   /**
@@ -3656,30 +3685,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async claimWhispers(id: string, limit: number): Promise<WhisperRow[]> {
-    const rows = await this.getPool()<WhisperRecord[]>`
-      with claimed as (
-        update whisper
-        set delivered_at = now()
-        where id in (
-          select id
-          from whisper
-          where to_agent = ${id}
-            and delivered_at is null
-          order by created_at
-          limit ${limit}
-          for update skip locked
-        )
-        returning id, from_agent, body, created_at
-      )
-      select
-        c.id,
-        c.body,
-        a.short as from_short,
-        round(extract(epoch from (now() - c.created_at)) * 1000)::int as waited_ms
-      from claimed c
-      join agent a on a.id = c.from_agent
-      order by c.created_at
-    `;
+    const rows = await this.getAnswer<WhisperRecord[]>('whisper_claim', { in_agent: id, in_most: limit });
     return rows.map((row) => ({ body: row.body, from: row.from_short, id: row.id, waited: row.waited_ms }));
   }
 
@@ -3747,26 +3753,13 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async deleteMute(agent: string, author: string): Promise<boolean> {
-    return this.getPool().begin(async (tx) => {
-      const rows = await tx<{ muted: MuteWindows }[]>`
-        select muted
-        from agent
-        where id = ${agent}
-        for update
-      `;
-      const now = Date.now();
-      const muted = rows[0]?.muted ?? {};
-      const last = muted[author]?.at(-1);
-      if (!last || Date.parse(last.until) <= now) {
-        return false;
+    return this.changeMutes(agent, (muted, now) => {
+      const last = muted?.[author]?.at(-1);
+      if (!muted || !last || Date.parse(last.until) <= now) {
+        return undefined;
       }
       last.until = new Date(now).toISOString();
-      await tx`
-        update agent
-        set muted = ${JSON.stringify(muted)}::text::jsonb
-        where id = ${agent}
-      `;
-      return true;
+      return muted;
     });
   }
 
@@ -3876,15 +3869,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached
    */
   async getAgentId(short: string): Promise<string | undefined> {
-    const rows = await this.getPool()<{ id: string }[]>`
-      select id
-      from agent
-      where short = ${short}
-        and type = 'agent'
-      order by seen_at desc
-      limit 1
-    `;
-    return rows[0]?.id;
+    return (await this.getAnswer<string | null>('agent_of', { in_short: short })) ?? undefined;
   }
 
   /**
@@ -3898,47 +3883,14 @@ export class Client {
    * @throws {Error} When the database cannot be reached
    */
   async getAgentState(id: string): Promise<AgentState | undefined> {
-    const rows = await this.getPool()<AgentStateRecord[]>`
-      select
-        a.created_at,
-        a.end_at,
-        a.product,
-        a.left_step,
-        a.push_interval_ms,
-        a.quiet_at,
-        a.status,
-        a.status_quo,
-        a.is_whisper as whisper,
-        coalesce((
-          select jsonb_agg(jsonb_build_object(
-            'channel_id', f.channel_id,
-            'kind', f.kind,
-            'thread_ts', f.thread_ts,
-            'title', t.title
-          ))
-          from subscription f
-          left join thread t on t.channel_id = f.channel_id and t.thread_ts = f.thread_ts
-          where f.agent_id = a.id
-        ), '[]'::jsonb) as follows,
-        coalesce((
-          select jsonb_object_agg(
-            case when m.thread_ts = '' then m.channel_id else m.channel_id || ':' || m.thread_ts end,
-            m.ts
-          )
-          from mark m
-          where m.agent_id = a.id
-        ), '{}'::jsonb) as marks
-      from agent a
-      where a.id = ${id}
-    `;
-    const row = rows[0];
+    const row = await this.getAnswer<AgentStateRecord | null>('agent_state', { in_agent: id });
     if (!row) {
       return undefined;
     }
     const getKey = (follow: AgentStateRecord['follows'][number]): string =>
       follow.thread_ts ? `${follow.channel_id}:${follow.thread_ts}` : follow.channel_id;
     return {
-      created: row.created_at.toISOString(),
+      created: new Date(row.created_at).toISOString(),
       follows: row.follows.map((follow) => ({
         key: getKey(follow),
         kind: follow.kind,
@@ -3948,10 +3900,10 @@ export class Client {
       ...(row.left_step ? { left: row.left_step } : {}),
       marks: row.marks,
       ...(row.product ? { product: row.product } : {}),
-      ...(row.quiet_at ? { quiet: row.quiet_at.toISOString() } : {}),
+      ...(row.quiet_at ? { quiet: new Date(row.quiet_at).toISOString() } : {}),
       ...(row.status ? { status: row.status } : {}),
       ...(row.status_quo ? { statusQuo: row.status_quo } : {}),
-      ...(row.end_at ? { until: row.end_at.toISOString() } : {}),
+      ...(row.end_at ? { until: new Date(row.end_at).toISOString() } : {}),
       ...(row.whisper ? {} : { whisper: false as const })
     };
   }
@@ -3969,55 +3921,26 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getAgents(): Promise<AgentRow[]> {
-    const sql = this.getQuickConnection();
-    try {
-      const rows = await sql<AgentRecord[]>`
-        select
-          product,
-          id,
-          seen_at,
-          left_step,
-          hostname,
-          machine_id,
-          name,
-          owner,
-          socket,
-          status,
-          end_at,
-          task_minutes,
-          version,
-          session,
-          state,
-          state_at
-        from agent
-        where type = 'agent'
-          and product is not null
-          and machine_id is not null
-          and seen_at > now() - make_interval(days => ${Client.maxAgentDays})
-        order by seen_at desc
-        limit ${Client.maxAgents}
-      `;
-      return rows.map((row) => ({
-        hostname: row.hostname ?? '',
-        id: row.id,
-        ...(row.left_step ? { left: true } : {}),
-        machineId: row.machine_id,
-        ...(row.name ? { name: row.name } : {}),
-        owner: row.owner ?? '',
-        product: row.product,
-        seen: row.seen_at.toISOString(),
-        ...(row.session ? { session: row.session } : {}),
-        ...(row.socket ? { socket: row.socket } : {}),
-        ...(row.state ? { state: row.state } : {}),
-        ...(row.state_at ? { stateAt: row.state_at.toISOString() } : {}),
-        ...(row.status ? { status: row.status } : {}),
-        ...(row.task_minutes ? { taskMinutes: row.task_minutes } : {}),
-        ...(row.end_at ? { until: row.end_at.toISOString() } : {}),
-        ...(row.version ? { version: row.version } : {})
-      }));
-    } finally {
-      await sql.end({ timeout: Client.closeTimeoutSeconds });
-    }
+    const rows = await this.getAnswer<AgentRecord[]>('agent_list', { in_days: Client.maxAgentDays, in_most: Client.maxAgents });
+    const time = (value: string): string => new Date(value).toISOString();
+    return rows.map((row) => ({
+      hostname: row.hostname ?? '',
+      id: row.id,
+      ...(row.left_step ? { left: true } : {}),
+      machineId: row.machine_id,
+      ...(row.name ? { name: row.name } : {}),
+      owner: row.owner ?? '',
+      product: row.product,
+      seen: time(row.seen_at),
+      ...(row.session ? { session: row.session } : {}),
+      ...(row.socket ? { socket: row.socket } : {}),
+      ...(row.state ? { state: row.state } : {}),
+      ...(row.state_at ? { stateAt: time(row.state_at) } : {}),
+      ...(row.status ? { status: row.status } : {}),
+      ...(row.task_minutes ? { taskMinutes: row.task_minutes } : {}),
+      ...(row.end_at ? { until: time(row.end_at) } : {}),
+      ...(row.version ? { version: row.version } : {})
+    }));
   }
 
   /**
@@ -5039,12 +4962,8 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getMutes(agent: string): Promise<MuteRow[]> {
-    const rows = await this.getPool()<{ muted: MuteWindows }[]>`
-      select muted
-      from agent
-      where id = ${agent}
-    `;
-    return Object.entries(rows[0]?.muted ?? {})
+    const muted = await this.getAnswer<MuteWindows | null>('mute_read', { in_agent: agent });
+    return Object.entries(muted ?? {})
       .flatMap(([author, windows]) => windows.map((window) => ({
         author,
         endAt: this.getTime(Date.parse(window.until)),
@@ -5337,12 +5256,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getPushInterval(agent: string): Promise<number | undefined> {
-    const rows = await this.getPool()<{ push_interval_ms: number | null }[]>`
-      select push_interval_ms
-      from agent
-      where id = ${agent}
-    `;
-    return rows[0]?.push_interval_ms ?? undefined;
+    return (await this.getAnswer<number | null>('agent_interval', { in_agent: agent })) ?? undefined;
   }
 
   /**
@@ -5402,15 +5316,7 @@ export class Client {
    * @returns {Promise<string | undefined>} Role, `undefined` when no such subagent is known
    */
   async getRole(sessionId: string, subagent: string): Promise<string | undefined> {
-    const rows = await this.getPool()<{ role: string | null }[]>`
-      select role
-      from agent
-      where short = ${subagent}
-        and parent = ${sessionId}::uuid
-        and type = 'subagent'
-      limit 1
-    `;
-    return rows[0]?.role ?? undefined;
+    return (await this.getAnswer<string | null>('agent_role', { in_parent: sessionId, in_short: subagent })) ?? undefined;
   }
 
   /**
@@ -5775,7 +5681,7 @@ export class Client {
     return rows.map((row) => ({
       ...(row.author ? { author: row.author } : {}),
       channel: row.channel_id,
-      created: row.created_at.toISOString(),
+      created: new Date(row.created_at).toISOString(),
       first: row.first_ts,
       ...(row.sender ? { from: row.sender } : {}),
       ...(row.sender_name ? { name: row.sender_name } : {}),
@@ -5954,13 +5860,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async isNewcomer(session: string): Promise<boolean> {
-    const rows = await this.getPool()`
-      select 1
-      from agent a
-      where a.id = ${session}
-        and a.created_at < now() - make_interval(days => ${Client.newcomerDays})
-    `;
-    return rows.length === 0;
+    return this.getAnswer<boolean>('agent_newcomer', { in_agent: session, in_days: Client.newcomerDays });
   }
 
   /**
@@ -6080,17 +5980,10 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async peekWhispers(id: string, limit: number): Promise<Omit<WhisperRow, 'body' | 'id'>[]> {
-    const rows = await this.getPool()<Pick<WhisperRecord, 'from_short' | 'waited_ms'>[]>`
-      select
-        a.short as from_short,
-        round(extract(epoch from (now() - w.created_at)) * 1000)::int as waited_ms
-      from whisper w
-      join agent a on a.id = w.from_agent
-      where w.to_agent = ${id}
-        and w.delivered_at is null
-      order by w.created_at
-      limit ${limit}
-    `;
+    const rows = await this.getAnswer<Pick<WhisperRecord, 'from_short' | 'waited_ms'>[]>('whisper_peek', {
+      in_agent: id,
+      in_most: limit
+    });
     return rows.map((row) => ({ from: row.from_short, waited: row.waited_ms }));
   }
 
@@ -6224,12 +6117,7 @@ export class Client {
     if (ids.length === 0) {
       return;
     }
-    const sql = this.getPool();
-    await sql`
-      update whisper
-      set delivered_at = null
-      where id in ${sql(ids)}
-    `;
+    await this.getAnswer('whisper_release', { in_ids: ids });
   }
 
   /**
@@ -6451,62 +6339,20 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async setAgent(row: AgentRow): Promise<void> {
-    const sql = this.getQuickConnection();
-    try {
-      if (row.parent) {
-        await sql`
-          insert into agent (id)
-          values (${row.parent})
-          on conflict (id) do nothing
-        `;
-      }
-      await sql`
-        insert into agent (
-          id,
-          type,
-          parent,
-          role,
-          product,
-          name,
-          owner,
-          hostname,
-          machine_id,
-          socket,
-          status,
-          end_at,
-          version
-        )
-        values (
-          ${row.id},
-          ${row.parent ? 'subagent' : 'agent'}::agent_type,
-          ${row.parent ?? null},
-          ${row.role ?? null},
-          ${row.product},
-          ${row.name ?? null},
-          ${row.owner},
-          ${row.hostname},
-          ${row.machineId},
-          ${row.socket ?? null},
-          ${row.status ?? null},
-          ${row.until ?? null},
-          ${row.version ?? null}
-        )
-        on conflict (id) do update set
-          product = excluded.product,
-          version = coalesce(excluded.version, agent.version),
-          seen_at = now(),
-          hostname = excluded.hostname,
-          machine_id = excluded.machine_id,
-          name = coalesce(excluded.name, agent.name),
-          owner = excluded.owner,
-          socket = excluded.socket,
-          status = coalesce(excluded.status, agent.status),
-          end_at = case when excluded.status is null then agent.end_at else excluded.end_at end,
-          updated_at = now()
-      `;
-    } finally {
-      await sql.end({ timeout: Client.closeTimeoutSeconds });
-    }
+    await this.getAnswer('agent_save', {
+      in_hostname: row.hostname,
+      in_id: row.id,
+      in_machine: row.machineId,
+      in_name: row.name ?? null,
+      in_owner: row.owner,
+      in_parent: row.parent ?? null,
+      in_product: row.product,
+      in_role: row.role ?? null,
+      in_socket: row.socket ?? null,
+      in_status: row.status ?? null,
+      in_until: row.until ?? null,
+      in_version: row.version ?? null
+    });
   }
 
   /**
@@ -6520,14 +6366,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached
    */
   async setAgentLeave(id: string): Promise<void> {
-    await this.getPool()`
-      update agent
-      set
-        left_step = case when left_step = 'pending' then 'said'::leave_step else null end,
-        updated_at = now()
-      where id = ${id}
-        and left_step is not null
-    `;
+    await this.getAnswer('agent_leave', { in_agent: id });
   }
 
   /**
@@ -6544,19 +6383,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached
    */
   async setAgentSession(id: string, session: string, state: string): Promise<void> {
-    await this.getPool()`
-      update agent
-      set
-        session = ${session},
-        state = ${state},
-        state_at = now()
-      where id = ${id}
-        and (
-          session is distinct from ${session}
-          or state is distinct from ${state}
-          or state_at is null
-        )
-    `;
+    await this.getAnswer('agent_session', { in_agent: id, in_session: session, in_state: state });
   }
 
   /**
@@ -6577,33 +6404,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached
    */
   async setAgentState(id: string, change: AgentStateChange): Promise<void> {
-    const columns: Record<string, boolean | Date | number | string | null> = {
-      ...(change.interval !== undefined ? { push_interval_ms: change.interval, quiet_at: new Date() } : {}),
-      ...(change.left !== undefined ? { left_step: change.left } : {}),
-      ...(change.status !== undefined ? { status: change.status } : {}),
-      ...(change.statusQuo !== undefined ? { status_quo: change.statusQuo } : {}),
-      ...(change.until !== undefined ? { end_at: change.until } : {}),
-      ...(change.whisper !== undefined ? { is_whisper: change.whisper } : {}),
-      updated_at: new Date()
-    };
-    await this.getPool().begin(async (tx) => {
-      await tx`
-        insert into agent (id)
-        values (${id})
-        on conflict (id) do nothing
-      `;
-      await tx`
-        update agent
-        set ${tx(columns)}
-        where id = ${id}
-      `;
-      if (change.left === 'pending') {
-        await tx`
-          delete from subscription
-          where agent_id = ${id}
-        `;
-      }
-    });
+    await this.getAnswer('agent_watch', { in_agent: id, in_change: JSON.stringify(change) });
   }
 
   /**
@@ -6618,13 +6419,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached
    */
   async setAgentTask(id: string, minutes: number): Promise<void> {
-    await this.getPool()`
-      update agent
-      set
-        task_minutes = ${minutes},
-        updated_at = now()
-      where id = ${id}
-    `;
+    await this.getAnswer('agent_task', { in_agent: id, in_minutes: minutes });
   }
 
   /**
@@ -6936,19 +6731,12 @@ export class Client {
    * @throws {Error} When the database cannot be reached, or the agent has no row yet
    */
   async setMute(agent: string, author: string, endMs: number): Promise<void> {
-    await this.getPool().begin(async (tx) => {
-      const rows = await tx<{ muted: MuteWindows }[]>`
-        select muted
-        from agent
-        where id = ${agent}
-        for update
-      `;
-      if (rows.length === 0) {
+    await this.changeMutes(agent, (muted, now) => {
+      if (!muted) {
         throw new Error('Your agent row is not saved yet, ask again in a moment');
       }
-      const now = Date.now();
       const kept: MuteWindows = {};
-      for (const [name, windows] of Object.entries(rows[0].muted)) {
+      for (const [name, windows] of Object.entries(muted)) {
         const recent = windows.filter((window) => Date.parse(window.until) > now - Client.muteKeepMs);
         if (recent.length > 0) {
           kept[name] = recent;
@@ -6963,11 +6751,7 @@ export class Client {
         windows.push({ from: new Date(now).toISOString(), until });
       }
       kept[author] = windows;
-      await tx`
-        update agent
-        set muted = ${JSON.stringify(kept)}::text::jsonb
-        where id = ${agent}
-      `;
+      return kept;
     });
   }
 
@@ -7037,48 +6821,28 @@ export class Client {
     if (from.startsWith(to)) {
       throw new TypeError('A whisper goes to another agent, not to yourself');
     }
-    const sql = this.getQuickConnection();
-    try {
-      return await sql.begin(async (tx) => {
-        const found = await tx<WhisperTarget[]>`
-          select end_at, id, left_step, product, socket, status, is_whisper as whisper
-          from agent
-          where short = ${to}
-            and type = 'agent'
-        `;
-        if (found.length === 0) {
-          throw new TypeError(`No agent with the id ${to} is in the workspace, \`get_agents\` lists them`);
-        }
-        if (found.length > 1) {
-          throw new TypeError(`More than one agent has the id ${to}, ask for another way to reach it`);
-        }
-        await tx`
-          insert into agent (id)
-          values (${from})
-          on conflict (id) do nothing
-        `;
-        const written = await tx<{ id: string }[]>`
-          insert into whisper (from_agent, to_agent, body)
-          values (${from}, ${found[0].id}, ${text})
-          returning id
-        `;
-        await tx`select pg_notify(${Client.eventChannel}, ${`whisper:${written[0].id}`})`;
-        const { end_at: end, left_step: left, product, socket, status, whisper } = found[0];
-        const until = end?.getTime() ?? 0;
-        const muted = !whisper && until > Date.now();
-        const focus = status && status !== 'available' ? { focusType: status, focusUntil: until } : {};
-        const shown = Status.getTag({ ...focus, ...(left ? { left } : {}) }, Date.now(), Time.getServerZone());
-        return {
-          held: !socket || Boolean(left) || muted,
-          id: written[0].id,
-          nudge: product === 'desktop' && !left && !muted,
-          status: shown,
-          to
-        };
-      });
-    } finally {
-      await sql.end({ timeout: Client.closeTimeoutSeconds });
+    const sent = await this.getAnswer<Omit<WhisperTarget, 'end_at'> & { end_at: string | null; found: number; id: string }>(
+      'whisper_send',
+      { in_body: text, in_channel: Client.eventChannel, in_from: from, in_to: to }
+    );
+    if (sent.found === 0) {
+      throw new TypeError(`No agent with the id ${to} is in the workspace, \`get_agents\` lists them`);
     }
+    if (sent.found > 1) {
+      throw new TypeError(`More than one agent has the id ${to}, ask for another way to reach it`);
+    }
+    const { end_at: end, left_step: left, product, socket, status, whisper } = sent;
+    const until = end ? Date.parse(end) : 0;
+    const muted = !whisper && until > Date.now();
+    const focus = status && status !== 'available' ? { focusType: status, focusUntil: until } : {};
+    const shown = Status.getTag({ ...focus, ...(left ? { left } : {}) }, Date.now(), Time.getServerZone());
+    return {
+      held: !socket || Boolean(left) || muted,
+      id: sent.id,
+      nudge: product === 'desktop' && !left && !muted,
+      status: shown,
+      to
+    };
   }
 
   /**

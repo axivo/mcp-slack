@@ -659,16 +659,15 @@ test('a mute keeps its window after it ended, a mute that stands moves its end, 
   const hour = 3600e3;
   const writes: string[] = [];
   let held: Record<string, { from: string; until: string }[]> | undefined;
-  const sql = async (strings: TemplateStringsArray, ...values: unknown[]) => {
-    if (strings.join('?').includes('update agent')) {
-      writes.push(String(values[0]));
-      held = JSON.parse(String(values[0]));
-      return [];
-    }
-    return held ? [{ muted: held }] : [];
-  };
-  const pool = Object.assign(sql, { begin: async (run: (tx: typeof sql) => Promise<unknown>) => run(sql) });
-  mock.method(Client.prototype as unknown as Record<'getPool', () => unknown>, 'getPool', () => pool);
+  mock.method(Client.prototype as unknown as Record<'getAnswer', (...args: never[]) => unknown>, 'getAnswer',
+    async (name: string, args: { in_muted: string }) => {
+      if (name === 'mute_read') {
+        return held ? structuredClone(held) : null;
+      }
+      writes.push(args.in_muted);
+      held = JSON.parse(args.in_muted);
+      return true;
+    });
   const client = new Client('xoxb-test', 'T1', {} as never);
   await assert.rejects(client.setMute('agent-id', '<@U0MEAN0001>', now + hour), /agent row is not saved yet/);
   held = {
