@@ -91,15 +91,18 @@ const remove = async (owner: postgres.Sql, schema: string, emails: string[]): Pr
     }
   });
   await owner.unsafe(`drop schema if exists ${schema} cascade`);
-  const [vector] = await owner`
-    select n.nspname as home
-    from pg_extension e
-    join pg_namespace n on n.oid = e.extnamespace
-    where e.extname = 'vector'
-  `;
-  if (vector) {
-    await owner.unsafe(`revoke usage on schema ${vector.home} from ${schema}_user`);
-  }
+  await owner.begin(async (tx) => {
+    await tx`select pg_advisory_xact_lock(hashtext('pgrst.db_schemas'))`;
+    const [vector] = await tx`
+      select n.nspname as home
+      from pg_extension e
+      join pg_namespace n on n.oid = e.extnamespace
+      where e.extname = 'vector'
+    `;
+    if (vector) {
+      await tx.unsafe(`revoke usage on schema ${vector.home} from ${schema}_user`);
+    }
+  });
   await owner.unsafe(`drop role if exists ${schema}_admin`);
   await owner.unsafe(`drop role if exists ${schema}_user`);
 };

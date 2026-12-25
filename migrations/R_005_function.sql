@@ -1017,6 +1017,9 @@ declare
   made regprocedure;
   served text;
 begin
+  -- Updates of different workspaces grant on shared objects and rewrite the
+  -- list of served schemas whole, so one runs this at a time.
+  perform pg_advisory_xact_lock(hashtext('pgrst.db_schemas'));
   for made in
     select p.oid::regprocedure
     from pg_proc p
@@ -1054,8 +1057,6 @@ begin
     return;
   end if;
   begin
-    -- The list of served schemas is read and written whole, one update at a time.
-    perform pg_advisory_xact_lock(hashtext('pgrst.db_schemas'));
     execute format('grant %I to authenticator', role_name);
     if exists (
       select 1
