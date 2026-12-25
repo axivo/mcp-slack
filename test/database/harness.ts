@@ -6,6 +6,9 @@
  * `SLACK_TEST_API_URL` with `SLACK_TEST_API_KEY`, the publishable key of the
  * same project.
  *
+ * Run the files one at a time, `node --test --test-concurrency=1`: they share
+ * the notification channel, and a small database runs out of connections.
+ *
  * @module test/database/harness
  * @author AXIVO
  * @license BSD-3-Clause

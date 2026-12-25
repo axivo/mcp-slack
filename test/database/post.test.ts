@@ -86,3 +86,23 @@ test('lease_take, lease_release, scan_due and scan_save work over either way', {
     assert.deepEqual(again?.at(-1), { channel: `CS${index}`, oldest: '2.000001', threadTs: '1.000001' });
   }
 });
+
+test('event_save and whisper_send notify the channel the servers listen on', { skip }, async (context) => {
+  const { direct, member, team } = await openWorkspace(context);
+  let heard = 0;
+  const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 1000));
+  await direct.listen(() => {
+    heard += 1;
+  });
+  await settle();
+  const to = randomUUID();
+  await member.setAgent({ hostname: 'host', id: to, machineId: randomUUID(), owner: 'me', product: 'code' });
+  let before = heard;
+  await member.setEvent(team, { channel: 'CNOTE', to: [], ts: '1.000001' });
+  await settle();
+  assert.equal(heard, before + 1, 'a new post notifies once');
+  before = heard;
+  await member.setWhisper(randomUUID(), to.slice(0, 8), 'hello');
+  await settle();
+  assert.equal(heard, before + 1, 'a whisper notifies once');
+});
