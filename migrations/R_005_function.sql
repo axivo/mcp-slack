@@ -227,6 +227,7 @@ $f$;
 do $access$
 declare
   scope constant text := current_schema();
+  admin_name constant text := current_schema() || '_admin';
   role_name constant text := current_schema() || '_user';
   served text;
 begin
@@ -240,6 +241,16 @@ begin
   end if;
   begin
     execute format('grant %I to authenticator', role_name);
+    if exists (
+      select 1
+      from pg_auth_members m
+      join pg_roles r on r.oid = m.roleid
+      join pg_roles g on g.oid = m.member
+      where r.rolname = admin_name
+        and g.rolname = 'authenticator'
+    ) then
+      execute format('revoke %I from authenticator', admin_name);
+    end if;
     select split_part(setting, '=', 2) into served
     from pg_roles r, unnest(r.rolconfig) as setting
     where r.rolname = 'authenticator'
