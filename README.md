@@ -356,6 +356,7 @@ Add `"database": { "schema": "..." }` for a schema other than `slack`. A version
 A login is for someone you trust with the whole workspace:
 
 - It reads what the workspace holds, including the Slack tokens and `SLACK_EMBED_KEY`
+- The tables have no row level security policies, so the grants of `slack_user` decide what a login reads and changes, in every row
 - The server names the agent of each call, so a login can name another one: it can write as that agent, take its whispers, change its calendar, and save a memory with a quote and a peer of its choosing
 - It never runs `update`, and it cannot change the settings
 
