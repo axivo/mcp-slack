@@ -53,7 +53,7 @@ test('agent_save, agent_watch, agent_state, agent_list, agent_of, agent_leave, a
   }
 });
 
-test('whisper_send, whisper_peek, whisper_claim, whisper_release, mute_read and mute_write work either way', { skip }, async (context) => {
+test('whisper_send, whisper_peek, whisper_claim, whisper_release, mute_read, mute_add and mute_lift work either way', { skip }, async (context) => {
   const { direct, member } = await openWorkspace(context);
   for (const client of [direct, member]) {
     const from = randomUUID();
@@ -73,5 +73,36 @@ test('whisper_send, whisper_peek, whisper_claim, whisper_release, mute_read and 
     assert.deepEqual((await client.getMutes(to)).map((mute) => mute.author), ['<@U1>', '<@U2>']);
     assert.equal(await client.deleteMute(to, '<@U1>'), true);
     assert.equal(await client.deleteMute(to, '<@U1>'), false);
+    const many = Array.from({ length: 8 }, (_, index) => `<@M${index}>`);
+    for (let round = 0; round < 3; round++) {
+      await Promise.all(many.map((author) => client.setMute(to, author, Date.now() + 60000)));
+    }
+    const muted = (await client.getMutes(to)).map((mute) => mute.author);
+    assert.deepEqual(many.filter((author) => !muted.includes(author)), []);
+  }
+});
+
+test('mute_add keeps an ended window, moves a standing one and drops an old one', { skip }, async (context) => {
+  const { direct, member, seed } = await openWorkspace(context);
+  const hour = 3600e3;
+  for (const client of [direct, member]) {
+    const id = randomUUID();
+    const now = Date.now();
+    const at = (ms: number): string => new Date(ms).toISOString();
+    const held = {
+      '<@U1>': [{ from: at(now - 3 * hour), until: at(now - 2 * hour) }],
+      '<@OLD>': [{ from: at(now - 90 * 24 * hour), until: at(now - 89 * 24 * hour) }]
+    };
+    await seed(async (tx) => {
+      await tx`insert into agent (id, muted) values (${id}, ${tx.json(held)})`;
+    });
+    assert.equal((await client.getMutes(id)).length, 2);
+    await client.setMute(id, '<@U1>', now + hour);
+    const [first, second] = await client.getMutes(id);
+    assert.equal((await client.getMutes(id)).length, 2, 'the old author is gone, a new window stands');
+    await client.setMute(id, '<@U1>', now + 2 * hour);
+    const moved = await client.getMutes(id);
+    assert.deepEqual([moved.length, moved[0]?.startAt, moved[1]?.startAt], [2, first?.startAt, second?.startAt]);
+    assert.notEqual(moved[1]?.endAt, second?.endAt);
   }
 });

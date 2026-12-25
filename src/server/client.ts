@@ -1417,35 +1417,6 @@ export class Client {
   }
 
   /**
-   * Writes the mute windows of an agent over what was read, so two changes at
-   * once keep both
-   *
-   * @private
-   * @param {string} agent - Session UUID of the agent
-   * @param {Function} change - Gives the windows to write from those held and the time, `undefined` to write nothing
-   * @returns {Promise<boolean>} True when the windows were written
-   * @throws {Error} When other changes kept winning
-   */
-  private async changeMutes(
-    agent: string,
-    change: (muted: MuteWindows | undefined, now: number) => MuteWindows | undefined
-  ): Promise<boolean> {
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const read = await this.getAnswer<MuteWindows | null>('mute_read', { in_agent: agent });
-      const before = JSON.stringify(read);
-      const muted = change(read ?? undefined, Date.now());
-      if (!muted) {
-        return false;
-      }
-      const args = { in_agent: agent, in_muted: JSON.stringify(muted), in_read: before };
-      if (await this.getAnswer<boolean>('mute_write', args)) {
-        return true;
-      }
-    }
-    throw new Error('Your mutes changed while this one was written, ask again');
-  }
-
-  /**
    * Counts a request against the endpoint rate limit
    *
    * Two limits hold a request back, and neither sends anything: the time
@@ -3753,14 +3724,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async deleteMute(agent: string, author: string): Promise<boolean> {
-    return this.changeMutes(agent, (muted, now) => {
-      const last = muted?.[author]?.at(-1);
-      if (!muted || !last || Date.parse(last.until) <= now) {
-        return undefined;
-      }
-      last.until = new Date(now).toISOString();
-      return muted;
-    });
+    return this.getAnswer<boolean>('mute_lift', { in_agent: agent, in_author: author });
   }
 
   /**
@@ -6731,28 +6695,10 @@ export class Client {
    * @throws {Error} When the database cannot be reached, or the agent has no row yet
    */
   async setMute(agent: string, author: string, endMs: number): Promise<void> {
-    await this.changeMutes(agent, (muted, now) => {
-      if (!muted) {
-        throw new Error('Your agent row is not saved yet, ask again in a moment');
-      }
-      const kept: MuteWindows = {};
-      for (const [name, windows] of Object.entries(muted)) {
-        const recent = windows.filter((window) => Date.parse(window.until) > now - Client.muteKeepMs);
-        if (recent.length > 0) {
-          kept[name] = recent;
-        }
-      }
-      const windows = kept[author] ?? [];
-      const last = windows.at(-1);
-      const until = new Date(endMs).toISOString();
-      if (last && Date.parse(last.until) > now) {
-        last.until = until;
-      } else {
-        windows.push({ from: new Date(now).toISOString(), until });
-      }
-      kept[author] = windows;
-      return kept;
-    });
+    const args = { in_agent: agent, in_author: author, in_end_ms: endMs, in_keep_ms: Client.muteKeepMs };
+    if (!(await this.getAnswer<boolean>('mute_add', args))) {
+      throw new Error('Your agent row is not saved yet, ask again in a moment');
+    }
   }
 
   /**

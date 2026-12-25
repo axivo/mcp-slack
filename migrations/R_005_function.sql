@@ -1521,23 +1521,77 @@ language sql stable security invoker set search_path from current as $f$
   select to_jsonb((select muted from agent where id = in_agent::uuid))
 $f$;
 
--- The windows are written only over what was read, so a write made from an old
--- read changes nothing and is made again.
-create or replace function mute_write(
-  in_agent  text,
-  in_read   text,
-  in_muted  text
+-- A mute is a list of windows of one author. The row of the agent is locked while
+-- it changes, so changes made at once all stay. A window is kept `in_keep_ms`
+-- after it ended.
+create or replace function mute_add(
+  in_agent    text,
+  in_author   text,
+  in_end_ms   bigint,
+  in_keep_ms  bigint
 )
 returns jsonb
-language sql volatile security invoker set search_path from current as $f$
-  with written as (
-    update agent
-    set muted = in_muted::jsonb
-    where id = in_agent::uuid
-      and muted = in_read::jsonb
-    returning id
-  )
-  select to_jsonb(count(*) > 0) from written
+language plpgsql volatile security invoker set search_path from current as $f$
+declare
+  stamp constant text := 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"';
+  held jsonb;
+  kept jsonb;
+  windows jsonb;
+  last jsonb;
+  moment timestamptz;
+  ends text;
+begin
+  select a.muted into held from agent a where a.id = in_agent::uuid for update;
+  if held is null then
+    return to_jsonb(false);
+  end if;
+  moment := date_trunc('milliseconds', clock_timestamp());
+  ends := to_char(to_timestamp(in_end_ms / 1000.0) at time zone 'UTC', stamp);
+  select coalesce(jsonb_object_agg(m.key, m.recent), '{}') into kept
+  from (
+    select e.key, jsonb_agg(w.value order by w.at) as recent
+    from jsonb_each(held) e
+    cross join lateral jsonb_array_elements(e.value) with ordinality as w(value, at)
+    where (w.value ->> 'until')::timestamptz > moment - make_interval(secs => in_keep_ms / 1000.0)
+    group by e.key
+  ) m;
+  windows := coalesce(kept -> in_author, '[]');
+  last := windows -> -1;
+  if last is not null and (last ->> 'until')::timestamptz > moment then
+    windows := jsonb_set(windows, array[(jsonb_array_length(windows) - 1)::text, 'until'], to_jsonb(ends));
+  else
+    windows := windows || jsonb_build_object('from', to_char(moment at time zone 'UTC', stamp), 'until', ends);
+  end if;
+  update agent set muted = jsonb_set(kept, array[in_author], windows) where id = in_agent::uuid;
+  return to_jsonb(true);
+end
+$f$;
+
+create or replace function mute_lift(
+  in_agent   text,
+  in_author  text
+)
+returns jsonb
+language plpgsql volatile security invoker set search_path from current as $f$
+declare
+  held jsonb;
+  windows jsonb;
+  moment timestamptz;
+begin
+  select a.muted into held from agent a where a.id = in_agent::uuid for update;
+  windows := held -> in_author;
+  moment := date_trunc('milliseconds', clock_timestamp());
+  if windows is null or (windows -> -1 ->> 'until')::timestamptz <= moment then
+    return to_jsonb(false);
+  end if;
+  windows := jsonb_set(
+    windows,
+    array[(jsonb_array_length(windows) - 1)::text, 'until'],
+    to_jsonb(to_char(moment at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))
+  );
+  update agent set muted = jsonb_set(held, array[in_author], windows) where id = in_agent::uuid;
+  return to_jsonb(true);
+end
 $f$;
 
 -- Over the Data API a login is the role of the workspace when its row of
@@ -1567,7 +1621,7 @@ begin
         'habit_write', 'memory_alike', 'memory_ask', 'memory_backing', 'memory_check', 'memory_closest',
         'memory_list', 'memory_near_names', 'memory_near_nodes', 'memory_page', 'memory_save', 'memory_source',
         'memory_span', 'memory_subject', 'memory_subjects', 'memory_vectors', 'memory_withdraw', 'mute_read',
-        'mute_write', 'observation_list', 'reaction_list', 'ring_remove', 'status_list', 'template_list',
+        'mute_add', 'mute_lift', 'observation_list', 'reaction_list', 'ring_remove', 'status_list', 'template_list',
         'upload_names', 'upload_write', 'watch_list', 'whisper_claim', 'whisper_peek', 'whisper_release',
         'whisper_send'
       )

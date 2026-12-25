@@ -654,45 +654,6 @@ test('a newest reply line longer than the preview is cut and says so', async () 
   mock.restoreAll();
 });
 
-test('a mute keeps its window after it ended, a mute that stands moves its end, a lift closes it', async () => {
-  const now = Date.now();
-  const hour = 3600e3;
-  const writes: string[] = [];
-  let held: Record<string, { from: string; until: string }[]> | undefined;
-  mock.method(Client.prototype as unknown as Record<'getAnswer', (...args: never[]) => unknown>, 'getAnswer',
-    async (name: string, args: { in_muted: string }) => {
-      if (name === 'mute_read') {
-        return held ? structuredClone(held) : null;
-      }
-      writes.push(args.in_muted);
-      held = JSON.parse(args.in_muted);
-      return true;
-    });
-  const client = new Client('xoxb-test', 'T1', {} as never);
-  await assert.rejects(client.setMute('agent-id', '<@U0MEAN0001>', now + hour), /agent row is not saved yet/);
-  held = {
-    '<@U0MEAN0001>': [{ from: new Date(now - 3 * hour).toISOString(), until: new Date(now - 2 * hour).toISOString() }],
-    '<@U0OLD00001>': [{
-      from: new Date(now - 90 * 86400e3).toISOString(),
-      until: new Date(now - 89 * 86400e3).toISOString()
-    }]
-  };
-  const before = await client.getMutes('agent-id');
-  assert.equal(before.length, 2, 'an ended window is still given, so what was written inside it stays out');
-  await client.setMute('agent-id', '<@U0MEAN0001>', now + hour);
-  assert.equal(held?.['<@U0MEAN0001>']?.length, 2, 'a mute after a gap opens a new window and keeps the old one');
-  assert.equal(held?.['<@U0OLD00001>'], undefined, 'a window ended more than 30 days ago is dropped');
-  const start = held?.['<@U0MEAN0001>']?.[1]?.from;
-  await client.setMute('agent-id', '<@U0MEAN0001>', now + 2 * hour);
-  assert.equal(held?.['<@U0MEAN0001>']?.length, 2, 'a mute that stands moves its end');
-  assert.equal(held?.['<@U0MEAN0001>']?.[1]?.from, start, 'and keeps its start');
-  assert.equal(await client.deleteMute('agent-id', '<@U0MEAN0001>'), true);
-  assert.ok(Date.parse(held?.['<@U0MEAN0001>']?.[1]?.until ?? '') <= Date.now(), 'a lift ends the window now');
-  assert.equal(await client.deleteMute('agent-id', '<@U0MEAN0001>'), false, 'nothing stands to lift twice');
-  assert.equal(writes.length, 3);
-  mock.restoreAll();
-});
-
 test('the events with a path are read for the agent, and a ring asks the database to decide', async () => {
   const calls: [string, Record<string, unknown>][] = [];
   let answer: unknown;
