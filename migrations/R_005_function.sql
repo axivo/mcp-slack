@@ -4,6 +4,8 @@
 
 -- A function runs with the rights of who calls it, so the grants of the roles
 -- are what protects the rows, over SQL and over the Data API alike.
+-- After a release, a changed parameter list needs a `drop function` of the old
+-- one first: `create or replace` keeps both, and the old one stays callable.
 create or replace function memory_list(
   in_team        text,
   in_viewer      text,
