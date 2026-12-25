@@ -109,7 +109,9 @@ export class Api {
     }
     const { data, error } = answer;
     if (error) {
-      throw Object.assign(new Error(`The Data API refused '${name}': ${error.message}`), { code: error.code });
+      // A function the database lacks reads as it does over SQL, so the answer is the same: run `update`.
+      const code = error.code === 'PGRST202' ? '42883' : error.code;
+      throw Object.assign(new Error(`The Data API refused '${name}': ${error.message}`), { code });
     }
     return data as T;
   }

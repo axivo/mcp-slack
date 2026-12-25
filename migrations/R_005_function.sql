@@ -622,6 +622,135 @@ begin
 end
 $f$;
 
+create or replace function observation_list(
+  in_type  text,
+  in_most  int
+)
+returns jsonb
+language sql stable security invoker set search_path from current as $f$
+  select coalesce(jsonb_agg(
+    jsonb_build_object('body', body, 'label', label, 'ord', ord, 'parent', parent) order by parent, label, ord, id
+  ), '[]')
+  from (
+    select id, body, label, ord, parent
+    from observation
+    where type::text = in_type
+      and is_active
+    order by parent, label, ord, id
+    limit in_most
+  ) t
+$f$;
+
+create or replace function reaction_list(
+  in_most  int
+)
+returns jsonb
+language sql stable security invoker set search_path from current as $f$
+  select coalesce(jsonb_agg(jsonb_build_object('name', name, 'meaning', meaning, 'is_claim', is_claim) order by name), '[]')
+  from (
+    select name, meaning, is_claim
+    from reaction
+    where is_active
+    order by name
+    limit in_most
+  ) t
+$f$;
+
+create or replace function status_list()
+returns jsonb
+language sql stable security invoker set search_path from current as $f$
+  select coalesce(jsonb_agg(
+    jsonb_build_object(
+      'code', code, 'description', description, 'emoji', emoji, 'timed', is_timed, 'minutes', minutes,
+      'name', name, 'reach', reach, 'word', word
+    )
+    order by name
+  ), '[]')
+  from status
+  where is_active
+$f$;
+
+create or replace function template_list(
+  in_most  int
+)
+returns jsonb
+language sql stable security invoker set search_path from current as $f$
+  select coalesce(jsonb_agg(jsonb_build_object('id', id, 'body', body) order by id), '[]')
+  from (
+    select id, body
+    from template
+    where is_active
+    order by id
+    limit in_most
+  ) t
+$f$;
+
+create or replace function habit_read(
+  in_product  text,
+  in_mark     text
+)
+returns jsonb
+language sql stable security invoker set search_path from current as $f$
+  select (
+    select parts
+    from habit
+    where product::text = in_product
+      and mark = in_mark
+  )
+$f$;
+
+create or replace function habit_write(
+  in_product  text,
+  in_mark     text,
+  in_parts    text
+)
+returns void
+language sql volatile security invoker set search_path from current as $f$
+  insert into habit (product, mark, parts)
+  values (in_product::agent_product, in_mark, in_parts::jsonb)
+  on conflict (product, mark) do nothing
+$f$;
+
+create or replace function upload_names(
+  in_ids  text[]
+)
+returns jsonb
+language sql stable security invoker set search_path from current as $f$
+  select coalesce(jsonb_agg(jsonb_build_object('file_id', file_id, 'name', name)), '[]')
+  from upload
+  where file_id = any(in_ids)
+$f$;
+
+create or replace function upload_write(
+  in_ids   text[],
+  in_name  text
+)
+returns void
+language sql volatile security invoker set search_path from current as $f$
+  insert into upload (file_id, name)
+  select id, in_name
+  from unnest(in_ids) as id
+  on conflict (file_id) do nothing
+$f$;
+
+create or replace function database_snapshot()
+returns jsonb
+language sql stable security invoker set search_path from current as $f$
+  select jsonb_build_object(
+    'version', (select max(version) from platform_migrations),
+    'statistics', jsonb_build_object(
+      'agents', (select count(*) from agent),
+      'calendar', (select count(*) from calendar),
+      'memories', (select count(*) from memory),
+      'subjects', (select count(*) from node),
+      'procedures', (select count(distinct parent) from observation where type = 'instruction' and is_active),
+      'reactions', (select count(*) from reaction where is_active),
+      'statuses', (select count(*) from status where is_active),
+      'templates', (select count(*) from template where is_active)
+    )
+  )
+$f$;
+
 -- Over the Data API a login is the role of the workspace when its row of
 -- `auth.users` names that role, so PostgREST must be allowed to become it, and
 -- must serve the schema. A database without PostgREST needs neither. The admin
@@ -640,8 +769,10 @@ begin
     from pg_proc p
     where p.pronamespace = scope::regnamespace
       and p.proname in (
-        'memory_alike', 'memory_backing', 'memory_check', 'memory_closest', 'memory_list', 'memory_near_names',
-        'memory_near_nodes', 'memory_page', 'memory_span', 'memory_subjects', 'memory_vectors'
+        'database_snapshot', 'habit_read', 'habit_write', 'memory_alike', 'memory_backing', 'memory_check',
+        'memory_closest', 'memory_list', 'memory_near_names', 'memory_near_nodes', 'memory_page', 'memory_span',
+        'memory_subjects', 'memory_vectors', 'observation_list', 'reaction_list', 'status_list', 'template_list',
+        'upload_names', 'upload_write'
       )
   loop
     execute format('revoke all on function %s from public', made);

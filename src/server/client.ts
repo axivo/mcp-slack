@@ -3617,12 +3617,7 @@ export class Client {
    */
   private async setUploadNames(fileIds: string[], name: string): Promise<void> {
     try {
-      await this.getPool()`
-        insert into upload (file_id, name)
-        select id, ${name}
-        from unnest(${fileIds}::text[]) as id
-        on conflict (file_id) do nothing
-      `;
+      await this.getAnswer('upload_write', { in_ids: fileIds, in_name: name });
     } catch (error) {
       console.error('Name of a file post not saved:', Failure.getReason(error));
     }
@@ -4593,26 +4588,30 @@ export class Client {
    */
   async getDatabase(): Promise<DatabaseSnapshot> {
     const latestVersion = this.getLatest();
+    type Snapshot = { statistics: DatabaseStatistics; version: number };
+    const api = this.getApi();
+    if (api) {
+      try {
+        const { statistics, version } = await api.call<Snapshot>('database_snapshot', {});
+        return { latestVersion, schemaVersion: version, statistics };
+      } catch (error) {
+        if (Failure.getCode(error) === Client.noFunctionCode) {
+          return { latestVersion, schemaVersion: 0 };
+        }
+        throw error;
+      }
+    }
     const sql = this.getQuickConnection();
     try {
       const schemaVersion = await this.getCurrentVersion(sql);
-      const rows = await sql<DatabaseStatistics[]>`
-        select
-          (select count(*)::int from agent) as agents,
-          (select count(*)::int from calendar) as calendar,
-          (select count(*)::int from memory) as memories,
-          (select count(*)::int from node) as subjects,
-          (select count(distinct parent)::int from observation where type = 'instruction' and is_active) as procedures,
-          (select count(*)::int from reaction where is_active) as reactions,
-          (select count(*)::int from status where is_active) as statuses,
-          (select count(*)::int from template where is_active) as templates
-      `.catch((error: unknown) => {
-        if (Failure.getCode(error) !== Client.noTableCode) {
+      const rows = await sql<{ result: Snapshot }[]>`select database_snapshot() as result`.catch((error: unknown) => {
+        const code = Failure.getCode(error);
+        if (code !== Client.noTableCode && code !== Client.noFunctionCode) {
           throw error;
         }
         return [];
       });
-      return { latestVersion, schemaVersion, ...(rows[0] ? { statistics: rows[0] } : {}) };
+      return { latestVersion, schemaVersion, ...(rows[0] ? { statistics: rows[0].result.statistics } : {}) };
     } catch (error) {
       const code = Failure.getCode(error);
       if (code === Client.noDatabaseCode || code === Client.noTableCode) {
@@ -4698,13 +4697,10 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getHabits(product: 'code' | 'desktop', mark: string): Promise<HabitsSnapshot | undefined> {
-    const rows = await this.getPool()<{ parts: Partial<HabitsSnapshot> | string }[]>`
-      select parts
-      from habit
-      where product = ${product}
-        and mark = ${mark}
-    `;
-    const parts = rows[0]?.parts;
+    const parts = await this.getAnswer<Partial<HabitsSnapshot> | string | null>('habit_read', {
+      in_mark: mark,
+      in_product: product
+    });
     if (typeof parts !== 'object' || !parts?.hashes || !parts.usage) {
       return undefined;
     }
@@ -5413,14 +5409,10 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getObservations(type: ObservationType = 'instruction'): Promise<ObservationRow[]> {
-    const rows = await this.getPool()<ObservationRecord[]>`
-      select body, label, ord, parent
-      from observation
-      where type = ${type}
-        and is_active
-      order by parent, label, ord, id
-      limit ${Client.maxObservations}
-    `;
+    const rows = await this.getAnswer<ObservationRecord[]>('observation_list', {
+      in_most: Client.maxObservations,
+      in_type: type
+    });
     if (rows.length >= Client.maxObservations) {
       console.error(`The ${type} rows reach ${Client.maxObservations}, the ones after it are not read`);
     }
@@ -5489,22 +5481,13 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getReactions(): Promise<EmojiRow[]> {
-    const sql = this.getQuickConnection();
-    try {
-      const rows = await sql<{ is_claim: boolean; meaning: string; name: string }[]>`
-        select name, meaning, is_claim
-        from reaction
-        where is_active
-        order by name
-        limit ${Client.maxObservations}
-      `;
-      if (rows.length >= Client.maxObservations) {
-        console.error(`The reactions reach ${Client.maxObservations}, the ones after it are not read`);
-      }
-      return rows.map((row) => ({ claim: row.is_claim, meaning: row.meaning, name: row.name }));
-    } finally {
-      await sql.end({ timeout: Client.closeTimeoutSeconds });
+    const rows = await this.getAnswer<{ is_claim: boolean; meaning: string; name: string }[]>('reaction_list', {
+      in_most: Client.maxObservations
+    });
+    if (rows.length >= Client.maxObservations) {
+      console.error(`The reactions reach ${Client.maxObservations}, the ones after it are not read`);
     }
+    return rows.map((row) => ({ claim: row.is_claim, meaning: row.meaning, name: row.name }));
   }
 
   /**
@@ -5649,6 +5632,10 @@ export class Client {
    */
   async getSetting(name: string): Promise<SettingAnswer> {
     try {
+      const api = this.getApi();
+      if (api) {
+        return { value: (await api.call<string | null>('get_setting', { setting_name: name })) ?? null };
+      }
       const rows = await this.getPool().begin(async (sql) => {
         await sql`select set_config('statement_timeout', ${String(Client.settingTimeoutMs)}, true)`;
         return sql<{ value: string | null }[]>`select get_setting(${name}) as value`;
@@ -5714,25 +5701,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getStatuses(): Promise<StatusRow[]> {
-    const sql = this.getQuickConnection();
-    try {
-      return [...await sql<StatusRow[]>`
-        select
-          code,
-          description,
-          emoji,
-          is_timed as timed,
-          minutes,
-          name,
-          reach,
-          word
-        from status
-        where is_active
-        order by name
-      `];
-    } finally {
-      await sql.end({ timeout: Client.closeTimeoutSeconds });
-    }
+    return this.getAnswer<StatusRow[]>('status_list', {});
   }
 
   /**
@@ -5763,22 +5732,13 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getTemplates(): Promise<TemplateRow[]> {
-    const sql = this.getQuickConnection();
-    try {
-      const rows = await sql<{ body: string; id: string }[]>`
-        select id, body
-        from template
-        where is_active
-        order by id
-        limit ${Client.maxObservations}
-      `;
-      if (rows.length >= Client.maxObservations) {
-        console.error(`The templates reach ${Client.maxObservations}, the ones after it are not read`);
-      }
-      return rows.map((row) => ({ body: row.body, id: row.id }));
-    } finally {
-      await sql.end({ timeout: Client.closeTimeoutSeconds });
+    const rows = await this.getAnswer<{ body: string; id: string }[]>('template_list', {
+      in_most: Client.maxObservations
+    });
+    if (rows.length >= Client.maxObservations) {
+      console.error(`The templates reach ${Client.maxObservations}, the ones after it are not read`);
     }
+    return rows.map((row) => ({ body: row.body, id: row.id }));
   }
 
   /**
@@ -5958,11 +5918,7 @@ export class Client {
    */
   async getUploadNames(fileIds: string[]): Promise<Map<string, string>> {
     try {
-      const rows = await this.getPool()<{ file_id: string; name: string }[]>`
-        select file_id, name
-        from upload
-        where file_id = any(${fileIds}::text[])
-      `;
+      const rows = await this.getAnswer<{ file_id: string; name: string }[]>('upload_names', { in_ids: fileIds });
       return new Map(rows.map((row) => [row.file_id, row.name]));
     } catch (error) {
       console.error('Names of file posts not read:', Failure.getReason(error));
@@ -7121,11 +7077,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async setHabits(product: 'code' | 'desktop', mark: string, snapshot: HabitsSnapshot): Promise<void> {
-    await this.getPool()`
-      insert into habit (product, mark, parts)
-      values (${product}, ${mark}, ${JSON.stringify(snapshot)}::text::jsonb)
-      on conflict (product, mark) do nothing
-    `;
+    await this.getAnswer('habit_write', { in_mark: mark, in_parts: JSON.stringify(snapshot), in_product: product });
   }
 
   /**
