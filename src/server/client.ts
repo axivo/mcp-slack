@@ -172,8 +172,8 @@ type CalendarOptions = {
  */
 type CalendarRecord = {
   agent: string;
-  chime_at: Date | null;
-  due_at: Date | null;
+  chime_at: string | null;
+  due_at: string | null;
   every: number | null;
   gap_ms: number | null;
   hostname: string | null;
@@ -3620,10 +3620,8 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async chimeWatch(agent: string, id: string, names: string[] = []): Promise<boolean> {
-    const rung = await this.getPool()<{ ring: boolean }[]>`
-      select calendar_chime(${id}::uuid, ${agent}::uuid, ${names}::text[]) as ring
-    `;
-    return rung[0]?.ring === true;
+    const ring = await this.getAnswer<boolean>('calendar_chime', { changed: names, item_id: id, who: agent });
+    return ring === true;
   }
 
   /**
@@ -3639,25 +3637,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async claimChimes(id: string, limit: number): Promise<ChimeRow[]> {
-    const rows = await this.getPool()<ChimeRecord[]>`
-      with claimed as (
-        update chime
-        set delivered_at = now()
-        where id in (
-          select id
-          from chime
-          where agent_id = ${id}
-            and delivered_at is null
-          order by due_at
-          limit ${limit}
-          for update skip locked
-        )
-        returning id, note, names, rings, due_at, round(extract(epoch from (now() - due_at)) * 1000)::int as late_ms
-      )
-      select id, note, names, rings, late_ms
-      from claimed
-      order by due_at
-    `;
+    const rows = await this.getAnswer<ChimeRecord[]>('chime_claim', { in_agent: id, in_most: limit });
     return rows.map((row) => ({ id: row.id, late: row.late_ms, names: row.names, note: row.note, rings: row.rings }));
   }
 
@@ -3740,13 +3720,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async deleteCalendar(agent: string, id: string): Promise<boolean> {
-    const removed = await this.getPool()<{ id: string }[]>`
-      delete from calendar
-      where id = ${id}
-        and agent_id = ${agent}
-      returning id
-    `;
-    return removed.length > 0;
+    return this.getAnswer<boolean>('calendar_remove', { in_agent: agent, in_id: id });
   }
 
   /**
@@ -3807,11 +3781,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async deleteStatusRings(agent: string): Promise<void> {
-    await this.getPool()`
-      delete from calendar
-      where agent_id = ${agent}
-        and is_status_ring
-    `;
+    await this.getAnswer('ring_remove', { in_agent: agent });
   }
 
   /**
@@ -4209,34 +4179,16 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getCalendar(options: CalendarOptions): Promise<CalendarRow[]> {
-    const rows = await this.getPool()<CalendarRecord[]>`
-      select
-        a.short as agent,
-        case when c.due_at = 'infinity' then null else c.due_at end as due_at,
-        c.every,
-        c.gap_ms,
-        a.hostname,
-        c.id,
-        c.note,
-        c.on_path,
-        c.chime_at,
-        c.is_turn as turn,
-        c.unit,
-        c.watch_problem,
-        c.zone
-      from calendar c
-      join agent a on a.id = c.agent_id
-      where (${options.agent ?? null}::text is null or a.short = ${options.agent ?? null})
-        and (${options.id ?? null}::uuid is null or c.id = ${options.id ?? null})
-      order by c.due_at, c.id
-      limit ${options.limit}
-    `;
+    const rows = await this.getAnswer<CalendarRecord[]>('calendar_list', {
+      in_agent: options.agent ?? null,
+      in_id: options.id ?? null,
+      in_most: options.limit
+    });
+    const local = (at: string, zone: string): string => Time.toLocal(new Date(at), zone) ?? new Date(at).toISOString();
     return rows.map((row) => ({
       agent: row.agent,
-      at: row.due_at ? (Time.toLocal(row.due_at, row.zone) ?? row.due_at.toISOString()) : 'when the path changes',
-      ...(row.chime_at
-        ? { chimeAt: Time.toLocal(row.chime_at, row.zone) ?? row.chime_at.toISOString() }
-        : {}),
+      at: row.due_at ? local(row.due_at, row.zone) : 'when the path changes',
+      ...(row.chime_at ? { chimeAt: local(row.chime_at, row.zone) } : {}),
       ...(row.every === null ? {} : { every: row.every }),
       ...(row.gap_ms === null ? {} : { gap: row.gap_ms }),
       ...(row.hostname ? { hostname: row.hostname } : {}),
@@ -5297,18 +5249,8 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getNextDue(agent: string): Promise<string | undefined> {
-    const rows = await this.getPool()<{ due_at: Date | null }[]>`
-      select date_trunc('minute', min(due_at) + interval '59 seconds 999 milliseconds') as due_at
-      from calendar
-      where agent_id = ${agent}
-        and is_turn
-        and due_at < 'infinity'
-    `;
-    const due = rows[0]?.due_at;
-    if (!due) {
-      return undefined;
-    }
-    return Time.toServerLocal(due);
+    const due = await this.getAnswer<string | null>('calendar_next', { in_agent: agent });
+    return due ? Time.toServerLocal(new Date(due)) : undefined;
   }
 
   /**
@@ -5979,13 +5921,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getWatches(agent: string): Promise<WatchRow[]> {
-    return this.getPool()<WatchRow[]>`
-      select gap_ms as gap, id, on_path as path
-      from calendar
-      where agent_id = ${agent}
-        and on_path is not null
-      order by created_at, id
-    `;
+    return this.getAnswer<WatchRow[]>('watch_list', { in_agent: agent });
   }
 
   /**
@@ -6127,14 +6063,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async peekChimes(id: string, limit: number): Promise<{ late: number }[]> {
-    const rows = await this.getPool()<Pick<ChimeRecord, 'late_ms'>[]>`
-      select round(extract(epoch from (now() - due_at)) * 1000)::int as late_ms
-      from chime
-      where agent_id = ${id}
-        and delivered_at is null
-      order by due_at
-      limit ${limit}
-    `;
+    const rows = await this.getAnswer<Pick<ChimeRecord, 'late_ms'>[]>('chime_peek', { in_agent: id, in_most: limit });
     return rows.map((row) => ({ late: row.late_ms }));
   }
 
@@ -6278,12 +6207,7 @@ export class Client {
     if (ids.length === 0) {
       return;
     }
-    const sql = this.getPool();
-    await sql`
-      update chime
-      set delivered_at = null
-      where id in ${sql(ids)}
-    `;
+    await this.getAnswer('chime_release', { in_ids: ids });
   }
 
   /**
@@ -6746,69 +6670,31 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async setCalendar(agent: string, event: CalendarEvent): Promise<{ at: string; id: string }> {
-    const sql = this.getQuickConnection();
-    try {
-      return await sql.begin(async (tx) => {
-        const known = await tx`
-          select 1
-          from pg_timezone_names
-          where name = ${event.zone}
-        `;
-        if (known.length === 0) {
-          throw new TypeError(`The database does not know the time zone ${event.zone}`);
-        }
-        await tx`
-          insert into agent (id)
-          values (${agent})
-          on conflict (id) do nothing
-        `;
-        await tx`
-          select 1
-          from agent
-          where id = ${agent}
-          for update
-        `;
-        const held = await tx<{ total: number }[]>`
-          select count(*)::int as total
-          from calendar
-          where agent_id = ${agent}
-        `;
-        if (held[0].total >= Calendar.maxEvents) {
-          throw new TypeError(`You hold ${Calendar.maxEvents} events, remove one with \`edit_calendar\` before you set another`);
-        }
-        if (event.on) {
-          const watching = await tx<{ total: number }[]>`
-            select count(*)::int as total
-            from calendar
-            where agent_id = ${agent}
-              and on_path is not null
-          `;
-          if (watching[0].total >= Calendar.maxWatches) {
-            throw new TypeError(`You watch ${Calendar.maxWatches} paths, remove one with \`edit_calendar\` first`);
-          }
-        }
-        const made = await tx<{ at: string; id: string }[]>`
-          insert into calendar (agent_id, due_at, every, unit, zone, is_turn, is_status_ring, on_path, gap_ms, note)
-          values (
-            ${agent},
-            ${event.at}::timestamptz,
-            ${event.every ?? null},
-            ${event.unit ?? null},
-            ${event.zone},
-            ${event.turn},
-            ${event.statusRing ?? false},
-            ${event.on ?? null},
-            ${event.gap ?? null},
-            ${event.note}
-          )
-          returning id, case when due_at = 'infinity' then 'infinity' else due_at::text end as at
-        `;
-        const at = made[0].at === 'infinity' ? event.at : (Time.toLocal(new Date(made[0].at), event.zone) ?? event.at);
-        return { at, id: made[0].id };
-      });
-    } finally {
-      await sql.end({ timeout: Client.closeTimeoutSeconds });
+    const made = await this.getAnswer<{ at: string | null; id: string; problem?: string }>('calendar_add', {
+      in_agent: agent,
+      in_at: event.at,
+      in_every: event.every ?? null,
+      in_gap: event.gap ?? null,
+      in_most: Calendar.maxEvents,
+      in_note: event.note,
+      in_on: event.on ?? null,
+      in_ring: event.statusRing ?? false,
+      in_turn: event.turn,
+      in_unit: event.unit ?? null,
+      in_watches: Calendar.maxWatches,
+      in_zone: event.zone
+    });
+    if (made.problem === 'zone') {
+      throw new TypeError(`The database does not know the time zone ${event.zone}`);
     }
+    if (made.problem === 'events') {
+      throw new TypeError(`You hold ${Calendar.maxEvents} events, remove one with \`edit_calendar\` before you set another`);
+    }
+    if (made.problem === 'watches') {
+      throw new TypeError(`You watch ${Calendar.maxWatches} paths, remove one with \`edit_calendar\` first`);
+    }
+    const at = made.at === null ? event.at : (Time.toLocal(new Date(made.at), event.zone) ?? event.at);
+    return { at, id: made.id };
   }
 
   /**
@@ -7123,9 +7009,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async setWatch(agent: string, id: string, problem?: string): Promise<void> {
-    await this.getPool()`
-      select calendar_watch(${id}::uuid, ${agent}::uuid, ${problem ?? null}::text)
-    `;
+    await this.getAnswer('calendar_watch', { item_id: id, problem: problem ?? null, who: agent });
   }
 
   /**

@@ -1004,6 +1004,181 @@ begin
 end
 $f$;
 
+create or replace function calendar_list(
+  in_most   int,
+  in_agent  text default null,
+  in_id     text default null
+)
+returns jsonb
+language sql stable security invoker set search_path from current as $f$
+  select coalesce(jsonb_agg(to_jsonb(t) - 'at' order by t.at, t.id), '[]')
+  from (
+    select
+      a.short as agent,
+      case when c.due_at = 'infinity' then null else c.due_at end as due_at,
+      c.due_at as at,
+      c.every,
+      c.gap_ms,
+      a.hostname,
+      c.id,
+      c.note,
+      c.on_path,
+      c.chime_at,
+      c.is_turn as turn,
+      c.unit,
+      c.watch_problem,
+      c.zone
+    from calendar c
+    join agent a on a.id = c.agent_id
+    where (in_agent is null or a.short = in_agent)
+      and (in_id is null or c.id = in_id::uuid)
+    order by c.due_at, c.id
+    limit in_most
+  ) t
+$f$;
+
+create or replace function calendar_add(
+  in_agent    text,
+  in_at       text,
+  in_zone     text,
+  in_turn     boolean,
+  in_note     text,
+  in_most     int,
+  in_watches  int,
+  in_ring     boolean default false,
+  in_every    int default null,
+  in_unit     text default null,
+  in_on       text default null,
+  in_gap      int default null
+)
+returns jsonb
+language plpgsql volatile security invoker set search_path from current as $f$
+declare
+  holder constant uuid := in_agent::uuid;
+  made record;
+begin
+  if not exists (select 1 from pg_timezone_names z where z.name = in_zone) then
+    return jsonb_build_object('problem', 'zone');
+  end if;
+  insert into agent (id)
+  values (holder)
+  on conflict (id) do nothing;
+  perform 1 from agent a where a.id = holder for update;
+  if (select count(*) from calendar c where c.agent_id = holder) >= in_most then
+    return jsonb_build_object('problem', 'events');
+  end if;
+  if in_on is not null
+    and (select count(*) from calendar c where c.agent_id = holder and c.on_path is not null) >= in_watches then
+    return jsonb_build_object('problem', 'watches');
+  end if;
+  insert into calendar (agent_id, due_at, every, unit, zone, is_turn, is_status_ring, on_path, gap_ms, note)
+  values (holder, in_at::timestamptz, in_every, in_unit, in_zone, in_turn, in_ring, in_on, in_gap, in_note)
+  returning calendar.id, case when calendar.due_at = 'infinity' then null else calendar.due_at end as due_at into made;
+  return jsonb_build_object('at', made.due_at, 'id', made.id);
+end
+$f$;
+
+create or replace function calendar_remove(
+  in_agent  text,
+  in_id     text
+)
+returns jsonb
+language sql volatile security invoker set search_path from current as $f$
+  with removed as (
+    delete from calendar
+    where id = in_id::uuid
+      and agent_id = in_agent::uuid
+    returning id
+  )
+  select to_jsonb(count(*) > 0) from removed
+$f$;
+
+create or replace function calendar_next(
+  in_agent  text
+)
+returns jsonb
+language sql stable security invoker set search_path from current as $f$
+  select to_jsonb(date_trunc('minute', min(due_at) + interval '59 seconds 999 milliseconds'))
+  from calendar
+  where agent_id = in_agent::uuid
+    and is_turn
+    and due_at < 'infinity'
+$f$;
+
+create or replace function chime_claim(
+  in_agent  text,
+  in_most   int
+)
+returns jsonb
+language sql volatile security invoker set search_path from current as $f$
+  with claimed as (
+    update chime
+    set delivered_at = now()
+    where id in (
+      select id
+      from chime
+      where agent_id = in_agent::uuid
+        and delivered_at is null
+      order by due_at
+      limit in_most
+      for update skip locked
+    )
+    returning id, note, names, rings, due_at, round(extract(epoch from (now() - due_at)) * 1000)::int as late_ms
+  )
+  select coalesce(jsonb_agg(
+    jsonb_build_object('id', id, 'note', note, 'names', names, 'rings', rings, 'late_ms', late_ms) order by due_at
+  ), '[]')
+  from claimed
+$f$;
+
+create or replace function chime_peek(
+  in_agent  text,
+  in_most   int
+)
+returns jsonb
+language sql stable security invoker set search_path from current as $f$
+  select coalesce(jsonb_agg(jsonb_build_object('late_ms', late_ms) order by due_at), '[]')
+  from (
+    select due_at, round(extract(epoch from (now() - due_at)) * 1000)::int as late_ms
+    from chime
+    where agent_id = in_agent::uuid
+      and delivered_at is null
+    order by due_at
+    limit in_most
+  ) t
+$f$;
+
+create or replace function chime_release(
+  in_ids  text[]
+)
+returns void
+language sql volatile security invoker set search_path from current as $f$
+  update chime
+  set delivered_at = null
+  where id = any (in_ids::uuid[])
+$f$;
+
+create or replace function watch_list(
+  in_agent  text
+)
+returns jsonb
+language sql stable security invoker set search_path from current as $f$
+  select coalesce(jsonb_agg(jsonb_build_object('gap', gap_ms, 'id', id, 'path', on_path) order by created_at, id), '[]')
+  from calendar
+  where agent_id = in_agent::uuid
+    and on_path is not null
+$f$;
+
+create or replace function ring_remove(
+  in_agent  text
+)
+returns void
+language sql volatile security invoker set search_path from current as $f$
+  delete from calendar
+  where agent_id = in_agent::uuid
+    and is_status_ring
+$f$;
+
 -- Over the Data API a login is the role of the workspace when its row of
 -- `auth.users` names that role, so PostgREST must be allowed to become it, and
 -- must serve the schema. A database without PostgREST needs neither. The admin
@@ -1025,11 +1200,12 @@ begin
     from pg_proc p
     where p.pronamespace = scope::regnamespace
       and p.proname in (
-        'database_snapshot', 'habit_read', 'habit_write', 'memory_alike', 'memory_ask', 'memory_backing',
-        'memory_check', 'memory_closest', 'memory_list', 'memory_near_names', 'memory_near_nodes', 'memory_page',
-        'memory_save', 'memory_source', 'memory_span', 'memory_subject', 'memory_subjects', 'memory_vectors',
-        'memory_withdraw', 'observation_list', 'reaction_list', 'status_list', 'template_list', 'upload_names',
-        'upload_write'
+        'calendar_add', 'calendar_list', 'calendar_next', 'calendar_remove', 'chime_claim', 'chime_peek',
+        'chime_release', 'database_snapshot', 'habit_read', 'habit_write', 'memory_alike', 'memory_ask',
+        'memory_backing', 'memory_check', 'memory_closest', 'memory_list', 'memory_near_names', 'memory_near_nodes',
+        'memory_page', 'memory_save', 'memory_source', 'memory_span', 'memory_subject', 'memory_subjects',
+        'memory_vectors', 'memory_withdraw', 'observation_list', 'reaction_list', 'ring_remove', 'status_list',
+        'template_list', 'upload_names', 'upload_write', 'watch_list'
       )
   loop
     execute format('revoke all on function %s from public', made);

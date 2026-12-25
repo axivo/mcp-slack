@@ -695,24 +695,23 @@ test('a mute keeps its window after it ended, a mute that stands moves its end, 
 });
 
 test('the events with a path are read for the agent, and a ring asks the database to decide', async () => {
-  const calls: { sql: string; values: unknown[] }[] = [];
-  let answer: unknown[] = [];
-  const pool = async (strings: TemplateStringsArray, ...values: unknown[]) => {
-    calls.push({ sql: strings.join('?'), values });
-    return answer;
-  };
-  mock.method(Client.prototype as unknown as Record<'getPool', () => unknown>, 'getPool', () => pool);
+  const calls: [string, Record<string, unknown>][] = [];
+  let answer: unknown;
+  mock.method(Client.prototype as unknown as Record<'getAnswer', (...args: never[]) => unknown>, 'getAnswer',
+    async (name: string, args: Record<string, unknown>) => {
+      calls.push([name, args]);
+      return answer;
+    });
   const client = new Client('xoxb-test', 'T1', {} as never);
   answer = [{ id: 'event-id', path: '/a/b' }];
   assert.deepEqual(await client.getWatches('agent-id'), [{ id: 'event-id', path: '/a/b' }]);
-  assert.match(calls[0]?.sql ?? '', /on_path is not null/);
-  answer = [{ ring: true }];
+  assert.deepEqual(calls[0], ['watch_list', { in_agent: 'agent-id' }]);
+  answer = true;
   assert.equal(await client.chimeWatch('agent-id', 'event-id'), true);
-  assert.match(calls[1]?.sql ?? '', /calendar_chime/);
-  assert.deepEqual(calls[1]?.values, ['event-id', 'agent-id', []]);
+  assert.deepEqual(calls[1], ['calendar_chime', { changed: [], item_id: 'event-id', who: 'agent-id' }]);
   await client.chimeWatch('agent-id', 'event-id', ['a.md']);
-  assert.deepEqual(calls[2]?.values, ['event-id', 'agent-id', ['a.md']], 'a folder gives the names that changed');
-  answer = [{ ring: false }];
+  assert.deepEqual(calls[2]?.[1].changed, ['a.md'], 'a folder gives the names that changed');
+  answer = false;
   assert.equal(await client.chimeWatch('agent-id', 'event-id'), false, 'an agent at work gets no chime');
   mock.restoreAll();
 });
