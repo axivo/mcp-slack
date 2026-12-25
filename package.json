@@ -33,6 +33,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.6.0",
+    "@supabase/supabase-js": "^2.121.0",
     "postgres": "^4.3.0",
     "zod": "^4.6.0"
   },

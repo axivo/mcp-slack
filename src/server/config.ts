@@ -16,6 +16,16 @@ import { z } from 'zod';
 import { Failure } from '../lib/failure.js';
 
 /**
+ * Supabase Data API access, with the login of this computer
+ */
+type ApiSettings = {
+  email: string;
+  key: string;
+  password: string;
+  url: string;
+};
+
+/**
  * What this computer shows to the agents of other computers beside its hostname
  */
 type ComputerSettings = {
@@ -38,6 +48,7 @@ type DatabaseSettings = {
  * Validated settings of the server
  */
 type Settings = {
+  api?: ApiSettings;
   computer: ComputerSettings;
   contextWindow: number;
   database: DatabaseSettings;
@@ -57,6 +68,12 @@ type Settings = {
  */
 export class Config {
   private settings: Settings;
+  private static readonly apiSchema = z.strictObject({
+    email: z.string().min(1),
+    key: z.string().min(1),
+    password: z.string().min(1),
+    url: z.url()
+  });
   private static readonly computerSchema = z.strictObject({
     owner: z.string().max(40).default('')
   });
@@ -71,10 +88,15 @@ export class Config {
     user: z.string().min(1).default('postgres')
   });
   private static readonly fileSchema = z.strictObject({
+    api: Config.apiSchema.optional(),
     computer: Config.computerSchema.optional(),
     contextWindow: z.number().int().positive().default(1000000),
     database: Config.databaseSchema.optional()
+  }).refine((data) => !data.api || !data.database || data.database.name === 'postgres', {
+    message: 'the Data API serves the `postgres` database only, leave `api` out for another name',
+    path: ['database', 'name']
   }).transform((data) => ({
+    api: data.api,
     computer: data.computer ?? Config.computerSchema.parse({}),
     contextWindow: data.contextWindow,
     database: data.database ?? Config.databaseSchema.parse({})
@@ -110,6 +132,15 @@ export class Config {
       throw new Error(`Settings file '${found}' of SLACK_CONFIG_PATH does not exist`);
     }
     return found;
+  }
+
+  /**
+   * Gets the Data API access
+   *
+   * @returns {ApiSettings | undefined} Address, key and login, `undefined` when the file has no `api`
+   */
+  getApi(): ApiSettings | undefined {
+    return this.settings.api;
   }
 
   /**
@@ -191,3 +222,5 @@ export class Config {
     return new Config(parsed.data);
   }
 }
+
+export type { ApiSettings };
