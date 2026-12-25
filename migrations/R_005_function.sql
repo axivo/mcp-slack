@@ -222,11 +222,11 @@ $f$;
 
 -- Over the Data API a login is the role of the workspace when its row of
 -- `auth.users` names that role, so PostgREST must be allowed to become it, and
--- must serve the schema. A database without PostgREST needs neither.
+-- must serve the schema. A database without PostgREST needs neither. The admin
+-- role is not given to it, so settings are never written over HTTPS.
 do $access$
 declare
   scope constant text := current_schema();
-  admin_name constant text := current_schema() || '_admin';
   role_name constant text := current_schema() || '_user';
   served text;
 begin
@@ -239,7 +239,7 @@ begin
     return;
   end if;
   begin
-    execute format('grant %I, %I to authenticator', role_name, admin_name);
+    execute format('grant %I to authenticator', role_name);
     select split_part(setting, '=', 2) into served
     from pg_roles r, unnest(r.rolconfig) as setting
     where r.rolname = 'authenticator'

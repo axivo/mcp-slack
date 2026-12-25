@@ -53,6 +53,20 @@ export class Api {
   }
 
   /**
+   * Signs in when needed and makes one request
+   *
+   * @private
+   * @param {string} name - Function name
+   * @param {Record<string, unknown>} args - Arguments by parameter name
+   * @returns {Promise<PostgrestResponse>} Data, error and HTTP status
+   * @throws {Error} When the sign-in is refused
+   */
+  private async send(name: string, args: Record<string, unknown>) {
+    await this.signIn();
+    return this.client.rpc(name, args).abortSignal(AbortSignal.timeout(this.timeoutMs));
+  }
+
+  /**
    * Signs in once, a failed sign-in is tried again at the next call
    *
    * @private
@@ -77,14 +91,23 @@ export class Api {
   /**
    * Calls a function of the workspace that returns rows
    *
+   * A session that is lost, as when a renewal is refused, sends the call with
+   * no login, which answers 401. The call then signs in again and is made once
+   * more, so a long process needs no restart. A login that lacks a grant
+   * answers 403, which is not tried again.
+   *
    * @param {string} name - Function name
    * @param {Record<string, unknown>} args - Arguments by parameter name
    * @returns {Promise<T[]>} Rows, a timestamp as text
    * @throws {Error} When the sign-in or the call is refused
    */
   async call<T>(name: string, args: Record<string, unknown>): Promise<T[]> {
-    await this.signIn();
-    const { data, error } = await this.client.rpc(name, args).abortSignal(AbortSignal.timeout(this.timeoutMs));
+    let answer = await this.send(name, args);
+    if (answer.status === 401) {
+      this.session = undefined;
+      answer = await this.send(name, args);
+    }
+    const { data, error } = answer;
     if (error) {
       throw Object.assign(new Error(`The Data API refused '${name}': ${error.message}`), { code: error.code });
     }
