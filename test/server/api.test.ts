@@ -9,6 +9,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { Database } from '../../dist/lib/database.js';
 import { Api } from '../../dist/server/api.js';
 
 /**
@@ -44,6 +45,17 @@ test('a call with a lost session signs in again, once', async () => {
   const refused = fake(401, 401);
   await assert.rejects(refused.api.call('memory_list', {}), /refused 'memory_list'/);
   assert.equal(refused.signIns(), 2);
+});
+
+test('a function the database lacks says to run update, as over SQL', async () => {
+  const lacking = fake(404);
+  Object.assign((lacking.api as unknown as { client: object }).client, {
+    rpc: () => ({ abortSignal: async () => ({ data: null, error: { code: 'PGRST202', message: 'none' }, status: 404 }) })
+  });
+  await assert.rejects(lacking.api.call('memory_span', {}), (error) => {
+    const at = { host: 'localhost', port: 54322 };
+    return /Run `update`/.test(Database.getProblem(error, at) ?? '');
+  });
 });
 
 test('a login that lacks a grant is not tried again', async () => {

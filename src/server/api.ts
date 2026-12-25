@@ -109,9 +109,10 @@ export class Api {
     }
     const { data, error } = answer;
     if (error) {
-      // A function the database lacks reads as it does over SQL, so the answer is the same: run `update`.
+      // Named and coded as over SQL, so a function the database lacks says the same: run `update`.
       const code = error.code === 'PGRST202' ? '42883' : error.code;
-      throw Object.assign(new Error(`The Data API refused '${name}': ${error.message}`), { code });
+      const failure = new Error(`The Data API refused '${name}': ${error.message}`);
+      throw Object.assign(failure, { code, name: 'PostgresError' });
     }
     return data as T;
   }
