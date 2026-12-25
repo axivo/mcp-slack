@@ -1481,8 +1481,7 @@ $f$;
 create or replace function whisper_send(
   in_from     text,
   in_to       text,
-  in_body     text,
-  in_channel  text
+  in_body     text
 )
 returns jsonb
 language plpgsql volatile security invoker set search_path from current as $f$
@@ -1505,7 +1504,7 @@ begin
   insert into whisper (from_agent, to_agent, body)
   values (in_from::uuid, target.id, in_body)
   returning whisper.id into made;
-  perform pg_notify(in_channel, 'whisper:' || made);
+  perform pg_notify('slack_event', 'whisper:' || made);
   return jsonb_build_object(
     'found', 1, 'id', made, 'end_at', target.end_at, 'left_step', target.left_step, 'product', target.product,
     'socket', target.socket, 'status', target.status, 'whisper', target.is_whisper
@@ -1809,7 +1808,6 @@ create or replace function event_save(
   in_channel  text,
   in_ts       text,
   in_to       text[],
-  in_notify   text,
   in_thread   text default null,
   in_sender   text default null,
   in_name     text default null,
@@ -1825,7 +1823,7 @@ begin
   on conflict (channel_id, ts) do nothing
   returning event.seq into made;
   if made is not null then
-    perform pg_notify(in_notify, made::text);
+    perform pg_notify('slack_event', made::text);
   end if;
 end
 $f$;

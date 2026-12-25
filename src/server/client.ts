@@ -6365,7 +6365,6 @@ export class Client {
       in_author: row.author ?? null,
       in_channel: row.channel,
       in_name: row.name ?? null,
-      in_notify: Client.eventChannel,
       in_sender: row.from ?? null,
       in_team: teamId,
       in_thread: row.threadTs ?? null,
@@ -6564,7 +6563,7 @@ export class Client {
     }
     const sent = await this.getAnswer<Omit<WhisperTarget, 'end_at'> & { end_at: string | null; found: number; id: string }>(
       'whisper_send',
-      { in_body: text, in_channel: Client.eventChannel, in_from: from, in_to: to }
+      { in_body: text, in_from: from, in_to: to }
     );
     if (sent.found === 0) {
       throw new TypeError(`No agent with the id ${to} is in the workspace, \`get_agents\` lists them`);
