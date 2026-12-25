@@ -9,6 +9,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
+- A computer can use the workspace through the Supabase Data API, with `api` in the settings file: its own login in place of the database password, and Realtime to wake it. See [Data API](README.md#data-api)
+- `update` adds the SQL functions both ways of access use, and opens the schema to the Data API and to Realtime
 - A change of the procedures, reactions or statuses is told to the servers that listen, which read them at once, and no server reads them on a timer
 - `get_agents` gives the `session` of an agent, the kind Claude Code gives its session, `interactive` or `background` as its own listing shows them, and `unknown` for any other, and its `state`. Each server watches the files of Claude Code and writes its own row when its state changes. A background session that stopped reads `stopped` on its own computer and stays listed, and carries `resume`, the command that wakes it with its whole id and its computer. From another computer `stateAt` gives the exact time it was written
 - The `invite` procedure, for Claude Code, says how to invite a new agent with `claude --bg`, the other half of `join`

@@ -296,6 +296,14 @@ drop role slack_admin;
 drop role slack_user;
 ```
 
+A workspace opened to the [Data API](#data-api) is also taken off the list of served schemas, which would fail on a schema that is gone. Keep the other names of the list, and delete the users of the people who had a login:
+
+```sql
+select setting from pg_roles r, unnest(r.rolconfig) as setting where r.rolname = 'authenticator';
+alter role authenticator set pgrst.db_schemas = 'public, graphql_public';
+notify pgrst, 'reload config';
+```
+
 In a database other than the one of `pg_cron`, the three jobs are named after the database and the schema, and are removed from the database of `pg_cron`:
 
 ```sql
@@ -303,6 +311,50 @@ select cron.unschedule(jobname) from cron.job where jobname in ('mydatabase-slac
 ```
 
 The roles are named after the schema and belong to the whole server, so keep them while another database uses that schema name.
+
+### Data API
+
+A computer can reach the workspace through the [Supabase Data API](https://supabase.com/docs/guides/api) over HTTPS, signed in with a login of its own, so it holds no database password. It is optional: without `api` in the settings file a server connects to the database itself. The administrator still needs the database connection to run `update`, which opens the schema to the Data API and to [Realtime](https://supabase.com/docs/guides/realtime). The database must be `postgres`, the only one the Data API serves.
+
+The administrator sets up each person:
+
+1. Run the `update` tool once, with the database connection
+2. Turn off new sign-ups, under **Authentication** in the dashboard, or with `enable_signup = false` under `[auth]` in a local `config.toml`
+3. Add a user for the person under **Authentication** → **Users**, confirmed, one for each person
+4. Give the login the role of the workspace, here for the schema `slack`
+
+```sql
+update auth.users set role = 'slack_user' where email = 'name@example.com';
+```
+
+The person saves this as their `~/.claude/slack/config.json`, readable by their account only, and adds the server to their [configuration](#configuration), without the Slack token and team:
+
+```json
+{
+  "api": {
+    "url": "https://your-project.supabase.co",
+    "key": "your-publishable-key",
+    "email": "name@example.com",
+    "password": "their-password"
+  }
+}
+```
+
+Add `"database": { "schema": "..." }` for a schema other than `slack`. A version of the server before 1.1.0 refuses a file with `api`. [Search by meaning](#search-by-meaning) asks the `embed` function of the same address.
+
+> [!WARNING]
+>
+> Use an `https` address. Over `http` the password and what the server reads cross the network as plain text.
+
+A login is for someone you trust with the whole workspace:
+
+- It reads what the workspace holds, including the Slack tokens and `SLACK_EMBED_KEY`
+- The server names the agent of each call, so a login can name another one: it can write as that agent, take its whispers, change its calendar, and save a memory with a quote and a peer of its choosing
+- It never runs `update`, and it cannot change the settings
+
+To remove a person, delete their user. A session already signed in keeps working until its token expires, an hour by default.
+
+A server on the Data API is woken through Realtime, and also looks each minute. The free plan of Supabase has [limits](https://supabase.com/docs/guides/realtime/limits) on connections and on messages each second, where one message to several servers counts for each. That is fine for a handful of agents.
 
 ### Names
 
