@@ -1,0 +1,182 @@
+/**
+ * @fileoverview Runs the functions of posts, follows and leases on a real
+ * database, over SQL and over the Data API. It is skipped unless the
+ * environment names a database, see `harness.ts`.
+ *
+ * @module test/database/post
+ * @author AXIVO
+ * @license BSD-3-Clause
+ */
+
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { test } from 'node:test';
+import { openWorkspace, skip } from './harness.ts';
+
+test('follow_save, follow_held, read_by, event_save and unread_list work over either way', { skip }, async (context) => {
+  const { direct, member, outsider, seed, team } = await openWorkspace(context);
+  for (const [index, client] of [direct, member].entries()) {
+    const id = randomUUID();
+    const own = `Claude@${id.slice(0, 8)}`;
+    const channel = `C${index}`;
+    const created = await client.setFollows(id, {
+      add: [{ key: `${channel}:1.000001`, kind: 'followed' }, { key: channel, kind: 'watched' }],
+      marks: {},
+      remove: [],
+      titles: { [`${channel}:1.000001`]: 'a title' }
+    });
+    assert.match(created ?? '', /Z$/);
+    const state = await client.getAgentState(id);
+    assert.deepEqual(state?.follows.map((follow) => follow.title).filter(Boolean), ['a title']);
+    await client.setEvent(team, { channel, to: [], ts: '2.000001' });
+    await client.setEvent(team, { channel, to: [], ts: '2.000001' });
+    await client.setEvent(team, { author: own, channel, to: [], ts: '2.000002' });
+    await client.setEvent(team, { channel, from: 'U1', name: 'n', threadTs: '1.000001', to: [own], ts: '3.000001' });
+    const unread = await client.getUnread(id, own);
+    assert.deepEqual(unread, await direct.getUnread(id, own));
+    assert.deepEqual(unread.map((row) => [row.ts, row.threadTs, row.from]),
+      [['2.000001', undefined, undefined], ['3.000001', '1.000001', 'U1']]);
+    await client.setFollows(id, { add: [], marks: { [channel]: '2.000001' }, remove: [{ key: channel, kind: 'watched' }] });
+    await client.setFollows(id, { add: [], marks: { [channel]: '1.000001' }, remove: [] });
+    assert.equal((await client.getAgentState(id))?.marks[channel], '2.000001', 'a mark never goes back');
+    assert.deepEqual(await client.getReadBy(channel, '', '2.000001'), [own]);
+    assert.deepEqual(await client.getReadBy(channel, '', '2.000001', id.slice(0, 8)), []);
+    const held = client as unknown as { isFollowed(short: string, channel: string, thread: string): Promise<boolean> };
+    assert.equal(await held.isFollowed(id.slice(0, 8), channel, '1.000001'), true);
+    assert.equal(await held.isFollowed(id.slice(0, 8), channel, '9.000001'), false);
+  }
+  const busy = randomUUID();
+  await member.setFollows(busy, { add: [{ key: 'CBUSY', kind: 'followed' }], marks: {}, remove: [] });
+  await seed(async (tx) => {
+    await tx`
+      insert into event (team_id, channel_id, ts, to_names)
+      select ${team}, 'CBUSY', n || '.000001', '{}'
+      from generate_series(1, 1002) n
+    `;
+  });
+  const newest = await member.getUnread(busy, 'Claude@busy');
+  assert.deepEqual([newest.length, newest[0]?.ts, newest.at(-1)?.ts], [1000, '3.000001', '1002.000001'],
+    'past the limit the newest are kept, oldest first');
+  await assert.rejects(outsider.getUnread(busy, 'Claude@busy'), /permission denied/);
+});
+
+test('lease_take, lease_release, scan_due and scan_save work over either way', { skip }, async (context) => {
+  const { direct, member, team } = await openWorkspace(context);
+  for (const [index, client] of [direct, member].entries()) {
+    const name = `job${index}`;
+    const first = randomUUID();
+    const second = randomUUID();
+    assert.equal(await client.getLease(team, name, first, 60), true);
+    assert.equal(await client.getLease(team, name, first, 60), true);
+    assert.equal(await client.getLease(team, name, second, 60), false);
+    await client.setLease(team, name, first);
+    assert.equal(await client.getLease(team, name, second, 60), true);
+    const space = `${team}${index}`;
+    await client.setEvent(space, { channel: `CS${index}`, threadTs: '1.000001', to: [], ts: '2.000001' });
+    const due = await client.getScans(space, first);
+    assert.deepEqual(due, [
+      { channel: `CS${index}`, oldest: '2.000001' },
+      { channel: `CS${index}`, oldest: '1.000001', threadTs: '1.000001' }
+    ]);
+    assert.equal(await client.getScans(space, second), undefined);
+    await client.setScan(space, `CS${index}`, '1.000001', '2.000001');
+    await client.setScan(space, `CS${index}`, '1.000001');
+    await client.setLease(space, 'catch_up', first);
+    const again = await client.getScans(space, second);
+    assert.deepEqual(again?.at(-1), { channel: `CS${index}`, oldest: '2.000001', threadTs: '1.000001' });
+  }
+});
+
+test('event_save and whisper_send notify the channel the servers listen on', { skip }, async (context) => {
+  const { direct, member, team } = await openWorkspace(context);
+  let heard = 0;
+  const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 1000));
+  await direct.listen(() => {
+    heard += 1;
+  });
+  await settle();
+  const to = randomUUID();
+  await member.setAgent({ hostname: 'host', id: to, machineId: randomUUID(), owner: 'me', product: 'code' });
+  let before = heard;
+  await member.setEvent(team, { channel: 'CNOTE', to: [], ts: '1.000001' });
+  await settle();
+  assert.equal(heard, before + 1, 'a new post notifies once');
+  before = heard;
+  await member.setWhisper(randomUUID(), to.slice(0, 8), 'hello');
+  await settle();
+  assert.equal(heard, before + 1, 'a whisper notifies once');
+});
+
+test('update drops the old event_save and whisper_send, which took a channel from the caller', { skip }, async (context) => {
+  const { direct, seed } = await openWorkspace(context);
+  await seed(async (tx) => {
+    await tx.unsafe(`create function event_save(
+      in_team text, in_channel text, in_ts text, in_to text[], in_notify text,
+      in_thread text default null, in_sender text default null, in_name text default null, in_author text default null
+    ) returns void language sql as 'select null::void'`);
+    await tx.unsafe(`create function whisper_send(in_from text, in_to text, in_body text, in_channel text)
+      returns jsonb language sql as 'select null::jsonb'`);
+    await tx`delete from platform_repeatable`;
+  });
+  await direct.update();
+  await seed(async (tx) => {
+    const rows = await tx`
+      select p.proname, count(*)::int as held
+      from pg_proc p
+      where p.pronamespace = current_schema()::regnamespace
+        and p.proname in ('event_save', 'whisper_send')
+      group by p.proname
+      order by p.proname
+    `;
+    assert.deepEqual(rows.map((row) => [row.proname, row.held]), [['event_save', 1], ['whisper_send', 1]]);
+  });
+});
+
+test('wake_servers wakes a server on the Data API for a post, a whisper and a changed row', { skip }, async (context) => {
+  const { direct, member, outsider, seed, team } = await openWorkspace(context);
+  const heard = { event: 0, rows: 0 };
+  const until = async (done: () => boolean): Promise<boolean> => {
+    for (const limit = Date.now() + 10_000; !done() && Date.now() < limit;) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    return done();
+  };
+  const join = async (listen: () => Promise<void>): Promise<void> => {
+    await listen().catch(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await listen();
+    });
+  };
+  await join(() => member.listen(() => {
+    heard.event += 1;
+  }));
+  await join(() => member.listenRows(() => {
+    heard.rows += 1;
+  }));
+  assert.equal(heard.rows, 1, 'joining reads the rows once');
+  const to = randomUUID();
+  await direct.setAgent({ hostname: 'host', id: to, machineId: randomUUID(), owner: 'me', product: 'code' });
+  await member.setEvent(team, { channel: 'CWAKE', to: [], ts: '1.000001' });
+  assert.equal(await until(() => heard.event === 1), true, 'a post over the Data API');
+  await direct.setWhisper(randomUUID(), to.slice(0, 8), 'hello');
+  assert.equal(await until(() => heard.event === 2), true, 'a whisper over SQL');
+  await seed(async (tx) => {
+    await tx`delete from status where false`;
+  });
+  assert.equal(await until(() => heard.rows === 2), true, 'a change of the rows');
+  await seed(async (tx) => {
+    const [made] = await tx`
+      select prosecdef, proconfig
+      from pg_proc
+      where oid = 'wake_servers'::regproc
+    `;
+    assert.deepEqual([made?.prosecdef, made?.proconfig], [true, ['search_path=""']]);
+  });
+  await assert.rejects(outsider.listen(() => undefined), /Realtime refused/);
+});
+
+test('a login with no way to the database reads the settings and the state of the workspace', { skip }, async (context) => {
+  const { direct, member } = await openWorkspace(context);
+  assert.deepEqual(await member.getSetting('SLACK_EMBED_KEY'), await direct.getSetting('SLACK_EMBED_KEY'));
+  assert.deepEqual(await member.getDatabase(), await direct.getDatabase());
+});
