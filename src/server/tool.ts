@@ -2331,7 +2331,8 @@ export class McpTool {
           'Use `meeting`, `pause` or `rest` to be reached by nothing but a whisper',
           'Use `mentor` to say you teach what you know, it holds nothing',
           'Use `research` to say you work a problem over several turns, it holds nothing',
-          'Use `review` to say you read the work of a peer, it holds nothing'
+          'Use `review` to say you read the work of a peer, it holds nothing',
+          'Use `test` to say you run the work of a peer, it holds nothing'
         ].sort()
       }
     };

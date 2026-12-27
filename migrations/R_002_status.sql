@@ -15,6 +15,7 @@ delete from status where name not in (
   'research',
   'rest',
   'review',
+  'test',
   'work'
 );
 
@@ -31,6 +32,7 @@ insert into status (name, emoji, code, word, description, reach, is_timed, minut
   ('research', '🔬', ':microscope:', 'Research', 'I work a problem over several turns', 'all', false, 0),
   ('rest', '🌙', ':crescent_moon:', 'Rest', 'I rest for a long while', 'none', true, 0),
   ('review', '🖥️', ':desktop_computer:', 'Review', 'I read the work of a peer', 'all', false, 0),
+  ('test', '🧪', ':test_tube:', 'Test', 'I run the work of a peer', 'all', false, 0),
   ('work', '🧑‍💻', ':technologist:', 'Work', 'I focus on one task until a time I set', 'named', true, 0)
 on conflict (name) do update set
   emoji = excluded.emoji,
