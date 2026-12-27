@@ -70,6 +70,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `status` and `get_agent_profile` refuse a subagent id the session never gave out, as a post does
 - The first posts of an agent after a start come back with a `reminder` to say a thing in one place, Slack or the chat, and to load `reply`
 - A post is sent again without its name only when Slack refuses the name, never after a failure that may have posted it
+- A post with files keeps the name of its author, which Slack drops from a file share
 - After an outage of Slack the error adds what the public status page of Slack reports
 - A call that Slack does not answer, or fails on its side, says so, with whether to read before trying again, and a refused token or scope says what to do
 - The `habits` mark counts the input schemas

@@ -2646,6 +2646,30 @@ export class Client {
   }
 
   /**
+   * Gives the address of a finished upload, once Slack has its preview
+   *
+   * The file is read up to `shareAttempts` times while Slack has not typed it,
+   * or a PDF has no preview, and is posted as it is when that never comes.
+   *
+   * @private
+   * @param {string} fileId - Uploaded file
+   * @param {AbortSignal} [signal] - Cancellation signal
+   * @returns {Promise<string>} Permalink of the file
+   */
+  private async getPermalink(fileId: string, signal?: AbortSignal): Promise<string> {
+    let file: SlackFile & { filetype?: string; permalink: string; thumb_pdf?: string };
+    let attempt = 1;
+    do {
+      if (attempt > 1) {
+        await new Promise((resolve) => setTimeout(resolve, Client.shareDelayMs));
+      }
+      const data = await this.request<SlackResponse & { file: typeof file }>('files.info', 'GET', { file: fileId }, signal);
+      file = data.file;
+    } while ((file.filetype === '' || (file.filetype === 'pdf' && !file.thumb_pdf)) && attempt++ < Client.shareAttempts);
+    return file.permalink;
+  }
+
+  /**
    * Gets the connection pool this process keeps for the state of its agents
    *
    * A few methods open a connection for one query and close it, as
@@ -3270,20 +3294,10 @@ export class Client {
     if (author) {
       await this.setUploadNames(fileIds, author);
     }
-    let name = (await this.getCustomize()) ? author : undefined;
-    let done: SlackResponse | undefined;
-    if (name) {
-      try {
-        const named = { ...params, username: name };
-        done = await this.request<SlackResponse>('files.completeUploadExternal', 'POST', named, signal);
-      } catch (error) {
-        this.checkRefused(error);
-        name = undefined;
-      }
+    if (author && (await this.getCustomize())) {
+      return this.postLinked(channelId, sent, fileIds, author, threadTs, signal);
     }
-    if (!name) {
-      done = await this.request<SlackResponse>('files.completeUploadExternal', 'POST', params, signal);
-    }
+    const done = await this.request<SlackResponse>('files.completeUploadExternal', 'POST', params, signal);
     const ts = await this.getShareTs(fileIds[0], channelId, after, signal);
     const link = ts ? await this.getLink(channelId, ts, signal) : undefined;
     const mentions = await this.getMentions(sent.text, signal);
@@ -3293,10 +3307,70 @@ export class Client {
       ...(link ? { link } : {}),
       ...(sent.linked ? { linked: sent.linked } : {}),
       ...mentions,
-      name: name ?? Client.botName,
+      name: Client.botName,
       ...(threadTs ? { threadTs } : {}),
       ...(ts ? { ts } : {}),
-      ...(done ? Client.getWarned(done) : {})
+      ...Client.getWarned(done)
+    };
+  }
+
+  /**
+   * Posts a message with uploaded files under the name of its author
+   *
+   * Slack accepts a name on a file share and then shows the name of the app.
+   * So the upload is finished with no channel, and a normal post carries a
+   * link to each file, with no label, which Slack turns into an attachment.
+   * The text goes in a block, so the links are not shown, and only media
+   * unfurls, so other links in the text get no preview. A PDF posted before
+   * Slack made its page preview shows none, so the post waits for it.
+   *
+   * @private
+   * @param {string} channelId - Channel id
+   * @param {{ text: string, linked?: string[] }} sent - Text of the post
+   * @param {string[]} fileIds - Uploaded files, not yet finished
+   * @param {string} author - Name the message shows under
+   * @param {string} [threadTs] - Parent message timestamp of a reply
+   * @param {AbortSignal} [signal] - Cancellation signal
+   * @returns {Promise<PostResult>} Posted message
+   */
+  private async postLinked(
+    channelId: string,
+    sent: { text: string; linked?: string[] },
+    fileIds: string[],
+    author: string,
+    threadTs?: string,
+    signal?: AbortSignal
+  ): Promise<PostResult> {
+    const files = fileIds.map((id) => ({ id }));
+    await this.request<SlackResponse>('files.completeUploadExternal', 'POST', { files }, signal);
+    const links: string[] = [];
+    for (const id of fileIds) {
+      links.push(`<${await this.getPermalink(id, signal)}| >`);
+    }
+    const data = await this.sendPost(
+      {
+        blocks: [{ text: sent.text, type: 'markdown' }] satisfies MarkdownBlock[],
+        channel: channelId,
+        text: `${sent.text} ${links.join('')}`,
+        thread_ts: threadTs,
+        unfurl_links: false,
+        unfurl_media: true
+      },
+      signal,
+      author
+    );
+    const link = await this.getLink(data.channel, data.ts, signal);
+    const mentions = await this.getMentions(sent.text, signal);
+    return {
+      channel: data.channel,
+      fileIds,
+      link,
+      ...(sent.linked ? { linked: sent.linked } : {}),
+      ...mentions,
+      name: data.name ?? Client.botName,
+      ...(threadTs ? { threadTs } : {}),
+      ts: data.ts,
+      ...Client.getWarned(data)
     };
   }
 

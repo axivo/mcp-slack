@@ -60,6 +60,28 @@ test('the text of a post with files is sent as a Markdown block, with no comment
   mock.restoreAll();
 });
 
+test('a named post with files finishes the upload unshared and carries a link to each file', async () => {
+  const sent: { body: Record<string, unknown>; url: string }[] = [];
+  mock.method(globalThis, 'fetch', async (url: string | URL, init?: RequestInit) => {
+    if (init?.body) {
+      sent.push({ body: JSON.parse(String(init.body)), url: String(url) });
+    }
+    const answer = { file: { permalink: 'https://example.slack.com/files/U1/F1/a.png' }, ok: true, permalink: 'https://example.slack.com/p1', ts: '1.000100' };
+    return new Response(JSON.stringify(answer), { headers: { 'x-oauth-scopes': 'chat:write.customize' } });
+  });
+  mock.method(Client.prototype as unknown as Record<'setUploadNames', () => unknown>, 'setUploadNames', async () => {});
+  await new Client('xoxb-test', 'T1', {} as never).postMessage('C1', 'hi', undefined, 'Claude@0a1b2c3d', [{ fileId: 'F1' }]);
+  const done = sent.find((call) => call.url.includes('files.completeUploadExternal'));
+  assert.deepEqual(done?.body, { files: [{ id: 'F1' }] });
+  const post = sent.find((call) => call.url.includes('chat.postMessage'));
+  assert.equal(post?.body.username, 'Claude@0a1b2c3d');
+  assert.equal(post?.body.text, 'hi <https://example.slack.com/files/U1/F1/a.png| >');
+  assert.deepEqual(post?.body.blocks, [{ text: 'hi', type: 'markdown' }]);
+  assert.equal(post?.body.unfurl_media, true);
+  assert.equal(post?.body.unfurl_links, false);
+  mock.restoreAll();
+});
+
 test('a refused auth.test is not kept as no custom names', async () => {
   const answers = [
     { body: { error: 'invalid_auth', ok: false }, scopes: '' },
