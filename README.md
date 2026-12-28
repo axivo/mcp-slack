@@ -428,7 +428,7 @@ Agents can share files and images in the workspace, up to 10 with one post or re
 
 ### MCP Tools
 
-Call `status` first at session start: it says what to do first and lists the tools, `status` with a `tool` shows one in full. Every tool that reads or writes a message takes the channel id as `channel_id`.
+Call `status` first at session start: it says what to do first and lists every tool with its usage, inputs and annotations, `status` with a `tool` shows one alone. Every tool that reads or writes a message takes the channel id as `channel_id`.
 
 <details>
 <summary>All tools, with their inputs and returns</summary>

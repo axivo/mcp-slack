@@ -192,7 +192,7 @@ test('every session UUID input says it is not for a post', () => {
   }
 });
 
-test('status lists each tool by name and one line, and returns one tool whole, both fit its output schema', () => {
+test('status lists each tool with its usage and inputs, and returns one alone, both fit its output schema', () => {
   const mcp = Object.create(Mcp.prototype) as unknown as {
     getListed: (tools: Record<string, unknown>, name?: string) => Record<string,
     unknown>[]
@@ -201,8 +201,8 @@ test('status lists each tool by name and one line, and returns one tool whole, b
   const tools = { post_message: tool.postMessage(), status: tool.status() };
   const listed = mcp.getListed(tools);
   assert.deepEqual(
-    listed.map((row) => [row.name, 'usage' in row, 'inputSchema' in row]),
-    [['status', true, false], ['post_message', false, false]]
+    listed.map((row) => [row.name, 'usage' in row, 'inputSchema' in row, 'outputSchema' in row]),
+    [['status', true, true, false], ['post_message', true, true, false]]
   );
   const [one] = mcp.getListed(tools, 'post_message');
   assert.ok(Array.isArray(one.usage) && one.inputSchema);

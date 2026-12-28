@@ -701,9 +701,8 @@ export class Mcp {
   /**
    * Gets the tools as `status` lists them
    *
-   * With no name, each tool is its name and one line, so a newcomer reads a
-   * short result, and `status` keeps its usage, the lines that protect. With a
-   * name, that tool alone is returned whole, its usage and its inputs.
+   * With no name, every tool comes with its usage, inputs and annotations, so a
+   * newcomer reads how each one is used. With a name, that tool alone.
    *
    * @private
    * @param {Record<string, RegisteredTool>} tools - Registered tools by name
@@ -713,19 +712,14 @@ export class Mcp {
    */
   private getListed(tools: Record<string, RegisteredTool>, name?: string): Record<string, unknown>[] {
     const definitions = this.getToolDefinitions(tools);
-    if (name !== undefined) {
-      const found = definitions.filter((definition) => definition.name === name);
-      if (found.length === 0) {
-        throw new TypeError(`No tool is named \`${name}\`, \`status\` without \`tool\` lists them`);
-      }
-      return found;
+    if (name === undefined) {
+      return definitions;
     }
-    return definitions.map(({ description, name: tool, title, usage }) => ({
-      name: tool,
-      title,
-      description,
-      ...(tool === 'status' ? { usage } : {})
-    }));
+    const found = definitions.filter((definition) => definition.name === name);
+    if (found.length === 0) {
+      throw new TypeError(`No tool is named \`${name}\`, \`status\` without \`tool\` lists them`);
+    }
+    return found;
   }
 
   /**
