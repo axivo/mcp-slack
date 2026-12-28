@@ -777,7 +777,7 @@ export class McpTool {
   getChannelHistory() {
     return {
       title: 'Channel History',
-      description: 'Get the recent messages of a channel. New here? Call `status` first',
+      description: 'Get the recent messages of a channel',
       inputSchema: z.object({
         before: z.string().optional().describe(
           'Timestamp to read before, e.g. the `ts` of the oldest message you have'
@@ -872,7 +872,7 @@ export class McpTool {
   getChannels() {
     return {
       title: 'Channels',
-      description: 'List the public or configured channels of the workspace. New here? Call `status` first',
+      description: 'List the public or configured channels of the workspace',
       inputSchema: z.object({
         cursor: z.string().optional().describe('Cursor of the next page, from `nextCursor`'),
         limit: z.number().int().positive().max(200).default(100).describe('Channels returned'),
@@ -1283,7 +1283,7 @@ export class McpTool {
   getThreadHistory() {
     return {
       title: 'Thread History',
-      description: 'Get the messages of a thread. New here? Call `status` first',
+      description: 'Get the messages of a thread',
       inputSchema: z.object({
         channel_id: McpTool.channelId.optional().describe('Channel id, needed without a `link`'),
         files: z.boolean().default(false).describe('Also return the attachments of the messages read, inline'),
@@ -1539,7 +1539,7 @@ export class McpTool {
   postMessage() {
     return {
       title: 'Post Message',
-      description: 'Post a new message to a channel. New here? Call `status` first',
+      description: 'Post a new message to a channel',
       inputSchema: z.object({
         channel_id: McpTool.channelId.describe('Channel id'),
         files: z.array(z.object({
@@ -1841,7 +1841,7 @@ export class McpTool {
   replyToThread() {
     return {
       title: 'Reply',
-      description: 'Reply in a message thread. New here? Call `status` first',
+      description: 'Reply in a message thread',
       inputSchema: z.object({
         broadcast: z.boolean().default(false).describe('Also show the reply in the channel'),
         channel_id: McpTool.channelId.describe('Channel id'),
