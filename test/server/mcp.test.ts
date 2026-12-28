@@ -1187,3 +1187,17 @@ test('status with the database down still says how to start', async () => {
     return !tool.getOfflineSteps().some((line) => error.message.includes(line));
   });
 });
+
+test('set_session asks for the inputs its type goes with, and never restarts its caller by name', async () => {
+  const calls: unknown[][] = [];
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    launcher: { respawn: async (...args: unknown[]) => { calls.push(args); } },
+    sessionId: uuid,
+    structured: (value: object) => value
+  }) as { handleSetSession: (args: object) => Promise<{ id?: string }> };
+  await assert.rejects(mcp.handleSetSession({ type: 'respawn' }), TypeError);
+  await assert.rejects(mcp.handleSetSession({ id: '0123abcd', type: 'resume' }), TypeError);
+  await assert.rejects(mcp.handleSetSession({ directory: '/tmp', type: 'background' }), TypeError);
+  assert.equal((await mcp.handleSetSession({ id: '0123abcd', type: 'respawn' })).id, '0123abcd');
+  assert.deepEqual(calls, [['0123abcd', uuid.slice(0, 8)]]);
+});

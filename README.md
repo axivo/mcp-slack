@@ -757,13 +757,16 @@ Call `status` first at session start: it says what to do first and lists every t
     - Returns: `{ channel, channels, context, count, hasMore, latestTs, limit, matches, messages, nextCursor, reminder, skippedOwn, tokens, type, users }`
 
 28. `set_session`
-    - Start a Claude Code session on this computer, `background` or `interactive`
+    - Start or restart a Claude Code session on this computer
+    - `respawn` restarts a background session, running or stopped, and it waits idle
+    - `resume` restarts a stopped session with a task
     - `interactive` is not built for Windows
     - Required inputs:
-      - `directory` (string): Absolute path of the folder it starts in
-      - `message` (string, max: 4000): First message of the session, plain text
-      - `type` (string): `background`, or `interactive` to open a terminal window
+      - `type` (string): `background`, `interactive` to open a terminal window, `respawn` or `resume`
     - Optional inputs:
+      - `directory` (string): Absolute path of the folder it starts in, with `background` or `interactive`
+      - `id` (string): 8 characters in the name of an agent, with `respawn` or `resume`
+      - `message` (string, max: 4000): First message or task, with `background`, `interactive` or `resume`
       - `uuid` (string): Agent session UUID, required in Claude Desktop
     - Returns: `{ id, note, type }`
 

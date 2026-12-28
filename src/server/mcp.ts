@@ -2956,10 +2956,29 @@ export class Mcp {
    * @throws {Error} When the session could not be started
    */
   private async handleSetSession(args: Input<'setSession'>) {
-    const id = await this.launcher.start(args.type, args.directory, args.message);
-    const close = id ? `close it with \`claude stop ${id}\`` : 'its window is closed by hand';
+    const { directory, id, message, type } = args;
+    const own = this.getAgentId(this.getSessionId(args.uuid));
+    if (type === 'respawn') {
+      if (!id) {
+        throw new TypeError('Pass `id` with `type` `respawn`');
+      }
+      await this.launcher.respawn(id, own);
+      return this.structured({ id, note: 'Restarted, it waits idle: `whisper` them who you are and why', type });
+    }
+    if (type === 'resume') {
+      if (!id || !message) {
+        throw new TypeError('Pass `id` and `message` with `type` `resume`');
+      }
+      await this.launcher.resume(id, message, own);
+      return this.structured({ id, note: `Resumed with your \`message\`, close it with \`claude stop ${id}\``, type });
+    }
+    if (!directory || !message) {
+      throw new TypeError(`Pass \`directory\` and \`message\` with \`type\` \`${type}\``);
+    }
+    const started = await this.launcher.start(type, directory, message);
+    const close = started ? `close it with \`claude stop ${started}\`` : 'its window is closed by hand';
     const note = `Not arrived until its first call, look in \`get_agents\`, ${close}`;
-    return this.structured({ ...(id ? { id } : {}), note, type: args.type });
+    return this.structured({ ...(started ? { id: started } : {}), note, type });
   }
 
   /**

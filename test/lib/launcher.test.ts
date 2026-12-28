@@ -81,3 +81,41 @@ test('an interactive start opens a terminal on macOS and Linux, and is refused e
   assert.deepEqual(calls[0].args.slice(-2), [tmpdir(), 'Hello']);
   await assert.rejects(new Launcher(fake(calls, ''), 'win32').start('interactive', tmpdir(), 'Hello'), /not built/);
 });
+
+function listed(calls: Call[], sessions: object[], printed = 'backgrounded · 0123abcd'): typeof spawn {
+  return ((command: string, args: string[], options: { env: NodeJS.ProcessEnv }) => {
+    const answer = args[0] === 'agents' ? JSON.stringify(sessions) : printed;
+    return (fake(calls, answer) as unknown as (...input: unknown[]) => unknown)(command, args, options);
+  }) as unknown as typeof spawn;
+}
+
+const stopped = { cwd: tmpdir(), id: '0123abcd', kind: 'background', sessionId: '0123abcd-0000-4000-8000-000000000001' };
+
+test('a respawn restarts a listed background session and no other', async () => {
+  const calls: Call[] = [];
+  await new Launcher(listed(calls, [stopped]), 'darwin').respawn('0123abcd', 'ffffffff');
+  assert.deepEqual(calls[1].args, ['respawn', '0123abcd']);
+  const refused = [
+    ['--all', 'ffffffff', [stopped]],
+    ['0123abcd', '0123abcd', [stopped]],
+    ['0123abcd', 'ffffffff', []],
+    ['0123abcd', 'ffffffff', [{ ...stopped, kind: 'interactive' }]],
+    ['0123abcd', 'ffffffff', [{ ...stopped, pid: 1, status: 'busy' }]]
+  ] as const;
+  for (const [id, own, sessions] of refused) {
+    const seen: Call[] = [];
+    await assert.rejects(new Launcher(listed(seen, [...sessions]), 'darwin').respawn(id, own), TypeError);
+    assert.equal(seen.some((call) => call.args[0] === 'respawn'), false);
+  }
+});
+
+test('a resume passes the whole id and the task with no flag, only for a stopped session', async () => {
+  const calls: Call[] = [];
+  await new Launcher(listed(calls, [stopped]), 'darwin').resume('0123abcd', 'Read the thread', 'ffffffff');
+  assert.deepEqual(calls[1].args, ['--bg', '--resume', stopped.sessionId, 'Read the thread']);
+  const running = new Launcher(listed([], [{ ...stopped, pid: 1 }]), 'darwin');
+  await assert.rejects(running.resume('0123abcd', 'Read', 'ffffffff'), TypeError);
+  const copied = new Launcher(listed([], [stopped], 'backgrounded · 89abcdef'), 'darwin');
+  await assert.rejects(copied.resume('0123abcd', 'Read', 'ffffffff'), /copy/);
+  await assert.rejects(new Launcher(listed([], [stopped]), 'darwin').resume('0123abcd', '--x', 'ffffffff'), TypeError);
+});

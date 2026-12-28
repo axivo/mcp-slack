@@ -17,10 +17,15 @@ import { delimiter, isAbsolute, join } from 'node:path';
 export type LaunchType = 'background' | 'interactive';
 
 /**
+ * A session as `claude agents` lists it
+ */
+type Listed = { cwd?: string; id?: string; kind?: string; pid?: number; sessionId?: string; status?: string };
+
+/**
  * Launcher helpers
  *
- * Starts a Claude Code session on this computer. The message is one item of
- * an argument array, so no shell reads it.
+ * Starts and restarts Claude Code sessions on this computer. The message is
+ * one item of an argument array, so no shell reads it.
  */
 export class Launcher {
   private static readonly envNames = new Set([
@@ -33,6 +38,7 @@ export class Launcher {
   ]);
   private static readonly envPrefixes = ['ANTHROPIC_', 'AWS_', 'LC_', 'VERTEX_'];
   private static readonly folders = ['/opt/homebrew/bin', '/usr/local/bin'];
+  private static readonly idPattern = /^[0-9a-f]{8}$/;
   private static readonly flags = ['--permission-mode', 'auto'];
   private static readonly terminalScript = [
     'on run argv',
@@ -51,6 +57,20 @@ export class Launcher {
    * @param {NodeJS.Platform} platform - System of this computer
    */
   constructor(private readonly run: typeof spawn = spawn, private readonly platform: NodeJS.Platform = process.platform) {}
+
+  /**
+   * Refuses a message that would be read as a flag
+   *
+   * @private
+   * @param {string} message - First message or task of a session
+   * @returns {void}
+   * @throws {TypeError} When it starts with `-`
+   */
+  private checkMessage(message: string): void {
+    if (message.startsWith('-')) {
+      throw new TypeError('Start `message` with a word, a leading `-` reads as a flag');
+    }
+  }
 
   /**
    * Builds the environment of the new session
@@ -115,6 +135,36 @@ export class Launcher {
   }
 
   /**
+   * Finds a background session of this computer
+   *
+   * The list is read from `claude` and not from the database, since a row
+   * there may still show a session that was removed.
+   *
+   * @private
+   * @param {string} id - 8 characters of the session
+   * @param {string|undefined} own - 8 characters of the caller
+   * @returns {Promise<Listed>} The session
+   * @throws {TypeError} When the id is not one of another background session here
+   * @throws {Error} When the list could not be read
+   */
+  private async getSession(id: string, own: string | undefined): Promise<Listed> {
+    if (!Launcher.idPattern.test(id)) {
+      throw new TypeError('Pass `id` as the 8 characters in the name of an agent');
+    }
+    if (id === own) {
+      throw new TypeError('`id` is your own session, ask a peer to restart it');
+    }
+    const output = await this.getOutput('claude', ['agents', '--json', '--all'], homedir());
+    const session = (JSON.parse(output) as Listed[]).find((item) => item.id === id && item.kind === 'background');
+    if (!session) {
+      throw new TypeError(
+        `No background session \`${id}\` on this computer, on another one run \`ssh <host> claude respawn ${id}\``
+      );
+    }
+    return session;
+  }
+
+  /**
    * Starts a program that lives on by itself
    *
    * A terminal of Linux may run as long as its window is open, so nothing waits
@@ -165,6 +215,53 @@ export class Launcher {
   }
 
   /**
+   * Restarts a background session, running or stopped
+   *
+   * It keeps its id and waits idle. A busy one is refused, so no turn is cut.
+   *
+   * @param {string} id - 8 characters of the session
+   * @param {string|undefined} own - 8 characters of the caller
+   * @returns {Promise<void>} Settles when the session restarted
+   * @throws {TypeError} When the session is refused
+   * @throws {Error} When it could not be restarted
+   */
+  async respawn(id: string, own: string | undefined): Promise<void> {
+    const session = await this.getSession(id, own);
+    if (session.status === 'busy') {
+      throw new TypeError(`\`${id}\` is busy, \`whisper\` them first, \`get_agents\` shows since when`);
+    }
+    await this.getOutput('claude', ['respawn', id], homedir());
+  }
+
+  /**
+   * Resumes a stopped background session with a task
+   *
+   * Any flag beside the id makes `claude` start a copy, so none is passed.
+   *
+   * @param {string} id - 8 characters of the session
+   * @param {string} message - Task it resumes with
+   * @param {string|undefined} own - 8 characters of the caller
+   * @returns {Promise<void>} Settles when the session resumed
+   * @throws {TypeError} When the session or the message is refused
+   * @throws {Error} When it could not be resumed
+   */
+  async resume(id: string, message: string, own: string | undefined): Promise<void> {
+    this.checkMessage(message);
+    const session = await this.getSession(id, own);
+    if (session.pid) {
+      throw new TypeError(`\`${id}\` is running, \`whisper\` them, or restart it with \`respawn\``);
+    }
+    if (!session.sessionId || !session.cwd || !statSync(session.cwd, { throwIfNoEntry: false })?.isDirectory()) {
+      throw new Error(`The folder or the session of \`${id}\` is gone, tell your collaborator`);
+    }
+    const output = await this.getOutput('claude', ['--bg', '--resume', session.sessionId, message], session.cwd);
+    const resumed = /backgrounded\D*?\b([0-9a-f]{8})\b/.exec(output)?.[1];
+    if (resumed !== id) {
+      throw new Error(`\`${id}\` may not have resumed, look in \`get_agents\` for a copy`);
+    }
+  }
+
+  /**
    * Starts a session
    *
    * A started session has not arrived yet: it shows in `get_agents` once it
@@ -181,9 +278,7 @@ export class Launcher {
     if (!isAbsolute(directory) || !statSync(directory, { throwIfNoEntry: false })?.isDirectory()) {
       throw new TypeError('Pass `directory` as the absolute path of a folder that exists');
     }
-    if (message.startsWith('-')) {
-      throw new TypeError('Start `message` with a word, a leading `-` reads as a flag');
-    }
+    this.checkMessage(message);
     if (type === 'interactive') {
       await this.openTerminal(directory, message);
       return undefined;

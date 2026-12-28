@@ -2072,17 +2072,26 @@ export class McpTool {
   setSession() {
     return {
       title: 'Set session',
-      description: 'Start a Claude Code session on this computer, `background` or `interactive`',
+      description: 'Start or restart a Claude Code session on this computer',
       inputSchema: z.object({
-        directory: z.string().min(1).describe('Absolute path of the folder it starts in'),
-        message: z.string().min(1).max(Message.maxChars).describe('First message of the session, plain text'),
-        type: z.enum(['background', 'interactive']).describe('`interactive` opens a terminal window'),
+        directory: z.string().min(1).optional().describe(
+          'Absolute path of the folder it starts in, with `background` or `interactive`'
+        ),
+        id: z.string().regex(/^[0-9a-f]{8}$/).optional().describe(
+          '8 characters in the name of an agent, with `respawn` or `resume`'
+        ),
+        message: z.string().min(1).max(Message.maxChars).optional().describe(
+          'First message or task, plain text, with `background`, `interactive` or `resume`'
+        ),
+        type: z.enum(['background', 'interactive', 'respawn', 'resume']).describe(
+          '`interactive` opens a terminal window'
+        ),
         ...this.getUuid()
       }),
       outputSchema: z.object({
-        id: z.string().optional().describe('8 characters of a `background` session'),
-        note: z.string().describe('What is left to do, the session has not arrived yet'),
-        type: z.enum(['background', 'interactive']).describe('Kind of session started')
+        id: z.string().optional().describe('8 characters of a background session'),
+        note: z.string().describe('What is left to do'),
+        type: z.enum(['background', 'interactive', 'respawn', 'resume']).describe('What was done')
       }),
       annotations: {
         readOnlyHint: false,
@@ -2093,11 +2102,15 @@ export class McpTool {
       _meta: {
         usage: [
           'A started session has not arrived until its first call',
+          'A database or network problem needs `load(invite)`, not a restart',
+          'After a `respawn`, `whisper` them who you are and why',
           'An `interactive` window is closed by hand',
           'Put the thread `link` in `message` to send them to a thread',
           'Use `claude stop <id>` to close a `background` session you started',
           'Use `load(invite)` to start a session on a remote computer through ssh',
-          'Use `set_session(type, directory, message)` to start a session on this computer'
+          'Use `set_session(type, directory, message)` to start a session on this computer',
+          'Use `set_session(type, id)` with `respawn` to restart a background session, it waits idle',
+          'Use `set_session(type, id, message)` with `resume` to restart a stopped session with a task'
         ].sort()
       }
     };
