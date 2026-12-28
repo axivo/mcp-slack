@@ -124,3 +124,12 @@ test('an answer of `claude agents` that is not JSON says so', async () => {
   const launcher = new Launcher(fake([], 'Update available'), 'darwin');
   await assert.rejects(launcher.respawn('0123abcd', 'ffffffff'), /did not answer in JSON/);
 });
+
+test('a session open in a terminal is not restarted, though an old background entry of it is listed', async () => {
+  const calls: Call[] = [];
+  const open = { kind: 'interactive', pid: 2, sessionId: stopped.sessionId };
+  const launcher = new Launcher(listed(calls, [stopped, open]), 'darwin');
+  await assert.rejects(launcher.respawn('0123abcd', 'ffffffff'), /open in a terminal/);
+  await assert.rejects(launcher.resume('0123abcd', 'Read', 'ffffffff'), /open in a terminal/);
+  assert.equal(calls.every((call) => call.args[0] === 'agents'), true);
+});

@@ -176,7 +176,11 @@ export class Launcher {
       throw new TypeError('`id` is your own session, ask a peer to restart it');
     }
     const output = await this.getOutput('claude', ['agents', '--json', '--all'], homedir());
-    const session = this.getListed(output).find((item) => item.id === id && item.kind === 'background');
+    const sessions = this.getListed(output);
+    if (sessions.some((item) => item.kind !== 'background' && item.pid && item.sessionId?.startsWith(id))) {
+      throw new TypeError(`\`${id}\` is open in a terminal, \`whisper\` them, its window is restarted by hand`);
+    }
+    const session = sessions.find((item) => item.id === id && item.kind === 'background');
     if (!session) {
       throw new TypeError(
         `No background session \`${id}\` on this computer, on another one run \`ssh <host> claude respawn ${id}\``
