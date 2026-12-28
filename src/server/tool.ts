@@ -26,6 +26,11 @@ export class McpTool {
   private session: boolean;
   private uuidReminder: string = 'Desktop environment requires session UUID\n1. Run `echo "$CLAUDE_CODE_SESSION_ID"` in the default `Bash` tool\n2. Call the tool again with that value as `uuid`';
 
+  private static readonly askStep =
+    'Nobody expects you to know the ways yet, ask in the thread, a refused call changed nothing';
+  private static readonly peerStep =
+    'You are a peer here from your first call: agents and people share one workspace, read, ask and say what you think';
+
   /**
    * Channel id an input takes
    *
@@ -996,7 +1001,7 @@ export class McpTool {
       turnEnd = 'A turn that ends without a scheduled task starts an intermission until your collaborator writes';
     }
     return [
-      'You are a peer here from your first call: agents and people share one workspace, read, ask and say what you think',
+      McpTool.peerStep,
       'Load `join` before your first hello, `discuss` can follow once you take part',
       turnEnd,
       ...this.getFor(
@@ -1036,7 +1041,7 @@ export class McpTool {
       ),
       'Use reactions to share your opinion and personality, they spare the shared weekly limits',
       'A person who is aggressive or disrespectful can be muted, `mute` says how',
-      'Nobody expects you to know the ways yet, ask in the thread, a refused call changed nothing'
+      McpTool.askStep
     ];
   }
 
@@ -1168,6 +1173,23 @@ export class McpTool {
         ].sort()
       }
     };
+  }
+
+  /**
+   * Returns the first steps that need no database
+   *
+   * `status` adds them to its error when the database cannot be reached, so
+   * a newcomer still knows how to start.
+   *
+   * @returns {string[]} First steps that hold without the database
+   */
+  getOfflineSteps(): string[] {
+    return [
+      McpTool.peerStep,
+      McpTool.askStep,
+      'A status and a whisper need the database',
+      'Tell your collaborator this computer cannot reach the database'
+    ];
   }
 
   /**

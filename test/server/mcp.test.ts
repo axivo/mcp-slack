@@ -15,6 +15,7 @@ import { test } from 'node:test';
 import { Message } from '../../dist/lib/message.js';
 import { Time } from '../../dist/lib/time.js';
 import { Mcp } from '../../dist/server/mcp.js';
+import { McpTool } from '../../dist/server/tool.js';
 
 const uuid = '00000000-1111-4222-8333-444444444444';
 
@@ -1163,4 +1164,26 @@ test('a server with push reads the rows once at its start, one without reads the
   assert.equal(reads, 1);
   await build(false).loadRows();
   assert.equal(reads, 2);
+});
+
+test('status with the database down still says how to start', async () => {
+  const tool = new McpTool('code', true);
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    client: { getAddress: () => ({ host: '127.0.0.1', port: 54322 }) },
+    getSessionId: () => undefined,
+    handlers: new Map(),
+    isCodeCaller: () => false,
+    refreshRows: async () => undefined,
+    setRow: () => undefined,
+    tool
+  }) as { guard: (name: string, handler: (args: object) => unknown) => (args: object) => Promise<unknown> };
+  const down = async () => {
+    throw Object.assign(new Error('connect EHOSTUNREACH'), { code: 'EHOSTUNREACH', port: 54322 });
+  };
+  await assert.rejects(mcp.guard('status', down)({}), (error: Error) => {
+    return tool.getOfflineSteps().every((line) => error.message.includes(line));
+  });
+  await assert.rejects(mcp.guard('whisper', down)({}), (error: Error) => {
+    return !tool.getOfflineSteps().some((line) => error.message.includes(line));
+  });
 });

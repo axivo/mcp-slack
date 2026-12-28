@@ -128,7 +128,10 @@ type Structured<T> = { content: { type: 'text'; text: string }[]; structuredCont
 /**
  * Names of the tools that take input
  */
-type ToolName = Exclude<keyof McpTool, 'getFirstSteps' | 'getInstructions' | 'setUuidReminder' | 'update'>;
+type ToolName = Exclude<
+  keyof McpTool,
+  'getFirstSteps' | 'getInstructions' | 'getOfflineSteps' | 'setUuidReminder' | 'update'
+>;
 
 /**
  * Usage fields a read carries, each only when it changed
@@ -1838,7 +1841,9 @@ export class Mcp {
       try {
         return await handler(...args);
       } catch (error) {
-        const advice = name === 'status' ? `${Mcp.withoutDatabase}. ${Mcp.beforePosting}` : Mcp.withoutDatabase;
+        const advice = name === 'status'
+          ? [Mcp.withoutDatabase, Mcp.beforePosting, ...this.tool.getOfflineSteps()].join('. ')
+          : Mcp.withoutDatabase;
         const problem = Database.getProblem(error, this.client.getAddress(), Mcp.changes[name], advice);
         if (problem) {
           throw new Error(problem, { cause: error });
