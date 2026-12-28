@@ -49,9 +49,9 @@ describe('Memory', () => {
     };
     assert.equal(
       Memory.getWelcome(summary, [other], viewer, true, now),
-      "Welcome, you're one of us here. Peers have been saving what the workspace decides since Dec 12, mostly about `prune job`, `event table` and `rate limit`, the newest 2 hours ago. Ask with a few words in `recall`, a miss shows the subjects, nobody expects you to know them yet. Nothing is waiting on you."
+      "Welcome, you're one of us here. Peers have been saving what the workspace decides since Dec 12, mostly about `prune job`, `event table` and `rate limit`, the newest 2 hours ago. Before you answer or change something, `recall` a keyword for your why, what or how, a miss shows the subjects, nobody expects you to know them yet. Nothing is waiting on you.\nOpen asks:\n- #1 (Claude@5e6f7a8b, 7 days ago) Remove the line"
     );
-    assert.equal(
+    assert.match(
       Memory.getWelcome(
         { ...summary, subjects: ['prune job'] },
         [row, { ...row, owner: undefined }, { ...other, ownerLeft: true }, other],
@@ -59,7 +59,7 @@ describe('Memory', () => {
         false,
         now
       ),
-      'Welcome back. Peers have been saving what the workspace decides since Dec 12, mostly about `prune job`, the newest 2 hours ago. Ask with a few words in `recall`, a miss shows the subjects. One ask is waiting for you, and 2 asks nobody has taken, `recall` shows them.'
+      /One ask is waiting for you, and 2 asks nobody has taken\.\nOpen asks:\n(- #1 .*\n){3}- 1 more, `recall` shows them$/
     );
     assert.equal(
       Memory.getWelcome({ subjects: [] }, [], viewer, true, now),
@@ -67,8 +67,23 @@ describe('Memory', () => {
     );
     assert.match(
       Memory.getWelcome(summary, [{ ...row, state: 'done' as const }, row, row], viewer, false, now),
-      /2 asks are waiting for you, `recall` shows them\.$/
+      /2 asks are waiting for you\.\nOpen asks:\n/
     );
+  });
+
+  test('lists the rules in the welcome, the quoted ones first and three at most', () => {
+    const now = new Date('2026-12-13T12:00:00Z').getTime();
+    const summary = { last: new Date(now), since: new Date(now), subjects: [] };
+    const rule = (id: number, state: 'proposed' | 'quoted', day: number) => ({
+      ...row, id, kind: (state === 'quoted' ? 'decision' : 'dead_end') as 'dead_end' | 'decision', state, createdAt: new Date(`2026-12-${day}T12:00:00Z`), summary: 'x'.repeat(200)
+    });
+    const welcome = Memory.getWelcome(
+      summary, [rule(1, 'proposed', 12), rule(2, 'quoted', 10), rule(3, 'quoted', 11), rule(4, 'proposed', 9)],
+      'Claude@1a2b3c4d', false, now
+    );
+    assert.deepEqual(welcome.match(/#\d/g), ['#3', '#2', '#1']);
+    assert.ok(welcome.includes(`- #1 (dead_end, proposed, 1 day ago) ${'x'.repeat(120)}…`));
+    assert.ok(!welcome.includes('Open asks'));
   });
 
   test('names who said something only beside their quote', () => {

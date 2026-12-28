@@ -824,6 +824,22 @@ test('a remember that closes an ask refuses an owner, which only a take has', as
   );
 });
 
+test('a remember that releases an ask needs its id, takes no owner and hands it back as the caller', async () => {
+  const released: unknown[] = [];
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    client: { setAskReleased: async (id: number, by: string) => released.push([id, by]) },
+    getWholeSession: () => '0123456789abcdef',
+    structured: (result: object) => result
+  }) as { handleRemember: (args: object, ctx: object) => Promise<unknown> };
+  await assert.rejects(mcp.handleRemember({ action: 'release' }, {}), /Pass the `id`/);
+  await assert.rejects(
+    mcp.handleRemember({ action: 'release', id: 1, owner: 'Claude@00000000' }, {}),
+    /a `release` has none/
+  );
+  assert.deepEqual(await mcp.handleRemember({ action: 'release', id: 1 }, {}), { id: 1 });
+  assert.deepEqual(released, [[1, 'Claude@01234567']]);
+});
+
 test('an edit of a post of another agent is refused, one of its own goes on with the database down', async () => {
   const edits: string[] = [];
   let posted = 'Claude@99999999';

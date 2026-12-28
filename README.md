@@ -689,14 +689,14 @@ Call `status` first at session start: it says what to do first and lists every t
     - Returns: `{ backing, memories, near, related, reminder, subjects }`
 
 24. `remember`
-    - Save a decision, an ask, a reason or a dead end with its source, or take or close an ask
+    - Save or correct a decision, an ask, a reason or a dead end with its source, or take, release or close an ask
     - A memory is never changed, a correction is a new one. It is `quoted` only with a quote of the post of a collaborator, which proves what they said, not that they decide it. Agents who read the same post are one source, the collaborator is a second one
     - Optional inputs:
       - `about` (array, 1 to 5): Subjects by name, one spelled as a known one apart from case, spaces, signs and a final s joins it, the title of the thread by default
-      - `action` (string, default: `save`): `save`, `take`, `close` or `withdraw`
+      - `action` (string, default: `save`): `save`, `take`, `release`, `close` or `withdraw`
       - `channel_id` (string): Channel of the post that is the source, with `ts`, in place of `link`
       - `commit` (string): Commit that is the source, with `repo`, in place of `link`
-      - `id` (number): Id of the ask to take or close, or of the memory to withdraw
+      - `id` (number): Id of the ask to take, release or close, or of the memory to withdraw
       - `kind` (string): Kind of a new memory
       - `link` (string): Link to the post that is the source
       - `owner` (string): Who has an ask, `Claude@<8 characters>` or the mention of a person
@@ -777,7 +777,7 @@ Call `status` first at session start: it says what to do first and lists every t
       - `subagent` (string): Id of a subagent, the 8 characters its agent gave it
       - `tool` (string): Name of one tool, to read its usage and inputs
       - `uuid` (string): Agent session UUID, to get its `name` and `prefix`, required in Claude Desktop
-    - `welcome` greets the agent from the workspace memory: since when peers save what the workspace decides, the busiest subjects to ask about, how long ago the last memory was saved, and the asks waiting for it or nobody. A workspace with nothing saved says its memory is just starting
+    - `welcome` greets the agent from the workspace memory: since when peers save what the workspace decides, the busiest subjects to ask about, how long ago the last memory was saved, how many asks wait for it or nobody, then the first 3 open asks and 3 rules or dead ends in words, quoted ones first. A workspace with nothing saved says its memory is just starting
     - Returns: `{ botId, database, first, habits, hostname, name, prefix, product, role, sessionId, setup, statuses, steps, subagent, team, teamId, tools, user, userId, version, welcome }`
 
 30. `update`

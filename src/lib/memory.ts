@@ -149,6 +149,27 @@ export class Memory {
   static readonly maxName = 200;
   static readonly maxText = 500;
   private static readonly ownerPattern = /^(Claude@[0-9a-f]{8}|<@[UW][A-Z0-9]+>)$/;
+  private static readonly welcomeChars = 120;
+  private static readonly welcomeItems = 3;
+
+  /**
+   * Builds one memory as a line of the welcome, its id to open it with, who
+   * holds it or where it stands, its age and the start of its words
+   *
+   * @private
+   * @static
+   * @param {MemoryRow} row - The memory
+   * @param {string} note - Owner of an ask, or kind and state of a rule
+   * @param {number} now - Time in milliseconds
+   * @returns {string} The line
+   */
+  private static getLine(row: MemoryRow, note: string, now: number): string {
+    const words = Array.from(Memory.getTitle(row.summary));
+    const start = words.length > Memory.welcomeChars
+      ? `${words.slice(0, Memory.welcomeChars).join('').trimEnd()}…`
+      : words.join('');
+    return `- #${row.id} (${note}, ${Message.getAge(now - row.createdAt.getTime())}) ${start}`;
+  }
 
   /**
    * Checks who an ask is given to
@@ -416,10 +437,11 @@ export class Memory {
    *
    * A greeting, not a receipt: since when the workspace saves what it decides,
    * the subjects most of its standing memories are about, which are the
-   * words to ask with, how long ago the last one was saved, and the asks
-   * that wait for the agent or for nobody. Counts are left out, since an
-   * agent cannot act on them. A workspace with nothing saved yet says its
-   * memory is young, so it reads as new and not as broken.
+   * words to ask with, how long ago the last one was saved, and how many
+   * asks wait for the agent or for nobody. The first open asks and the newest
+   * rules follow in words, quoted ones first, since what comes unasked is
+   * what gets read. A workspace with nothing saved yet says its memory is
+   * young, so it reads as new and not as broken.
    *
    * @static
    * @param {MemorySummary} summary - What the workspace has saved
@@ -447,7 +469,7 @@ export class Memory {
       waiting = 'One ask is waiting for you';
     }
     const taken = free === 0 ? '' : `, and ${free === 1 ? 'one ask' : `${free} asks`} nobody has taken`;
-    const asks = `${waiting}${taken}${mine || free ? ', `recall` shows them' : ''}.`;
+    const asks = `${waiting}${taken}.`;
     if (!summary.since || !summary.last) {
       return `${hello} The workspace memory is just starting: when something is decided, asked or learned, ` +
         `\`remember\` saves it for whoever comes next. ${asks}`;
@@ -456,10 +478,27 @@ export class Memory {
     const names = summary.subjects.map((name) => `\`${name}\``);
     const about = names.length ? `, mostly about ${Message.getList(names)}` : '';
     const yet = newcomer ? ', nobody expects you to know them yet' : '';
-    const ask = `Ask with a few words in \`recall\`, a miss shows the subjects${yet}.`;
+    const ask = `Before you answer or change something, \`recall\` a keyword for your why, what or how, ` +
+      `a miss shows the subjects${yet}.`;
     const age = Message.getAge(now - summary.last.getTime());
     const saving = `Peers have been saving what the workspace decides since ${day}${about}, the newest ${age}.`;
-    return `${hello} ${saving} ${ask} ${asks}`;
+    const rules = rows.filter((row) => row.kind !== 'ask' && row.state !== 'withdrawn')
+      .sort((one, other) => Number(other.state === 'quoted') - Number(one.state === 'quoted') ||
+        other.createdAt.getTime() - one.createdAt.getTime());
+    const lines = [`${hello} ${saving} ${ask} ${asks}`];
+    if (open.length) {
+      const more = open.length - Memory.welcomeItems;
+      lines.push('Open asks:', ...open.slice(0, Memory.welcomeItems)
+        .map((row) => Memory.getLine(row, row.owner && !row.ownerLeft ? row.owner : 'nobody', now)));
+      if (more > 0) {
+        lines.push(`- ${more} more, \`recall\` shows them`);
+      }
+    }
+    if (rules.length) {
+      lines.push('Rules and dead ends, `recall` shows more:', ...rules.slice(0, Memory.welcomeItems)
+        .map((row) => Memory.getLine(row, `${row.kind}, ${row.state}`, now)));
+    }
+    return lines.join('\n');
   }
 
   /**

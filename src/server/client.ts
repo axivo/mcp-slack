@@ -6393,6 +6393,27 @@ export class Client {
   }
 
   /**
+   * Hands back an open ask, so nobody holds it and a peer can take it
+   *
+   * @param {number} id - Memory of the ask
+   * @param {string} by - Who releases it, its owner or anyone once its owner left
+   * @returns {Promise<void>}
+   * @throws {TypeError} When no held ask has the id and may be released by `by`
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async setAskReleased(id: number, by: string): Promise<void> {
+    const { done } = await this.getAnswer<{ done: boolean }>('memory_release', {
+      in_by: by,
+      in_id: id,
+      in_owner_days: Client.memoryOwnerDays,
+      in_team: this.teamId
+    });
+    if (!done) {
+      throw new TypeError(`No ask of yours has the id ${id}, \`recall\` shows who holds each one`);
+    }
+  }
+
+  /**
    * Stores an event an agent sets for itself
    *
    * The zone has to be one the database knows, since the job that moves a

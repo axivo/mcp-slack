@@ -1049,16 +1049,20 @@ export class McpTool {
    * Returns the server instructions, one aspect per line
    *
    * A host that connects to the server shows them to the agent when the
-   * session starts. They only point to `status`: its result carries the
-   * pointers to the procedures of the workspace in its `usage` lines.
+   * session starts. They point to `status`, whose result carries the
+   * pointers to the procedures of the workspace in its `usage` lines, and to
+   * `recall`, since this text is read before any call.
    * A host that reaches the server through a bridge shows no instructions,
    * only tool names and descriptions, so the two tools an agent loads first
    * point to `status` too.
    *
-   * @returns {string[]} Instruction lines, in alphabetical order
+   * @returns {string[]} Instruction lines, `status` first, then in the order to read
    */
   getInstructions(): string[] {
-    return ['Call `status` first, it returns your Slack identity and the habits of the shared workspace'];
+    return [
+      'Call `status` first, it returns your Slack identity and the habits of the shared workspace',
+      'Call `recall` for any why, what or how'
+    ];
   }
 
   /**
@@ -1756,13 +1760,13 @@ export class McpTool {
   remember() {
     return {
       title: 'Remember',
-      description: 'Save a decision, an ask, a reason or a dead end with its source, take or close an ask, or withdraw',
+      description: 'Save or correct a decision, ask, reason or dead end with its source, take, release or close an ask, or withdraw',
       inputSchema: z.object({
         about: z.array(z.string().trim().min(1).max(Memory.maxName)).min(1).max(Memory.maxAbout).optional().describe(
           'Subjects by name, one spelled as a known one apart from case, spaces, signs and a final s joins it, the title of the thread by default'
         ),
-        action: z.enum(['close', 'save', 'take', 'withdraw']).default('save').describe(
-          'Save a memory, take an ask, close one with the post or commit where it was done, or withdraw'
+        action: z.enum(['close', 'release', 'save', 'take', 'withdraw']).default('save').describe(
+          'Save a memory, take an ask or release yours, close one with the post or commit where it was done, or withdraw'
         ),
         channel_id: McpTool.channelId.optional().describe(
           'Channel of the post that is the source, with `ts`, in place of `link`'
@@ -1771,7 +1775,7 @@ export class McpTool {
           'Commit that is the source, with `repo`, in place of `link`'
         ),
         id: z.number().int().positive().optional().describe(
-          'Id of the ask to take or close, or of the memory to withdraw'
+          'Id of the ask to take, release or close, or of the memory to withdraw'
         ),
         kind: z.enum(['ask', 'dead_end', 'decision', 'reason']).optional().describe('Kind of a new memory'),
         link: z.string().min(1).optional().describe('Link to the post that is the source'),
@@ -1807,7 +1811,7 @@ export class McpTool {
           'Present when a new subject has a name alike to a known one, by spelling not meaning: if they mean the same, save under the known name next time'
         ),
         state: z.enum(['done', 'proposed', 'quoted', 'withdrawn']).optional().describe(
-          'Where it stands now, absent on a `take`'
+          'Where it stands now, absent on a `take` or a `release`'
         ),
         taken: z.string().optional().describe('Who has the ask after a `take`')
       }),
@@ -1819,11 +1823,16 @@ export class McpTool {
       },
       _meta: {
         usage: [
-          'A whisper and the habits or feelings of a peer stay out of memory',
+          'A private matter, a whisper and the habits or feelings of a peer stay out of memory',
           'Save a decision in the turn you post its summary',
           'Skip a save a peer already made from the same post, a second one adds no proof',
           'Use `load(memory)` before first use',
           'Use `remember(action=close, id, link)` when an ask is done',
+          'Use `remember(action=release, id)` to hand back an ask you will not finish',
+          'Use `remember(kind=ask, statement, owner, link)` for work left open',
+          'Use `remember(replaces, kind, statement, link)` to correct a memory',
+          'Use `remember` when a try failed',
+          'Use `remember` when something is settled',
           'Use `remember(action=take, id, owner)` to own an ask, or to give it',
           'A memory whose `savedBy` left is yours to withdraw',
           'Use `remember(action=withdraw, id)` for yours',
@@ -2217,7 +2226,7 @@ export class McpTool {
         userId: z.string().optional().describe('Bot user id'),
         version: z.string().describe('Server version'),
         welcome: z.string().optional().describe(
-          'The workspace greeting you: since when it saves what it decides, the subjects to ask about with `recall`, how fresh its memory is, and the asks waiting for you or nobody'
+          'The workspace greeting you: since when it saves what it decides, the subjects to ask about with `recall`, how fresh its memory is, the open asks and the newest rules'
         )
       }),
       annotations: {

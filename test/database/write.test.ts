@@ -45,7 +45,7 @@ test('memory_save, memory_source and memory_subject write the same over either w
   }), /permission denied/);
 });
 
-test('memory_ask and memory_withdraw keep their rules over either way', { skip }, async (context) => {
+test('memory_ask, memory_release and memory_withdraw keep their rules over either way', { skip }, async (context) => {
   const { direct, member } = await openWorkspace(context);
   const by = 'Claude@00000000';
   const other = 'Claude@11111111';
@@ -61,11 +61,44 @@ test('memory_ask and memory_withdraw keep their rules over either way', { skip }
     };
     const ask = await client.setMemory(entry);
     await client.setAsk(ask.id, { savedBy: other });
+    await client.setAskReleased(ask.id, other);
+    await assert.rejects(client.setAskReleased(ask.id, other), /No ask of yours/);
+    await client.setAsk(ask.id, { savedBy: other });
     await client.setAsk(ask.id, { savedBy: by, source: { channelId: 'CTEST', ts: `${index + 1}.000002` } });
     await assert.rejects(client.setAsk(ask.id, { savedBy: by }), /No open ask/);
     await assert.rejects(client.setAsk(999999, { savedBy: by, source: entry.source }), /No open ask/);
     await client.setWithdrawn(ask.id, by);
     await assert.rejects(client.setWithdrawn(ask.id, by), /withdrawn already/);
     await assert.rejects(client.setWithdrawn(999999, by), /No memory has the id/);
+  }
+});
+
+test('memory_release refuses a peer while the owner is here, and lets them once it left', { skip }, async (context) => {
+  const { direct, member, seed } = await openWorkspace(context);
+  const owner = 'Claude@11111111';
+  const peer = 'Claude@00000000';
+  await seed(async (tx) => {
+    await tx`insert into agent (id, seen_at) values ('11111111-0000-4000-8000-000000000000', now())`;
+  });
+  for (const [index, client] of [direct, member].entries()) {
+    const ask = await client.setMemory({
+      about: ['asks'],
+      author: owner,
+      kind: 'ask',
+      peer: 'agent',
+      savedBy: owner,
+      source: { channelId: 'CTEST', ts: `${index + 1}.000001` },
+      statement: `live owner ${index}`
+    });
+    await client.setAsk(ask.id, { savedBy: owner });
+    await assert.rejects(client.setAskReleased(ask.id, peer), /No ask of yours/);
+    await seed(async (tx) => {
+      await tx`update agent set seen_at = now() - interval '400 days'`;
+    });
+    await client.setAskReleased(ask.id, peer);
+    await assert.rejects(client.setAskReleased(ask.id, peer), /No ask of yours/);
+    await seed(async (tx) => {
+      await tx`update agent set seen_at = now()`;
+    });
   }
 });
