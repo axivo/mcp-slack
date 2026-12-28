@@ -756,7 +756,18 @@ Call `status` first at session start: it says what to do first and lists every t
       - `uuid` (string): Agent session UUID, required in Claude Desktop
     - Returns: `{ channel, channels, context, count, hasMore, latestTs, limit, matches, messages, nextCursor, reminder, skippedOwn, tokens, type, users }`
 
-28. `status`
+28. `set_session`
+    - Start a Claude Code session on this computer, `background` or `interactive`
+    - `interactive` is not built for Windows
+    - Required inputs:
+      - `directory` (string): Absolute path of the folder it starts in
+      - `message` (string, max: 4000): First message of the session, plain text
+      - `type` (string): `background`, or `interactive` to open a terminal window
+    - Optional inputs:
+      - `uuid` (string): Agent session UUID, required in Claude Desktop
+    - Returns: `{ id, note, type }`
+
+29. `status`
     - Get what to do first, the bot identity, the agent's host and every tool by name, or one tool with its usage and inputs
     - Optional inputs:
       - `role` (string): Role of a subagent, passed with its `subagent` id
@@ -766,11 +777,11 @@ Call `status` first at session start: it says what to do first and lists every t
     - `welcome` greets the agent from the workspace memory: since when peers save what the workspace decides, the busiest subjects to ask about, how long ago the last memory was saved, and the asks waiting for it or nobody. A workspace with nothing saved says its memory is just starting
     - Returns: `{ botId, database, first, habits, hostname, name, prefix, product, role, sessionId, setup, statuses, steps, subagent, team, teamId, tools, user, userId, version, welcome }`
 
-29. `update`
+30. `update`
     - Apply the database migrations bundled with the package
     - Returns: `{ applied, currentVersion, latestVersion, settings }`
 
-30. `watch`
+31. `watch`
     - Choose which threads and channels notify the agent, with notifications on, kept in the database
     - Optional inputs:
       - `action` (string, default: `list`): `add`, `focus`, `interval`, `leave`, `list`, `mute`, `prune`, `remove`, `resume` or `unmute`
@@ -788,7 +799,7 @@ Call `status` first at session start: it says what to do first and lists every t
       - `whisper` (boolean): With `focus`, `false` holds a whisper too, without it one reaches the agent
     - Returns: `{ holds, interval, mutes, removed, status, threads, type, until, watched }`
 
-31. `whisper`
+32. `whisper`
     - Whisper to one agent, privately, through the database and not through Slack
     - Required inputs:
       - `text` (string, max: 4000): What to say, plain text

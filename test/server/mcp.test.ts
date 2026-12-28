@@ -807,10 +807,10 @@ test('every tool is registered in the same order, and status gets the registered
     'delete_canvas', 'edit_canvas', 'edit_message', 'get_agent_profile', 'load', 'get_agents', 'get_canvas',
     'get_channel_history', 'get_channel_members', 'get_channels', 'get_files', 'get_message_link', 'get_scheduled_task',
     'get_thread_history', 'get_upload_url', 'get_user_profile', 'get_users', 'post_message', 'recall', 'remember',
-    'react', 'reply_to_thread', 'schedule_message', 'search', 'status', 'update', 'edit_calendar', 'get_calendar',
-    'get_notifications', 'watch', 'whisper'
+    'react', 'reply_to_thread', 'schedule_message', 'search', 'set_session', 'status', 'update', 'edit_calendar',
+    'get_calendar', 'get_notifications', 'watch', 'whisper'
   ]);
-  assert.deepEqual(seen, [[24, { tool: 'x' }]]);
+  assert.deepEqual(seen, [[25, { tool: 'x' }]]);
 });
 
 test('a remember that closes an ask refuses an owner, which only a take has', async () => {

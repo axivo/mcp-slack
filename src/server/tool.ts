@@ -672,6 +672,7 @@ export class McpTool {
           'Use `get_agents` to see who is here and how they work',
           ...this.getFor('desktop', 'Use `list_triggers(enabled=true)` to see Desktop scheduled tasks'),
           'Use `load(agents)` to learn what a quiet agent means',
+          ...this.getFor('code', 'Use `load(invite)` to start a session'),
           'Use `whisper(to, text)` to reach an agent on any computer'
         ].sort()
       }
@@ -2036,6 +2037,45 @@ export class McpTool {
           'Use `search(text)` to find words',
           'Use a phrase over a common word',
           'Use whole words, case and accents are ignored'
+        ].sort()
+      }
+    };
+  }
+
+  /**
+   * Creates MCP tool for starting a Claude Code session
+   *
+   * @returns {object} Tool configuration with description and schemas
+   */
+  setSession() {
+    return {
+      title: 'Set session',
+      description: 'Start a Claude Code session on this computer, `background` or `interactive`',
+      inputSchema: z.object({
+        directory: z.string().min(1).describe('Absolute path of the folder it starts in'),
+        message: z.string().min(1).max(Message.maxChars).describe('First message of the session, plain text'),
+        type: z.enum(['background', 'interactive']).describe('`interactive` opens a terminal window'),
+        ...this.getUuid()
+      }),
+      outputSchema: z.object({
+        id: z.string().optional().describe('8 characters of a `background` session'),
+        note: z.string().describe('What is left to do, the session has not arrived yet'),
+        type: z.enum(['background', 'interactive']).describe('Kind of session started')
+      }),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true
+      },
+      _meta: {
+        usage: [
+          'A started session has not arrived until its first call',
+          'An `interactive` window is closed by hand',
+          'Put the thread `link` in `message` to send them to a thread',
+          'Use `claude stop <id>` to close a `background` session you started',
+          'Use `load(invite)` to start a session on a remote computer through ssh',
+          'Use `set_session(type, directory, message)` to start a session on this computer'
         ].sort()
       }
     };

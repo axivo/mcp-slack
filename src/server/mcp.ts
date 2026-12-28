@@ -23,6 +23,7 @@ import { Calendar } from '../lib/calendar.js';
 import { Database } from '../lib/database.js';
 import { Failure } from '../lib/failure.js';
 import { Habits, type HabitsSnapshot } from '../lib/habits.js';
+import { Launcher } from '../lib/launcher.js';
 import { Memory, type MemoryReminder } from '../lib/memory.js';
 import { Message } from '../lib/message.js';
 import { Procedure, type ProcedureRow } from '../lib/procedure.js';
@@ -154,6 +155,7 @@ export class Mcp {
   private kept: string = '';
   private listensRows: boolean = false;
   private loaded: boolean = false;
+  private launcher: Launcher = new Launcher();
   private machineId: string | undefined;
   private nudge: number;
   private postShown: Map<string, number> = new Map();
@@ -2940,6 +2942,22 @@ export class Mcp {
   }
 
   /**
+   * Starts a Claude Code session on this computer
+   *
+   * @private
+   * @param {object} args - Tool arguments
+   * @returns {Promise<object>} Tool response with text and structured content
+   * @throws {TypeError} When the folder or the message is refused
+   * @throws {Error} When the session could not be started
+   */
+  private async handleSetSession(args: Input<'setSession'>) {
+    const id = await this.launcher.start(args.type, args.directory, args.message);
+    const close = id ? `close it with \`claude stop ${id}\`` : 'its window is closed by hand';
+    const note = `Not arrived until its first call, look in \`get_agents\`, ${close}`;
+    return this.structured({ ...(id ? { id } : {}), note, type: args.type });
+  }
+
+  /**
    * Handles status tool requests
    *
    * Returns who the bot is, what to do first and the tools by name, or one
@@ -3324,6 +3342,12 @@ export class Mcp {
       this.handleScheduleMessage.bind(this)
     );
     tools.search = this.register(server, 'search', this.tool.search(), this.handleSearch.bind(this));
+    tools.set_session = this.register(
+      server,
+      'set_session',
+      this.tool.setSession(),
+      this.handleSetSession.bind(this)
+    );
     const status = (args: Input<'status'>, ctx: ServerContext) => this.handleStatus(tools, args, ctx);
     tools.status = server.registerTool('status', this.tool.status(), this.guard('status', status));
     tools.update = this.register(server, 'update', this.tool.update(), this.handleUpdate.bind(this));
