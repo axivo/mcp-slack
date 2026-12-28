@@ -93,6 +93,27 @@ export class Launcher {
   }
 
   /**
+   * Reads the list `claude agents` printed
+   *
+   * @private
+   * @param {string} output - What it printed
+   * @returns {Listed[]} The sessions
+   * @throws {Error} When it is not a list in JSON
+   */
+  private getListed(output: string): Listed[] {
+    let list: unknown;
+    try {
+      list = JSON.parse(output);
+    } catch (error) {
+      throw new Error('`claude agents` did not answer in JSON, tell your collaborator', { cause: error });
+    }
+    if (!Array.isArray(list)) {
+      throw new Error('`claude agents` did not answer with a list, tell your collaborator');
+    }
+    return list as Listed[];
+  }
+
+  /**
    * Runs one command to its end
    *
    * @private
@@ -155,7 +176,7 @@ export class Launcher {
       throw new TypeError('`id` is your own session, ask a peer to restart it');
     }
     const output = await this.getOutput('claude', ['agents', '--json', '--all'], homedir());
-    const session = (JSON.parse(output) as Listed[]).find((item) => item.id === id && item.kind === 'background');
+    const session = this.getListed(output).find((item) => item.id === id && item.kind === 'background');
     if (!session) {
       throw new TypeError(
         `No background session \`${id}\` on this computer, on another one run \`ssh <host> claude respawn ${id}\``

@@ -119,3 +119,8 @@ test('a resume passes the whole id and the task with no flag, only for a stopped
   await assert.rejects(copied.resume('0123abcd', 'Read', 'ffffffff'), /copy/);
   await assert.rejects(new Launcher(listed([], [stopped]), 'darwin').resume('0123abcd', '--x', 'ffffffff'), TypeError);
 });
+
+test('an answer of `claude agents` that is not JSON says so', async () => {
+  const launcher = new Launcher(fake([], 'Update available'), 'darwin');
+  await assert.rejects(launcher.respawn('0123abcd', 'ffffffff'), /did not answer in JSON/);
+});

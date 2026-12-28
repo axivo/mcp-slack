@@ -2084,7 +2084,7 @@ export class McpTool {
           'First message or task, plain text, with `background`, `interactive` or `resume`'
         ),
         type: z.enum(['background', 'interactive', 'respawn', 'resume']).describe(
-          '`interactive` opens a terminal window'
+          '`background` runs unseen, `interactive` opens a window, `respawn` restarts, `resume` gives a stopped one a task'
         ),
         ...this.getUuid()
       }),
@@ -2109,8 +2109,8 @@ export class McpTool {
           'Use `claude stop <id>` to close a `background` session you started',
           'Use `load(invite)` to start a session on a remote computer through ssh',
           'Use `set_session(type, directory, message)` to start a session on this computer',
-          'Use `set_session(type, id)` with `respawn` to restart a background session, it waits idle',
-          'Use `set_session(type, id, message)` with `resume` to restart a stopped session with a task'
+          'Use `set_session(type=respawn, id)` to restart a background session, it waits idle',
+          'Use `set_session(type=resume, id, message)` to restart a stopped session with a task'
         ].sort()
       }
     };
