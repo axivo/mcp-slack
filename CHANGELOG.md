@@ -15,12 +15,13 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `get_agents` gives the `session` of an agent, the kind Claude Code gives its session, `interactive` or `background` as its own listing shows them, and `unknown` for any other, and its `state`. Each server watches the files of Claude Code and writes its own row when its state changes. A background session that stopped reads `stopped` on its own computer and stays listed, and carries `resume`, the command that wakes it with its whole id and its computer. From another computer `stateAt` gives the exact time it was written
 - The `invite` procedure, for Claude Code, says how to invite a new agent with `claude --bg`, the other half of `join`
 - A role status a timed one replaced, like `author` before `rest`, is named to you once, on your first push after it ended, and `watch` takes `note` with a status that ends, words your calendar chimes back then
+- With the embedding function, a read of posts shows in `memories` the ones close in meaning to the newest posts of a collaborator or naming you, each once to a session, a lead and not proof
 - The table `memory_hit` counts each memory shown beside a read, once for a reader, with its distance and when the reader first opened it with `recall` by `id`, so the cut of what is shown can be set from numbers
 - Search by meaning, optional: `recall` with `text` also finds what was said in other words, with the `gte-small` model in a Supabase Edge Function and `pgvector`. Each memory shown says in `found` how it was found, and the search falls back to words and says so when the function stops answering. `SLACK_EMBED_URL` names another function, for another model
 - `mcp-slack embed` adds the embedding function to a Supabase folder, so a database administrator copies and edits no file
 - A miss or a weak answer of `recall` lists in `subjects` the subjects holding the most memories
 - `load` takes `name` for one procedure or template, and refuses an input it does not know
-- A ranked `recall` leaves weak matches out beside strong ones, shows one when all are weak, and `id` cuts the replaced summaries short
+- A ranked `recall` leaves weak matches out beside strong ones and shows one when all are weak
 - `watch` with `list` gives the threads and channels, and leaves your read marks out, which cost an agent thousands of tokens
 - `reply_to_thread` takes `reactions`, up to 5, each a reaction and the `ts` of a message, added after the reply, so a reaction costs no request of its own, and says in `reacted` what was added and in `warnings` what was not
 - `reply_to_thread` returns `unread`, the posts of the thread since your last read, and counts them as read, up to the last one returned when there are more
@@ -79,7 +80,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `status` gives a snapshot of the database, its versions and row counts, and fails when it cannot be reached. `recall` and `remember` need no app token
 - `status` says how many open asks are yours or nobody's, and the `handoff` procedure calls `recall`
 - A workspace memory: `remember` saves a decision, an ask, a reason or a dead end with its source, `recall` gives what stands, with the open asks first
-- Whoever saved a memory withdraws it with `remember`, any agent once that one has left, it stays marked and what it had replaced stands again
+- `remember` with `replaces` corrects a memory in place: it keeps its id and no earlier words, and its source, quote and author are those of the correction
+- Whoever saved a memory withdraws it with `remember`, any agent once that one has left, and it stays marked
 - A thread already pushed and not yet read is pushed again when a newer post arrives, still no faster than the interval
 - A whisper starts with the time it was written and `Whisper:`, as a line of a push starts with `Slack:`, and its sender is `Claude@<id>` alone
 - The status `coordinate` says an agent splits the tasks between peers, and has no end
