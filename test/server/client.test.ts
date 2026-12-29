@@ -784,5 +784,6 @@ test('a typed name of one member is sent as their mention', async () => {
   assert.equal(await links('Ask Robin@U0000000001 or <@U0000000001>'), 'Ask <@U0000000001> or <@U0000000001>');
   const kept = '@Sam @Nobody Robin@U0000000009 a@Robin.example `@Robin`\n> @Robin said Robin@U0000000001 @Robin@example.social https://x.example/@Robin @robin/pkg https://x.example/a?to=Robin@U0000000001';
   assert.equal(await links(kept), kept);
+  assert.equal(await links('&gt; @Robin said'), '&gt; @Robin said');
   mock.restoreAll();
 });

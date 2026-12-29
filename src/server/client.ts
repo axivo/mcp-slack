@@ -1246,7 +1246,7 @@ export class Client {
   private static readonly agentPrefix = 'Claude@';
   private static readonly apiUrl = 'https://slack.com/api';
   private static readonly atPattern =
-    /(^[ \t]*>.*$|\b[a-z]+:\/\/[^\s>)]+)|(?<![\p{L}\p{N}._<@/-])@([\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*)(?![\p{L}\p{N}_/@-])/gmu;
+    /(^[ \t]*(?:>|&gt;).*$|\b[a-z]+:\/\/[^\s>)]+)|(?<![\p{L}\p{N}._<@/-])@([\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*)(?![\p{L}\p{N}_/@-])/gmu;
   private static readonly botName = 'the bot';
   private static readonly catchUpSeconds = 300;
   private static readonly channelPattern = /(^|[\s(*_~])#([\p{Ll}\p{Lo}\p{N}][\p{Ll}\p{Lo}\p{N}_-]{0,79})(?![\p{L}\p{N}_-])/gmu;
@@ -1351,7 +1351,7 @@ export class Client {
   private static readonly statusPageMs = 1000;
   private static readonly statusTimeoutSeconds = 2;
   private static readonly taggedPattern =
-    /(^[ \t]*>.*$|\b[a-z]+:\/\/[^\s>)]+)|(?<![\p{L}\p{N}._<@/-])[\p{L}\p{N}._-]+@([UW][A-Z0-9]{8,})(?![\p{L}\p{N}/]|\.[\p{L}\p{N}])/gmu;
+    /(^[ \t]*(?:>|&gt;).*$|\b[a-z]+:\/\/[^\s>)]+)|(?<![\p{L}\p{N}._<@/-])[\p{L}\p{N}._-]+@([UW][A-Z0-9]{8,})(?![\p{L}\p{N}/]|\.[\p{L}\p{N}])/gmu;
   private static readonly userIdPattern = /^[UW][A-Z0-9]+$/;
   private static readonly userMentionPattern = /<@([UW][A-Z0-9]+)>/g;
   private static readonly uuidPattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
