@@ -1730,7 +1730,7 @@ export class McpTool {
           source: z.string().describe('Link to the post, or `repo@commit`'),
           state: z.enum(['done', 'proposed', 'quoted', 'withdrawn']).describe('Where it stands'),
           summary: z.string().describe('What was said, summed up by `savedBy`, not the words of the source')
-        })).describe('The memories that stand, with `text` the best three first, with `id` its history oldest first'),
+        })).describe('The memories that stand, with `text` the best three first, with `id` that one memory'),
         near: z.array(z.object({
           memories: z.number().describe('Standing memories it holds'),
           name: z.string().describe('Subject')
@@ -1818,7 +1818,7 @@ export class McpTool {
           shared: z.array(z.string()).describe('Words of the new statement it holds'),
           summary: z.string().describe('What it says')
         })).optional().describe(
-          'Present when other memories hold two thirds of the words of the new one: withdraw yours if one says the same, or save the right one with `replaces`'
+          'Present when other memories hold two thirds of the words of the new one: withdraw yours if one says the same, or correct it with `replaces`'
         ),
         id: z.number().describe('Id of the memory'),
         near: z.array(z.object({
