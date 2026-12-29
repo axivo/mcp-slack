@@ -216,10 +216,11 @@ create table thread (
 );
 
 -- -----------------------------------------------------------------------------
--- event - pointers to messages a listener saw
+-- event - pointers to messages a listener saw, and to reactions of a person
 -- -----------------------------------------------------------------------------
 
--- Pruned by `prune()` after 3 days.
+-- Pruned by `prune()` after 3 days. A row with `is_reaction` wakes the writer
+-- of the post alone, its `ts` is the time of the reaction.
 create table event (
   seq          bigint generated always as identity primary key,
   team_id      text not null check (team_id ~ '^[A-Z0-9]+$'),

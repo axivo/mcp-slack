@@ -1799,8 +1799,6 @@ language sql stable security invoker set search_path from current as $f$
   ) newest
 $f$;
 
-drop function if exists event_save(text, text, text, text[], text, text, text, text);
-
 create or replace function event_save(
   in_team     text,
   in_channel  text,
