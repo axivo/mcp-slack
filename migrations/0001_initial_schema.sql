@@ -527,6 +527,19 @@ $$;
 create trigger memory_closed before update on memory
   for each row execute function memory_closed();
 
+-- One row for each memory shown to a reader beside a read, with how close it was
+-- in meaning, and when the reader first opened it with `recall` by `id`. A
+-- correction clears the rows of its memory, they judged other words.
+-- Never pruned.
+create table memory_hit (
+  memory_id   bigint not null references memory (id) on delete cascade,
+  reader      text not null,
+  distance    real not null check (distance >= 0),
+  created_at  timestamptz not null default now(),
+  opened_at   timestamptz,
+  primary key (memory_id, reader)
+);
+
 -- -----------------------------------------------------------------------------
 -- observation - procedures an agent loads, a preamble and steps
 -- -----------------------------------------------------------------------------
@@ -902,11 +915,12 @@ begin
   execute format('grant select, insert, update on agent, lease, mark, scan, thread to %I', role_name);
   execute format('grant select, insert on upload, whisper to %I', role_name);
   execute format('grant select on chime to %I', role_name);
-  execute format('grant select, insert on memory, memory_node, node, source to %I', role_name);
+  execute format('grant select, insert on memory, memory_hit, memory_node, node, source to %I', role_name);
   if exists (select 1 from pg_tables where schemaname = scope and tablename = 'memory_embedding') then
     execute format('grant select, insert on memory_embedding to %I', role_name);
   end if;
   execute format('grant update (closed_at, closed_by, owner, proof, updated_at, withdrawn_at, withdrawn_by) on memory to %I', role_name);
+  execute format('grant update (opened_at), delete on memory_hit to %I', role_name);
   execute format('grant update (delivered_at) on chime, whisper to %I', role_name);
   execute format('grant delete on calendar, mark, subscription, thread to %I', role_name);
   execute format('grant execute on function %I.get_setting(text) to %I', scope, role_name);

@@ -307,6 +307,33 @@ language sql stable security invoker set search_path from current as $f$
     and m.withdrawn_at is null
 $f$;
 
+-- A memory shown beside a read, kept once for each reader.
+create or replace function memory_hit_save(
+  in_reader  text,
+  in_hits    text
+)
+returns void
+language sql volatile security invoker set search_path from current as $f$
+  insert into memory_hit (memory_id, reader, distance)
+  select h.id, in_reader, h.distance
+  from jsonb_to_recordset(in_hits::jsonb) as h(id bigint, distance real)
+  on conflict do nothing
+$f$;
+
+-- The reader opened a memory, the first time counts. No row, nothing changes.
+create or replace function memory_hit_open(
+  in_reader  text,
+  in_id      bigint
+)
+returns void
+language sql volatile security invoker set search_path from current as $f$
+  update memory_hit
+  set opened_at = now()
+  where memory_id = in_id
+    and reader = in_reader
+    and opened_at is null
+$f$;
+
 create or replace function memory_near_names(
   in_team   text,
   in_fresh  text[],
@@ -750,6 +777,7 @@ begin
     where id = in_replaces;
     made := in_replaces;
     delete from memory_node where memory_id = made;
+    delete from memory_hit where memory_id = made;
     -- The vector is of the old words, the next search makes it again.
     if to_regclass('memory_embedding') is not null then
       delete from memory_embedding where memory_id = made;
@@ -1854,12 +1882,12 @@ begin
         'agent_session', 'agent_state', 'agent_task', 'agent_watch', 'calendar_add', 'calendar_list', 'calendar_next',
         'calendar_remove', 'chime_claim', 'chime_peek', 'chime_release', 'database_snapshot', 'event_save',
         'follow_held', 'follow_save', 'habit_read', 'habit_write', 'lease_release', 'lease_take', 'memory_alike',
-        'memory_ask', 'memory_backing', 'memory_check', 'memory_closest', 'memory_list', 'memory_near_names',
-        'memory_near_nodes', 'memory_page', 'memory_release', 'memory_save', 'memory_scored', 'memory_source', 'memory_span',
-        'memory_subject', 'memory_subjects', 'memory_vectors', 'memory_withdraw', 'mute_add', 'mute_lift', 'mute_read',
-        'observation_list', 'reaction_list', 'read_by', 'ring_remove', 'scan_due', 'scan_save', 'status_list',
-        'template_list', 'unread_list', 'upload_names', 'upload_write', 'watch_list', 'whisper_claim', 'whisper_peek',
-        'whisper_release', 'whisper_send'
+        'memory_ask', 'memory_backing', 'memory_check', 'memory_closest', 'memory_hit_open', 'memory_hit_save',
+        'memory_list', 'memory_near_names', 'memory_near_nodes', 'memory_page', 'memory_release', 'memory_save',
+        'memory_scored', 'memory_source', 'memory_span', 'memory_subject', 'memory_subjects', 'memory_vectors',
+        'memory_withdraw', 'mute_add', 'mute_lift', 'mute_read', 'observation_list', 'reaction_list', 'read_by',
+        'ring_remove', 'scan_due', 'scan_save', 'status_list', 'template_list', 'unread_list', 'upload_names',
+        'upload_write', 'watch_list', 'whisper_claim', 'whisper_peek', 'whisper_release', 'whisper_send'
       )
   loop
     execute format('revoke all on function %s from public', made);

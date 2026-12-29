@@ -5106,10 +5106,15 @@ export class Client {
    *
    * @param {string} text - What is asked
    * @param {number} [within] - Cosine distance a memory is at most, any when left out
+   * @param {Map<number, number>} [distances] - Filled with the distance of each id, only with `within`
    * @returns {Promise<number[] | undefined>} Ids, the closest first, `undefined` with no embedding function
    * @throws {Error} When the function or the database cannot be reached, or the database has no pgvector
    */
-  async getNearestMemories(text: string, within?: number): Promise<number[] | undefined> {
+  async getNearestMemories(
+    text: string,
+    within?: number,
+    distances?: Map<number, number>
+  ): Promise<number[] | undefined> {
     const state = await this.getAnswer<{ ready: boolean }>('memory_vectors', { in_team: this.teamId });
     if (!state.ready) {
       if (this.embedUrl) {
@@ -5149,7 +5154,11 @@ export class Client {
       return (await this.getAnswer<number[]>('memory_closest', search)).map(Number);
     }
     const scored = await this.getAnswer<{ distance: number; id: number }[]>('memory_scored', search);
-    return scored.filter((memory) => Number(memory.distance) <= within).map((memory) => Number(memory.id));
+    const near = scored.filter((memory) => Number(memory.distance) <= within);
+    for (const memory of near) {
+      distances?.set(Number(memory.id), Number(memory.distance));
+    }
+    return near.map((memory) => Number(memory.id));
   }
 
   /**
@@ -6555,6 +6564,30 @@ export class Client {
       throw new TypeError(`Memory ${entry.replaces} is a closed ask, save a new \`ask\` without \`replaces\``);
     }
     return { about: saved.about, fresh: saved.fresh, id: Number(saved.id) };
+  }
+
+  /**
+   * Keeps the memories shown to a reader beside a read, once for each
+   *
+   * @param {string} reader - Name the reader posts under
+   * @param {{ distance: number; id: number }[]} hits - Each memory shown with its distance
+   * @returns {Promise<void>}
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async setMemoryHits(reader: string, hits: { distance: number; id: number }[]): Promise<void> {
+    await this.getAnswer('memory_hit_save', { in_reader: reader, in_hits: JSON.stringify(hits) });
+  }
+
+  /**
+   * Marks a memory shown to a reader as opened, the first time only
+   *
+   * @param {string} reader - Name the reader posts under
+   * @param {number} id - Memory the reader opened, nothing changes when it was not shown
+   * @returns {Promise<void>}
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async setMemoryOpened(reader: string, id: number): Promise<void> {
+    await this.getAnswer('memory_hit_open', { in_reader: reader, in_id: id });
   }
 
   /**

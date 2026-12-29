@@ -687,13 +687,15 @@ export class Mcp {
       .slice(-Mcp.leadPosts)
       .reverse();
     const memories: MemoryLead[] = [];
+    const hits: { distance: number; id: number }[] = [];
     const signal = AbortSignal.timeout(Mcp.leadMs);
     const late = new Promise<never>((_resolve, reject) => {
       signal.addEventListener('abort', () => reject(new Error('The search took too long')), { once: true });
     });
     const search = async () => {
       for (const post of posts) {
-        const ids = await this.client.getNearestMemories(post.text.slice(0, 500), Mcp.leadDistance);
+        const distances = new Map<number, number>();
+        const ids = await this.client.getNearestMemories(post.text.slice(0, 500), Mcp.leadDistance, distances);
         const near = ids?.filter((id) => !this.leadShown.has(`${session}:${id}`)).slice(0, Mcp.leadNearest);
         if (!near?.length || signal.aborted) {
           continue;
@@ -713,6 +715,10 @@ export class Mcp {
             continue;
           }
           this.leadShown.add(`${session}:${id}`);
+          const distance = distances.get(id);
+          if (distance !== undefined) {
+            hits.push({ distance, id });
+          }
           memories.push({ about, ...(days ? { days } : {}), for: post.ts, id, kind, state, text });
         }
       }
@@ -729,6 +735,12 @@ export class Mcp {
       return {};
     }
     console.error('Memories shown:', memories.map((memory) => memory.id).join(' '));
+    if (hits.length) {
+      // Not awaited, the count never holds the read back.
+      this.client
+        .setMemoryHits(reader, hits)
+        .catch((error) => console.error('Memory hits not saved:', Failure.getReason(error)));
+    }
     const several = posts.length > 1;
     return { memories: memories.map(({ for: post, ...memory }) => (several ? { ...memory, for: post } : memory)) };
   }
@@ -2728,6 +2740,10 @@ export class Mcp {
       if (this.leadShown.has(`${session.toLowerCase()}:${args.id}`)) {
         console.error('Shown memory opened:', args.id);
       }
+      // Asked for every id, since a restart forgets what this process showed.
+      this.client
+        .setMemoryOpened(viewer, args.id)
+        .catch((error) => console.error('Memory opening not saved:', Failure.getReason(error)));
       return this.getRecallOne(args, viewer);
     }
     const filter = { about: args.about, by: args.by, kind: args.kind, state: args.state, text: args.text, viewer };

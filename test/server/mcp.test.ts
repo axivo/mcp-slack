@@ -1261,15 +1261,22 @@ test('set_session asks for the inputs its type goes with, and never restarts its
 
 test('a read carries the memories close to a collaborator post, each once, and stands when the search fails', async () => {
   const asked: string[] = [];
+  const saved: unknown[] = [];
   const row = (id: number, state = 'done') => ({ about: [], createdAt: new Date(), id, kind: 'reason', state, summary: 'x'.repeat(200) });
   const doneAsk = { ...row(6), kind: 'ask' };
   const mcp = Object.assign(Object.create(Mcp.prototype), {
     client: {
       getMemories: async (filter: { ids: number[] }) =>
         filter.ids.filter((id) => id !== 5).map((id) => (id === 6 ? doneAsk : row(id, id === 8 ? 'withdrawn' : 'done'))),
-      getNearestMemories: async (text: string) => {
+      getNearestMemories: async (text: string, _within: number, distances: Map<number, number>) => {
         asked.push(text);
+        for (const id of [5, 6, 7, 8, 9]) {
+          distances.set(id, id / 100);
+        }
         return [5, 6, 7, 8, 9];
+      },
+      setMemoryHits: async (reader: string, hits: unknown[]) => {
+        saved.push([reader, hits]);
       }
     },
     getSessionId: () => uuid,
@@ -1285,7 +1292,9 @@ test('a read carries the memories close to a collaborator post, each once, and s
   assert.deepEqual(first.memories?.map(({ for: post, id }) => [post, id]), [[undefined, 7], [undefined, 9]]);
   assert.equal('days' in (first.memories?.[0] ?? {}), false);
   assert.equal(first.memories?.[0].text.length, 200);
+  assert.deepEqual(saved, [[`Claude@${uuid.slice(0, 8)}`, [{ distance: 0.07, id: 7 }, { distance: 0.09, id: 9 }]]]);
   assert.deepEqual(await mcp.getLeads(posts), {});
+  assert.equal(saved.length, 1);
   mcp.client.getNearestMemories = async () => { throw new Error('down'); };
   assert.deepEqual(await mcp.getLeads(posts), {});
 });

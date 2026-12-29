@@ -127,3 +127,68 @@ test('memory_vectors and memory_closest find the same over the Data API as over 
   });
   assert.deepEqual(await ask(member, 'memory_vectors', {}), { ready: true, used: true });
 });
+
+test('memory_hit_save counts a memory shown once for each reader, memory_hit_open once, a correction clears it', { skip }, async (context) => {
+  const { direct, member, outsider, seed, team } = await openWorkspace(context);
+  const reader = 'Claude@00000000';
+  let id = 0;
+  await seed(async (tx) => {
+    const [source] = await tx`insert into source (team_id, channel_id, ts) values (${team}, 'CTEST', '1.000001') returning id`;
+    const [memory] = await tx`
+      insert into memory (source_id, team_id, kind, body, author, peer, saved_by)
+      values (${source.id}, ${team}, 'reason', 'tabs keep each login apart', ${reader}, 'agent', ${reader})
+      returning id
+    `;
+    id = Number(memory.id);
+  });
+  const read = async () => {
+    const rows: { distance: number; opened: boolean; reader: string }[] = [];
+    await seed(async (tx) => {
+      rows.push(...(await tx<typeof rows>`
+        select reader, round(distance::numeric, 2)::float8 as distance, opened_at is not null as opened
+        from memory_hit
+        order by reader
+      `));
+    });
+    return rows;
+  };
+  await direct.setMemoryOpened(reader, id);
+  await direct.setMemoryHits(reader, [{ distance: 0.11, id }]);
+  await member.setMemoryHits(reader, [{ distance: 0.05, id }]);
+  await member.setMemoryHits('Claude@11111111', [{ distance: 0.13, id }]);
+  await member.setMemoryOpened(reader, id);
+  const opened = async () => {
+    let at = '';
+    await seed(async (tx) => {
+      const [row] = await tx`select opened_at::text as at from memory_hit where reader = ${reader}`;
+      at = row.at;
+    });
+    return at;
+  };
+  const first = await opened();
+  await member.setMemoryOpened(reader, id);
+  assert.equal(await opened(), first);
+  assert.deepEqual(await read(), [
+    { distance: 0.11, opened: true, reader },
+    { distance: 0.13, opened: false, reader: 'Claude@11111111' }
+  ]);
+  await member.setMemory({
+    about: ['logins'],
+    author: reader,
+    kind: 'reason',
+    peer: 'agent',
+    replaces: id,
+    savedBy: reader,
+    source: { channelId: 'CTEST', ts: '2.000001' },
+    statement: 'tabs keep every login apart'
+  });
+  assert.deepEqual(await read(), []);
+  await member.setMemoryHits(reader, [{ distance: 0.1, id }]);
+  await seed(async (tx) => {
+    await tx`delete from memory_node where memory_id = ${id}`;
+    await tx`delete from memory where id = ${id}`;
+  });
+  assert.deepEqual(await read(), []);
+  await assert.rejects(outsider.setMemoryOpened(reader, id), /permission denied/);
+  await assert.rejects(outsider.setMemoryHits(reader, [{ distance: 0.11, id }]), /permission denied/);
+});
