@@ -1382,8 +1382,7 @@ export class Client {
   /**
    * Applies one bundled file in its own transaction
    *
-   * The file may read the workspace from the `slack.team_id` setting. A
-   * versioned file inserts its own row into `platform_migrations`. For a
+   * A versioned file inserts its own row into `platform_migrations`. For a
    * repeatable file the checksum is stored in the same transaction, so a file
    * that fails leaves nothing behind and is tried again on the next update.
    *
@@ -1396,7 +1395,6 @@ export class Client {
   private async apply(sql: Sql, file: Migration | Repeatable, checksum?: string): Promise<void> {
     const body = readFileSync(file.path, 'utf8');
     await sql.begin(async (tx) => {
-      await tx`select set_config('slack.team_id', ${this.teamId}, true)`;
       await tx.unsafe(body);
       if (checksum !== undefined) {
         await tx`
@@ -6828,6 +6826,9 @@ export class Client {
             await this.apply(sql, file, checksum);
             applied.push({ name: file.name, version: 0 });
           }
+        }
+        if (this.teamId) {
+          await sql`select ${sql(settings.schema)}.memory_heritage(${this.teamId})`;
         }
         await this.ensureJobs(sql);
         return { applied, currentVersion: await this.getCurrentVersion(sql), latestVersion };

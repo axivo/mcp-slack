@@ -218,7 +218,7 @@ test('a read with no filter gives the newest ten decisions and every dead end', 
   }
 });
 
-test('a new workspace starts with the heritage once, and any agent may withdraw one', { skip }, async (context) => {
+test('memory_heritage starts a new workspace once, and any agent may withdraw one', { skip }, async (context) => {
   const { direct, member } = await openWorkspace(context);
   const by = 'Claude@00000000';
   const first = await direct.getMemories({ viewer: by });
