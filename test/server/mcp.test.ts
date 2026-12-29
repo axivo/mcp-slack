@@ -1350,3 +1350,27 @@ test('a label with no rows does not blame the database', async () => {
   }) as { getReminderRows: (label: string) => Promise<{ preamble: string[] }> };
   assert.deepEqual((await server.getReminderRows('starter_shape')).preamble, ['The reminder of this answer was not read']);
 });
+
+test('a trimmed thread or channel read passes where it skipped to on to the mark', async () => {
+  const messages = [{ ts: '1794950000.000100' }, { ts: '1794950200.000100' }];
+  const read = { channel: 'C1', hasMore: true, latestTs: '1794950200.000100', messages };
+  const passed: unknown[] = [];
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    client: { getChannelHistory: async () => read, getThreadHistory: async () => read },
+    getAgentId: () => 'abcdef12',
+    inbox: {
+      setRead: async (...args: unknown[]) => {
+        passed.push(args[4]);
+        throw new Error('marked');
+      }
+    }
+  }) as {
+    handleGetChannelHistory: (args: object, ctx: object) => Promise<unknown>;
+    handleGetThreadHistory: (args: object, ctx: object) => Promise<unknown>;
+  };
+  const ctx = { mcpReq: { signal: new AbortController().signal } };
+  const thread = { channel_id: 'C1', thread_ts: '1794950000.000100' };
+  await assert.rejects(mcp.handleGetThreadHistory(thread, ctx), /marked/);
+  await assert.rejects(mcp.handleGetChannelHistory({ channel_id: 'C1' }, ctx), /marked/);
+  assert.deepEqual(passed, ['1794950200.000099', '1794950000.000099']);
+});
