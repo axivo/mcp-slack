@@ -1829,7 +1829,8 @@ export class McpTool {
         state: z.enum(['done', 'withdrawn']).optional().describe(
           'Present after a `close` or a `withdraw`'
         ),
-        taken: z.string().optional().describe('Who has the ask after a `take`')
+        taken: z.string().optional().describe('Who has the ask after a `take`'),
+        was: z.string().optional().describe('Present after a correction: the words it replaced')
       }),
       annotations: {
         readOnlyHint: false,

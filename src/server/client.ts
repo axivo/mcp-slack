@@ -502,6 +502,7 @@ type MemoryEntry = {
   quote?: string;
   replaces?: number;
   savedBy: string;
+  seen?: string;
   source: MemorySource;
   statement: string;
 };
@@ -572,6 +573,7 @@ type MemorySaved = {
   about: string[];
   fresh: string[];
   id: number;
+  was?: string;
 };
 
 /**
@@ -6560,6 +6562,7 @@ export class Client {
       in_quote: entry.quote ?? null,
       in_replaces: entry.replaces ?? null,
       in_saved_by: entry.savedBy,
+      in_seen: entry.seen ?? null,
       in_team: this.teamId,
       ...Client.getSourceArgs(entry.source)
     });
@@ -6569,7 +6572,12 @@ export class Client {
     if (saved.problem === 'closed') {
       throw new TypeError(`Memory ${entry.replaces} is a closed ask, save a new \`ask\` without \`replaces\``);
     }
-    return { about: saved.about, fresh: saved.fresh, id: Number(saved.id) };
+    if (saved.problem === 'changed') {
+      throw new TypeError(
+        `Memory ${entry.replaces} changed since you read it, it now says "${saved.was}", \`recall\` it, then correct again`
+      );
+    }
+    return { about: saved.about, fresh: saved.fresh, id: Number(saved.id), ...(saved.was ? { was: saved.was } : {}) };
   }
 
   /**

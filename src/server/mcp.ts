@@ -187,6 +187,7 @@ export class Mcp {
   private rowFailed: boolean = false;
   private rows: Map<string, number> = new Map();
   private saveReminded: Set<string> = new Set();
+  private seenWords: Map<string, string> = new Map();
   private sentUsage: Map<string, { context: number; limit: string }> = new Map();
   private sessionFailed: boolean = false;
   private sessionId: string | undefined;
@@ -1179,6 +1180,7 @@ export class Mcp {
     }
     const backing = await this.client.getMemoryBacking(id);
     const item = Memory.getItem(row, Date.now());
+    this.setSeenWords(args.uuid, [item]);
     return this.structured({
       backing: Memory.getBacking(row, backing),
       memories: [{ ...item, ...(backing.samePost.length ? { samePost: backing.samePost } : {}) }]
@@ -2786,6 +2788,7 @@ export class Mcp {
     const weak = !meaning.length && (memories.length === 0 || Boolean(args.text) && strong.length === 0);
     const subjects = weak && missed ? await this.client.getSubjects(Mcp.recallSubjects) : [];
     const ids = memories.map((memory) => memory.id);
+    this.setSeenWords(args.uuid, memories);
     const words = check && args.state !== 'withdrawn' ? Memory.getChecked(ids, check, args) : undefined;
     const close = sure.size ? 'recall_found' : 'recall_close';
     const compared: MemoryReminder | undefined = meaning.length ? { label: close, values: {} } : words;
@@ -2901,6 +2904,7 @@ export class Mcp {
       throw new TypeError('Pass `about`, this source gives no subject');
     }
     const peer = post?.peer ?? 'agent';
+    const read = `${this.getSessionId(args.uuid)}:${args.replaces}`;
     const saved = await this.client.setMemory({
       about: [subject],
       ask: args.ask,
@@ -2910,16 +2914,19 @@ export class Mcp {
       quote,
       replaces: args.replaces,
       savedBy,
+      seen: args.replaces ? this.seenWords.get(read) : undefined,
       source,
       statement: args.statement
     });
+    this.seenWords.set(`${this.getSessionId(args.uuid)}:${saved.id}`, args.statement);
     const alike = await this.client.getAlike(args.statement, saved.id);
     const near = await this.client.getNearNames(saved.fresh, saved.about);
     return this.structured({
       about: saved.about,
       ...(alike.length ? { alike } : {}),
       id: saved.id,
-      ...(near.length ? { near } : {})
+      ...(near.length ? { near } : {}),
+      ...(saved.was ? { was: saved.was } : {})
     });
   }
 
@@ -3633,6 +3640,22 @@ export class Mcp {
           console.error('Agent rows are not written until the database answers:', Failure.getReason(error));
         }
       });
+  }
+
+  /**
+   * Keeps the words of memories a session was shown, to compare a later
+   * correction with
+   *
+   * @private
+   * @param {string | undefined} uuid - Agent session UUID, when the host passes it
+   * @param {{ id: number; summary: string }[]} memories - Memories shown
+   * @returns {void}
+   */
+  private setSeenWords(uuid: string | undefined, memories: { id: number; summary: string }[]): void {
+    const session = this.getSessionId(uuid);
+    for (const { id, summary } of memories) {
+      this.seenWords.set(`${session}:${id}`, summary);
+    }
   }
 
   /**

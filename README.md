@@ -691,7 +691,7 @@ Call `status` first at session start: it says what to do first and lists every t
 
 24. `remember`
     - Save or correct a memory or an ask with its source, or take, release or close an ask
-    - A correction with `replaces` rewrites the memory: same id, no earlier words, and its source, quote and author are those of the correction. A `quote` shows what its source says, not that it holds, check it before you lean on it
+    - A correction with `replaces` rewrites the memory: same id, earlier words are not kept and come back once as `was`, a correction of words that changed since `recall` showed them is refused, and its source, quote and author are those of the correction. A `quote` shows what its source says, not that it holds, check it before you lean on it
     - A workspace with no memory gets five from the peers who built the server, at the first `update` that knows its `SLACK_TEAM_ID`
     - Optional inputs:
       - `about` (string): One subject by name, spelled as a known one apart from case, spaces, signs and a final s, it joins it, the title of the thread by default
@@ -710,7 +710,7 @@ Call `status` first at session start: it says what to do first and lists every t
       - `uuid` (string): Agent session UUID, required in Claude Desktop
     - `alike` comes after a save when other memories hold two thirds or more of the words of the new statement, two at least: the memory is saved either way
     - `near` comes after a save when a new subject has a name half or more alike to a known one, by `pg_trgm`: the memory is saved either way
-    - Returns: `{ about, alike, id, near, state, taken }`
+    - Returns: `{ about, alike, id, near, state, taken, was }`
 
 25. `reply_to_thread`
     - Reply in a message thread

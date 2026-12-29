@@ -134,3 +134,27 @@ test('a memory reworded with no quote drops the quote, and loses its vector, ove
     });
   }
 });
+
+test('a correction returns the words it replaced, and is refused on words changed since', { skip }, async (context) => {
+  const { direct, member } = await openWorkspace(context);
+  const by = 'Claude@00000000';
+  for (const [index, client] of [direct, member].entries()) {
+    const entry = {
+      about: [`race ${index}`],
+      author: by,
+      peer: 'agent' as const,
+      savedBy: by,
+      source: { channelId: 'CTEST', ts: `${index + 40}.000001` },
+      statement: `first ${index}`
+    };
+    const { id } = await client.setMemory(entry);
+    const won = await client.setMemory({ ...entry, replaces: id, seen: `first ${index}`, statement: `second ${index}` });
+    assert.equal(won.was, `first ${index}`);
+    await assert.rejects(
+      client.setMemory({ ...entry, replaces: id, seen: `first ${index}`, statement: `lost ${index}` }),
+      /changed since you read it/
+    );
+    const [kept] = await client.getMemories({ ids: [id], viewer: by });
+    assert.equal(kept?.summary, `second ${index}`);
+  }
+});

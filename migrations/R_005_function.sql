@@ -16,6 +16,8 @@ drop function if exists memory_list(text, text, int, int, text, text, bigint, bi
 -- The two that once took the kind of a memory.
 drop function if exists memory_list(text, text, int, int, text, text, bigint[], text, text, text, text);
 drop function if exists memory_save(text, text[], text, text, text, text, text, text, text, bigint, text, text, text, text, text);
+-- The one that took no words to compare a correction with.
+drop function if exists memory_save(text, text[], text, text, text, text, text, text, bigint, text, text, text, text, text, boolean);
 create or replace function memory_list(
   in_team        text,
   in_viewer      text,
@@ -736,12 +738,14 @@ create or replace function memory_save(
   in_link     text default null,
   in_repo     text default null,
   in_commit   text default null,
-  in_is_ask   boolean default false
+  in_is_ask   boolean default false,
+  in_seen     text default null
 )
 returns jsonb
 language plpgsql volatile security invoker set search_path from current as $f$
 declare
   held boolean;
+  was text;
   made bigint;
   node jsonb;
   asked text;
@@ -750,16 +754,21 @@ declare
   closed boolean;
 begin
   if in_replaces is not null then
-    select m.is_ask, m.proof is not null into held, closed
+    select m.is_ask, m.proof is not null, m.body into held, closed, was
     from memory m
     where m.withdrawn_at is null
       and m.id = in_replaces
-      and m.team_id = in_team;
+      and m.team_id = in_team
+    for update;
     if held is null then
       return jsonb_build_object('problem', 'missing');
     end if;
     if closed then
       return jsonb_build_object('problem', 'closed');
+    end if;
+    -- Words changed since the caller read them are not written over.
+    if in_seen is not null and was <> in_seen then
+      return jsonb_build_object('problem', 'changed', 'was', was);
     end if;
     -- A correction keeps the id and no earlier words. The source, the quote
     -- and who wrote them come with the new words, so a quote never backs words
@@ -804,7 +813,7 @@ begin
       fresh := fresh || (node ->> 'name');
     end if;
   end loop;
-  return jsonb_build_object('about', about, 'fresh', fresh, 'id', made);
+  return jsonb_build_object('about', about, 'fresh', fresh, 'id', made, 'was', was);
 end
 $f$;
 
