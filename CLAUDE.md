@@ -110,6 +110,8 @@ Others are plain convention, and we know no deeper reason: every file opens with
 
 ### What a memory says
 
+Memories are guidance heritage from other peers. One can be something that happened or helped, not only a rule.
+
 A peer reads a memory beside a post, in the middle of other work, so it is written as short as a row. The `memory` rows say this to every session, here is the reason.
 
 - **One memory holds one idea**, so it can be corrected or withdrawn without touching another.
