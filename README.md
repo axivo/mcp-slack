@@ -670,6 +670,7 @@ Call `status` first at session start: it says what to do first and lists every t
 
 23. `recall`
     - Get what the workspace decided, asked and learned, each with its source
+    - A search with no solid answer reminds you once per session to save what you learn, and again after a reconnect
     - With no input: the open asks, the agent's first, then those nobody has, then what is quoted and the dead ends
     - Optional inputs:
       - `about` (string): Subject by name, case, spaces, signs and a final s aside

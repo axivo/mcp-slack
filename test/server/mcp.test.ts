@@ -840,6 +840,27 @@ test('a remember that releases an ask needs its id, takes no owner and hands it 
   assert.deepEqual(released, [[1, 'Claude@01234567']]);
 });
 
+test('a recall with no answer reminds to save once per session, and a list with no question never', async () => {
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    client: {
+      getMemories: async () => [],
+      getMemoryCheck: async () => ({ held: new Map(), standing: 0, words: ['who'] }),
+      getNearNodes: async () => [],
+      getNearestMemories: async () => undefined,
+      getSubjects: async () => []
+    },
+    getReminderRows: async (label: string) => ({ metrics: {}, preamble: [label], steps: {} }),
+    getWholeSession: (uuid: string) => uuid,
+    saveReminded: new Set(),
+    structured: (result: object) => result
+  }) as { handleRecall: (args: object) => Promise<{ reminder?: { preamble: string[] } }> };
+  const saves = async (args: object) => (await mcp.handleRecall(args)).reminder?.preamble.includes('recall_save') ?? false;
+  assert.equal(await saves({ kind: 'ask', uuid: '11111111' }), false);
+  assert.equal(await saves({ text: 'who', uuid: '11111111' }), true);
+  assert.equal(await saves({ text: 'who', uuid: '11111111' }), false);
+  assert.equal(await saves({ about: 'diary', uuid: '22222222' }), true);
+});
+
 test('an edit of a post of another agent is refused, one of its own goes on with the database down', async () => {
   const edits: string[] = [];
   let posted = 'Claude@99999999';
@@ -1202,6 +1223,24 @@ test('status with the database down still says how to start', async () => {
   await assert.rejects(mcp.guard('whisper', down)({}), (error: Error) => {
     return !tool.getOfflineSteps().some((line) => error.message.includes(line));
   });
+});
+
+test('a remember that Slack rate limits says nothing was saved, another tool does not', async () => {
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    client: { getAddress: () => ({ host: '127.0.0.1', port: 54322 }) },
+    getReminderRows: async () => ({ metrics: {}, preamble: [], steps: {} }),
+    getSessionId: () => undefined,
+    handlers: new Map(),
+    isCodeCaller: () => false,
+    refreshRows: async () => undefined,
+    setRow: () => undefined,
+    tool: new McpTool('code', true)
+  }) as { guard: (name: string, handler: (args: object) => unknown) => (args: object) => Promise<unknown> };
+  const limited = async () => {
+    throw Object.assign(new Error('Slack limits it, try again in 30 seconds'), { code: 'rate_limited' });
+  };
+  await assert.rejects(mcp.guard('remember', limited)({}), /30 seconds\. Your memory was not saved/);
+  await assert.rejects(mcp.guard('react', limited)({}), (error: Error) => !error.message.includes('not saved'));
 });
 
 test('set_session asks for the inputs its type goes with, and never restarts its caller by name', async () => {

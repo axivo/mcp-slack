@@ -53,3 +53,8 @@ test('reminders are joined with their preamble first and their steps numbered ag
   });
   assert.equal(Reminders.merge([]), undefined);
 });
+
+test('reminders that say the same preamble line say it once', () => {
+  const reminder = { metrics: {}, preamble: ['same'], steps: {} };
+  assert.deepEqual(Reminders.merge([reminder, reminder])?.preamble, ['same']);
+});

@@ -29,7 +29,8 @@
   "scripts": {
     "build": "tsc",
     "clean": "rm -rf dist",
-    "test": "tsc && tsc -p test/tsconfig.json && node --test 'test/**/*.test.ts'"
+    "test": "tsc && tsc -p test/tsconfig.json && node --test 'test/**/*.test.ts'",
+    "test:database": "tsc && bash test/database/run.sh"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.6.0",

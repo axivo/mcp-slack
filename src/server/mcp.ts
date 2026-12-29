@@ -172,6 +172,7 @@ export class Mcp {
   private replyLoaded: boolean = false;
   private rowFailed: boolean = false;
   private rows: Map<string, number> = new Map();
+  private saveReminded: Set<string> = new Set();
   private sentUsage: Map<string, { context: number; limit: string }> = new Map();
   private sessionFailed: boolean = false;
   private sessionId: string | undefined;
@@ -1848,6 +1849,9 @@ export class Mcp {
         if (problem) {
           throw new Error(problem, { cause: error });
         }
+        if (name === 'remember' && Failure.getCode(error) === 'rate_limited' && error instanceof Error) {
+          throw new Error(`${error.message}. ${Mcp.changes[name]}`, { cause: error });
+        }
         const label = Reminders.getLabel(Failure.getCode(error) ?? '');
         if (label && error instanceof Error) {
           throw new Error(`${error.message}\n\n${Reminders.getText(await this.getReminderRows(label))}`, { cause: error });
@@ -2683,6 +2687,12 @@ export class Mcp {
     const close = sure.size ? 'recall_found' : 'recall_close';
     const compared: MemoryReminder | undefined = meaning.length ? { label: close, values: {} } : words;
     const proposed = Memory.getProposed(memories);
+    const asked = Boolean(args.text || args.about) && args.state !== 'withdrawn';
+    const unanswered = compared ? compared.label !== 'recall_found' : memories.length === 0;
+    const toSave = asked && unanswered && !this.saveReminded.has(session);
+    if (toSave) {
+      this.saveReminded.add(session);
+    }
     const paged = !args.by && !args.kind && !args.state && !args.text && memories.length;
     const page = args.about && paged ? await this.client.getNodePage(args.about) : undefined;
     const shown = String(memories.length);
@@ -2703,6 +2713,7 @@ export class Mcp {
     const wanted: (MemoryReminder | undefined)[] = [
       fallback ? { label: 'recall_failed', values: { problem: fallback } } : undefined,
       compared,
+      toSave ? { label: 'recall_save', values: {} } : undefined,
       cut,
       earlier,
       partial,

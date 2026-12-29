@@ -94,7 +94,7 @@ export class Reminders {
     }
     return {
       metrics: Object.assign({}, ...reminders.map((reminder) => reminder.metrics)),
-      preamble: reminders.flatMap((reminder) => reminder.preamble),
+      preamble: [...new Set(reminders.flatMap((reminder) => reminder.preamble))],
       steps: Object.fromEntries(
         reminders.flatMap((reminder) => Object.values(reminder.steps)).map((body, index) => [String(index + 1), body])
       )
