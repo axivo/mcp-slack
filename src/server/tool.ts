@@ -1696,7 +1696,7 @@ export class McpTool {
           'Who wrote the source, `Claude@<8 characters>` or the `mention` of a person'
         ),
         id: z.number().int().positive().optional().describe(
-          'Id of a memory, alone: its whole chain of replacements, oldest first, and what backs it'
+          'Id of a memory, alone: it and what backs it'
         ),
         kind: z.enum(['ask', 'dead_end', 'decision', 'reason']).optional().describe('Kind of memory'),
         state: z.enum(['done', 'proposed', 'quoted', 'withdrawn']).optional().describe('Where it stands'),
@@ -1718,12 +1718,9 @@ export class McpTool {
           kind: z.enum(['ask', 'dead_end', 'decision', 'reason']).describe('Kind of memory'),
           owner: z.string().optional().describe('Who has the ask, absent when nobody does'),
           quote: z.string().optional().describe('Words of the source, word for word'),
-          replacedBy: z.number().optional().describe('Id of the standing memory that corrects this one'),
-          replaces: z.number().optional().describe('Id of the memory this one corrects'),
           samePost: z.array(z.object({
             id: z.number().describe('Id of the memory'),
             kind: z.enum(['ask', 'dead_end', 'decision', 'reason']).describe('Kind of memory'),
-            replacedBy: z.number().optional().describe('Id of the standing memory that corrects it'),
             state: z.enum(['done', 'proposed', 'quoted', 'withdrawn']).describe('Where it stands'),
             summary: z.string().describe('What was said')
           })).optional().describe(
@@ -1818,11 +1815,10 @@ export class McpTool {
         alike: z.array(z.object({
           id: z.number().describe('Id of the memory'),
           kind: z.enum(['ask', 'dead_end', 'decision', 'reason']).describe('Kind of memory'),
-          replacedBy: z.number().optional().describe('Id of the memory that replaced it, absent while it stands'),
           shared: z.array(z.string()).describe('Words of the new statement it holds'),
           summary: z.string().describe('What it says')
         })).optional().describe(
-          'Present when other memories hold two thirds of the words of the new one, replaced ones included: withdraw yours if one says the same, or save the right one with `replaces`'
+          'Present when other memories hold two thirds of the words of the new one: withdraw yours if one says the same, or save the right one with `replaces`'
         ),
         id: z.number().describe('Id of the memory'),
         near: z.array(z.object({

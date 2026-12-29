@@ -51,17 +51,17 @@ test('the reads of recall answer the same over the Data API as over SQL', { skip
       const [node] = await tx`insert into node (team_id, name) values (${team}, ${name}) returning id`;
       nodes[name] = node.id;
     }
-    const rows: [number, string, string, number | null, boolean][] = [
-      [first.id, 'decision', 'tabs were chosen for the logins page', null, false],
-      [first.id, 'reason', 'tabs keep each login apart', null, false],
-      [first.id, 'decision', 'tabs stay on the logins page', 0, false],
-      [other.id, 'ask', 'who checks the logins', null, true]
+    const rows: [number, string, string, boolean][] = [
+      [first.id, 'decision', 'tabs were chosen for the logins page', false],
+      [first.id, 'reason', 'tabs keep each login apart', false],
+      [first.id, 'decision', 'tabs stay on the logins page', false],
+      [other.id, 'ask', 'who checks the logins', true]
     ];
-    for (const [source, kind, body, replaces, closed] of rows) {
+    for (const [source, kind, body, closed] of rows) {
       const [memory] = await tx`
-        insert into memory (source_id, team_id, kind, body, author, peer, saved_by, replaces, proof, closed_by, closed_at)
+        insert into memory (source_id, team_id, kind, body, author, peer, saved_by, proof, closed_by, closed_at)
         values (${source}, ${team}, ${kind}, ${body}, ${viewer}, 'agent', ${viewer},
-          ${replaces === null ? null : ids[replaces]}, ${closed ? source : null}, ${closed ? viewer : null},
+          ${closed ? source : null}, ${closed ? viewer : null},
           ${closed ? new Date() : null})
         returning id
       `;
@@ -73,7 +73,7 @@ test('the reads of recall answer the same over the Data API as over SQL', { skip
   });
   const reads: [string, (client: typeof direct) => Promise<unknown>][] = [
     ['memory_alike', (client) => client.getAlike('tabs on the logins page', 0)],
-    ['memory_backing', (client) => client.getMemoryBacking([ids[0], ids[2]], ids[2])],
+    ['memory_backing', (client) => client.getMemoryBacking(ids[2])],
     ['memory_check', (client) => client.getMemoryCheck('tabs logins', ids)],
     ['memory_span and memory_subjects', (client) => client.getMemorySummary()],
     ['memory_near_names', (client) => client.getNearNames(['login'], ['data api'])],

@@ -10,6 +10,9 @@
 -- The two that once took the notification channel from the caller.
 drop function if exists event_save(text, text, text, text[], text, text, text, text, text);
 drop function if exists whisper_send(text, text, text, text);
+-- The two that once read chains of replacements.
+drop function if exists memory_backing(text, bigint[], bigint);
+drop function if exists memory_list(text, text, int, int, text, text, bigint, bigint[], text, text, text, text);
 create or replace function memory_list(
   in_team        text,
   in_viewer      text,
@@ -17,7 +20,6 @@ create or replace function memory_list(
   in_most        int,
   in_about       text default null,
   in_author      text default null,
-  in_chain       bigint default null,
   in_ids         bigint[] default null,
   in_kind        text default null,
   in_rank        text default null,
@@ -36,59 +38,13 @@ returns table (
   owner_left   boolean,
   peer         memory_peer,
   quote        text,
-  replaces     bigint,
   repo         text,
   saved_by     text,
   state        text,
-  about        text[],
-  replaced_by  bigint
+  about        text[]
 )
 language sql stable security invoker set search_path from current as $f$
-  with recursive later (root, id) as (
-    select replaces, id
-    from memory
-    where team_id = in_team
-      and replaces is not null
-    union all
-    select l.root, m.id
-    from later l
-    join memory m on m.replaces = l.id
-  ),
-  chain (id) as (
-    with recursive up (id, replaces) as (
-      select id, replaces
-      from memory
-      where team_id = in_team
-        and id = in_chain
-      union all
-      select m.id, m.replaces
-      from memory m
-      join up on m.id = up.replaces
-    ),
-    down (id) as (
-      select id
-      from up
-      where replaces is null
-      union all
-      select m.id
-      from memory m
-      join down on m.replaces = down.id
-    )
-    select id
-    from down
-  ),
-  dropped as (
-    select d.source_id, bool_or(x.peer = 'collaborator' and x.quote is not null) as requoted
-    from memory d
-    join later l on l.root = d.id
-    join memory x on x.id = l.id
-      and x.withdrawn_at is null
-    where d.team_id = in_team
-      and d.kind = 'decision'
-      and d.withdrawn_at is null
-    group by d.source_id
-  ),
-  standing as (
+  with standing as (
     select
       m.*,
       case
@@ -122,7 +78,6 @@ language sql stable security invoker set search_path from current as $f$
     s.owner_left,
     s.peer,
     s.quote,
-    s.replaces,
     c.repo,
     s.saved_by,
     s.state,
@@ -132,59 +87,10 @@ language sql stable security invoker set search_path from current as $f$
       join node n on n.id = mn.node_id
       where mn.memory_id = s.id
       order by n.name
-    ) as about,
-    (
-      select x.id
-      from memory x
-      where x.replaces = s.id
-        and x.withdrawn_at is null
-    ) as replaced_by
+    ) as about
   from standing s
   join source c on c.id = s.source_id
-  where (in_chain is not null and s.id in (select id from chain))
-    or (in_chain is null and not (
-      exists (
-        select 1
-        from later l
-        join memory x on x.id = l.id
-        where l.root = s.id
-          and x.withdrawn_at is null
-      )
-      and (s.kind = 'ask' or s.state <> 'quoted' or exists (
-        select 1
-        from later l
-        join memory x on x.id = l.id
-        where l.root = s.id
-          and x.withdrawn_at is null
-          and x.peer = 'collaborator'
-          and x.quote is not null
-      ))
-    )
-    and not (
-      s.kind in ('dead_end', 'reason')
-      and exists (
-        select 1
-        from dropped p
-        where p.source_id = s.source_id
-          and (s.state <> 'quoted' or p.requoted)
-      )
-      and not exists (
-        select 1
-        from memory d
-        where d.source_id = s.source_id
-          and d.team_id = s.team_id
-          and d.kind = 'decision'
-          and d.withdrawn_at is null
-          and not exists (
-            select 1
-            from later l
-            join memory x on x.id = l.id
-            where l.root = d.id
-              and x.withdrawn_at is null
-          )
-      )
-    )
-    and (not (in_about is null and in_author is null and in_chain is null and in_ids is null
+  where (not (in_about is null and in_author is null and in_ids is null
       and in_kind is null and in_state is null and in_text is null) or (
       s.state <> 'withdrawn'
       and ((s.kind = 'ask' and s.state <> 'done') or s.state = 'quoted' or s.kind = 'dead_end')
@@ -206,12 +112,10 @@ language sql stable security invoker set search_path from current as $f$
     and (
       in_text is null
       or memory_words(s.body) @@ websearch_to_tsquery('english', coalesce(in_text, ''))
-    ))
+    )
   order by
-    case when in_chain is not null then s.created_at end,
-    case when in_chain is not null then s.id end,
     case
-      when not (in_about is null and in_author is null and in_chain is null and in_ids is null
+      when not (in_about is null and in_author is null and in_ids is null
       and in_kind is null and in_state is null and in_text is null) or s.kind <> 'ask' or s.state = 'done' then 3
       when s.owner = in_viewer then 0
       when s.owner is null or s.owner_left then 1
@@ -246,12 +150,6 @@ language sql stable security invoker set search_path from current as $f$
       m.kind,
       m.body,
       m.created_at,
-      (
-        select x.id
-        from memory x
-        where x.replaces = m.id
-          and x.withdrawn_at is null
-      ) as replaced_by,
       array(
         select w.word
         from w
@@ -273,7 +171,7 @@ language sql stable security invoker set search_path from current as $f$
     limit 3
   )
   select coalesce(jsonb_agg(
-    jsonb_build_object('id', id, 'kind', kind, 'body', body, 'replaced_by', replaced_by, 'shared', shared)
+    jsonb_build_object('id', id, 'kind', kind, 'body', body, 'shared', shared)
     order by cardinality(shared) desc, created_at desc, id desc
   ), '[]')
   from best
@@ -281,7 +179,6 @@ $f$;
 
 create or replace function memory_backing(
   in_team   text,
-  in_chain  bigint[],
   in_id     bigint
 )
 returns jsonb
@@ -293,13 +190,6 @@ language sql stable security invoker set search_path from current as $f$
           'id', p.id,
           'kind', p.kind,
           'body', p.body,
-          'of', o.id,
-          'replaced_by', (
-            select x.id
-            from memory x
-            where x.replaces = p.id
-              and x.withdrawn_at is null
-          ),
           'state', case
             when p.withdrawn_at is not null then 'withdrawn'
             when p.proof is not null then 'done'
@@ -307,14 +197,14 @@ language sql stable security invoker set search_path from current as $f$
             else 'proposed'
           end
         )
-        order by o.id, p.created_at, p.id
+        order by p.created_at, p.id
       ), '[]')
       from memory o
       join memory p on p.source_id = o.source_id
         and p.team_id = o.team_id
-        and p.id <> all(in_chain)
+        and p.id <> o.id
       where o.team_id = in_team
-        and o.id = any(in_chain)
+        and o.id = in_id
     ),
     'nearby', (
       select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'body', n.body, 'about', n.about) order by n.id desc), '[]')
@@ -332,7 +222,6 @@ language sql stable security invoker set search_path from current as $f$
         join node n on n.id = mine.node_id
         where mine.memory_id = in_id
           and a.team_id = in_team
-          and a.id <> all(in_chain)
         order by a.id desc, n.name
         limit 3
       ) n
@@ -343,12 +232,6 @@ language sql stable security invoker set search_path from current as $f$
   from memory m
   where m.team_id = in_team
     and m.withdrawn_at is null
-    and not exists (
-      select 1
-      from memory x
-      where x.replaces = m.id
-        and x.withdrawn_at is null
-    )
 $f$;
 
 create or replace function memory_check(
@@ -370,12 +253,6 @@ language sql stable security invoker set search_path from current as $f$
       from memory m
       where m.team_id = in_team
         and m.withdrawn_at is null
-        and not exists (
-          select 1
-          from memory x
-          where x.replaces = m.id
-            and x.withdrawn_at is null
-        )
     ),
     'words', (select coalesce(jsonb_agg(word order by word), '[]') from words),
     'held', (
@@ -410,12 +287,6 @@ language sql stable security invoker set search_path from current as $f$
     join memory_node mn on mn.node_id = n.id
     join memory m on m.id = mn.memory_id
       and m.withdrawn_at is null
-      and not exists (
-        select 1
-        from memory x
-        where x.replaces = m.id
-          and x.withdrawn_at is null
-      )
     where n.team_id = in_team
       and position('<' in n.name) = 0
       and length(n.name) <= in_longest
@@ -434,12 +305,6 @@ language sql stable security invoker set search_path from current as $f$
   from memory m
   where m.team_id = in_team
     and m.withdrawn_at is null
-    and not exists (
-      select 1
-      from memory x
-      where x.replaces = m.id
-        and x.withdrawn_at is null
-    )
 $f$;
 
 create or replace function memory_near_names(
@@ -456,12 +321,6 @@ language sql stable security invoker set search_path from current as $f$
       join memory m on m.id = mn.memory_id
       where mn.node_id = n.id
         and m.withdrawn_at is null
-        and not exists (
-          select 1
-          from memory x
-          where x.replaces = m.id
-            and x.withdrawn_at is null
-        )
     ))
     order by f.fresh, node_similarity(n.name, f.fresh) desc, n.name
   ), '[]')
@@ -509,12 +368,6 @@ language sql stable security invoker set search_path from current as $f$
         join memory m on m.id = mn.memory_id
         where mn.node_id = c.id
           and m.withdrawn_at is null
-          and not exists (
-            select 1
-            from memory x
-            where x.replaces = m.id
-              and x.withdrawn_at is null
-          )
       ) as memories
     from close c
     where c.holds or c.alike >= 0.3
@@ -543,12 +396,6 @@ language sql stable security invoker set search_path from current as $f$
         join memory_node mn on mn.node_id = n.id
         join memory m on m.id = mn.memory_id
           and m.withdrawn_at is null
-          and not exists (
-            select 1
-            from memory x
-            where x.replaces = m.id
-              and x.withdrawn_at is null
-          )
         join memory_node theirs on theirs.memory_id = m.id
         join node o on o.id = theirs.node_id
           and o.key <> n.key
@@ -863,7 +710,6 @@ returns jsonb
 language plpgsql volatile security invoker set search_path from current as $f$
 declare
   held text;
-  taken bigint;
   made bigint;
   node jsonb;
   asked text;
@@ -882,13 +728,6 @@ begin
     end if;
     if held = 'ask' and in_kind <> 'ask' then
       return jsonb_build_object('problem', 'ask');
-    end if;
-    select m.id into taken
-    from memory m
-    where m.replaces = in_replaces
-      and m.withdrawn_at is null;
-    if taken is not null then
-      return jsonb_build_object('problem', 'taken', 'by', taken);
     end if;
     if closed then
       return jsonb_build_object('problem', 'closed');
@@ -1061,15 +900,6 @@ begin
           where a.short = substr(m.saved_by, 8)
             and a.seen_at > now() - make_interval(days => in_owner_days)
         )
-      )
-    )
-    and (
-      m.replaces is null
-      or not exists (
-        select 1
-        from memory x
-        where x.replaces = m.id
-          and x.withdrawn_at is null
       )
     );
   if found then

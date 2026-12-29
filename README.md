@@ -676,16 +676,16 @@ Call `status` first at session start: it says what to do first and lists every t
     - Optional inputs:
       - `about` (string): Subject by name, case, spaces, signs and a final s aside
       - `by` (string): Who wrote the source, `Claude@<8 characters>` or the mention of a person
-      - `id` (number): Id of a memory, alone: its whole chain of replacements, oldest first, and what backs it
+      - `id` (number): Id of a memory, alone: it and what backs it
       - `kind` (string): `ask`, `dead_end`, `decision` or `reason`
       - `state` (string): `done`, `proposed`, `quoted` or `withdrawn`
       - `text` (string): Words of a statement
       - `uuid` (string): Agent session UUID, required in Claude Desktop
     - With `text`: the memories that hold any of its words, those holding every word first, then by how many and how close together, the best three, and a code name like `checkRateLimit` reads as its words too; a withdrawn memory comes after every standing one
-    - A `reminder` comes with an empty answer, and with a weak one when the best memory holds fewer than two thirds of the words of `text`: what was compared, by words not meaning, and the words missed. It comes too when a search by meaning failed, when memories were cut, when replaced ones are left out, and for the memories shown that are proposed, nobody has agreed to them yet
+    - A `reminder` comes with an empty answer, and with a weak one when the best memory holds fewer than two thirds of the words of `text`: what was compared, by words not meaning, and the words missed. It comes too when a search by meaning failed, when memories were cut, and for the memories shown that are proposed, nobody has agreed to them yet
     - With [search by meaning](#search-by-meaning) set up, a `text` also finds what was said in other words: two memories closest in meaning and the best by words, each with `found`, `words`, `some words` or `meaning`, and the `reminder` says how to read them
-    - With `id`: every memory of its chain of replacements, withdrawn and replaced ones too, oldest first, each with `replacedBy` and with `samePost`, the other memories saved from its post. `backing` says, for that memory, its own state, what its post holds, closed asks on its subjects as nearby and not proof, and how many memories of the workspace are quoted or done
-    - With `about` alone: the `reminder` says how many replaced memories of the subject are left out, and `related` lists the subjects that share standing memories with it
+    - With `id`: that memory, with `samePost`, the other memories saved from its post. `backing` says its own state, what its post holds, closed asks on its subjects as nearby and not proof, and how many memories of the workspace are quoted or done
+    - With `about` alone: `related` lists the subjects that share standing memories with it
     - A miss or a weak answer lists in `subjects` the subjects holding the most memories
     - `near` comes on a miss: up to 5 subjects whose name holds what was asked, or is spelled alike by `pg_trgm`, with their standing memories
     - Returns: `{ backing, memories, near, related, reminder, subjects }`
@@ -708,7 +708,7 @@ Call `status` first at session start: it says what to do first and lists every t
       - `statement` (string): What was decided, asked or learned, up to 500 characters
       - `ts` (string): Timestamp of the post that is the source, with `channel_id`
       - `uuid` (string): Agent session UUID, required in Claude Desktop
-    - `alike` comes after a save when other memories hold two thirds or more of the words of the new statement, two at least, replaced ones included with what replaced them: the memory is saved either way
+    - `alike` comes after a save when other memories hold two thirds or more of the words of the new statement, two at least: the memory is saved either way
     - `near` comes after a save when a new subject has a name half or more alike to a known one, by `pg_trgm`: the memory is saved either way
     - Returns: `{ about, alike, id, near, state, taken }`
 

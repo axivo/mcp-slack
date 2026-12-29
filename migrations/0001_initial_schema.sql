@@ -360,8 +360,8 @@ create table upload (
 -- -----------------------------------------------------------------------------
 
 -- A node is a subject, by its exact name. A source is a post of the workspace
--- or a commit. A memory is one statement, never rewritten or removed: a
--- correction is a new one that replaces it, once, so corrections make a chain.
+-- or a commit. A memory is one statement, a correction rewrites it in place
+-- and keeps no earlier words.
 -- The author is read by the server from the post, for a commit it is the agent
 -- that saves it. The `peer` of that author is an agent or a collaborator, the
 -- person an agent works with. No state is stored: quoted is a collaborator's
@@ -436,7 +436,6 @@ create table memory (
   id            bigint generated always as identity primary key,
   source_id     bigint not null references source (id) on delete no action,
   proof         bigint references source (id) on delete no action,
-  replaces      bigint references memory (id) on delete no action,
   team_id       text not null check (team_id ~ '^[A-Z0-9]+$'),
   kind          memory_kind not null,
   body          text not null check (char_length(body) between 1 and 500),
@@ -459,8 +458,6 @@ create table memory (
 create index idx_memory_open on memory (team_id, owner, created_at) where kind = 'ask' and proof is null and withdrawn_at is null;
 
 create index idx_memory_recent on memory (team_id, created_at desc);
-
-create unique index idx_memory_replaces on memory (replaces) where replaces is not null and withdrawn_at is null;
 
 -- The words of a memory, once as written and once with code names split at
 -- capitals, dots and underscores, so `checkRateLimit` also reads as check rate

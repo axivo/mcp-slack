@@ -139,13 +139,12 @@ type AgentStateRecord = {
 };
 
 /**
- * A memory that shares words with a new statement, and what replaced it
+ * A memory that shares words with a new statement
  */
 type AlikeRecord = {
   body: string;
   id: string;
   kind: MemoryKind;
-  replaced_by: string | null;
   shared: string[];
 };
 
@@ -515,7 +514,6 @@ type MemoryEntry = {
 type MemoryFilter = {
   about?: string;
   by?: string;
-  chain?: number;
   ids?: number[];
   kind?: MemoryKind;
   rank?: string;
@@ -564,8 +562,6 @@ type MemoryRecord = {
   owner_left: boolean;
   peer: MemoryPeer;
   quote: string | null;
-  replaced_by: string | null;
-  replaces: string | null;
   repo: string | null;
   saved_by: string;
   state: MemoryState;
@@ -593,14 +589,12 @@ type MemorySource = {
 };
 
 /**
- * A memory saved from the same post as a memory of a chain
+ * A memory saved from the same post as another
  */
 type MemoryStepRecord = {
   body: string;
   id: string;
   kind: MemoryKind;
-  of: string;
-  replaced_by: string | null;
   state: MemoryState;
 };
 
@@ -3984,13 +3978,11 @@ export class Client {
   }
 
   /**
-   * Gets the memories whose words a new statement shares, history included
+   * Gets the memories whose words a new statement shares
    *
    * A memory is alike when it holds two thirds or more of the words of the
    * statement that the english stop words leave in, and two at least, read
-   * through `memory_words` as `recall` reads. A replaced memory counts, with
-   * what replaced it, so an agent learns the workspace moved away from it. A
-   * withdrawn one does not.
+   * through `memory_words` as `recall` reads. A withdrawn one does not count.
    *
    * @param {string} statement - Words of the new memory
    * @param {number} except - Id of the new memory, left out
@@ -4011,7 +4003,6 @@ export class Client {
     return rows.map((row) => ({
       id: Number(row.id),
       kind: row.kind,
-      ...(row.replaced_by ? { replacedBy: Number(row.replaced_by) } : {}),
       shared: row.shared,
       summary: row.body
     }));
@@ -4658,12 +4649,7 @@ export class Client {
   /**
    * Reads the standing memories, filtered, or the open asks and what was quoted
    *
-   * A memory that a later one replaced is left out, except a quoted one that is
-   * not an ask, which stays until a later one in its chain is quoted too. A
-   * withdrawn memory replaces nothing, and shows only when a filter asks. A
-   * reason or a dead end saved from the post of a decision goes with it: when
-   * that decision is replaced and no decision of the post stands, it is left
-   * out too, by the same rule for a quoted one.
+   * A withdrawn memory shows only when a filter asks.
    *
    * With no filter the open asks come first, those of the viewer, then those
    * nobody has, then the others, and after them what is quoted and the dead
@@ -4671,10 +4657,7 @@ export class Client {
    *
    * With `rank`, the memories that hold every word of it come first, then by
    * how many words of `text` they hold and how close together, then the newest.
-   * With `chain`, every memory of the chain of replacements that holds that id
-   * comes instead, withdrawn and replaced ones too, the oldest first, and every
-   * other filter is left aside. Each memory says which standing one replaced
-   * it. An owner agent not seen for `memoryOwnerDays` has left.
+   * An owner agent not seen for `memoryOwnerDays` has left.
    *
    * @param {MemoryFilter} filter - Subject, kind, state, ids or words, the words to rank by, and the reader prefix of who asks
    * @returns {Promise<MemoryRow[]>} Memories, `memoryRows` at most
@@ -4684,7 +4667,6 @@ export class Client {
     const args = {
       in_about: filter.about ?? null,
       in_author: filter.by ?? null,
-      in_chain: filter.chain ?? null,
       in_ids: filter.ids ?? null,
       in_kind: filter.kind ?? null,
       in_most: Client.memoryRows,
@@ -4707,7 +4689,6 @@ export class Client {
           in_most => ${args.in_most},
           in_about => ${args.in_about},
           in_author => ${args.in_author},
-          in_chain => ${args.in_chain},
           in_ids => ${args.in_ids}::bigint[],
           in_kind => ${args.in_kind},
           in_rank => ${args.in_rank},
@@ -4726,8 +4707,6 @@ export class Client {
       ...(row.owner ? { owner: row.owner, ownerLeft: row.owner_left } : {}),
       peer: row.peer,
       ...(row.quote ? { quote: row.quote } : {}),
-      ...(row.replaced_by ? { replacedBy: Number(row.replaced_by) } : {}),
-      ...(row.replaces ? { replaces: Number(row.replaces) } : {}),
       ...(row.repo ? { repo: row.repo } : {}),
       savedBy: row.saved_by,
       state: row.state,
@@ -4736,39 +4715,31 @@ export class Client {
   }
 
   /**
-   * Reads what backs the memories of a chain
+   * Reads what backs a memory
    *
-   * It reads three things. First, the other memories saved from the post of
-   * each memory of the chain, of any kind, since a reason tells the decision
-   * it explains and the other way round. Second, the closed asks on the
-   * subjects of one memory, from other posts. Third, how many standing
-   * memories of the workspace are quoted or done, of how many. Standing is
-   * neither withdrawn nor replaced, as `getMemoryCheck` counts.
+   * It reads three things. First, the other memories saved from its post, of
+   * any kind, since a reason tells the decision it explains and the other way
+   * round. Second, the closed asks on its subjects, from other posts. Third,
+   * how many standing memories of the workspace are quoted or done, of how
+   * many. Standing is not withdrawn, as `getMemoryCheck` counts.
    *
-   * @param {number[]} chain - Ids of the memories of the chain
    * @param {number} id - Id of the memory asked about
-   * @returns {Promise<MemoryBacking>} The memories of each post by the id of the memory of the chain, the nearby asks, and the counts
+   * @returns {Promise<MemoryBacking>} The memories of its post, the nearby asks, and the counts
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
-  async getMemoryBacking(chain: number[], id: number): Promise<MemoryBacking> {
+  async getMemoryBacking(id: number): Promise<MemoryBacking> {
     const { backed, nearby, posts, standing } = await this.getAnswer<{
       backed: number;
       nearby: MemoryAskRecord[];
       posts: MemoryStepRecord[];
       standing: number;
-    }>('memory_backing', { in_chain: chain, in_id: id, in_team: this.teamId });
-    const samePost = new Map<number, MemoryStep[]>();
-    for (const row of posts) {
-      const of = Number(row.of);
-      const step: MemoryStep = {
-        id: Number(row.id),
-        kind: row.kind,
-        ...(row.replaced_by ? { replacedBy: Number(row.replaced_by) } : {}),
-        state: row.state,
-        summary: row.body
-      };
-      samePost.set(of, [...(samePost.get(of) ?? []), step]);
-    }
+    }>('memory_backing', { in_id: id, in_team: this.teamId });
+    const samePost: MemoryStep[] = posts.map((row) => ({
+      id: Number(row.id),
+      kind: row.kind,
+      state: row.state,
+      summary: row.body
+    }));
     return {
       backed: Number(backed),
       nearby: nearby.map((row) => ({
@@ -4860,7 +4831,7 @@ export class Client {
   /**
    * Reads what the workspace has saved, for the welcome of `status`
    *
-   * Standing memories only, neither withdrawn nor replaced, as
+   * Standing memories only, not withdrawn, as
    * `getMemoryCheck` counts them. The subjects are the three that hold most
    * of them.
    *
@@ -6557,11 +6528,11 @@ export class Client {
    *
    * @param {MemoryEntry} entry - Memory, already checked
    * @returns {Promise<MemorySaved>} Id of the memory, the names of its subjects as stored, and those it made
-   * @throws {TypeError} When the memory it replaces is not known, or is replaced already
+   * @throws {TypeError} When the memory to correct is not known, is an ask, or is closed
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async setMemory(entry: MemoryEntry): Promise<MemorySaved> {
-    const saved = await this.getAnswer<MemorySaved & { by?: number; problem?: string }>('memory_save', {
+    const saved = await this.getAnswer<MemorySaved & { problem?: string }>('memory_save', {
       in_about: entry.about,
       in_author: entry.author,
       in_body: entry.statement,
@@ -6575,13 +6546,10 @@ export class Client {
       ...Client.getSourceArgs(entry.source)
     });
     if (saved.problem === 'missing') {
-      throw new TypeError(`No standing memory has the id ${entry.replaces}, a withdrawn one is not replaced, \`recall\` gives them`);
+      throw new TypeError(`No standing memory has the id ${entry.replaces}, a withdrawn one is not corrected, \`recall\` gives them`);
     }
     if (saved.problem === 'ask') {
       throw new TypeError(`Memory ${entry.replaces} is an ask, correct it with another \`ask\`, or \`close\` it`);
-    }
-    if (saved.problem === 'taken') {
-      throw new TypeError(`Memory ${entry.replaces} is replaced by ${saved.by} already, replace that one`);
     }
     if (saved.problem === 'closed') {
       throw new TypeError(`Memory ${entry.replaces} is a closed ask, save a new \`ask\` without \`replaces\``);
@@ -6703,10 +6671,7 @@ export class Client {
    * An agent not seen for `memoryOwnerDays` has left, as for the owner of an
    * ask. Only a `Claude@` saver can have left, as the read of an owner has
    * it, so a memory saved under any other name is withdrawn by that name
-   * alone. The row stays, marked with who withdrew it, and what it had
-   * replaced stands again. A memory in the middle of a chain stays:
-   * withdrawing it would free the one before for a second correction, beside
-   * the one after it.
+   * alone. The row stays, marked with who withdrew it.
    *
    * @param {number} id - Memory to withdraw
    * @param {string} by - Reader prefix of the agent that asks
@@ -6725,7 +6690,7 @@ export class Client {
       throw new TypeError(`No memory has the id ${id}, \`recall\` gives them`);
     }
     if (!done) {
-      throw new TypeError(`Memory ${id} is not yours to withdraw, is withdrawn already, or is a correction that was corrected since`);
+      throw new TypeError(`Memory ${id} is not yours to withdraw, or is withdrawn already`);
     }
   }
 

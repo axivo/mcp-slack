@@ -228,7 +228,6 @@ export class Mcp {
   private static readonly recallBest = 3;
   private static readonly recallChars = 6000;
   private static readonly recallSubjects = 20;
-  private static readonly replacedChars = 120;
   private static readonly rowMs = 30000;
   private static readonly rowsAgeMs = 5 * 60 * 1000;
   private static readonly sampleUuid = '00000000-0000-4000-8000-000000000000';
@@ -1148,7 +1147,7 @@ export class Mcp {
   }
 
   /**
-   * Answers `recall` with an `id`: the chain of a memory and what backs it
+   * Answers `recall` with an `id`: one memory and what backs it
    *
    * @private
    * @param {object} args - Tool arguments
@@ -1157,33 +1156,20 @@ export class Mcp {
    * @throws {TypeError} When `id` comes with another filter, or no memory has that id
    * @throws {Error} When the database cannot be reached
    */
-  private async getRecallHistory(args: Input<'recall'>, viewer: string) {
+  private async getRecallOne(args: Input<'recall'>, viewer: string) {
     if (args.about || args.by || args.kind || args.state || args.text) {
-      throw new TypeError('Pass `id` alone, it gives one memory with its history');
+      throw new TypeError('Pass `id` alone, it gives one memory and what backs it');
     }
     const id = args.id as number;
-    const rows = await this.client.getMemories({ chain: id, viewer });
-    const asked = rows.find((row) => row.id === id);
-    if (!asked) {
+    const [row] = await this.client.getMemories({ ids: [id], viewer });
+    if (!row) {
       throw new TypeError(`No memory has the id ${id}, \`recall\` with \`text\` finds one by its words`);
     }
-    const backing = await this.client.getMemoryBacking(rows.map((row) => row.id), id);
-    const items = rows.map((row) => {
-      const samePost = backing.samePost.get(row.id);
-      const item = Memory.getItem(row, Date.now());
-      const long = row.id !== id && item.replacedBy !== undefined && item.summary.length > Mcp.replacedChars;
-      return {
-        ...item,
-        ...(long ? { summary: `${Message.cut(item.summary, Mcp.replacedChars)}...` } : {}),
-        ...(samePost ? { samePost } : {})
-      };
-    });
-    const memories = Memory.getFitting(items, Mcp.recallChars);
-    const cut = `Showing the oldest ${memories.length} of ${items.length} in this history`;
+    const backing = await this.client.getMemoryBacking(id);
+    const item = Memory.getItem(row, Date.now());
     return this.structured({
-      backing: Memory.getBacking(asked, backing),
-      ...(memories.length < items.length ? { cut } : {}),
-      memories
+      backing: Memory.getBacking(row, backing),
+      memories: [{ ...item, ...(backing.samePost.length ? { samePost: backing.samePost } : {}) }]
     });
   }
 
@@ -2742,7 +2728,7 @@ export class Mcp {
       if (this.leadShown.has(`${session.toLowerCase()}:${args.id}`)) {
         console.error('Shown memory opened:', args.id);
       }
-      return this.getRecallHistory(args, viewer);
+      return this.getRecallOne(args, viewer);
     }
     const filter = { about: args.about, by: args.by, kind: args.kind, state: args.state, text: args.text, viewer };
     const anyWord = (args.text && Memory.getAnyWord(args.text)) ?? args.text;
@@ -2914,8 +2900,7 @@ export class Mcp {
       source,
       statement: args.statement
     });
-    const similar = await this.client.getAlike(args.statement, saved.id);
-    const alike = similar.filter((memory) => memory.id !== args.replaces);
+    const alike = await this.client.getAlike(args.statement, saved.id);
     const near = await this.client.getNearNames(saved.fresh, saved.about);
     return this.structured({
       about: saved.about,

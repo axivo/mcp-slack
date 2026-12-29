@@ -14,7 +14,6 @@ import { Message } from './message.js';
 export type MemoryAlike = {
   id: number;
   kind: MemoryKind;
-  replacedBy?: number;
   shared: string[];
   summary: string;
 };
@@ -27,7 +26,7 @@ export type MemoryAlike = {
 export type MemoryBacking = {
   backed: number;
   nearby: (MemoryStep & { about: string })[];
-  samePost: Map<number, MemoryStep[]>;
+  samePost: MemoryStep[];
   standing: number;
 };
 
@@ -52,8 +51,6 @@ export type MemoryItem = {
   kind: MemoryKind;
   owner?: string;
   quote?: string;
-  replacedBy?: number;
-  replaces?: number;
   samePost?: MemoryStep[];
   savedBy: string;
   source: string;
@@ -105,8 +102,6 @@ export type MemoryRow = {
   ownerLeft?: boolean;
   peer: MemoryPeer;
   quote?: string;
-  replacedBy?: number;
-  replaces?: number;
   repo?: string;
   savedBy: string;
   state: MemoryState;
@@ -119,12 +114,11 @@ export type MemoryRow = {
 export type MemoryState = 'done' | 'proposed' | 'quoted' | 'withdrawn';
 
 /**
- * A memory in short, as the history of another one lists it
+ * A memory in short, as another one of its post lists it
  */
 export type MemoryStep = {
   id: number;
   kind: MemoryKind;
-  replacedBy?: number;
   state: MemoryState;
   summary: string;
 };
@@ -244,10 +238,7 @@ export class Memory {
       quoted: `is quoted: "${row.quote}"`,
       withdrawn: 'is withdrawn'
     };
-    const steps = (backing.samePost.get(row.id) ?? []).map((step) => {
-      const state = step.replacedBy ? `replaced by #${step.replacedBy}` : step.state;
-      return `${step.kind.replace('_', ' ')} #${step.id}, ${state}`;
-    });
+    const steps = backing.samePost.map((step) => `${step.kind.replace('_', ' ')} #${step.id}, ${step.state}`);
     const same = steps.length ? ` From the same post: ${steps.join('; ')}.` : '';
     const asks = backing.nearby.map((step) => `ask #${step.id} on ${step.about}, done`);
     const nearby = asks.length ? ` Nearby, not proof: ${asks.join('; ')}.` : '';
@@ -355,8 +346,6 @@ export class Memory {
       kind: row.kind,
       ...(row.owner && !row.ownerLeft ? { owner: row.owner } : {}),
       ...(row.quote ? { quote: row.quote } : {}),
-      ...(row.replacedBy ? { replacedBy: row.replacedBy } : {}),
-      ...(row.replaces ? { replaces: row.replaces } : {}),
       savedBy: row.savedBy,
       source: row.link ?? [row.repo, row.commit].filter(Boolean).join('@'),
       state: row.state,
