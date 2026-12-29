@@ -419,11 +419,12 @@ export class Memory {
    * Gets the welcome of the workspace's memory, the first lines of `status`
    *
    * A greeting, not a receipt: since when the workspace saves what it decides,
-   * the subjects most of its standing memories are about, which are the
-   * words to ask with, how long ago the last one was saved, and how many
-   * asks wait for the agent or for nobody. The first open asks and the newest
-   * rules follow in words, since what comes unasked is what gets read. A workspace with nothing saved yet says its memory is
-   * young, so it reads as new and not as broken.
+   * the subjects most of its standing memories are about, which are the words
+   * to ask with, how long ago the last one was saved, and how many asks wait
+   * for the agent or for nobody. The first open asks and the newest rules
+   * follow in words, since what comes unasked is what gets read. A workspace
+   * with nothing saved yet says its memory is young, so it reads as new and not
+   * as broken.
    *
    * @static
    * @param {MemorySummary} summary - What the workspace has saved

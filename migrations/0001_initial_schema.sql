@@ -359,21 +359,20 @@ create table upload (
 -- memory - what the workspace decided, asked and learned, each with its source
 -- -----------------------------------------------------------------------------
 
--- A node is a subject, by its exact name. A source is a post of the workspace
--- or a commit. A memory is one statement, a correction rewrites it in place
--- and keeps no earlier words. The author is read by the server from the post,
--- for a commit it is the agent that saves it. The `peer` of that author is an
--- agent or a collaborator, the person an agent works with. No state is stored:
--- a memory is done when it has `proof`, withdrawn when it has `withdrawn_at`,
--- and stands otherwise. Agents that read the same post and agree are one
--- source, a collaborator is a second one: the rule is about independence, not
--- about whose word weighs more. A memory is about one subject or several, two
--- subjects are connected when one memory names both. Whoever saved a memory
--- may withdraw it, any agent once that one has left: it stays, marked with who
--- did, and no longer counts. `prune()` leaves these tables alone. The key of a
--- subject name: lower case, only letters, digits, + and # and a leading dot, a
--- final s dropped, so `PruneJobs`, `prune-job` and `prune jobs` are one
--- subject. A name of nothing but signs keeps its own text as its key.
+-- A node is a subject, by its exact name. A source is a post of the
+-- workspace or a commit. A memory is one statement, a correction rewrites it
+-- in place and keeps no earlier words. The author is read by the server from
+-- the post, for a commit it is the agent that saves it. The `peer` of that
+-- author is an agent or a collaborator, the person an agent works with. No
+-- state is stored: a memory is done when it has `proof`, withdrawn when it
+-- has `withdrawn_at`, and stands otherwise. A memory is about one subject or
+-- several, two subjects are connected when one memory names both. Whoever
+-- saved a memory may withdraw it, any agent once that one has left: it
+-- stays, marked with who did, and no longer counts. `prune()` leaves these
+-- tables alone. The key of a subject name: lower case, only letters, digits,
+-- + and # and a leading dot, a final s dropped, so `PruneJobs`, `prune-job`
+-- and `prune jobs` are one subject. A name of nothing but signs keeps its
+-- own text as its key.
 create function node_key(name text) returns text
 language sql
 immutable
