@@ -787,7 +787,15 @@ begin
       updated_at = now()
     where id = in_replaces;
     made := in_replaces;
-    delete from memory_node where memory_id = made;
+    -- A correction that names no subject keeps the ones it had.
+    if cardinality(in_about) > 0 then
+      delete from memory_node where memory_id = made;
+    else
+      select coalesce(array_agg(n.name order by n.name), '{}') into about
+      from memory_node mn
+      join node n on n.id = mn.node_id
+      where mn.memory_id = made;
+    end if;
     delete from memory_hit where memory_id = made;
     -- The vector is of the old words, the next search makes it again.
     if to_regclass('memory_embedding') is not null then

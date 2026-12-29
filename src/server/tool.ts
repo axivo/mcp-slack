@@ -1781,7 +1781,7 @@ export class McpTool {
       description: 'Save or correct a memory or an ask with its source, take, release or close an ask, or withdraw',
       inputSchema: z.object({
         about: z.string().trim().min(1).max(Memory.maxName).optional().describe(
-          'One subject by name, spelled as a known one apart from case, spaces, signs and a final s, it joins it, the title of the thread by default'
+          'One subject by name, spelled as a known one apart from case, spaces, signs and a final s, it joins it, by default the title of the thread, a correction keeps its own'
         ),
         action: z.enum(['close', 'release', 'save', 'take', 'withdraw']).default('save').describe(
           'Save a memory, take an ask or release yours, close one with the post or commit where it was done, or withdraw'

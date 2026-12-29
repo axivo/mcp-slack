@@ -2899,14 +2899,14 @@ export class Mcp {
       throw new TypeError('A `quote` is taken from a post, pass its `link`, or its `channel_id` and `ts`');
     }
     const quote = args.quote && post ? Memory.checkQuote(args.quote, post.text) : undefined;
-    const subject = args.about ?? post?.title;
-    if (!subject) {
+    const subject = args.about ?? (args.replaces ? undefined : post?.title);
+    if (!subject && !args.replaces) {
       throw new TypeError('Pass `about`, this source gives no subject');
     }
     const peer = post?.peer ?? 'agent';
     const read = `${this.getSessionId(args.uuid)}:${args.replaces}`;
     const saved = await this.client.setMemory({
-      about: [subject],
+      about: subject ? [subject] : [],
       ask: args.ask,
       author: post?.author ?? savedBy,
       owner,

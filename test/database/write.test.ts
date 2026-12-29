@@ -148,7 +148,8 @@ test('a correction returns the words it replaced, and is refused on words change
       statement: `first ${index}`
     };
     const { id } = await client.setMemory(entry);
-    const won = await client.setMemory({ ...entry, replaces: id, seen: `first ${index}`, statement: `second ${index}` });
+    const won = await client.setMemory({ ...entry, about: [], replaces: id, seen: `first ${index}`, statement: `second ${index}` });
+    assert.deepEqual(won.about, [`race ${index}`]);
     assert.equal(won.was, `first ${index}`);
     await assert.rejects(
       client.setMemory({ ...entry, replaces: id, seen: `first ${index}`, statement: `lost ${index}` }),
