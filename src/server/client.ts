@@ -6309,11 +6309,11 @@ export class Client {
    *
    * @param {string} id - Session UUID of the agent
    * @param {string} alias - Name, one word with a capital first
-   * @returns {Promise<void>}
+   * @returns {Promise<boolean>} Whether it is kept, `false` when the agent has no row
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
-  async setAgentAlias(id: string, alias: string): Promise<void> {
-    await this.getAnswer('agent_alias_save', { in_alias: alias, in_id: id });
+  async setAgentAlias(id: string, alias: string): Promise<boolean> {
+    return this.getAnswer<boolean>('agent_alias_save', { in_alias: alias, in_id: id });
   }
 
   /**

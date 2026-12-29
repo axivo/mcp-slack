@@ -113,7 +113,8 @@ test('agent_alias_save keeps the name of an agent and agent_alias reads it, eith
     const row = { hostname: 'host', id: randomUUID(), machineId: randomUUID(), owner: 'me', product: 'code' as const };
     await client.setAgent(row);
     assert.equal(await client.getAgentAlias(row.id), undefined);
-    await client.setAgentAlias(row.id, 'Alder');
+    assert.equal(await client.setAgentAlias(row.id, 'Alder'), true);
+    assert.equal(await client.setAgentAlias(randomUUID(), 'Alder'), false);
     assert.equal(await client.getAgentAlias(row.id), 'Alder');
     await assert.rejects(client.setAgentAlias(row.id, 'Claude'));
   }

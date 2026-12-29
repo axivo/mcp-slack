@@ -1253,9 +1253,12 @@ language sql stable security invoker set search_path from current as $f$
 $f$;
 
 create or replace function agent_alias_save(in_id text, in_alias text)
-returns void
+returns boolean
 language sql volatile security invoker set search_path from current as $f$
-  update agent set alias = in_alias, updated_at = now() where id = in_id::uuid
+  with named as (
+    update agent set alias = in_alias, updated_at = now() where id = in_id::uuid returning 1
+  )
+  select exists (select 1 from named)
 $f$;
 
 create or replace function agent_alias(in_id text)

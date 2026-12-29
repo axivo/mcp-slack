@@ -1378,7 +1378,7 @@ test('a trimmed thread or channel read passes where it skipped to on to the mark
 test('a name is saved as asked, two agents may share it, and Claude is refused', async () => {
   const set: string[] = [];
   const mcp = Object.assign(Object.create(Mcp.prototype), {
-    client: { setAgentAlias: async (_id: string, alias: string) => void set.push(alias) },
+    client: { setAgentAlias: async (_id: string, alias: string) => set.push(alias) > 0 },
     getWholeSession: () => 'session'
   }) as { setAlias: (alias: string) => Promise<string> };
   await assert.rejects(mcp.setAlias('Claude'), /every agent/);

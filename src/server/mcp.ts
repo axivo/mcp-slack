@@ -3228,7 +3228,6 @@ export class Mcp {
       return this.handleMute(args);
     }
     const { agent, inbox } = this.getAgent(args.uuid);
-    const alias = args.alias ? await this.setAlias(args.alias, args.uuid) : undefined;
     const watch = await inbox.setWatch(agent, args.action, {
       channelId: args.channel_id,
       days: args.days,
@@ -3240,6 +3239,7 @@ export class Mcp {
       until: args.action === 'focus' && args.until !== undefined ? Mcp.getOffsetTime(args.until, 'until') : args.until,
       whisper: args.whisper
     });
+    const alias = args.alias ? await this.setAlias(args.alias, args.uuid) : undefined;
     const sessionId = args.action === 'list' ? this.getSessionId(args.uuid) : undefined;
     const mutes = sessionId ? Mcp.getActiveMutes(await this.client.getMutes(sessionId)) : undefined;
     return this.structured({ ...(alias ? { alias } : {}), ...watch, ...(mutes ? { mutes } : {}) });
@@ -3594,7 +3594,9 @@ export class Mcp {
     if (alias === 'Claude') {
       throw new TypeError('Claude is what every agent is called, pick another name');
     }
-    await this.client.setAgentAlias(sessionId, alias);
+    if (!(await this.client.setAgentAlias(sessionId, alias))) {
+      throw new Error(`${alias} was not saved, your agent has no row yet, call \`status\` and try again`);
+    }
     return alias;
   }
 
