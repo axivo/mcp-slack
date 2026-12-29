@@ -750,3 +750,21 @@ test('a chosen name before the id reads as the agent it is, a subagent stays its
   ]);
   mock.restoreAll();
 });
+
+test('a thread read on a fresh server reads a chosen name as the agent it is', async () => {
+  const messages = [
+    { bot_id: 'B1', type: 'message', text: 'opener', ts: '1.000100', username: 'Alder@0a1b2c3d ✋' },
+    { bot_id: 'B1', type: 'message', text: 'reply', ts: '2.000100', thread_ts: '1.000100', username: 'Alder@0a1b2c3d' }
+  ];
+  mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({ has_more: false, messages, ok: true })));
+  type Stubbed = 'checkSettings' | 'getAnswer' | 'getBotId' | 'getUserNames' | 'setNames';
+  const stubs = Client.prototype as unknown as Record<Stubbed, (...args: unknown[]) => unknown>;
+  mock.method(stubs, 'checkSettings', async () => undefined);
+  mock.method(stubs, 'getAnswer', async () => ['0a1b2c3d']);
+  mock.method(stubs, 'getBotId', () => 'B1');
+  mock.method(stubs, 'getUserNames', async (rows: unknown) => rows);
+  mock.method(stubs, 'setNames', async () => undefined);
+  const read = await new Client('xoxb-test', 'T1', {} as never).getThreadHistory({ channelId: 'C1', limit: 10, threadTs: '1.000100' });
+  assert.deepEqual(read.messages.map((row) => row.from), ['Claude@0a1b2c3d', 'Claude@0a1b2c3d']);
+  mock.restoreAll();
+});

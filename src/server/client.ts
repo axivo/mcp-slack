@@ -2446,7 +2446,6 @@ export class Client {
         );
         const found = (data.messages ?? []).find((message) => message.ts === row.latestReply);
         if (found) {
-          await this.loadNamed([found]);
           const reply = this.getMessage(found);
           const line = reply.text.split('\n').find((text) => text.trim()) ?? '';
           const text = line.length > Client.previewChars ? `${line.slice(0, Client.previewChars)}...` : line;
@@ -3520,6 +3519,7 @@ export class Client {
     }
     if (endpoint === 'conversations.history' || endpoint === 'conversations.replies') {
       await this.setNames((data as { messages?: SlackMessage[] }).messages ?? []);
+      await this.loadNamed((data as { messages?: SlackMessage[] }).messages ?? []);
     }
     return data;
   }
@@ -4120,7 +4120,6 @@ export class Client {
           { channel: channelId, cursor, limit: Client.maxReplyPage, ts: threadTs },
           signal
         );
-        await this.loadNamed(data.messages ?? []);
         const page = (data.messages ?? []).map((message) => this.getMessage(message));
         if (page.some((message) => message.ts !== ts && message.from === author)) {
           return undefined;
@@ -4311,7 +4310,6 @@ export class Client {
       fetched.push(...(data.messages ?? []));
     }
     const more = data.has_more ?? false;
-    await this.loadNamed(fetched);
     const rows = fetched.map((message) => this.getMessage(message));
     const latestTs = Client.getNewestMark(rows, options.since ?? '');
     if (search) {
@@ -4649,7 +4647,6 @@ export class Client {
         { channel: target.channelId, cursor, limit: Client.maxReplyPage, ts: threadTs },
         signal
       );
-      await this.loadNamed(data.messages ?? []);
       for (const message of data.messages ?? []) {
         rows.set(message.ts, this.getMessage(message));
       }
@@ -4836,15 +4833,9 @@ export class Client {
       return found;
     };
     const post = await read(target.ts);
-    await this.loadNamed([post]);
     const row = this.getMessage(post);
     const threadTs = post.thread_ts;
-    let first = row;
-    if (threadTs && threadTs !== post.ts) {
-      const opener = await read(threadTs);
-      await this.loadNamed([opener]);
-      first = this.getMessage(opener);
-    }
+    const first = threadTs && threadTs !== post.ts ? this.getMessage(await read(threadTs)) : row;
     const given = typeof at === 'string' ? at : undefined;
     const link = (await this.getLink(target.channelId, target.ts, signal)) ?? given;
     if (!link) {
@@ -5284,7 +5275,6 @@ export class Client {
     if (!found) {
       return undefined;
     }
-    await this.loadNamed([found]);
     const [row] = await this.getUserNames([this.getMessage(found)], signal);
     return row?.from;
   }
