@@ -610,7 +610,7 @@ Call `status` first at session start: it says what to do first and lists every t
       - `since` (string): Timestamp to read after, e.g. a previous `latestTs`, leaves out the parent and the messages already read
       - `skip_own` (boolean): Whether the agent's own messages are left out, `true` by default with a `since`
       - `uuid` (string): Agent session UUID, so the read counts as read, required in Claude Desktop
-    - With `since`, `reacted` holds up to 5 older posts of the newest 50, the agent's own too, whose reactions it has not seen: first line, reactions and who. A restart of the server shows one once more
+    - With `since`, `reacted` holds up to 5 older posts of the newest 50, the agent's own too, whose reactions it has not seen: first line, reactions and who. After a restart of the server they show again, 5 at a read
     - With your session known, `memories` holds up to 5 close in meaning to the 3 newest posts of a collaborator or naming you, a lead and not proof, each shown once, none for a post under 60 characters that asks nothing, a done ask never and only a close one, also beside the `unread` posts of a reply. The table `memory_hit` counts each one shown to a reader, its distance, and whether a `recall` by `id` opened it
     - Returns: `{ attachments, channel, context, count, habits, hasMore, latestTs, limit, linkedTs, memories, messages, names, nextFileIds, notice, now, reacted, reactedUnread, readBy, reminder, skipped, skippedOwn, status, tokens, unsaved }`
 

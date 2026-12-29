@@ -1419,6 +1419,11 @@ test('a read with since shows once the older posts that got a reaction, and none
   mcp.ownReactions.add('abcdef12:1794950600.000002:eyes');
   posts = [{ ...mine, reactions: [...react('heart'), ...react('eyes')] }];
   assert.equal(await step(), undefined);
+  posts = [{ ...mine, reactions: [...react('heart'), ...react('eyes', 2)] }];
+  assert.equal((await step())?.length, 1);
+  mcp.ownReactions.add('abcdef12:1794950600.000002:heart');
+  posts = [{ ...mine, reactions: [...react('heart', 2), ...react('eyes', 2)] }];
+  assert.equal(await step(), undefined);
   posts = Array.from({ length: 7 }, (_, i) => ({ reactions: react('tada'), text: 't', ts: `1794950600.00001${i}` }));
   assert.equal((await step())?.length, 5);
   assert.equal((await step())?.length, 2);

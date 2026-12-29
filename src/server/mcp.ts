@@ -1092,7 +1092,9 @@ export class Mcp {
     for (const item of reactions ?? []) {
       try {
         const added = await this.client.addReaction(channel, item.ts, item.reaction, signal);
-        this.ownReactions.add(`${agent}:${added.ts}:${added.reaction}`);
+        if (!added.settled) {
+          this.ownReactions.add(`${agent}:${added.ts}:${added.reaction}`);
+        }
         reacted.push({ reaction: added.reaction, ...(added.settled ? { settled: true } : {}), ts: added.ts });
       } catch (error) {
         warnings.push(`Reaction ${item.reaction} on ${item.ts} not added: ${Failure.getReason(error)}`);
@@ -1107,7 +1109,7 @@ export class Mcp {
    * A read with a `since` adds them in `reacted`, newest first and at most
    * `maxReacted`, the rest at a later read. Any read notes what it showed, so
    * a reaction shows once. What was shown is kept in memory by agent, so a
-   * restart shows a reaction once more, which is cheaper than missing one.
+   * restart shows the reactions of those posts again, cheaper than missing one.
    *
    * @private
    * @param {object} read - What the read returns
@@ -1166,7 +1168,7 @@ export class Mcp {
   /**
    * Writes the reactions of a message as one line, to tell a change
    *
-   * A reaction only the agent added is left out, so it never comes back to it.
+   * A reaction the agent added is not counted, so it never comes back to it.
    *
    * @private
    * @param {string} agent - Agent id
@@ -1175,7 +1177,8 @@ export class Mcp {
    */
   private getReactionMark(agent: string, message: ReadMessages['messages'][number]): string {
     return (message.reactions ?? [])
-      .filter((item) => item.count > 1 || !this.ownReactions.has(`${agent}:${message.ts}:${item.name}`))
+      .map((item) => ({ ...item, count: item.count - Number(this.ownReactions.has(`${agent}:${message.ts}:${item.name}`)) }))
+      .filter((item) => item.count > 0)
       .map((item) => `${item.name}:${item.count}`)
       .sort()
       .join(' ');
@@ -2862,7 +2865,7 @@ export class Mcp {
     const mine = `${this.getAgentId(args.uuid)}:${reaction.ts}:${reaction.reaction}`;
     if (args.action === 'remove') {
       this.ownReactions.delete(mine);
-    } else {
+    } else if (!settled) {
       this.ownReactions.add(mine);
     }
     const won = !settled && args.action === 'add' && reaction.reaction === 'microphone';
