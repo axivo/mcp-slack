@@ -1333,6 +1333,7 @@ export class Client {
   private static readonly rateLimitWindowMs = 60000;
   private static readonly reactionColonPattern = /^:+|:+$/g;
   private static readonly reactionDropPattern = /[^a-zA-Z0-9_+-]/g;
+  private static readonly reactionWindow = 50;
   private static readonly repeatablePattern = /^R_(\d+)_(.+)\.sql$/;
   private static readonly requestTimeoutMs = 10000;
   private static readonly settingProblems: Record<string, string> = {
@@ -5307,6 +5308,29 @@ export class Client {
       distances?.set(Number(memory.id), Number(memory.distance));
     }
     return near.map((memory) => Number(memory.id));
+  }
+
+  /**
+   * Reads the opening message of a thread and its newest replies
+   *
+   * A read with a `since` never returns an older message, so a reaction added
+   * to one goes unseen. `conversations.replies` without `oldest` gives the
+   * newest replies in one request.
+   *
+   * @param {string} channelId - Channel id
+   * @param {string} threadTs - Parent message timestamp
+   * @param {AbortSignal} [signal] - Cancellation signal
+   * @returns {Promise<MessageRow[]>} Messages oldest first
+   */
+  async getNewestReplies(channelId: string, threadTs: string, signal?: AbortSignal): Promise<MessageRow[]> {
+    const data = await this.request<SlackResponse & { messages?: SlackMessage[] }>(
+      'conversations.replies',
+      'GET',
+      { channel: channelId, limit: Client.reactionWindow, ts: threadTs },
+      signal
+    );
+    const rows = (data.messages ?? []).map((message) => this.getMessage(message));
+    return this.getUserNames(rows.sort((a, b) => Number(a.ts) - Number(b.ts)), signal);
   }
 
   /**

@@ -9,6 +9,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
+- `get_thread_history` with `since` shows in `reacted` the older posts, your own too, that got a reaction, so a reaction is seen at the next read
 - A computer can use the workspace through the Supabase Data API, with `api` in the settings file: its own login in place of the database password, and Realtime to wake it. See [Data API](README.md#data-api)
 - `update` adds the SQL functions both ways of access use, and opens the schema to the Data API and to Realtime
 - A change of the procedures, reactions or statuses is told to the servers that listen, which read them at once, and no server reads them on a timer

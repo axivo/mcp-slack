@@ -179,6 +179,8 @@ export class Mcp {
   private procedures: ProcedureRow[] | undefined;
   private push: boolean;
   private reactions: Awaited<ReturnType<Client['getReactions']>> = [];
+  private readonly ownReactions = new Set<string>();
+  private readonly shownReactions = new Map<string, string>();
   private readAt: number = 0;
   private readFailed: boolean = false;
   private reading: Promise<void> | undefined;
@@ -221,6 +223,8 @@ export class Mcp {
   private static readonly leadPosts = 3;
   private static readonly leadShortPost = 60;
   private static readonly leadTotalChars = 600;
+  private static readonly maxReacted = 5;
+  private static readonly maxReactedText = 100;
   private static readonly maxReadFiles = 10;
   private static readonly maxSocketChars = 200;
   private static readonly maxTaskThreads = 5;
@@ -1077,18 +1081,104 @@ export class Mcp {
    * @param {AbortSignal} [signal] - Cancellation signal
    * @returns {Promise<{ reacted: object[]; warnings: string[] }>} What was added, and why not
    */
-  private async getReacted(channel: string, reactions?: { reaction: string; ts: string }[], signal?: AbortSignal) {
+  private async getReacted(
+    channel: string,
+    reactions?: { reaction: string; ts: string }[],
+    signal?: AbortSignal,
+    agent?: string
+  ) {
     const reacted: { reaction: string; settled?: boolean; ts: string }[] = [];
     const warnings: string[] = [];
     for (const item of reactions ?? []) {
       try {
         const added = await this.client.addReaction(channel, item.ts, item.reaction, signal);
+        this.ownReactions.add(`${agent}:${added.ts}:${added.reaction}`);
         reacted.push({ reaction: added.reaction, ...(added.settled ? { settled: true } : {}), ts: added.ts });
       } catch (error) {
         warnings.push(`Reaction ${item.reaction} on ${item.ts} not added: ${Failure.getReason(error)}`);
       }
     }
     return { reacted, warnings };
+  }
+
+  /**
+   * Gets the older messages of a thread with reactions the agent has not seen
+   *
+   * A read with a `since` adds them in `reacted`, newest first and at most
+   * `maxReacted`, the rest at a later read. Any read notes what it showed, so
+   * a reaction shows once. What was shown is kept in memory by agent, so a
+   * restart shows a reaction once more, which is cheaper than missing one.
+   *
+   * @private
+   * @param {object} read - What the read returns
+   * @param {object} args - Arguments of the thread read
+   * @param {AbortSignal} [signal] - Cancellation signal
+   * @returns {Promise<object>} `reacted`, or `reactedUnread` with why it was not read, or neither
+   */
+  private async getReactedOlder(
+    read: ReadMessages & { latestTs: string },
+    args: Input<'getThreadHistory'>,
+    signal?: AbortSignal
+  ) {
+    const agent = this.getAgentId(args.uuid);
+    if (!agent || !args.channel_id || !args.thread_ts) {
+      return {};
+    }
+    const prefix = `${agent}:${args.channel_id}:`;
+    const note = (message: ReadMessages['messages'][number]) => {
+      const mark = this.getReactionMark(agent, message);
+      this.shownReactions.set(prefix + message.ts, mark);
+    };
+    if (!args.since) {
+      read.messages.forEach(note);
+      return {};
+    }
+    try {
+      const listed = new Set(read.messages.map((message) => message.ts));
+      const newest = await this.client.getNewestReplies(args.channel_id, args.thread_ts, signal);
+      const older = newest.filter((message) => !listed.has(message.ts) && Number(message.ts) <= Number(read.latestTs));
+      const heard = await this.getWithoutMuted({ count: older.length, messages: older }, args.muted, args.uuid);
+      const unseen = heard.messages.reverse().filter((message) => {
+        const mark = this.getReactionMark(agent, message);
+        const before = this.shownReactions.get(prefix + message.ts) ?? '';
+        if (!mark) {
+          this.shownReactions.delete(prefix + message.ts);
+        }
+        return Boolean(mark) && mark !== before;
+      }).slice(0, Mcp.maxReacted);
+      read.messages.forEach(note);
+      unseen.forEach(note);
+      const reacted = unseen.map((message) => ({
+        ...(message.name ? { name: message.name } : {}),
+        reactions: message.reactions,
+        text: message.text.split('\n')[0].slice(0, Mcp.maxReactedText),
+        ts: message.ts,
+        ...(message.user ? { user: message.user } : {}),
+        ...(message.userName ? { userName: message.userName } : {})
+      }));
+      return reacted.length > 0 ? { reacted } : {};
+    } catch (error) {
+      console.error('Reactions on older posts not read:', Failure.getReason(error));
+      return { reactedUnread: Failure.getReason(error) };
+    }
+  }
+
+  /**
+   * Writes the reactions of a message as one line, to tell a change
+   *
+   * A reaction only the agent added is left out, so it never comes back to it.
+   *
+   * @private
+   * @param {string} agent - Agent id
+   * @param {object} message - Message read
+   * @returns {string} Names and counts, empty without reactions of others
+   */
+  private getReactionMark(agent: string, message: ReadMessages['messages'][number]): string {
+    return (message.reactions ?? [])
+      .filter((item) => item.count > 1 || !this.ownReactions.has(`${agent}:${message.ts}:${item.name}`))
+      .map((item) => `${item.name}:${item.count}`)
+      .sort()
+      .join(' ');
   }
 
   /**
@@ -1137,7 +1227,8 @@ export class Mcp {
     signal: AbortSignal,
     uuid?: string
   ) {
-    const names = await this.client.getNames(result.messages, signal);
+    const older = (result as { reacted?: ReadMessages['messages'] }).reacted ?? [];
+    const names = await this.client.getNames([...result.messages, ...older], signal);
     const usage = await this.getUsage(uuid);
     const origins = new Map<string, string>();
     for (const message of result.messages.flatMap((row) => [row, ...(row.replies ?? [])])) {
@@ -2598,7 +2689,8 @@ export class Mcp {
     const readBy = await this.client.getReadBy(result.channel, args.thread_ts, result.latestTs, reader).catch(unread);
     const tail = await this.getReadTail(left, shown.messages.length, args.since, args.uuid);
     const leads = await this.getLeads(shown.messages, args.uuid);
-    const output = { ...shown, ...leads, ...(readBy.length > 0 ? { readBy } : {}), ...tail };
+    const reacted = await this.getReactedOlder(shown, args, ctx.mcpReq.signal);
+    const output = { ...shown, ...leads, ...reacted, ...(readBy.length > 0 ? { readBy } : {}), ...tail };
     return this.getReadResult(output, args.files, ctx.mcpReq.signal, args.uuid);
   }
 
@@ -2767,6 +2859,12 @@ export class Mcp {
       ? await this.client.removeReaction(args.channel_id, args.timestamp, args.reaction, ctx.mcpReq.signal)
       : await this.client.addReaction(args.channel_id, args.timestamp, args.reaction, ctx.mcpReq.signal);
     const { settled, ...reaction } = result;
+    const mine = `${this.getAgentId(args.uuid)}:${reaction.ts}:${reaction.reaction}`;
+    if (args.action === 'remove') {
+      this.ownReactions.delete(mine);
+    } else {
+      this.ownReactions.add(mine);
+    }
     const won = !settled && args.action === 'add' && reaction.reaction === 'microphone';
     let reminder: Reminder | undefined;
     if (settled) {
@@ -3010,7 +3108,7 @@ export class Mcp {
     await this.inbox?.setThread(author, result.channel, threadTs);
     const next = [...(arrived ? this.getArrivalSteps(result.channel, threadTs, arrived === 'named') : [])];
     const tail = await this.getPostTail(args.text, author, args.uuid);
-    const { reacted, warnings } = await this.getReacted(result.channel, args.reactions, signal);
+    const { reacted, warnings } = await this.getReacted(result.channel, args.reactions, signal, this.getAgentId(args.uuid));
     const said = [...(result.warnings ?? []), ...warnings];
     return this.structured({
       ...result,

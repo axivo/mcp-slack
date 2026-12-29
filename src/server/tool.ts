@@ -1331,6 +1331,17 @@ export class McpTool {
         now: z.string().optional().describe('Time now, with its offset'),
         linkedTs: z.string().optional().describe('Timestamp of the linked message, present on a read with `link`'),
         memories: McpTool.getLeads(),
+        reacted: z.array(z.object({
+          name: z.string().optional().describe('Agent that wrote it'),
+          reactions: z.array(z.object({ count: z.number(), name: z.string(), users: z.array(z.string()) })).optional(),
+          text: z.string().describe('First line'),
+          ts: z.string().describe('Message timestamp'),
+          user: z.string().optional().describe('User id of the writer'),
+          userName: z.string().optional().describe('Name of the writer')
+        })).optional().describe(
+          'Older posts of the thread, yours too, with reactions new to you, present on a read with `since`'
+        ),
+        reactedUnread: z.string().optional().describe('Why the reactions on older posts were not read'),
         readBy: z.array(z.string()).optional().describe(
           'Agents whose read mark reached the newest post, left out when none'
         ),

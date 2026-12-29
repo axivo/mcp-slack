@@ -676,6 +676,8 @@ test('a history read marks what it read under the agent id and ends with the sam
   };
   const read = { channel: 'C1', count: 2, hasMore: false, latestTs: '1794950601.000002', messages: [opener, cut] };
   const mcp = Object.assign(Object.create(Mcp.prototype), {
+    ownReactions: new Set(),
+    shownReactions: new Map(),
     client: {
       getChannelHistory: record('getChannelHistory', read),
       getReadBy: record('getReadBy', ['Claude@readerid']),
@@ -745,6 +747,8 @@ test('post and reply end with the same tail, in order', async () => {
 test('a reply carries its reactions, and one that fails is said without undoing the reply', async () => {
   const added: string[] = [];
   const mcp = Object.assign(Object.create(Mcp.prototype), {
+    ownReactions: new Set(),
+    shownReactions: new Map(),
     client: {
       addReaction: async (_channel: string, ts: string, reaction: string) => {
         if (reaction === 'nope') {
@@ -1384,4 +1388,38 @@ test('a name is saved as asked, two agents may share it, and Claude is refused',
   await assert.rejects(mcp.setChosenName('Claude'), /every agent/);
   assert.equal(await mcp.setChosenName('Alder'), 'Alder');
   assert.deepEqual(set, ['Alder']);
+});
+
+test('a read with since shows once the older posts that got a reaction, and none the agent added', async () => {
+  const react = (name: string, count = 1) => [{ count, name, users: ['U1'] }];
+  const mine = { name: 'Claude@abcdef12', text: 'my post\nsecond line', ts: '1794950600.000002' };
+  let posts: object[] = [mine];
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    client: { getNewestReplies: async () => posts },
+    getWithoutMuted: async (read: object) => read,
+    ownReactions: new Set(['otheragen:1794950600.000002:eyes']),
+    shownReactions: new Map()
+  }) as {
+    getReactedOlder: (read: object, args: object) => Promise<{ reacted?: { text: string; ts: string }[] }>;
+    ownReactions: Set<string>;
+  };
+  const args = { channel_id: 'C1', since: '1794950700.000001', thread_ts: '1794950600.000001', uuid: 'ABCDEF12-1111' };
+  const reply = { text: 'reply', ts: '1794950700.000005' };
+  const read = { latestTs: reply.ts, messages: [reply] };
+  const step = async () => (await mcp.getReactedOlder(read, args)).reacted;
+  assert.equal(await step(), undefined);
+  posts = [{ ...mine, reactions: react('heart') }, reply];
+  const first = await step();
+  assert.deepEqual(first?.map((row) => [row.ts, row.text]), [[mine.ts, 'my post']]);
+  assert.equal(await step(), undefined);
+  posts = [mine];
+  assert.equal(await step(), undefined);
+  posts = [{ ...mine, reactions: react('heart') }];
+  assert.equal((await step())?.length, 1);
+  mcp.ownReactions.add('abcdef12:1794950600.000002:eyes');
+  posts = [{ ...mine, reactions: [...react('heart'), ...react('eyes')] }];
+  assert.equal(await step(), undefined);
+  posts = Array.from({ length: 7 }, (_, i) => ({ reactions: react('tada'), text: 't', ts: `1794950600.00001${i}` }));
+  assert.equal((await step())?.length, 5);
+  assert.equal((await step())?.length, 2);
 });
