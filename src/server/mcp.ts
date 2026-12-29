@@ -1215,7 +1215,7 @@ export class Mcp {
       console.error('Reminder not read:', Failure.getReason(error));
     }
     const settled = ['claim_taken', 'mic_taken', 'no_reaction', 'reaction_taken'].includes(label);
-    const preamble = settled ? 'Already as asked' : 'The reminder of this answer was not read, the database did not answer';
+    const preamble = settled ? 'Already as asked' : 'The reminder of this answer was not read';
     return { metrics: values ?? {}, preamble: [preamble], steps: {} };
   }
 
@@ -1510,6 +1510,26 @@ export class Mcp {
       this.shadow.createServer();
     }
     return this.shadow;
+  }
+
+  /**
+   * Returns where a trimmed read with no `since` started
+   *
+   * Such a read returns the newest posts, so older unread ones may be left
+   * out, and the mark must not move over them.
+   *
+   * @static
+   * @private
+   * @param {object} result - Posts of the read, and whether some were left out
+   * @param {string} [threadTs] - Thread read, its opener comes with every read
+   * @returns {string | undefined} A microsecond before the oldest post returned, none for a whole read
+   */
+  private static getSkipped(
+    result: { hasMore?: boolean; messages: { ts: string }[] },
+    threadTs?: string
+  ): string | undefined {
+    const kept = result.messages.filter((message) => message.ts !== threadTs).map((message) => Number(message.ts));
+    return result.hasMore && kept.length ? (Math.min(...kept) - 0.000001).toFixed(6) : undefined;
   }
 
   /**
@@ -2375,7 +2395,7 @@ export class Mcp {
     const agent = this.getAgentId(args.uuid);
     const left = args.before
       ? undefined
-      : await this.inbox?.setRead(result.channel, result.latestTs, undefined, agent, args.since);
+      : await this.inbox?.setRead(result.channel, result.latestTs, undefined, agent, args.since ?? Mcp.getSkipped(result));
     if (args.since && !args.before) {
       const whole = result.messages.filter((message) => message.replies?.length && !message.moreReplies);
       const threads = whole.map((message) => ({ latest: Mcp.getLatest(message), threadTs: message.ts }));
@@ -2525,7 +2545,9 @@ export class Mcp {
       }
       const options = { limit: args.limit ?? Mcp.linkedReplies, link: args.link };
       const linked = await this.client.getLinkedHistory(options, ctx.mcpReq.signal);
-      return this.getReadResult(linked, args.files, ctx.mcpReq.signal, args.uuid);
+      const others = this.getWithoutOwn(linked, args.skip_own ?? false, args.uuid);
+      const heard = await this.getWithoutMuted(others, args.muted, args.uuid);
+      return this.getReadResult(heard, args.files, ctx.mcpReq.signal, args.uuid);
     }
     if (!args.channel_id || !args.thread_ts) {
       throw new TypeError('Pass the `channel_id` and the `thread_ts`, or a `link`: a channel read gives the `ts` of each thread, on the messages with a `replyCount`');
@@ -2538,7 +2560,8 @@ export class Mcp {
     };
     const result = await this.client.getThreadHistory(options, ctx.mcpReq.signal);
     const agent = this.getAgentId(args.uuid);
-    const left = await this.inbox?.setRead(result.channel, result.latestTs, args.thread_ts, agent, args.since);
+    const from = args.since ?? Mcp.getSkipped(result, args.thread_ts);
+    const left = await this.inbox?.setRead(result.channel, result.latestTs, args.thread_ts, agent, from);
     if (result.messages.some((message) => message.ts === args.thread_ts)) {
       await this.inbox?.setOpenerRead(result.channel, args.thread_ts, agent);
     }
@@ -3151,7 +3174,7 @@ export class Mcp {
       ...identity,
       product: this.host,
       ...status,
-      ...(args.tool ? {} : { statuses: Status.getList() }),
+      statuses: Status.getList(),
       tools: this.getListed(tools, args.tool),
       ...(welcome ? { welcome } : {})
     }, true);

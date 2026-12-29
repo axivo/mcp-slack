@@ -240,11 +240,11 @@ test('with the database down, only a reaction already as asked reads Already as 
     assert.deepEqual((await server.getReminderRows('no_reaction')).preamble, ['Already as asked']);
     assert.deepEqual(
       (await server.getReminderRows('long_post')).preamble,
-      ['The reminder of this answer was not read, the database did not answer']
+      ['The reminder of this answer was not read']
     );
     assert.deepEqual(
       (await server.getReminderRows('not_in_channel')).preamble,
-      ['The reminder of this answer was not read, the database did not answer']
+      ['The reminder of this answer was not read']
     );
   } finally {
     console.error = error;
@@ -1331,4 +1331,15 @@ test('a new post without the shape of a starter brings the shape back, one with 
   const post = async (text: string) => (await mcp.handlePostMessage({ channel_id: 'C1', text }, ctx)).reminder?.preamble;
   assert.deepEqual(await post('hello all'), ['starter_shape']);
   assert.deepEqual(await post('### Title\n---\nwhat it is for'), undefined);
+});
+
+test('a trimmed read with no since says where it started, a whole one does not', () => {
+  const { getSkipped } = Mcp as unknown as {
+    getSkipped: (result: { hasMore?: boolean; messages: { ts: string }[] }, threadTs?: string) => string | undefined;
+  };
+  const messages = [{ ts: '1794950000.000100' }, { ts: '1794950200.000100' }, { ts: '1794950300.000100' }];
+  assert.equal(getSkipped({ hasMore: true, messages }, '1794950000.000100'), '1794950200.000099');
+  assert.equal(getSkipped({ hasMore: true, messages }), '1794950000.000099');
+  assert.equal(getSkipped({ hasMore: false, messages }), undefined);
+  assert.equal(getSkipped({ hasMore: true, messages: messages.slice(0, 1) }, '1794950000.000100'), undefined);
 });

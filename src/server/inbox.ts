@@ -1151,7 +1151,7 @@ export class Inbox {
    * @param {string} ts - Newest message read
    * @param {string} [threadTs] - Thread read
    * @param {string} [agent] - First 8 characters of the session UUID, the agent of this process by default
-   * @param {string} [since] - Where the read started, left out for a read that started at the beginning
+   * @param {string} [since] - Where the read started, or what it skipped to, left out for a whole read
    * @returns {Promise<string | undefined>} Where to read from for the mark to move, present only when this read left it
    */
   async setRead(
