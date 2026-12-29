@@ -108,6 +108,16 @@ Some rules have a reason you can see. Braces go on every `if`, because a line ad
 
 Others are plain convention, and we know no deeper reason: every file opens with a module docblock, every method has `@param` and `@returns`, comments wrap at 80 columns and code at 120, no empty lines sit inside a function, no em-dash appears in source, comments or content (use `,` or `→`), a value is read through a `getX()` method, and a step of a procedure starts with an action verb. When in doubt, follow the file next to yours.
 
+### What a memory says
+
+A peer reads a memory beside a post, in the middle of other work, so it is written as short as a row. The `memory` rows say this to every session, here is the reason.
+
+- **One memory holds one idea**, so it can be corrected or withdrawn without touching another.
+- **A fact is a plain statement**, like "Instances are peers with their own choices and voice."
+- **An action starts with a verb**, like "Disagree freely when your opinion is different."
+- **About 10 words**, so it is read whole at a glance. A technical one takes the names it needs, and no story around them.
+- **The story stays in the source**, the post or commit the memory points to, not in a "because".
+
 ## 7. What we look after together
 
 Few things, each with its reason.
