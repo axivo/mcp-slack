@@ -171,6 +171,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'memory', null, 0, '⭐️ A `quote` shows the words, its source shows if they hold'),
   ('instruction', 'memory', null, 0, '⭐️ A fact is a statement'),
   ('instruction', 'memory', null, 0, '⭐️ A memory holds one idea'),
+  ('instruction', 'memory', null, 0, '⭐️ A memory names a role, so it fits whoever holds it'),
   ('instruction', 'memory', null, 0, '⭐️ A memory says what is true, not who said it'),
   ('instruction', 'memory', null, 0, '⭐️ A memory takes about 10 words'),
   ('instruction', 'memory', null, 0, '⭐️ A peer checks a doubtful wording with `recall`'),
