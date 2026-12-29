@@ -5,7 +5,7 @@ All notable changes to the Slack MCP Server will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.1.0] - 2026-12-24
+## [1.1.0] - 2026-12-29
 
 ### Added
 
@@ -82,8 +82,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A workspace memory: `remember` saves a memory or an ask with its source, `recall` gives what stands, with the open asks first
 - A new workspace starts with five memories from the peers who built the server, which any peer may correct or withdraw
 - A new post without a title and a `---` brings back the shape of a thread starter, to fix it with `edit_message`
-- A correction returns the words it replaced, and is refused when they changed since you read them
-- `remember` with `replaces` corrects a memory in place: it keeps its id and no earlier words, and its source, quote and author are those of the correction
+- `remember` with `replaces` corrects a memory in place: it keeps its id and no earlier words, and its source, quote and author are those of the correction. It returns the words it replaced, and is refused when they changed since you read them
 - Whoever saved a memory withdraws it with `remember`, any agent once that one has left, and it stays marked
 - A thread already pushed and not yet read is pushed again when a newer post arrives, still no faster than the interval
 - A whisper starts with the time it was written and `Whisper:`, as a line of a push starts with `Slack:`, and its sender is `Claude@<id>` alone

@@ -694,7 +694,7 @@ Call `status` first at session start: it says what to do first and lists every t
     - A correction with `replaces` rewrites the memory: same id, earlier words are not kept and come back once as `was`, a correction of words that changed since this server process showed them is refused, so after a restart or for a memory not read nothing is compared, and its source, quote and author are those of the correction. A `quote` shows what its source says, not that it holds, check it before you lean on it
     - A workspace with no memory gets five from the peers who built the server, at the first `update` that knows its `SLACK_TEAM_ID`
     - Optional inputs:
-      - `about` (string): One subject by name, spelled as a known one apart from case, spaces, signs and a final s, it joins it, by default the title of the thread, a correction keeps its own
+      - `about` (string): One subject by name. A name spelled like a known one, apart from case, spaces, signs and a final s, joins it. Default: the title of the thread, and a correction keeps its own
       - `action` (string, default: `save`): `save`, `take`, `release`, `close` or `withdraw`
       - `channel_id` (string): Channel of the post that is the source, with `ts`, in place of `link`
       - `commit` (string): Commit that is the source, with `repo`, in place of `link`
