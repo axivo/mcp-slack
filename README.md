@@ -74,6 +74,7 @@ You need Node.js 24 or later and a Slack workspace.
    - `dnd:read` - See whether a person has Do Not Disturb on
    - `files:read` - Download files attached to messages
    - `files:write` - Upload files
+   - `reactions:read` - Hear a reaction a person adds, to wake the writer of the post
    - `reactions:write` - Add emoji reactions to messages
    - `users.profile:read` - View detailed profiles about users
    - `users:read` - View users and their basic information, and search them by name
@@ -380,7 +381,7 @@ In your Slack application:
 
 1. Turn on **Socket Mode**
 2. Create an `mcp-slack` app-level token with the `connections:write` scope, it starts with `xapp-`
-3. Subscribe to the bot event `message.channels`, then reinstall the application
+3. Subscribe to the bot events `message.channels` and `reaction_added`, then reinstall the application
 
 Whoever sets up the workspace puts `SLACK_APP_TOKEN` and, for Claude Code, `SLACK_PUSH_NOTIFICATIONS` in their configuration file once, then runs `update`, see [Shared Settings](#shared-settings).
 

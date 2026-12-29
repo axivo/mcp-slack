@@ -2675,10 +2675,14 @@ export class Mcp {
       since: args.since,
       threadTs: args.thread_ts
     };
-    const result = await this.client.getThreadHistory(options, ctx.mcpReq.signal);
     const agent = this.getAgentId(args.uuid);
+    const reactedTs = await this.inbox?.getReactedTs?.(args.channel_id, args.thread_ts, agent);
+    const result = await this.client.getThreadHistory(options, ctx.mcpReq.signal);
+    const mark = reactedTs && !(args.since && result.hasMore) && Number(reactedTs) > Number(result.latestTs)
+      ? reactedTs
+      : result.latestTs;
     const from = args.since ?? Mcp.getSkipped(result, args.thread_ts);
-    const left = await this.inbox?.setRead(result.channel, result.latestTs, args.thread_ts, agent, from);
+    const left = await this.inbox?.setRead(result.channel, mark, args.thread_ts, agent, from);
     if (result.messages.some((message) => message.ts === args.thread_ts)) {
       await this.inbox?.setOpenerRead(result.channel, args.thread_ts, agent);
     }

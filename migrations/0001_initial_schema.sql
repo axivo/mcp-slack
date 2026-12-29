@@ -230,6 +230,7 @@ create table event (
   sender_name  text check (sender_name is null or char_length(sender_name) <= 40),
   author       text,
   to_names     text[] not null default '{}',
+  is_reaction  boolean not null default false,
   created_at   timestamptz not null default now(),
   unique (channel_id, ts)
 );

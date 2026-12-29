@@ -357,6 +357,7 @@ type EventRow = {
   from?: string;
   name?: string;
   threadTs?: string;
+  reaction?: boolean;
   to: string[];
   ts: string;
 };
@@ -1051,6 +1052,7 @@ type UnreadRecord = {
   sender: string | null;
   sender_name: string | null;
   thread_ts: string | null;
+  is_reaction?: boolean;
   to_names: string[];
   ts: string;
 };
@@ -5396,6 +5398,22 @@ export class Client {
   }
 
   /**
+   * Reads one message by its timestamp, a reply as well as a parent
+   *
+   * @param {string} channelId - Channel id
+   * @param {string} ts - Message timestamp
+   * @returns {Promise<SlackMessage | undefined>} Message as Slack sends it, `undefined` when not found
+   */
+  async getPostAt(channelId: string, ts: string): Promise<SlackMessage | undefined> {
+    const data = await this.request<SlackResponse & { messages?: SlackMessage[] }>(
+      'conversations.replies',
+      'GET',
+      { channel: channelId, limit: 1, ts }
+    );
+    return data.messages?.find((message) => message.ts === ts);
+  }
+
+  /**
    * Reads who wrote a post, in one request
    *
    * `conversations.replies` gives a post by its own `ts`, a reply as well as
@@ -5785,6 +5803,7 @@ export class Client {
       ...(row.sender ? { from: row.sender } : {}),
       ...(row.sender_name ? { name: row.sender_name } : {}),
       ...(row.thread_ts ? { threadTs: row.thread_ts } : {}),
+      ...(row.is_reaction ? { reaction: true } : {}),
       to: row.to_names,
       ts: row.ts
     }));
@@ -6669,6 +6688,7 @@ export class Client {
       in_author: row.author ?? null,
       in_channel: row.channel,
       in_name: row.name ?? null,
+      in_reaction: row.reaction ?? false,
       in_sender: row.from ?? null,
       in_team: teamId,
       in_thread: row.threadTs ?? null,

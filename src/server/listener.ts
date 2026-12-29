@@ -25,6 +25,7 @@ type EventRecord = {
   channel: string;
   from?: string;
   name?: string;
+  reaction?: boolean;
   threadTs?: string;
   to: string[];
   ts: string;
@@ -41,6 +42,7 @@ type ListenerOptions = {
   getMissedMessages?: (channelId: string, threadTs: string | undefined, oldest: string) => Promise<MissedMessages>;
   getName?: (userId: string) => Promise<string | undefined>;
   getNamed?: (username?: string, botId?: string) => string | undefined;
+  getPost?: (channel: string, ts: string) => Promise<SlackEvent | undefined>;
   getUploadNames?: (fileIds: string[]) => Promise<Map<string, string>>;
   loadNamed?: (messages: { username?: string }[]) => Promise<void>;
   notifyFrom?: string;
@@ -86,7 +88,9 @@ type Relay = {
  */
 type SlackEvent = Partial<Pick<BotMessageEvent, 'bot_id' | 'channel' | 'text' | 'thread_ts' | 'ts' | 'username'>> &
   Partial<Pick<GenericMessageEvent, 'user'>> & {
+    event_ts?: string;
     files?: { id: string }[];
+    item?: { channel?: string; ts?: string; type?: string };
     subtype?: string;
     type?: string;
   };
@@ -127,6 +131,7 @@ export class Listener {
   private getMissedMessages: ListenerOptions['getMissedMessages'];
   private getName: ((userId: string) => Promise<string | undefined>) | undefined;
   private getNamed: ((username?: string, botId?: string) => string | undefined) | undefined;
+  private getPost: ((channel: string, ts: string) => Promise<SlackEvent | undefined>) | undefined;
   private loadNamed: ((messages: { username?: string }[]) => Promise<void>) | undefined;
   private getUploadNames: ((fileIds: string[]) => Promise<Map<string, string>>) | undefined;
   private lastBeat: number = 0;
@@ -184,6 +189,7 @@ export class Listener {
     this.getMissedMessages = options.getMissedMessages;
     this.getName = options.getName;
     this.getNamed = options.getNamed;
+    this.getPost = options.getPost;
     this.getUploadNames = options.getUploadNames;
     this.loadNamed = options.loadNamed;
     this.notifyFrom = Message.getEntries(options.notifyFrom);
@@ -390,6 +396,49 @@ export class Listener {
   }
 
   /**
+   * Builds the record of a reaction a person added to the post of an agent
+   *
+   * It wakes the writer of the post and nobody else: `reaction` keeps
+   * followers out. A reaction of this app is
+   * left out, agents would wake each other all day. The event has no thread
+   * and no writer, so the post is read. The record carries the time of the
+   * reaction, its own and not the one of the post.
+   *
+   * @private
+   * @param {SlackEvent} event - `reaction_added` event
+   * @returns {Promise<EventRecord | undefined>} Record, `undefined` for a reaction that notifies nobody
+   */
+  private async getReactionRecord(event: SlackEvent): Promise<EventRecord | undefined> {
+    const { item, event_ts: ts, user } = event;
+    const channel = item?.channel;
+    if (item?.type !== 'message' || !channel || !item.ts || !ts || !user || !this.botId || user === this.botId) {
+      return undefined;
+    }
+    const unlisted = this.channelIds.length > 0 && !this.channelIds.includes(channel);
+    if (unlisted || (this.notifyFrom.length > 0 && !this.notifyFrom.includes(user))) {
+      return undefined;
+    }
+    const post = await this.getPost?.(channel, item.ts);
+    if (post) {
+      await this.loadNamed?.([post]);
+    }
+    const writer = this.getNamed?.(post?.username, post?.bot_id);
+    if (!writer) {
+      return undefined;
+    }
+    await this.loadName(user);
+    return {
+      channel,
+      from: user,
+      name: this.getSender(user),
+      threadTs: post?.thread_ts ?? item.ts,
+      reaction: true,
+      to: [writer],
+      ts
+    };
+  }
+
+  /**
    * Builds the record of an event, if it is one to keep
    *
    * A notice of a join, a leave, a new name, purpose or topic asks nothing of
@@ -542,7 +591,9 @@ export class Listener {
       await this.loadName(event?.user);
       await this.loadNamed?.(event ? [event] : []);
       const called = event ? await this.getCalled?.(Message.getCalled(event.text ?? '')) : undefined;
-      const record = event ? this.getRecord(event, called) : undefined;
+      const record = event?.type === 'reaction_added'
+        ? await this.getReactionRecord(event)
+        : event ? this.getRecord(event, called) : undefined;
       if (record && !this.seen.has(`${record.channel}:${record.ts}`)) {
         this.setSeen(record);
         void this.write(record);

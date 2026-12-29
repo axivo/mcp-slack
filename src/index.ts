@@ -93,6 +93,7 @@ async function main(): Promise<void> {
       getMissedMessages: (channelId, threadTs, oldest) => client.getMissedMessages(channelId, threadTs, oldest),
       getName: (userId) => client.getUserName(userId),
       getNamed: (username, botId) => client.getNamed(username, botId),
+      getPost: (channelId, ts) => client.getPostAt(channelId, ts),
       getUploadNames: (fileIds) => client.getUploadNames(fileIds),
       loadNamed: (messages) => client.loadNamed(messages),
       notifyFrom: settings.SLACK_NOTIFY_FROM.value,

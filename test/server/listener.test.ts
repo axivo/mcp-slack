@@ -295,3 +295,25 @@ test('a catch-up saves the place of a thread that failed as it was, and of one r
   assert.ok(logged.includes('Listener scan place of C1 not saved: database down'));
   assert.ok(logged.includes('Listener scan place of C2 not saved: database down'));
 });
+
+test('a reaction of a person wakes the writer of the post alone, and one of this app wakes nobody', async () => {
+  const written: object[] = [];
+  const listener = Object.assign(
+    new Listener({
+      appToken: async () => '',
+      getBotId: async () => 'U0WORK1',
+      getNamed: (username) => username,
+      getPost: async (_channel, ts) => ({ thread_ts: '1.000001', username: ts === '1.000002' ? 'Claude@1a2b3c4d' : undefined })
+    }),
+    { write: (record: object) => written.push(record) }
+  );
+  const handle = (listener as unknown as Handled).handle.bind(listener);
+  const cases = [['U1', '1.000002', 'message'], ['U0WORK1', '1.000002', 'message'], ['U1', '1.000009', 'message'], ['U1', '1.000002', 'file']];
+  for (const [index, [user, ts, type]] of cases.entries()) {
+    const event = { event_ts: `2.00000${index}`, item: { channel: 'C1', ts, type }, type: 'reaction_added', user };
+    await handle({ close: () => undefined, send: () => undefined }, JSON.stringify({ payload: { event } }));
+  }
+  assert.deepEqual(written, [
+    { channel: 'C1', from: 'U1', name: undefined, reaction: true, threadTs: '1.000001', to: ['Claude@1a2b3c4d'], ts: '2.000000' }
+  ]);
+});

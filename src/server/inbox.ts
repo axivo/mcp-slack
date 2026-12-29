@@ -73,6 +73,8 @@ type Notification = {
   forYou: number;
   from: string[];
   latestTs: string;
+  reactedTs?: string;
+  reactions?: number;
   since: string;
   thread_ts?: string;
 };
@@ -394,8 +396,11 @@ export class Inbox {
     const others = entry.from.length - Inbox.maxPushWriters;
     const from = writers ? ` from ${writers}${others > 0 ? ` and ${others} more` : ''}` : '';
     const at = Time.toServerLocal(new Date(Number(entry.latestTs) * 1000));
+    const what = entry.reactions === entry.count
+      ? `${entry.count} ${entry.count === 1 ? 'reaction on your post' : 'reactions on your posts'}`
+      : `${entry.count} new`;
     const parts = [
-      `${at ? `${at} ` : ''}Slack: ${entry.count} new in ${entry.channel_id}${from}`,
+      `${at ? `${at} ` : ''}Slack: ${what} in ${entry.channel_id}${from}`,
       ...(entry.forYou ? [`${entry.forYou} for you`] : []),
       ...(entry.thread_ts ? [`Thread ${entry.thread_ts}`] : []),
       entry.thread_ts
@@ -577,6 +582,10 @@ export class Inbox {
       entry.forYou += mine ? 1 : 0;
       entry.count++;
       entry.latestTs = Time.isNewer(row.ts, entry.latestTs) ? row.ts : entry.latestTs;
+      if (row.reaction) {
+        entry.reactions = (entry.reactions ?? 0) + 1;
+        entry.reactedTs = entry.reactedTs && Time.isNewer(entry.reactedTs, row.ts) ? entry.reactedTs : row.ts;
+      }
       if (from && !entry.from.includes(from)) {
         entry.from.push(from);
       }
@@ -921,6 +930,30 @@ export class Inbox {
       posts = await this.getUnread(agent, state);
     }
     return posts;
+  }
+
+  /**
+   * Gets the time of the newest unread reaction of a thread
+   *
+   * A read marks up to the newest message, which is older than a reaction, so
+   * without this the reaction would stay unread.
+   *
+   * @param {string} channelId - Channel id
+   * @param {string} threadTs - Parent message timestamp
+   * @param {string} [agent] - Agent id
+   * @returns {Promise<string | undefined>} Time of the reaction, `undefined` without one or when not read
+   */
+  async getReactedTs(channelId: string, threadTs: string, agent = this.sessionId?.slice(0, 8)): Promise<string | undefined> {
+    if (!agent) {
+      return undefined;
+    }
+    try {
+      const posts = await this.getUnread(agent, await this.getState(agent));
+      return posts.find((item) => Inbox.getKey(item.channel_id, item.thread_ts) === Inbox.getKey(channelId, threadTs))?.reactedTs;
+    } catch (error) {
+      console.error('Unread reactions not read:', Failure.getReason(error));
+      return undefined;
+    }
   }
 
   /**

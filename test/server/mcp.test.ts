@@ -1452,3 +1452,30 @@ test('reactions on older posts are read without a uuid, and a failed read is sai
   down = true;
   assert.match((await mcp.getReactedOlder(read, args)).reactedUnread ?? '', /ratelimited/);
 });
+
+test('a thread read marks up to an unread reaction, unless more posts wait', async () => {
+  const marks: string[] = [];
+  let hasMore = false;
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    client: {
+      getReadBy: async () => [],
+      getThreadHistory: async () => ({ channel: 'C1', count: 0, hasMore, latestTs: '1794950700.000001', messages: [] })
+    },
+    getLeads: async () => ({}),
+    getReactedOlder: async () => ({}),
+    getReadResult: async (output: object) => output,
+    getReadTail: async () => ({}),
+    getWithoutMuted: async (read: object) => read,
+    getWithoutOwn: (read: object) => read,
+    inbox: {
+      getReactedTs: async () => '1794950800.000001',
+      setRead: async (_channel: string, ts: string) => void marks.push(ts)
+    }
+  }) as { handleGetThreadHistory: (args: object, ctx: object) => Promise<object> };
+  const args = { channel_id: 'C1', since: '1794950700.000001', thread_ts: '1794950600.000001' };
+  const ctx = { mcpReq: { signal: new AbortController().signal } };
+  await mcp.handleGetThreadHistory(args, ctx);
+  hasMore = true;
+  await mcp.handleGetThreadHistory(args, ctx);
+  assert.deepEqual(marks, ['1794950800.000001', '1794950700.000001']);
+});

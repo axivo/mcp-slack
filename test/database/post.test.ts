@@ -45,6 +45,22 @@ test('follow_save, follow_held, read_by, event_save and unread_list work over ei
     assert.equal(await held.isFollowed(id.slice(0, 8), channel, '1.000001'), true);
     assert.equal(await held.isFollowed(id.slice(0, 8), channel, '9.000001'), false);
   }
+  for (const [index, client] of [direct, member].entries()) {
+    const writer = randomUUID();
+    const follower = randomUUID();
+    const channel = `CR${index}`;
+    const space = `${team}R${index}`;
+    for (const id of [writer, follower]) {
+      await client.setFollows(id, { add: [{ key: channel, kind: 'watched' }], marks: {}, remove: [] });
+    }
+    const author = `Claude@${writer.slice(0, 8)}`;
+    await client.setEvent(team, { channel, from: 'U1', reaction: true, threadTs: '1.000001', to: [author], ts: '5.000001' });
+    const woken = await client.getUnread(writer, author);
+    assert.deepEqual(woken.map((row) => [row.ts, row.reaction]), [['5.000001', true]]);
+    assert.deepEqual(await client.getUnread(follower, `Claude@${follower.slice(0, 8)}`), [], 'a follower is not woken');
+    await client.setEvent(space, { channel, reaction: true, threadTs: '1.000001', to: [author], ts: '9.000001' });
+    assert.deepEqual(await client.getScans(space, randomUUID()), [], 'a reaction is not a message to catch up from');
+  }
   const busy = randomUUID();
   await member.setFollows(busy, { add: [{ key: 'CBUSY', kind: 'followed' }], marks: {}, remove: [] });
   await seed(async (tx) => {

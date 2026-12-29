@@ -1658,12 +1658,14 @@ begin
         select channel_id, coalesce(thread_ts, ts) as thread_ts, ts
         from event
         where team_id = in_team
+          and not is_reaction
           and created_at > now() - make_interval(days => in_event_days)
           and (thread_ts is not null or created_at > now() - make_interval(days => in_parent_days))
         union all
         select channel_id, '' as thread_ts, ts
         from event
         where team_id = in_team
+          and not is_reaction
           and created_at > now() - make_interval(days => in_event_days)
         union all
         select channel_id, '' as thread_ts, coalesce(scanned_ts, '0.0') as ts
@@ -1764,6 +1766,7 @@ language sql stable security invoker set search_path from current as $f$
       ) as author_name,
       e.thread_ts,
       e.to_names,
+      e.is_reaction,
       e.ts
     from event e
     join agent a on a.id = in_agent::uuid
@@ -1771,6 +1774,7 @@ language sql stable security invoker set search_path from current as $f$
       and e.created_at > a.created_at
       and e.author is distinct from in_own
       and (cardinality(in_channels) = 0 or e.channel_id = any(in_channels))
+      and (not e.is_reaction or in_own = any(e.to_names))
       and (
         in_own = any(e.to_names)
         or in_workspace = any(e.to_names)
@@ -1795,6 +1799,8 @@ language sql stable security invoker set search_path from current as $f$
   ) newest
 $f$;
 
+drop function if exists event_save(text, text, text, text[], text, text, text, text);
+
 create or replace function event_save(
   in_team     text,
   in_channel  text,
@@ -1803,15 +1809,16 @@ create or replace function event_save(
   in_thread   text default null,
   in_sender   text default null,
   in_name     text default null,
-  in_author   text default null
+  in_author   text default null,
+  in_reaction boolean default false
 )
 returns void
 language plpgsql volatile security invoker set search_path from current as $f$
 declare
   made bigint;
 begin
-  insert into event (team_id, channel_id, ts, thread_ts, sender, sender_name, author, to_names)
-  values (in_team, in_channel, in_ts, in_thread, in_sender, in_name, in_author, in_to)
+  insert into event (team_id, channel_id, ts, thread_ts, sender, sender_name, author, to_names, is_reaction)
+  values (in_team, in_channel, in_ts, in_thread, in_sender, in_name, in_author, in_to, in_reaction)
   on conflict (channel_id, ts) do nothing
   returning event.seq into made;
   if made is not null then
