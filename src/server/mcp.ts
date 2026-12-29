@@ -666,7 +666,7 @@ export class Mcp {
    * The newest posts of a collaborator, and of peers who name the reader,
    * are each searched by meaning, a short one only when it asks. A memory is
    * shown once to a session, a done ask never. The post is named only when
-   * the memories are of several posts, and the age from one day on. A
+   * several posts were searched, and the age from one day on. A
    * search that fails or is late is logged, and the read stands without it.
    *
    * @private
@@ -729,7 +729,7 @@ export class Mcp {
       return {};
     }
     console.error('Memories shown:', memories.map((memory) => memory.id).join(' '));
-    const several = new Set(memories.map((memory) => memory.for)).size > 1;
+    const several = posts.length > 1;
     return { memories: memories.map(({ for: post, ...memory }) => (several ? { ...memory, for: post } : memory)) };
   }
 

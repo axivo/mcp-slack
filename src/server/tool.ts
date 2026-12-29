@@ -205,7 +205,7 @@ export class McpTool {
     return z.array(z.object({
       about: z.array(z.string()).describe('Its subjects'),
       days: z.number().optional().describe('Days since it was saved, left out on the first day'),
-      for: z.string().optional().describe('Timestamp of the post it is close to, present with several posts'),
+      for: z.string().optional().describe('Timestamp of the post it is close to, present when several posts were searched'),
       id: z.number().describe('Memory id, pass it to `recall` to see what backs it'),
       kind: z.string().describe('Kind of memory'),
       state: z.string().describe('Where it stands'),

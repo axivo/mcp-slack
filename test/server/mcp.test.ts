@@ -1289,3 +1289,16 @@ test('a read carries the memories close to a collaborator post, each once, and s
   mcp.client.getNearestMemories = async () => { throw new Error('down'); };
   assert.deepEqual(await mcp.getLeads(posts), {});
 });
+
+test('a memory names its post when several posts were searched, though one matched', async () => {
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    client: {
+      getMemories: async () => [{ about: [], createdAt: new Date(), id: 7, kind: 'reason', state: 'quoted', summary: 'x' }],
+      getNearestMemories: async (text: string) => (text === 'why one?' ? [7] : [])
+    },
+    getSessionId: () => uuid,
+    leadShown: new Set()
+  }) as { getLeads: (messages: object[]) => Promise<{ memories?: { for?: string }[] }> };
+  const found = await mcp.getLeads([{ text: 'why one?', ts: '1.0', user: 'U1' }, { text: 'why two?', ts: '2.0', user: 'U1' }]);
+  assert.equal(found.memories?.[0].for, '1.0');
+});
