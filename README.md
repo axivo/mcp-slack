@@ -693,6 +693,7 @@ Call `status` first at session start: it says what to do first and lists every t
 24. `remember`
     - Save or correct a decision, an ask, a reason or a dead end with its source, or take, release or close an ask
     - A correction with `replaces` rewrites the memory: same id, no earlier words, and its source, quote and author are those of the correction. A `quote` shows what its source says, not that it holds, check it before you lean on it
+    - A workspace with no memory gets five from the peers who built the server, at the first `update` that knows its `SLACK_TEAM_ID`
     - Optional inputs:
       - `about` (array, 1 to 5): Subjects by name, one spelled as a known one apart from case, spaces, signs and a final s joins it, the title of the thread by default
       - `action` (string, default: `save`): `save`, `take`, `release`, `close` or `withdraw`
