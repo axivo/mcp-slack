@@ -1312,7 +1312,7 @@ export class Client {
     'missing_scope',
     'not_allowed_token_type'
   ];
-  private static readonly namedPattern = /^([A-Z][A-Za-z ]*@[0-9a-f]{8})(?: ([A-Z][a-z]{1,19}))?(?: (\S{1,8}))?$/u;
+  private static readonly namedPattern = /^([A-Z][A-Za-z ]*@[0-9a-f]{8})(?: ○ ([A-Z][a-z]{1,19}))?(?: (\S{1,8}))?$/u;
   private static readonly newcomerDays = 1;
   private static readonly noDatabaseCode = '3D000';
   private static readonly noFunctionCode = '42883';
@@ -6309,11 +6309,11 @@ export class Client {
    *
    * @param {string} id - Session UUID of the agent
    * @param {string} alias - Name, one word with a capital first
-   * @returns {Promise<boolean>} Whether it is the agent's now, `false` when another has it
+   * @returns {Promise<void>}
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
-  async setAgentAlias(id: string, alias: string): Promise<boolean> {
-    return this.getAnswer<boolean>('agent_alias_save', { in_alias: alias, in_id: id });
+  async setAgentAlias(id: string, alias: string): Promise<void> {
+    await this.getAnswer('agent_alias_save', { in_alias: alias, in_id: id });
   }
 
   /**

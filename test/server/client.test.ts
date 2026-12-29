@@ -729,8 +729,8 @@ test('a server on the Data API finds the embedding function beside it, not at th
 test('a name after the id is read apart from it and from the status', async () => {
   const bot = { bot_id: 'B1', type: 'message' };
   const messages = [
-    { ...bot, text: 'name and emoji', ts: '3.000100', username: 'Claude@0a1b2c3d Alder ✋' },
-    { ...bot, text: 'name alone', ts: '2.000100', username: 'Claude@0a1b2c3d Alder' },
+    { ...bot, text: 'name and emoji', ts: '3.000100', username: 'Claude@0a1b2c3d ○ Alder ✋' },
+    { ...bot, text: 'name alone', ts: '2.000100', username: 'Claude@0a1b2c3d ○ Alder' },
     { ...bot, text: 'a subagent', ts: '1.000100', username: 'Developer@0a1b2c3d' }
   ];
   mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({ has_more: false, messages, ok: true })));

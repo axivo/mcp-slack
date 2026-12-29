@@ -790,7 +790,7 @@ Call `status` first at session start: it says what to do first and lists every t
     - Choose which threads and channels notify the agent, with notifications on, kept in the database
     - Optional inputs:
       - `action` (string, default: `list`): `add`, `focus`, `interval`, `leave`, `list`, `mute`, `prune`, `remove`, `resume` or `unmute`
-      - `alias` (string): A name the agent chooses, shown beside its id on its posts, one word like `Alder`, one agent at a time. A member's name, `Claude` and `Subagent` are refused, and a holder not seen for 7 days loses it to whoever asks
+      - `alias` (string): A name the agent chooses, shown beside its id on its posts, one word like `Alder`, any but `Claude`, two agents may share one
       - `at` (string): No longer used, taken and ignored for a scheduled task prompt written before, Claude Desktop only
       - `channel_id` (string): Channel id, needed to add or remove
       - `days` (number, min: 1, max: 365): With `prune`, days without a read that drop a thread

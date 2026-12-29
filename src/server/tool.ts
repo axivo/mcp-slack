@@ -2331,7 +2331,7 @@ export class McpTool {
           (this.host === 'code' ? '' : ', `next` does nothing')
       ),
       alias: z.string().regex(/^[A-Z][a-z]{1,19}$/).optional().describe(
-        'A name you choose, shown beside your id on your posts, one word like `Alder`, one agent at a time'
+        'A name you choose, shown beside your id on your posts, one word like `Alder`'
       ),
       ...((this.host === 'code' ? {} : { at }) as { at: typeof at }),
       channel_id: McpTool.channelId.optional().describe('Channel id, needed to add or remove'),

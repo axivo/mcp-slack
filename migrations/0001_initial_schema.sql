@@ -152,7 +152,7 @@ create table agent (
   muted             jsonb not null default '{}'::jsonb,
   push_interval_ms  int check (push_interval_ms is null or push_interval_ms >= 10000),
   task_minutes      int check (task_minutes is null or task_minutes > 0),
-  alias             text check (alias ~ '^[A-Z][a-z]{1,19}$'),
+  alias             text check (alias ~ '^[A-Z][a-z]{1,19}$' and alias <> 'Claude'),
   created_at        timestamptz not null default now(),
   end_at            timestamptz,
   quiet_at          timestamptz,
@@ -160,8 +160,6 @@ create table agent (
   state_at          timestamptz,
   updated_at        timestamptz not null default now()
 );
-
-create unique index idx_agent_alias on agent (alias) where alias is not null;
 
 create index idx_agent_parent on agent (parent) where parent is not null;
 
