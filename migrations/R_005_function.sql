@@ -884,10 +884,10 @@ declare
   asked text;
   about text[] := '{}';
   fresh text[] := '{}';
-  broken text;
+  closed boolean;
 begin
   if in_replaces is not null then
-    select m.kind::text into held
+    select m.kind::text, m.proof is not null into held, closed
     from memory m
     where m.withdrawn_at is null
       and m.id = in_replaces
@@ -905,13 +905,39 @@ begin
     if taken is not null then
       return jsonb_build_object('problem', 'taken', 'by', taken);
     end if;
+    if closed then
+      return jsonb_build_object('problem', 'closed');
+    end if;
+    -- A correction keeps the id and no earlier words. The source, the quote
+    -- and who wrote them come with the new words, so a quote never backs words
+    -- it was not taken for, and their age starts again.
+    update memory
+    set
+      kind = in_kind::memory_kind,
+      body = in_body,
+      quote = in_quote,
+      author = in_author,
+      peer = in_peer::memory_peer,
+      saved_by = in_saved_by,
+      owner = coalesce(in_owner, owner),
+      source_id = memory_source(in_team, in_channel, in_ts, in_link, in_repo, in_commit),
+      created_at = now(),
+      updated_at = now()
+    where id = in_replaces;
+    made := in_replaces;
+    delete from memory_node where memory_id = made;
+    -- The vector is of the old words, the next search makes it again.
+    if to_regclass('memory_embedding') is not null then
+      delete from memory_embedding where memory_id = made;
+    end if;
+  else
+    insert into memory (team_id, kind, body, quote, author, peer, saved_by, owner, source_id)
+    values (
+      in_team, in_kind::memory_kind, in_body, in_quote, in_author, in_peer::memory_peer, in_saved_by, in_owner,
+      memory_source(in_team, in_channel, in_ts, in_link, in_repo, in_commit)
+    )
+    returning memory.id into made;
   end if;
-  insert into memory (team_id, kind, body, quote, author, peer, saved_by, owner, source_id, replaces)
-  values (
-    in_team, in_kind::memory_kind, in_body, in_quote, in_author, in_peer::memory_peer, in_saved_by, in_owner,
-    memory_source(in_team, in_channel, in_ts, in_link, in_repo, in_commit), in_replaces
-  )
-  returning memory.id into made;
   foreach asked in array in_about loop
     node := memory_subject(in_team, asked);
     insert into memory_node (memory_id, node_id)
@@ -925,12 +951,6 @@ begin
     end if;
   end loop;
   return jsonb_build_object('about', about, 'fresh', fresh, 'id', made);
-exception when unique_violation then
-  get stacked diagnostics broken = constraint_name;
-  if broken = 'idx_memory_replaces' then
-    return jsonb_build_object('problem', 'raced');
-  end if;
-  raise;
 end
 $f$;
 
@@ -2034,6 +2054,12 @@ begin
   end loop;
   if not exists (select 1 from pg_roles where rolname = role_name) then
     return;
+  end if;
+  -- What a correction in place writes, more than the schema first granted.
+  execute format('grant update (author, body, created_at, kind, peer, quote, saved_by, source_id) on memory to %I', role_name);
+  execute format('grant delete on memory_node to %I', role_name);
+  if to_regclass('memory_embedding') is not null then
+    execute format('grant delete on memory_embedding to %I', role_name);
   end if;
   -- A member turns memories into vectors, so it must reach the type: a schema
   -- it may not use is left out of the search path without a word.

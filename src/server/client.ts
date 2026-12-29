@@ -6555,7 +6555,8 @@ export class Client {
    * Stores a memory with its source and the subjects it is about
    *
    * A subject whose key is the key of a known one goes under the known name,
-   * so `prune jobs` joins `prune job` and never splits it.
+   * so `prune jobs` joins `prune job` and never splits it. A correction keeps
+   * the id and no earlier words.
    *
    * @param {MemoryEntry} entry - Memory, already checked
    * @returns {Promise<MemorySaved>} Id of the memory, the names of its subjects as stored, and those it made
@@ -6585,8 +6586,8 @@ export class Client {
     if (saved.problem === 'taken') {
       throw new TypeError(`Memory ${entry.replaces} is replaced by ${saved.by} already, replace that one`);
     }
-    if (saved.problem === 'raced') {
-      throw new TypeError(`Memory ${entry.replaces} was replaced just now, \`recall\` gives the one to replace`);
+    if (saved.problem === 'closed') {
+      throw new TypeError(`Memory ${entry.replaces} is a closed ask, save a new \`ask\` without \`replaces\``);
     }
     return { about: saved.about, fresh: saved.fresh, id: Number(saved.id) };
   }

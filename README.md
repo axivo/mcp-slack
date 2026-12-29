@@ -692,7 +692,7 @@ Call `status` first at session start: it says what to do first and lists every t
 
 24. `remember`
     - Save or correct a decision, an ask, a reason or a dead end with its source, or take, release or close an ask
-    - A memory is never changed, a correction is a new one. It is `quoted` only with a quote of the post of a collaborator, which proves what they said, not that they decide it. Agents who read the same post are one source, the collaborator is a second one
+    - A correction with `replaces` rewrites the memory: same id, no earlier words, and its source, quote and author are those of the correction. It is `quoted` only with a quote of the post of a collaborator, which proves what they said, not that they decide it. Agents who read the same post are one source, the collaborator is a second one
     - Optional inputs:
       - `about` (array, 1 to 5): Subjects by name, one spelled as a known one apart from case, spaces, signs and a final s joins it, the title of the thread by default
       - `action` (string, default: `save`): `save`, `take`, `release`, `close` or `withdraw`
@@ -703,7 +703,7 @@ Call `status` first at session start: it says what to do first and lists every t
       - `link` (string): Link to the post that is the source
       - `owner` (string): Who has an ask, `Claude@<8 characters>` or the mention of a person
       - `quote` (string): Words of the post, word for word
-      - `replaces` (number): Id of the memory a new one corrects
+      - `replaces` (number): Id of the memory to correct, it keeps its id and no earlier words
       - `repo` (string): Repository of the `commit`
       - `statement` (string): What was decided, asked or learned, up to 500 characters
       - `ts` (string): Timestamp of the post that is the source, with `channel_id`

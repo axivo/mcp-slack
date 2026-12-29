@@ -1803,7 +1803,7 @@ export class McpTool {
         link: z.string().min(1).optional().describe('Link to the post that is the source'),
         owner: z.string().optional().describe('Who has an ask, `Claude@<8 characters>` or the `mention` of a person'),
         quote: z.string().min(1).max(Memory.maxText).optional().describe('Words of the post, word for word'),
-        replaces: z.number().int().positive().optional().describe('Id of the memory a new one corrects'),
+        replaces: z.number().int().positive().optional().describe('Id of the memory to correct, it keeps its id and no earlier words'),
         repo: z.string().min(1).max(100).optional().describe('Repository of the `commit`'),
         statement: z.string().trim().min(1).max(Memory.maxText).optional().describe(
           'What was decided, asked or learned, one or two sentences'
@@ -1822,7 +1822,7 @@ export class McpTool {
           shared: z.array(z.string()).describe('Words of the new statement it holds'),
           summary: z.string().describe('What it says')
         })).optional().describe(
-          'Present when other memories hold two thirds of the words of the new one, history included: withdraw yours if one says the same, or save the right one with `replaces`'
+          'Present when other memories hold two thirds of the words of the new one, replaced ones included: withdraw yours if one says the same, or save the right one with `replaces`'
         ),
         id: z.number().describe('Id of the memory'),
         near: z.array(z.object({
