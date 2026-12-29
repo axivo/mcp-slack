@@ -5135,10 +5135,11 @@ export class Client {
    * mistaken for a search by meaning.
    *
    * @param {string} text - What is asked
+   * @param {number} [within] - Cosine distance a memory is at most, any when left out
    * @returns {Promise<number[] | undefined>} Ids, the closest first, `undefined` with no embedding function
    * @throws {Error} When the function or the database cannot be reached, or the database has no pgvector
    */
-  async getNearestMemories(text: string): Promise<number[] | undefined> {
+  async getNearestMemories(text: string, within?: number): Promise<number[] | undefined> {
     const state = await this.getAnswer<{ ready: boolean }>('memory_vectors', { in_team: this.teamId });
     if (!state.ready) {
       if (this.embedUrl) {
@@ -5168,13 +5169,17 @@ export class Client {
         await this.getAnswer('set_embedding', { m: row.id, name: made.model, numbers });
       }
     }
-    const found = await this.getAnswer<number[]>('memory_closest', {
+    const search = {
       in_model: asked.model,
       in_most: Client.embedNearest,
       in_numbers: JSON.stringify(asked.embeddings[0]),
       in_team: this.teamId
-    });
-    return found.map(Number);
+    };
+    if (within === undefined) {
+      return (await this.getAnswer<number[]>('memory_closest', search)).map(Number);
+    }
+    const scored = await this.getAnswer<{ distance: number; id: number }[]>('memory_scored', search);
+    return scored.filter((memory) => Number(memory.distance) <= within).map((memory) => Number(memory.id));
   }
 
   /**

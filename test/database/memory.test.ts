@@ -112,5 +112,10 @@ test('memory_vectors and memory_closest find the same over the Data API as over 
   const closest = { in_model: 'made-up', in_most: 10, in_numbers: '[0.1,0.9]' };
   assert.deepEqual(await ask<number[]>(direct, 'memory_closest', closest), [ids[1], ids[0]]);
   assert.deepEqual(await ask<number[]>(member, 'memory_closest', closest), [ids[1], ids[0]]);
+  type Scored = { distance: number; id: number }[];
+  const scored = await ask<Scored>(direct, 'memory_scored', closest);
+  assert.deepEqual(scored.map((memory) => memory.id), [ids[1], ids[0]]);
+  assert.ok(scored[0].distance < 0.01 && scored[1].distance > 0.8);
+  assert.deepEqual(await ask<Scored>(member, 'memory_scored', closest), scored);
   assert.deepEqual(await ask(member, 'memory_vectors', {}), { ready: true, used: true });
 });

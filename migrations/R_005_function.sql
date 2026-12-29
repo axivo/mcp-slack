@@ -628,6 +628,41 @@ begin
 end
 $f$;
 
+-- The ids of the memories closest in meaning, each with its cosine distance.
+-- A function of its own, since a build before it reads `memory_closest`. The
+-- schema of pgvector is found at the call, a workspace may have none.
+create or replace function memory_scored(
+  in_team     text,
+  in_model    text,
+  in_numbers  text,
+  in_most     int
+)
+returns jsonb
+language plpgsql stable security invoker set search_path from current as $f$
+declare
+  home  text;
+  found jsonb;
+begin
+  if to_regclass('memory_embedding') is null then
+    return '[]';
+  end if;
+  home := (select extnamespace::regnamespace::text from pg_extension where extname = 'vector');
+  execute format($q$
+    select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'distance', t.distance) order by t.distance, t.id), '[]')
+    from (
+      select e.memory_id as id, e.vector operator(%1$s.<=>) $1::%1$s.vector as distance
+      from memory_embedding e
+      join memory m on m.id = e.memory_id
+      where m.team_id = $2 and m.withdrawn_at is null and e.model = $3
+        and %1$s.vector_dims(e.vector) = %1$s.vector_dims($1::%1$s.vector)
+      order by 2, 1
+      limit $4
+    ) t
+  $q$, home) into found using in_numbers, in_team, in_model, in_most;
+  return found;
+end
+$f$;
+
 create or replace function observation_list(
   in_type  text,
   in_most  int

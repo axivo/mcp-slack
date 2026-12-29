@@ -610,7 +610,7 @@ Call `status` first at session start: it says what to do first and lists every t
       - `since` (string): Timestamp to read after, e.g. a previous `latestTs`, leaves out the parent and the messages already read
       - `skip_own` (boolean): Whether the agent's own messages are left out, `true` by default with a `since`
       - `uuid` (string): Agent session UUID, so the read counts as read, required in Claude Desktop
-    - With your session known, `memories` holds up to 5 close in meaning to the 3 newest posts of a collaborator or naming you, a lead and not proof, each shown once, none for a post under 60 characters that asks nothing, a done ask never, also beside the `unread` posts of a reply
+    - With your session known, `memories` holds up to 5 close in meaning to the 3 newest posts of a collaborator or naming you, a lead and not proof, each shown once, none for a post under 60 characters that asks nothing, a done ask never and only a close one, also beside the `unread` posts of a reply
     - Returns: `{ attachments, channel, context, count, habits, hasMore, latestTs, limit, linkedTs, memories, messages, names, nextFileIds, notice, now, readBy, reminder, skipped, skippedOwn, status, tokens, unsaved }`
 
 17. `get_upload_url`

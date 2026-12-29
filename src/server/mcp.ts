@@ -212,6 +212,7 @@ export class Mcp {
   private static readonly maxMuteMs = 7 * 86400000;
   private static readonly maxNameChars = 80;
   private static readonly leadChars = 240;
+  private static readonly leadDistance = 0.14;
   private static readonly leadMs = 3000;
   private static readonly leadNearest = 10;
   private static readonly leadPerPost = 2;
@@ -665,7 +666,7 @@ export class Mcp {
    *
    * The newest posts of a collaborator, and of peers who name the reader,
    * are each searched by meaning, a short one only when it asks. A memory is
-   * shown once to a session, a done ask never. The post is named only when
+   * shown once to a session, a done ask never, and only a close one. The post is named only when
    * several posts were searched, and the age from one day on. A
    * search that fails or is late is logged, and the read stands without it.
    *
@@ -693,7 +694,7 @@ export class Mcp {
     });
     const search = async () => {
       for (const post of posts) {
-        const ids = await this.client.getNearestMemories(post.text.slice(0, 500));
+        const ids = await this.client.getNearestMemories(post.text.slice(0, 500), Mcp.leadDistance);
         const near = ids?.filter((id) => !this.leadShown.has(`${session}:${id}`)).slice(0, Mcp.leadNearest);
         if (!near?.length || signal.aborted) {
           continue;
