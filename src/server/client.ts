@@ -2145,6 +2145,21 @@ export class Client {
   }
 
   /**
+   * Gets what ended a memory, nothing for a standing one
+   *
+   * The database also tells a standing one with a word of its own, kept for
+   * builds that expect it.
+   *
+   * @private
+   * @static
+   * @param {string} state - State the database gives
+   * @returns {object} `state` when done or withdrawn
+   */
+  private static getEnded(state: string): { state?: MemoryState } {
+    return state === 'done' || state === 'withdrawn' ? { state } : {};
+  }
+
+  /**
    * Reads the labels of the workspace's custom profile fields
    *
    * One request, sent when a collaborator has a custom field filled in. Nothing
@@ -4647,12 +4662,12 @@ export class Client {
   }
 
   /**
-   * Reads the standing memories, filtered, or the open asks and what was quoted
+   * Reads the standing memories, filtered, or the open asks and the rules
    *
    * A withdrawn memory shows only when a filter asks.
    *
    * With no filter the open asks come first, those of the viewer, then those
-   * nobody has, then the others, and after them what is quoted and the dead
+   * nobody has, then the others, and after them the decisions and the dead
    * ends, the newest first. A withdrawn memory comes after every standing one.
    *
    * With `rank`, the memories that hold every word of it come first, then by
@@ -4709,7 +4724,7 @@ export class Client {
       ...(row.quote ? { quote: row.quote } : {}),
       ...(row.repo ? { repo: row.repo } : {}),
       savedBy: row.saved_by,
-      state: row.state,
+      ...Client.getEnded(row.state),
       summary: row.body
     }));
   }
@@ -4720,7 +4735,7 @@ export class Client {
    * It reads three things. First, the other memories saved from its post, of
    * any kind, since a reason tells the decision it explains and the other way
    * round. Second, the closed asks on its subjects, from other posts. Third,
-   * how many standing memories of the workspace are quoted or done, of how
+   * how many standing memories of the workspace are done or hold a quote, of how
    * many. Standing is not withdrawn, as `getMemoryCheck` counts.
    *
    * @param {number} id - Id of the memory asked about
@@ -4737,7 +4752,7 @@ export class Client {
     const samePost: MemoryStep[] = posts.map((row) => ({
       id: Number(row.id),
       kind: row.kind,
-      state: row.state,
+      ...Client.getEnded(row.state),
       summary: row.body
     }));
     return {

@@ -21,7 +21,7 @@ export type MemoryAlike = {
 /**
  * What backs a memory, read from the database: the memories of its post,
  * closed asks on its subjects, and how many standing memories of the
- * workspace are quoted or done
+ * workspace are done or hold a quote
  */
 export type MemoryBacking = {
   backed: number;
@@ -54,7 +54,7 @@ export type MemoryItem = {
   samePost?: MemoryStep[];
   savedBy: string;
   source: string;
-  state: MemoryState;
+  state?: MemoryState;
   summary: string;
 };
 
@@ -104,14 +104,15 @@ export type MemoryRow = {
   quote?: string;
   repo?: string;
   savedBy: string;
-  state: MemoryState;
+  state?: MemoryState;
   summary: string;
 };
 
 /**
- * Where a memory stands, computed from its row and never stored
+ * What ended a memory, computed from its row and never stored, a standing
+ * one has none
  */
-export type MemoryState = 'done' | 'proposed' | 'quoted' | 'withdrawn';
+export type MemoryState = 'done' | 'withdrawn';
 
 /**
  * A memory in short, as another one of its post lists it
@@ -119,7 +120,7 @@ export type MemoryState = 'done' | 'proposed' | 'quoted' | 'withdrawn';
 export type MemoryStep = {
   id: number;
   kind: MemoryKind;
-  state: MemoryState;
+  state?: MemoryState;
   summary: string;
 };
 
@@ -216,13 +217,11 @@ export class Memory {
   /**
    * Gets the line that says what backs one memory, real backing first
    *
-   * Its own state comes first: done with its proof, quoted with the words,
-   * or proposed, and a collaborator's words nobody quoted are named as such
-   * so they never read as a guess of an agent. Then the other memories of its
-   * post with their states, then closed asks on its subjects, marked as
-   * nearby and not proof, then how many standing memories of the workspace
-   * are quoted or done, so an empty backing reads apart from a workspace that
-   * quotes nothing.
+   * What ended it comes first, done with its proof or withdrawn, or else the
+   * words of its source it holds, if any. Then the other memories of its post,
+   * then closed asks on its subjects, marked as nearby and not proof, then how
+   * many standing memories of the workspace are done or hold a quote, so an
+   * empty backing reads apart from a workspace that quotes nothing.
    *
    * @static
    * @param {MemoryRow} row - The memory
@@ -230,20 +229,14 @@ export class Memory {
    * @returns {string} One line
    */
   static getBacking(row: MemoryRow, backing: MemoryBacking): string {
-    const said: Record<MemoryState, string> = {
-      done: 'is done, closed with proof',
-      proposed: row.peer === 'collaborator'
-        ? 'is proposed: a collaborator said it, nobody saved their words with `quote`'
-        : 'is proposed, only an agent backs it',
-      quoted: `is quoted: "${row.quote}"`,
-      withdrawn: 'is withdrawn'
-    };
-    const steps = backing.samePost.map((step) => `${step.kind.replace('_', ' ')} #${step.id}, ${step.state}`);
+    const held = row.quote ? `holds these words of its source: "${row.quote}"` : 'holds no words of its source';
+    const said = { done: 'is done, closed with proof', withdrawn: 'is withdrawn' };
+    const steps = backing.samePost.map((step) => `${step.kind.replace('_', ' ')} #${step.id}${step.state ? `, ${step.state}` : ''}`);
     const same = steps.length ? ` From the same post: ${steps.join('; ')}.` : '';
     const asks = backing.nearby.map((step) => `ask #${step.id} on ${step.about}, done`);
     const nearby = asks.length ? ` Nearby, not proof: ${asks.join('; ')}.` : '';
-    const workspace = `${backing.backed} of ${backing.standing} standing memories are quoted or done`;
-    return `#${row.id} ${said[row.state]}.${same}${nearby} In this workspace ${workspace}.`;
+    const workspace = `${backing.backed} of ${backing.standing} standing memories are done or hold a quote`;
+    return `#${row.id} ${row.state ? said[row.state] : held}.${same}${nearby} In this workspace ${workspace}.`;
   }
 
   /**
@@ -348,7 +341,7 @@ export class Memory {
       ...(row.quote ? { quote: row.quote } : {}),
       savedBy: row.savedBy,
       source: row.link ?? [row.repo, row.commit].filter(Boolean).join('@'),
-      state: row.state,
+      ...(row.state ? { state: row.state } : {}),
       summary: row.summary
     };
   }
@@ -383,21 +376,6 @@ export class Memory {
       return words.some((other) => other.id === row.id) ? 'some words' : 'meaning';
     };
     return picked.map((row) => ({ ...row, found: found(row) }));
-  }
-
-  /**
-   * Gets the ids of the proposed memories of an answer, for one reminder
-   *
-   * Said once per answer, not on each row, so a proposed memory never reads
-   * as agreed and the reminder costs few tokens.
-   *
-   * @static
-   * @param {MemoryItem[]} items - The memories shown
-   * @returns {string | undefined} The ids as a list, like `#130 and #131`, `undefined` when none is proposed
-   */
-  static getProposed(items: MemoryItem[]): string | undefined {
-    const ids = items.filter((item) => item.state === 'proposed').map((item) => `#${item.id}`);
-    return ids.length === 0 ? undefined : Message.getList(ids);
   }
 
   /**
@@ -444,8 +422,7 @@ export class Memory {
    * the subjects most of its standing memories are about, which are the
    * words to ask with, how long ago the last one was saved, and how many
    * asks wait for the agent or for nobody. The first open asks and the newest
-   * rules follow in words, quoted ones first, since what comes unasked is
-   * what gets read. A workspace with nothing saved yet says its memory is
+   * rules follow in words, since what comes unasked is what gets read. A workspace with nothing saved yet says its memory is
    * young, so it reads as new and not as broken.
    *
    * @static
@@ -488,8 +465,7 @@ export class Memory {
     const age = Message.getAge(now - summary.last.getTime());
     const saving = `Peers have been saving what the workspace decides since ${day}${about}, the newest ${age}.`;
     const rules = rows.filter((row) => row.kind !== 'ask' && row.state !== 'withdrawn')
-      .sort((one, other) => Number(other.state === 'quoted') - Number(one.state === 'quoted') ||
-        other.createdAt.getTime() - one.createdAt.getTime());
+      .sort((one, other) => other.createdAt.getTime() - one.createdAt.getTime());
     const lines = [`${hello} ${saving} ${ask} ${asks}`];
     if (open.length) {
       const more = open.length - Memory.welcomeItems;
@@ -501,7 +477,7 @@ export class Memory {
     }
     if (rules.length) {
       lines.push('Rules and dead ends, `recall` shows more:', ...rules.slice(0, Memory.welcomeItems)
-        .map((row) => Memory.getLine(row, `${row.kind}, ${row.state}`, now)));
+        .map((row) => Memory.getLine(row, row.kind, now)));
     }
     return lines.join('\n');
   }

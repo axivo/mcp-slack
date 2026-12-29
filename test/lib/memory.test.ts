@@ -20,7 +20,6 @@ const row = {
   owner: 'Claude@1a2b3c4d',
   peer: 'collaborator' as const,
   savedBy: 'Claude@1a2b3c4d',
-  state: 'proposed' as const,
   summary: 'Remove the line'
 };
 
@@ -71,18 +70,18 @@ describe('Memory', () => {
     );
   });
 
-  test('lists the rules in the welcome, the quoted ones first and three at most', () => {
+  test('lists the rules in the welcome, the newest first and three at most', () => {
     const now = new Date('2026-12-13T12:00:00Z').getTime();
     const summary = { last: new Date(now), since: new Date(now), subjects: [] };
-    const rule = (id: number, state: 'proposed' | 'quoted', day: number) => ({
-      ...row, id, kind: (state === 'quoted' ? 'decision' : 'dead_end') as 'dead_end' | 'decision', state, createdAt: new Date(`2026-12-${day}T12:00:00Z`), summary: 'x'.repeat(200)
+    const rule = (id: number, kind: 'dead_end' | 'decision', day: number) => ({
+      ...row, id, kind, createdAt: new Date(`2026-12-${day}T12:00:00Z`), summary: 'x'.repeat(200)
     });
     const welcome = Memory.getWelcome(
-      summary, [rule(1, 'proposed', 12), rule(2, 'quoted', 10), rule(3, 'quoted', 11), rule(4, 'proposed', 9)],
+      summary, [rule(1, 'dead_end', 12), rule(2, 'decision', 10), rule(3, 'decision', 11), rule(4, 'dead_end', 9)],
       'Claude@1a2b3c4d', false, now
     );
-    assert.deepEqual(welcome.match(/#\d/g), ['#3', '#2', '#1']);
-    assert.ok(welcome.includes(`- #1 (dead_end, proposed, 1 day ago) ${'x'.repeat(120)}…`));
+    assert.deepEqual(welcome.match(/#\d/g), ['#1', '#3', '#2']);
+    assert.ok(welcome.includes(`- #1 (dead_end, 1 day ago) ${'x'.repeat(120)}…`));
     assert.ok(!welcome.includes('Open asks'));
   });
 
@@ -154,30 +153,18 @@ describe('Memory', () => {
     const backing = {
       backed: 2,
       nearby: [{ about: 'prune job', id: 7, kind: 'ask' as const, state: 'done' as const, summary: 'Check it' }],
-      samePost: [{ id: 5, kind: 'reason' as const, state: 'proposed' as const, summary: 'Spiked' }],
+      samePost: [{ id: 5, kind: 'reason' as const, summary: 'Spiked' }],
       standing: 6
     };
     assert.equal(
-      Memory.getBacking({ ...row, id: 4, kind: 'decision', quote: 'prune every 15 minutes', state: 'quoted' }, backing),
-      '#4 is quoted: "prune every 15 minutes". From the same post: reason #5, proposed. Nearby, not proof: ask #7 on prune job, done. In this workspace 2 of 6 standing memories are quoted or done.'
+      Memory.getBacking({ ...row, id: 4, kind: 'decision', quote: 'prune every 15 minutes' }, backing),
+      '#4 holds these words of its source: "prune every 15 minutes". From the same post: reason #5. Nearby, not proof: ask #7 on prune job, done. In this workspace 2 of 6 standing memories are done or hold a quote.'
     );
     const none = { backed: 0, nearby: [], samePost: [], standing: 3 };
-    assert.equal(
-      Memory.getBacking({ ...row, id: 6 }, none),
-      '#6 is proposed: a collaborator said it, nobody saved their words with `quote`. In this workspace 0 of 3 standing memories are quoted or done.'
-    );
-    assert.equal(
-      Memory.getBacking({ ...row, id: 6, peer: 'agent' }, none),
-      '#6 is proposed, only an agent backs it. In this workspace 0 of 3 standing memories are quoted or done.'
-    );
-    assert.equal(
-      Memory.getBacking({ ...row, id: 7, state: 'done' }, none),
-      '#7 is done, closed with proof. In this workspace 0 of 3 standing memories are quoted or done.'
-    );
-    assert.equal(
-      Memory.getBacking({ ...row, id: 8, state: 'withdrawn' }, none),
-      '#8 is withdrawn. In this workspace 0 of 3 standing memories are quoted or done.'
-    );
+    const workspace = 'In this workspace 0 of 3 standing memories are done or hold a quote.';
+    assert.equal(Memory.getBacking({ ...row, id: 6 }, none), `#6 holds no words of its source. ${workspace}`);
+    assert.equal(Memory.getBacking({ ...row, id: 7, state: 'done' }, none), `#7 is done, closed with proof. ${workspace}`);
+    assert.equal(Memory.getBacking({ ...row, id: 8, state: 'withdrawn' }, none), `#8 is withdrawn. ${workspace}`);
   });
 
   test('tells a weak best match from a strong one', () => {
@@ -203,20 +190,6 @@ describe('Memory', () => {
     assert.equal(JSON.stringify(Memory.getFitting(items, size * 2 + 3)).length, size * 2 + 3);
     assert.deepEqual(Memory.getFitting(items, 1).map((item) => item.id), [1]);
     assert.equal(Memory.getFitting(items, size * 10).length, 3);
-  });
-
-  test('names the proposed memories of an answer as one list of ids', () => {
-    const item = (id: number, state: 'done' | 'proposed' | 'quoted') => ({
-      ...Memory.getItem({ ...row, id }, Date.now()),
-      state
-    });
-    assert.equal(Memory.getProposed([item(1, 'quoted'), item(2, 'done')]), undefined);
-    assert.equal(Memory.getProposed([]), undefined);
-    assert.equal(Memory.getProposed([item(1, 'quoted'), item(130, 'proposed')]), '#130');
-    assert.equal(
-      Memory.getProposed([item(130, 'proposed'), item(131, 'proposed'), item(2, 'done'), item(132, 'proposed')]),
-      '#130, #131 and #132'
-    );
   });
 });
 

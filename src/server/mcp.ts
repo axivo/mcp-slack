@@ -98,7 +98,7 @@ type MemoryLead = {
   for?: string;
   id: number;
   kind: string;
-  state: string;
+  state?: string;
   text: string;
 };
 
@@ -719,7 +719,7 @@ export class Mcp {
           if (distance !== undefined) {
             hits.push({ distance, id });
           }
-          memories.push({ about, ...(days ? { days } : {}), for: post.ts, id, kind, state, text });
+          memories.push({ about, ...(days ? { days } : {}), for: post.ts, id, kind, ...(state ? { state } : {}), text });
         }
       }
     };
@@ -2789,7 +2789,6 @@ export class Mcp {
     const words = check && args.state !== 'withdrawn' ? Memory.getChecked(ids, check, args) : undefined;
     const close = sure.size ? 'recall_found' : 'recall_close';
     const compared: MemoryReminder | undefined = meaning.length ? { label: close, values: {} } : words;
-    const proposed = Memory.getProposed(memories);
     const asked = Boolean(args.text || args.about) && args.state !== 'withdrawn';
     const unanswered = compared ? compared.label !== 'recall_found' : memories.length === 0;
     const toSave = asked && unanswered && !this.saveReminded.has(session);
@@ -2813,8 +2812,7 @@ export class Mcp {
       compared,
       toSave ? { label: 'recall_save', values: {} } : undefined,
       cut,
-      partial,
-      proposed ? { label: 'recall_proposed', values: { ids: proposed } } : undefined
+      partial
     ];
     const reminders = await Promise.all(
       wanted.flatMap((entry) => (entry ? [this.getReminderRows(entry.label, entry.values)] : []))
@@ -2833,8 +2831,7 @@ export class Mcp {
    * Handles remember tool requests
    *
    * The author of a memory is read from its post, never taken from the
-   * caller. For a commit the author is the caller, so a commit alone never
-   * makes a memory quoted.
+   * caller. For a commit the author is the caller.
    *
    * @private
    * @param {object} args - Tool arguments
@@ -2922,8 +2919,7 @@ export class Mcp {
       about: saved.about,
       ...(alike.length ? { alike } : {}),
       id: saved.id,
-      ...(near.length ? { near } : {}),
-      state: peer === 'collaborator' && quote ? 'quoted' as const : 'proposed' as const
+      ...(near.length ? { near } : {})
     });
   }
 

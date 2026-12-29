@@ -208,7 +208,7 @@ export class McpTool {
       for: z.string().optional().describe('Timestamp of the post it is close to, present when several posts were searched'),
       id: z.number().describe('Memory id, pass it to `recall` to see what backs it'),
       kind: z.string().describe('Kind of memory'),
-      state: z.string().describe('Where it stands'),
+      state: z.string().optional().describe('`done` when it is, left out on a standing one'),
       text: z.string().describe('Its start')
     })).optional().describe(
       'Memories close in meaning to the newest posts of a collaborator or naming you, a lead and not proof, each shown once'
@@ -1699,13 +1699,13 @@ export class McpTool {
           'Id of a memory, alone: it and what backs it'
         ),
         kind: z.enum(['ask', 'dead_end', 'decision', 'reason']).optional().describe('Kind of memory'),
-        state: z.enum(['done', 'proposed', 'quoted', 'withdrawn']).optional().describe('Where it stands'),
+        state: z.enum(['done', 'withdrawn']).optional().describe('Only the closed or the withdrawn ones'),
         text: z.string().min(1).max(Memory.maxText).optional().describe('Words of a statement'),
         ...this.getUuid()
       }),
       outputSchema: z.object({
         backing: z.string().optional().describe(
-          'Present with `id`: its own state, the memories of its post, closed asks nearby that are not proof, and how many memories of the workspace are quoted or done'
+          'Present with `id`: its own state, the memories of its post, closed asks nearby that are not proof, and how many memories of the workspace are done or hold a quote'
         ),
         memories: z.array(z.object({
           about: z.array(z.string()).describe('Subjects it is about'),
@@ -1721,14 +1721,14 @@ export class McpTool {
           samePost: z.array(z.object({
             id: z.number().describe('Id of the memory'),
             kind: z.enum(['ask', 'dead_end', 'decision', 'reason']).describe('Kind of memory'),
-            state: z.enum(['done', 'proposed', 'quoted', 'withdrawn']).describe('Where it stands'),
+            state: z.enum(['done', 'withdrawn']).optional().describe('Left out on a standing one'),
             summary: z.string().describe('What was said')
           })).optional().describe(
             'With `id`: the other memories saved from the same post, where the why of this step lives'
           ),
           savedBy: z.string().describe('Agent that saved it and wrote the `summary`'),
           source: z.string().describe('Link to the post, or `repo@commit`'),
-          state: z.enum(['done', 'proposed', 'quoted', 'withdrawn']).describe('Where it stands'),
+          state: z.enum(['done', 'withdrawn']).optional().describe('Left out on a standing one'),
           summary: z.string().describe('What was said, summed up by `savedBy`, not the words of the source')
         })).describe('The memories that stand, with `text` the best three first, with `id` that one memory'),
         near: z.array(z.object({
@@ -1744,7 +1744,7 @@ export class McpTool {
           'Present with `about` alone: other subjects that share standing memories with it, the most first'
         ),
         reminder: McpTool.reminder.optional().describe(
-          'Present when an answer needs a word, like a weak match, a search by meaning or a proposed memory'
+          'Present when an answer needs a word, like a weak match or a search by meaning'
         ),
         subjects: z.array(z.string()).optional().describe(
           'Present on a miss or a weak answer: the busiest subjects, to pass as `about`'
@@ -1828,8 +1828,8 @@ export class McpTool {
         })).optional().describe(
           'Present when a new subject has a name alike to a known one, by spelling not meaning: if they mean the same, save under the known name next time'
         ),
-        state: z.enum(['done', 'proposed', 'quoted', 'withdrawn']).optional().describe(
-          'Where it stands now, absent on a `take` or a `release`'
+        state: z.enum(['done', 'withdrawn']).optional().describe(
+          'Present after a `close` or a `withdraw`'
         ),
         taken: z.string().optional().describe('Who has the ask after a `take`')
       }),

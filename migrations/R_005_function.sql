@@ -50,7 +50,6 @@ language sql stable security invoker set search_path from current as $f$
       case
         when m.withdrawn_at is not null then 'withdrawn'
         when m.proof is not null then 'done'
-        when m.peer = 'collaborator' and m.quote is not null then 'quoted'
         else 'proposed'
       end as state,
       coalesce(
@@ -93,7 +92,7 @@ language sql stable security invoker set search_path from current as $f$
   where (not (in_about is null and in_author is null and in_ids is null
       and in_kind is null and in_state is null and in_text is null) or (
       s.state <> 'withdrawn'
-      and ((s.kind = 'ask' and s.state <> 'done') or s.state = 'quoted' or s.kind = 'dead_end')
+      and ((s.kind = 'ask' and s.state <> 'done') or s.kind in ('decision', 'dead_end'))
     ))
     and (in_about is null or exists (
       select 1
@@ -193,7 +192,6 @@ language sql stable security invoker set search_path from current as $f$
           'state', case
             when p.withdrawn_at is not null then 'withdrawn'
             when p.proof is not null then 'done'
-            when p.peer = 'collaborator' and p.quote is not null then 'quoted'
             else 'proposed'
           end
         )
@@ -227,7 +225,7 @@ language sql stable security invoker set search_path from current as $f$
       ) n
     ),
     'standing', count(*),
-    'backed', count(*) filter (where m.proof is not null or (m.peer = 'collaborator' and m.quote is not null))
+    'backed', count(*) filter (where m.proof is not null or m.quote is not null)
   )
   from memory m
   where m.team_id = in_team

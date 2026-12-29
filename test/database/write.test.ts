@@ -108,7 +108,7 @@ test('memory_release refuses a peer while the owner is here, and lets them once 
   }
 });
 
-test('a quoted memory reworded with no quote is proposed, and loses its vector, over either way', { skip }, async (context) => {
+test('a memory reworded with no quote drops the quote, and loses its vector, over either way', { skip }, async (context) => {
   const { direct, member, seed } = await openWorkspace(context);
   const by = 'Claude@00000000';
   for (const [index, client] of [direct, member].entries()) {
@@ -126,12 +126,12 @@ test('a quoted memory reworded with no quote is proposed, and loses its vector, 
     await (client as unknown as { getAnswer: (name: string, args: object) => Promise<unknown> })
       .getAnswer('set_embedding', { m: first.id, name: 'made-up', numbers: '[1,0]' });
     const [before] = await client.getMemories({ ids: [first.id], viewer: by });
-    assert.equal(before.state, 'quoted');
+    assert.deepEqual([before.state, before.quote], [undefined, 'keep one id']);
     await client.setMemory({
       ...entry, author: by, peer: 'agent', quote: undefined, replaces: first.id, statement: `reworded number ${index}`
     });
     const [after] = await client.getMemories({ ids: [first.id], viewer: by });
-    assert.deepEqual([after.state, after.quote, after.author], ['proposed', undefined, by]);
+    assert.deepEqual([after.state, after.quote, after.author], [undefined, undefined, by]);
     await seed(async (tx) => {
       const [left] = await tx`select count(*)::int as rows from memory_embedding where memory_id = ${first.id}`;
       assert.equal(left.rows, 0);

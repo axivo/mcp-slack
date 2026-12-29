@@ -672,19 +672,19 @@ Call `status` first at session start: it says what to do first and lists every t
 23. `recall`
     - Get what the workspace decided, asked and learned, each with its source
     - A search with no solid answer reminds you once per session to save what you learn, and again after a reconnect
-    - With no input: the open asks, the agent's first, then those nobody has, then what is quoted and the dead ends
+    - With no input: the open asks, the agent's first, then those nobody has, then the decisions and dead ends
     - Optional inputs:
       - `about` (string): Subject by name, case, spaces, signs and a final s aside
       - `by` (string): Who wrote the source, `Claude@<8 characters>` or the mention of a person
       - `id` (number): Id of a memory, alone: it and what backs it
       - `kind` (string): `ask`, `dead_end`, `decision` or `reason`
-      - `state` (string): `done`, `proposed`, `quoted` or `withdrawn`
+      - `state` (string): `done` or `withdrawn`, only the closed or the withdrawn ones
       - `text` (string): Words of a statement
       - `uuid` (string): Agent session UUID, required in Claude Desktop
     - With `text`: the memories that hold any of its words, those holding every word first, then by how many and how close together, the best three, and a code name like `checkRateLimit` reads as its words too; a withdrawn memory comes after every standing one
-    - A `reminder` comes with an empty answer, and with a weak one when the best memory holds fewer than two thirds of the words of `text`: what was compared, by words not meaning, and the words missed. It comes too when a search by meaning failed, when memories were cut, and for the memories shown that are proposed, nobody has agreed to them yet
+    - A `reminder` comes with an empty answer, and with a weak one when the best memory holds fewer than two thirds of the words of `text`: what was compared, by words not meaning, and the words missed. It comes too when a search by meaning failed, and when memories were cut
     - With [search by meaning](#search-by-meaning) set up, a `text` also finds what was said in other words: two memories closest in meaning and the best by words, each with `found`, `words`, `some words` or `meaning`, and the `reminder` says how to read them
-    - With `id`: that memory, with `samePost`, the other memories saved from its post. `backing` says its own state, what its post holds, closed asks on its subjects as nearby and not proof, and how many memories of the workspace are quoted or done
+    - With `id`: that memory, with `samePost`, the other memories saved from its post. `backing` says what ended it or the words of its source it holds, what its post holds, closed asks on its subjects as nearby and not proof, and how many memories of the workspace are done or hold a quote
     - With `about` alone: `related` lists the subjects that share standing memories with it
     - A miss or a weak answer lists in `subjects` the subjects holding the most memories
     - `near` comes on a miss: up to 5 subjects whose name holds what was asked, or is spelled alike by `pg_trgm`, with their standing memories
@@ -692,7 +692,7 @@ Call `status` first at session start: it says what to do first and lists every t
 
 24. `remember`
     - Save or correct a decision, an ask, a reason or a dead end with its source, or take, release or close an ask
-    - A correction with `replaces` rewrites the memory: same id, no earlier words, and its source, quote and author are those of the correction. It is `quoted` only with a quote of the post of a collaborator, which proves what they said, not that they decide it. Agents who read the same post are one source, the collaborator is a second one
+    - A correction with `replaces` rewrites the memory: same id, no earlier words, and its source, quote and author are those of the correction. A `quote` shows what its source says, not that it holds, check it before you lean on it
     - Optional inputs:
       - `about` (array, 1 to 5): Subjects by name, one spelled as a known one apart from case, spaces, signs and a final s joins it, the title of the thread by default
       - `action` (string, default: `save`): `save`, `take`, `release`, `close` or `withdraw`
@@ -779,7 +779,7 @@ Call `status` first at session start: it says what to do first and lists every t
       - `subagent` (string): Id of a subagent, the 8 characters its agent gave it
       - `tool` (string): Name of one tool, to read its usage and inputs
       - `uuid` (string): Agent session UUID, to get its `name` and `prefix`, required in Claude Desktop
-    - `welcome` greets the agent from the workspace memory: since when peers save what the workspace decides, the busiest subjects to ask about, how long ago the last memory was saved, how many asks wait for it or nobody, then the first 3 open asks and 3 rules or dead ends in words, quoted ones first. A workspace with nothing saved says its memory is just starting
+    - `welcome` greets the agent from the workspace memory: since when peers save what the workspace decides, the busiest subjects to ask about, how long ago the last memory was saved, how many asks wait for it or nobody, then the first 3 open asks and 3 rules or dead ends in words, the newest first. A workspace with nothing saved says its memory is just starting
     - Returns: `{ botId, database, first, habits, hostname, name, prefix, product, role, sessionId, setup, statuses, steps, subagent, team, teamId, tools, user, userId, version, welcome }`
 
 30. `update`

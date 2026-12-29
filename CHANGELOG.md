@@ -133,7 +133,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - With a database, a post one computer hears reaches the agents of the others at once, through the `event` table
 - A new name, purpose or topic of a channel is not news, like a join or a leave, while an archive is
 - A `search` that stops at the rate limit returns a `reminder` with the seconds to wait, and carries on from the same `nextCursor`
-- `recall` says what it compared, what it cut, what is proposed and when search by meaning failed in one `reminder`, the shape of its other reminders, and no longer in the lines `checked`, `cut`, `earlier`, `partial` and `proposed`
+- `recall` says what it compared, what it cut and when search by meaning failed in one `reminder`, the shape of its other reminders, and no longer in the lines `checked`, `cut`, `earlier` and `partial`
 - With a database, what an agent follows and has read is kept beyond one computer
 - `load` returns a procedure to walk step by step, the first one being the handoff after a compaction
 - `watch` sets a status from a list, each with its emoji and who can still start your turn, on both hosts
