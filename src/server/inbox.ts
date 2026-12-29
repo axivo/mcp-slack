@@ -570,7 +570,7 @@ export class Inbox {
       const chosen = writer && typeof row.authorName === 'string' && Inbox.chosenPattern.test(row.authorName)
         ? `${row.authorName}@${writer.slice(-8)}`
         : writer;
-      const person = !writer && sender && /^[UW]/.test(sender) ? [...(named ? [`@${named}`] : []), `<@${sender}>`].join(' ') : undefined;
+      const person = !writer && sender && /^[UW]/.test(sender) ? (named ? `${named.split(' ')[0]}@${sender}` : `<@${sender}>`) : undefined;
       const from = chosen ?? person ?? (named || sender);
       const mine = row.to.includes(own) || row.to.includes(Message.workspace);
       entry.addressed = entry.addressed || mine;

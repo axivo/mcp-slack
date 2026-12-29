@@ -768,3 +768,21 @@ test('a thread read on a fresh server reads a chosen name as the agent it is', a
   assert.deepEqual(read.messages.map((row) => row.from), ['Claude@0a1b2c3d', 'Claude@0a1b2c3d']);
   mock.restoreAll();
 });
+
+test('a typed name of one member is sent as their mention', async () => {
+  const members = [
+    { id: 'U0000000001', name: 'robin', profile: { display_name: 'Robin' } },
+    { id: 'U0000000002', name: 'sam1', profile: { display_name: 'Sam' } },
+    { id: 'U0000000003', name: 'sam2', profile: { display_name: 'Sam' } }
+  ];
+  mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({ members, ok: true })));
+  mock.method(Client.prototype as unknown as { checkSettings: () => Promise<void> }, 'checkSettings', async () => undefined);
+  const client = new Client('xoxb-test', 'T1', {} as never);
+  const links = (text: string) =>
+    (client as unknown as { getMemberLinks: (text: string) => Promise<string> }).getMemberLinks(text);
+  assert.equal(await links('@Robin, hello @robin.'), '<@U0000000001>, hello <@U0000000001>.');
+  assert.equal(await links('Ask Robin@U0000000001 or <@U0000000001>'), 'Ask <@U0000000001> or <@U0000000001>');
+  const kept = '@Sam @Nobody Robin@U0000000009 a@Robin.example `@Robin`\n> @Robin said Robin@U0000000001';
+  assert.equal(await links(kept), kept);
+  mock.restoreAll();
+});

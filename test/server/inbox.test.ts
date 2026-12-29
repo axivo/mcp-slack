@@ -492,7 +492,7 @@ test('a thread read moves the channel mark over its opener past a post the push 
   assert.deepEqual(kept, [{ [channel]: thread }]);
 });
 
-test('a sender is named by its agent prefix, a person by name and mention, a bot by its cleaned name', async () => {
+test('a sender is named by its agent prefix, a person by name and id, a bot by its cleaned name', async () => {
   const from = async (over: Partial<Unread>) => {
     const { inbox } = buildMarks([post(100, over)]);
     type Unread = { getUnread: (agent: string, state: object) => Promise<{ from: string[] }[]> };
@@ -504,8 +504,8 @@ test('a sender is named by its agent prefix, a person by name and mention, a bot
   assert.deepEqual(await from({ author: 'claude@5e6f7a8b', from: 'B092GB0BGHY', name: 'Bot' }), ['Bot']);
   assert.deepEqual(await from({ author: 'Claude@5e6f7a8b', authorName: 'Alder' }), ['Alder@5e6f7a8b']);
   assert.deepEqual(await from({ author: 'Claude@5e6f7a8b', authorName: '<!channel>' }), ['Claude@5e6f7a8b']);
-  assert.deepEqual(await from({ from: 'U048H1HBZD4', name: 'Robin' }), ['@Robin <@U048H1HBZD4>']);
-  assert.deepEqual(await from({ from: 'U048H1HBZD4', name: '<@U1>' }), ['@U1 <@U048H1HBZD4>']);
+  assert.deepEqual(await from({ from: 'U048H1HBZD4', name: 'Robin' }), ['Robin@U048H1HBZD4']);
+  assert.deepEqual(await from({ from: 'U048H1HBZD4', name: '<@U1>' }), ['U1@U048H1HBZD4']);
   assert.deepEqual(await from({ from: 'U048H1HBZD4', name: '<>' }), ['<@U048H1HBZD4>']);
   assert.deepEqual(await from({ from: 'B092GB0BGHY', name: '<b>Robin</b> {x}' }), ['bRobinb x']);
   assert.deepEqual(await from({ from: 'B092GB0BGHY', name: 'R'.repeat(60) }), ['R'.repeat(40)]);

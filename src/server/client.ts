@@ -1244,6 +1244,8 @@ export class Client {
   private version: string;
   private static readonly agentPrefix = 'Claude@';
   private static readonly apiUrl = 'https://slack.com/api';
+  private static readonly atPattern =
+    /(^[ \t]*>.*$)|(?<![\p{L}\p{N}._<@-])@([\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*)/gmu;
   private static readonly botName = 'the bot';
   private static readonly catchUpSeconds = 300;
   private static readonly channelPattern = /(^|[\s(*_~])#([\p{Ll}\p{Lo}\p{N}][\p{Ll}\p{Lo}\p{N}_-]{0,79})(?![\p{L}\p{N}_-])/gmu;
@@ -1346,6 +1348,8 @@ export class Client {
   private static readonly statusPage = 'https://slack-status.com/api/v2.0.0/current';
   private static readonly statusPageMs = 1000;
   private static readonly statusTimeoutSeconds = 2;
+  private static readonly taggedPattern =
+    /(^[ \t]*>.*$)|(?<![\p{L}\p{N}._<@-])[\p{L}\p{N}._-]+@([UW][A-Z0-9]{8,})(?![\p{L}\p{N}]|\.[\p{L}\p{N}])/gmu;
   private static readonly userIdPattern = /^[UW][A-Z0-9]+$/;
   private static readonly userMentionPattern = /<@([UW][A-Z0-9]+)>/g;
   private static readonly uuidPattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -2514,6 +2518,77 @@ export class Client {
   }
 
   /**
+   * Writes the channels and members named in a text as Slack references
+   *
+   * @private
+   * @param {string} text - Message text
+   * @param {AbortSignal} [signal] - Cancellation signal
+   * @returns {Promise<object>} Text with its references, and the `linked` channel names when there are any
+   */
+  private async getLinks(text: string, signal?: AbortSignal): Promise<{ linked?: string[]; text: string }> {
+    const sent = await this.getChannelLinks(text, signal);
+    return { ...sent, text: await this.getMemberLinks(sent.text, signal) };
+  }
+
+  /**
+   * Writes the members named in a text as mentions, so they are notified
+   *
+   * A post goes to Slack as written, so a typed `@Name` notifies nobody. A
+   * `@Name` that exactly one member who is a person has as their display name
+   * or user name becomes `<@id>`, and so does `Name@id` with the id of a member, the
+   * form a push names a person by. Code and quoted lines stay as written. The members are listed
+   * only for a text that holds such a word, and a list that fails leaves the
+   * text as written.
+   *
+   * @private
+   * @param {string} text - Message text
+   * @param {AbortSignal} [signal] - Cancellation signal
+   * @returns {Promise<string>} Text with its mentions
+   */
+  private async getMemberLinks(text: string, signal?: AbortSignal): Promise<string> {
+    const parts = text.split(Client.codePattern);
+    const isProse = (part: string, index: number): boolean => index % 2 === 0 && part !== '';
+    const isNamed = (part: string, index: number): boolean => isProse(part, index)
+      && [Client.atPattern, Client.taggedPattern].some((pattern) =>
+        [...part.matchAll(pattern)].some((match) => match[2] !== undefined));
+    if (!parts.some(isNamed)) {
+      return text;
+    }
+    const members = new Map<string, string[]>();
+    const known = new Set<string>();
+    try {
+      let cursor: string | undefined;
+      let scanned = 0;
+      do {
+        const page = await this.getUsers({ cursor, limit: Client.maxUsers }, signal);
+        for (const user of page.users.filter((row) => !row.deleted && !row.isBot)) {
+          known.add(user.mention);
+          for (const name of new Set([user.displayName, user.name])) {
+            members.set(name, [...(members.get(name) ?? []), user.mention]);
+          }
+        }
+        scanned += page.count;
+        cursor = page.nextCursor || undefined;
+      } while (cursor && scanned < Client.maxUserScan);
+    } catch (error) {
+      if (signal?.aborted) {
+        throw error;
+      }
+      console.error('Members not listed, the post is sent with its names as written:', Failure.getReason(error));
+      return text;
+    }
+    const tag = (found: string, quoted: string | undefined, id: string | undefined): string =>
+      !quoted && known.has(`<@${id}>`) ? `<@${id}>` : found;
+    const link = (found: string, quoted: string | undefined, name: string | undefined): string => {
+      const mentions = quoted ? undefined : members.get(name ?? '');
+      return mentions?.length === 1 ? mentions[0] : found;
+    };
+    return parts.map((part, index) => isProse(part, index)
+      ? part.replace(Client.taggedPattern, tag).replace(Client.atPattern, link)
+      : part).join('');
+  }
+
+  /**
    * Reads who a sent text mentions, with the timezone of each
    *
    * A writer who mentions someone cannot see what time it is for them. Each
@@ -3288,7 +3363,7 @@ export class Client {
     if (files.some((file) => (file.fileId === undefined) === (file.path === undefined))) {
       throw new TypeError('Give each file the `path` of a file on the machine where the server runs, or the `file_id` of a file you uploaded, one of the two');
     }
-    const sent = await this.getChannelLinks(this.getPost(text), signal);
+    const sent = await this.getLinks(this.getPost(text), signal);
     const fileIds: string[] = [];
     for (const file of files) {
       fileIds.push(file.fileId ?? (await this.getUploadedFile(file.path ?? '', file.name, signal)));
@@ -3884,7 +3959,7 @@ export class Client {
    * @throws {TypeError} When the new text is longer than a post may be
    */
   async editMessage(channelId: string, ts: string, text: string, signal?: AbortSignal): Promise<EditResult> {
-    const sent = await this.getChannelLinks(this.getPost(text), signal);
+    const sent = await this.getLinks(this.getPost(text), signal);
     const data = await this.request<SlackResponse & { channel: string; text?: string; ts: string }>(
       'chat.update',
       'POST',
@@ -6011,7 +6086,7 @@ export class Client {
     if (files?.length) {
       return this.postFiles(channelId, text, files, undefined, signal, author);
     }
-    const sent = await this.getChannelLinks(this.getPost(text), signal);
+    const sent = await this.getLinks(this.getPost(text), signal);
     const data = await this.sendPost(
       {
         channel: channelId,
@@ -6063,7 +6138,7 @@ export class Client {
       }
       return this.postFiles(channelId, text, files, threadTs, signal, author);
     }
-    const sent = await this.getChannelLinks(this.getPost(text), signal);
+    const sent = await this.getLinks(this.getPost(text), signal);
     const data = await this.sendPost(
       {
         channel: channelId,
@@ -6167,7 +6242,7 @@ export class Client {
     if (Number.isNaN(seconds)) {
       throw new TypeError(`'${options.postAt}' is not a time with its offset, like '2026-11-23T11:14:00-05:00'`);
     }
-    const sent = await this.getChannelLinks(this.getPost(options.text), signal);
+    const sent = await this.getLinks(this.getPost(options.text), signal);
     const data = await this.request<SlackResponse & { channel: string; scheduled_message_id: string }>(
       'chat.scheduleMessage',
       'POST',
