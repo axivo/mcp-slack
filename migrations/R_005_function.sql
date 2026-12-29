@@ -54,7 +54,7 @@ language sql stable security invoker set search_path from current as $f$
       case
         when m.withdrawn_at is not null then 'withdrawn'
         when m.proof is not null then 'done'
-        else 'proposed'
+        else 'standing'
       end as state,
       coalesce(
         m.owner like 'Claude@%'
@@ -201,7 +201,7 @@ language sql stable security invoker set search_path from current as $f$
           'state', case
             when p.withdrawn_at is not null then 'withdrawn'
             when p.proof is not null then 'done'
-            else 'proposed'
+            else 'standing'
           end
         )
         order by p.created_at, p.id
@@ -1981,3 +1981,12 @@ begin
   end;
 end
 $access$;
+
+-- The two calendar functions run as the owner, so temporary objects come last
+-- in their path, as for the settings.
+do $$
+begin
+  execute format('alter function calendar_chime(uuid, uuid, text[]) set search_path = %I, pg_catalog, pg_temp', current_schema());
+  execute format('alter function calendar_watch(uuid, uuid, text) set search_path = %I, pg_catalog, pg_temp', current_schema());
+end
+$$;

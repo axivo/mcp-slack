@@ -25,3 +25,6 @@ language sql volatile security invoker set search_path from current as $f$
   ) as gift(body)
   where not exists (select 1 from memory m where m.team_id = in_team);
 $f$;
+
+-- Only the owner of the schema fills an empty workspace.
+revoke all on function memory_heritage(text) from public;

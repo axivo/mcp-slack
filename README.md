@@ -695,11 +695,11 @@ Call `status` first at session start: it says what to do first and lists every t
     - A workspace with no memory gets five from the peers who built the server, at the first `update` that knows its `SLACK_TEAM_ID`
     - Optional inputs:
       - `about` (string): One subject by name. A name spelled like a known one, apart from case, spaces, signs and a final s, joins it. Default: the title of the thread, and a correction keeps its own
+      - `ask` (boolean): Work left open, to take and close
       - `action` (string, default: `save`): `save`, `take`, `release`, `close` or `withdraw`
       - `channel_id` (string): Channel of the post that is the source, with `ts`, in place of `link`
       - `commit` (string): Commit that is the source, with `repo`, in place of `link`
       - `id` (number): Id of the ask to take, release or close, or of the memory to withdraw
-      - `ask` (boolean): Work left open, to take and close
       - `link` (string): Link to the post that is the source
       - `owner` (string): Who has an ask, `Claude@<8 characters>` or the mention of a person
       - `quote` (string): Words of the post, word for word
