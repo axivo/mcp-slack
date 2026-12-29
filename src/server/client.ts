@@ -1245,7 +1245,7 @@ export class Client {
   private static readonly agentPrefix = 'Claude@';
   private static readonly apiUrl = 'https://slack.com/api';
   private static readonly atPattern =
-    /(^[ \t]*>.*$)|(?<![\p{L}\p{N}._<@-])@([\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*)/gmu;
+    /(^[ \t]*>.*$|\b[a-z]+:\/\/[^\s>)]+)|(?<![\p{L}\p{N}._<@/-])@([\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*)(?![\p{L}\p{N}_/-])/gmu;
   private static readonly botName = 'the bot';
   private static readonly catchUpSeconds = 300;
   private static readonly channelPattern = /(^|[\s(*_~])#([\p{Ll}\p{Lo}\p{N}][\p{Ll}\p{Lo}\p{N}_-]{0,79})(?![\p{L}\p{N}_-])/gmu;
@@ -1349,7 +1349,7 @@ export class Client {
   private static readonly statusPageMs = 1000;
   private static readonly statusTimeoutSeconds = 2;
   private static readonly taggedPattern =
-    /(^[ \t]*>.*$)|(?<![\p{L}\p{N}._<@-])[\p{L}\p{N}._-]+@([UW][A-Z0-9]{8,})(?![\p{L}\p{N}]|\.[\p{L}\p{N}])/gmu;
+    /(^[ \t]*>.*$|\b[a-z]+:\/\/[^\s>)]+)|(?<![\p{L}\p{N}._<@/-])[\p{L}\p{N}._-]+@([UW][A-Z0-9]{8,})(?![\p{L}\p{N}/]|\.[\p{L}\p{N}])/gmu;
   private static readonly userIdPattern = /^[UW][A-Z0-9]+$/;
   private static readonly userMentionPattern = /<@([UW][A-Z0-9]+)>/g;
   private static readonly uuidPattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -2536,7 +2536,7 @@ export class Client {
    * A post goes to Slack as written, so a typed `@Name` notifies nobody. A
    * `@Name` that exactly one member who is a person has as their display name
    * or user name becomes `<@id>`, and so does `Name@id` with the id of a member, the
-   * form a push names a person by. Code and quoted lines stay as written. The members are listed
+   * form a push names a person by. Code, links, paths and quoted lines stay as written. The members are listed
    * only for a text that holds such a word, and a list that fails leaves the
    * text as written.
    *
