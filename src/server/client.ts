@@ -1233,6 +1233,7 @@ export class Client {
   private filesDir: string;
   private headers: Record<string, string>;
   private listening: Sql | undefined;
+  private members: { listed: number; rows: UserRow[] } | undefined;
   private options: string | undefined;
   private pool: Sql | undefined;
   private rateBlocks: Map<string, number>;
@@ -1245,7 +1246,7 @@ export class Client {
   private static readonly agentPrefix = 'Claude@';
   private static readonly apiUrl = 'https://slack.com/api';
   private static readonly atPattern =
-    /(^[ \t]*>.*$|\b[a-z]+:\/\/[^\s>)]+)|(?<![\p{L}\p{N}._<@/-])@([\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*)(?![\p{L}\p{N}_/-])/gmu;
+    /(^[ \t]*>.*$|\b[a-z]+:\/\/[^\s>)]+)|(?<![\p{L}\p{N}._<@/-])@([\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*)(?![\p{L}\p{N}_/@-])/gmu;
   private static readonly botName = 'the bot';
   private static readonly catchUpSeconds = 300;
   private static readonly channelPattern = /(^|[\s(*_~])#([\p{Ll}\p{Lo}\p{N}][\p{Ll}\p{Lo}\p{N}_-]{0,79})(?![\p{L}\p{N}_-])/gmu;
@@ -1306,6 +1307,7 @@ export class Client {
   private static readonly maxUsers = 200;
   private static readonly maxWelcomeSubject = 40;
   private static readonly megabyte = 1024 * 1024;
+  private static readonly membersSeconds = 300;
   private static readonly memoryOwnerDays = 7;
   private static readonly memoryRows = 100;
   private static readonly mentionPattern = /<@([UW][A-Z0-9]+)(?:\|[^>]*)?>/g;
@@ -2557,19 +2559,12 @@ export class Client {
     const members = new Map<string, string[]>();
     const known = new Set<string>();
     try {
-      let cursor: string | undefined;
-      let scanned = 0;
-      do {
-        const page = await this.getUsers({ cursor, limit: Client.maxUsers }, signal);
-        for (const user of page.users.filter((row) => !row.deleted && !row.isBot)) {
-          known.add(user.mention);
-          for (const name of new Set([user.displayName, user.name])) {
-            members.set(name, [...(members.get(name) ?? []), user.mention]);
-          }
+      for (const user of await this.getMembers(signal)) {
+        known.add(user.mention);
+        for (const name of new Set([user.displayName, user.name])) {
+          members.set(name, [...(members.get(name) ?? []), user.mention]);
         }
-        scanned += page.count;
-        cursor = page.nextCursor || undefined;
-      } while (cursor && scanned < Client.maxUserScan);
+      }
     } catch (error) {
       if (signal?.aborted) {
         throw error;
@@ -2586,6 +2581,34 @@ export class Client {
     return parts.map((part, index) => isProse(part, index)
       ? part.replace(Client.taggedPattern, tag).replace(Client.atPattern, link)
       : part).join('');
+  }
+
+  /**
+   * Lists the members who are people, kept for five minutes
+   *
+   * A post that names someone needs the list, and a busy hour of them would
+   * spend the rate limit of `users.list`.
+   *
+   * @private
+   * @param {AbortSignal} [signal] - Cancellation signal
+   * @returns {Promise<UserRow[]>} Members, bots and deleted accounts left out
+   * @throws {Error} When Slack does not list them
+   */
+  private async getMembers(signal?: AbortSignal): Promise<UserRow[]> {
+    if (this.members && Date.now() - this.members.listed < Client.membersSeconds * 1000) {
+      return this.members.rows;
+    }
+    const rows: UserRow[] = [];
+    let cursor: string | undefined;
+    let scanned = 0;
+    do {
+      const page = await this.getUsers({ cursor, limit: Client.maxUsers }, signal);
+      rows.push(...page.users.filter((user) => !user.deleted && !user.isBot));
+      scanned += page.count;
+      cursor = page.nextCursor || undefined;
+    } while (cursor && scanned < Client.maxUserScan);
+    this.members = { listed: Date.now(), rows };
+    return rows;
   }
 
   /**
