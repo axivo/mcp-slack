@@ -6688,7 +6688,7 @@ export class Client {
       in_author: row.author ?? null,
       in_channel: row.channel,
       in_name: row.name ?? null,
-      in_reaction: row.reaction ?? false,
+      ...(row.reaction ? { in_reaction: true } : {}),
       in_sender: row.from ?? null,
       in_team: teamId,
       in_thread: row.threadTs ?? null,
