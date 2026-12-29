@@ -2803,11 +2803,6 @@ export class Mcp {
         values: { shown, total: String(args.text ? rows.length : items.length) }
       }
       : undefined;
-    const one = page?.earlier === 1;
-    const replaced = `${page?.earlier} earlier ${one ? 'memory was' : 'memories were'}`;
-    const earlier: MemoryReminder | undefined = page?.earlier
-      ? { label: 'recall_earlier', values: { earlier: replaced } }
-      : undefined;
     const partial: MemoryReminder | undefined = !whole && memories.length && !fallback && !compared
       ? { label: 'recall_partial', values: {} }
       : undefined;
@@ -2816,7 +2811,6 @@ export class Mcp {
       compared,
       toSave ? { label: 'recall_save', values: {} } : undefined,
       cut,
-      earlier,
       partial,
       proposed ? { label: 'recall_proposed', values: { ids: proposed } } : undefined
     ];

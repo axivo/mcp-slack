@@ -532,10 +532,9 @@ type MemoryNearName = MemoryNear & {
 };
 
 /**
- * The page of a subject: its replaced memories and the subjects related to it
+ * The page of a subject: the subjects related to it
  */
 type MemoryNodePage = {
-  earlier: number;
   related: MemoryNear[];
 };
 
@@ -5201,24 +5200,22 @@ export class Client {
   }
 
   /**
-   * Reads the page of a subject: what it holds besides what stands
+   * Reads the page of a subject: the subjects related to it
    *
-   * The subject is found as `recall` finds it, by name or by key. Earlier
-   * are its memories that a standing one replaced, which `recall` leaves
-   * out. Related are the other subjects that share standing memories with
-   * it, the most shared first.
+   * The subject is found as `recall` finds it, by name or by key. Related are
+   * the other subjects that share standing memories with it, the most shared
+   * first.
    *
    * @param {string} about - Subject asked for
-   * @returns {Promise<MemoryNodePage>} How many replaced memories it holds, and 5 related at most with how many memories each shares
+   * @returns {Promise<MemoryNodePage>} Related subjects, 5 at most, with how many memories each shares
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async getNodePage(about: string): Promise<MemoryNodePage> {
-    const page = await this.getAnswer<{ earlier: number; related: { memories: number; name: string }[] }>(
+    const page = await this.getAnswer<{ related: { memories: number; name: string }[] }>(
       'memory_page',
       { in_about: about, in_team: this.teamId }
     );
     return {
-      earlier: Number(page.earlier),
       related: page.related.map((row) => ({ memories: Number(row.memories), name: row.name }))
     };
   }

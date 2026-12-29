@@ -535,21 +535,6 @@ create or replace function memory_page(
 returns jsonb
 language sql stable security invoker set search_path from current as $f$
   select jsonb_build_object(
-    'earlier', (
-      select count(distinct m.id)
-      from node n
-      join memory_node mn on mn.node_id = n.id
-      join memory m on m.id = mn.memory_id
-        and m.withdrawn_at is null
-      where n.team_id = in_team
-        and (lower(n.name) = lower(in_about) or (n.key <> '' and n.key = node_key(in_about)))
-        and exists (
-          select 1
-          from memory x
-          where x.replaces = m.id
-            and x.withdrawn_at is null
-        )
-    ),
     'related', (
       select coalesce(jsonb_agg(jsonb_build_object('name', t.name, 'memories', t.memories) order by t.memories desc, t.name), '[]')
       from (

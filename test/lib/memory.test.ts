@@ -141,9 +141,7 @@ describe('Memory', () => {
         label: 'recall_weak',
         values: {
           compared: '10 standing memories',
-          held: '1',
           missed: '`hour`, `post`, `prune`',
-          total: '4',
           words: '`delet`, `hour`, `post`, `prune`'
         }
       }

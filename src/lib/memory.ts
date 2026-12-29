@@ -307,9 +307,7 @@ export class Memory {
       label: 'recall_weak',
       values: {
         ...values,
-        held: String(best.length),
-        missed: quoted(check.words.filter((word) => !best.includes(word))),
-        total: String(check.words.length)
+        missed: quoted(check.words.filter((word) => !best.includes(word)))
       }
     };
   }
