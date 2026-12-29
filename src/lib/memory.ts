@@ -148,16 +148,17 @@ export class Memory {
    * @private
    * @static
    * @param {MemoryRow} row - The memory
-   * @param {string} note - Owner of an ask, or `memory`
+   * @param {string} [note] - Owner of an ask, absent on a memory
    * @param {number} now - Time in milliseconds
    * @returns {string} The line
    */
-  private static getLine(row: MemoryRow, note: string, now: number): string {
+  private static getLine(row: MemoryRow, now: number, note?: string): string {
     const words = Array.from(Memory.getTitle(row.summary));
     const start = words.length > Memory.welcomeChars
       ? `${words.slice(0, Memory.welcomeChars).join('').trimEnd()}…`
       : words.join('');
-    return `- #${row.id} (${note}, ${Message.getAge(now - row.createdAt.getTime())}) ${start}`;
+    const age = Message.getAge(now - row.createdAt.getTime());
+    return `- #${row.id} (${note ? `${note}, ` : ''}${age}) ${start}`;
   }
 
   /**
@@ -465,14 +466,14 @@ export class Memory {
     if (open.length) {
       const more = open.length - Memory.welcomeItems;
       lines.push('Open asks:', ...open.slice(0, Memory.welcomeItems)
-        .map((row) => Memory.getLine(row, row.owner && !row.ownerLeft ? row.owner : 'nobody', now)));
+        .map((row) => Memory.getLine(row, now, row.owner && !row.ownerLeft ? row.owner : 'nobody')));
       if (more > 0) {
         lines.push(`- ${more} more, \`recall\` shows them`);
       }
     }
     if (newest.length) {
       lines.push('Newest memories, `recall` shows more:', ...newest.slice(0, Memory.welcomeItems)
-        .map((row) => Memory.getLine(row, 'memory', now)));
+        .map((row) => Memory.getLine(row, now)));
     }
     return lines.join('\n');
   }

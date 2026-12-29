@@ -81,7 +81,7 @@ describe('Memory', () => {
       'Claude@1a2b3c4d', false, now
     );
     assert.deepEqual(welcome.match(/#\d/g), ['#1', '#3', '#2']);
-    assert.ok(welcome.includes(`- #1 (memory, 1 day ago) ${'x'.repeat(120)}…`));
+    assert.ok(welcome.includes(`- #1 (1 day ago) ${'x'.repeat(120)}…`));
     assert.ok(!welcome.includes('Open asks'));
   });
 

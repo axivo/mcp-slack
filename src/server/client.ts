@@ -4726,10 +4726,11 @@ export class Client {
   /**
    * Reads what backs a memory
    *
-   * It reads three things. First, the other memories saved from its post, since a reason tells the decision it explains and the other way
-   * round. Second, the closed asks on its subjects, from other posts. Third,
-   * how many standing memories of the workspace are done or hold a quote, of how
-   * many. Standing is not withdrawn, as `getMemoryCheck` counts.
+   * It reads three things. First, the other memories saved from its post, since
+   * what explains a step is often there. Second, the closed asks on its
+   * subjects, from other posts. Third, how many standing memories of the
+   * workspace are done or hold a quote, of how many. Standing is not withdrawn,
+   * as `getMemoryCheck` counts.
    *
    * @param {number} id - Id of the memory asked about
    * @returns {Promise<MemoryBacking>} The memories of its post, the nearby asks, and the counts
