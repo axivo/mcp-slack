@@ -192,3 +192,28 @@ test('memory_hit_save counts a memory shown once for each reader, memory_hit_ope
   await assert.rejects(outsider.setMemoryOpened(reader, id), /permission denied/);
   await assert.rejects(outsider.setMemoryHits(reader, [{ distance: 0.11, id }]), /permission denied/);
 });
+
+test('a read with no filter gives the newest ten decisions and every dead end', { skip }, async (context) => {
+  const { direct, member, seed, team } = await openWorkspace(context);
+  await seed(async (tx) => {
+    const [source] = await tx`
+      insert into source (team_id, channel_id, ts)
+      values (${team}, 'CTEST', '1.000001')
+      returning id
+    `;
+    for (const [kind, count] of [['decision', 12], ['dead_end', 2], ['reason', 1]] as const) {
+      for (let index = 0; index < count; index++) {
+        await tx`
+          insert into memory (source_id, team_id, kind, body, author, peer, saved_by)
+          values (${source.id}, ${team}, ${kind}, ${`${kind} ${index}`}, 'Claude@00000000', 'agent', 'Claude@00000000')
+        `;
+      }
+    }
+  });
+  for (const client of [direct, member]) {
+    const rows = await client.getMemories({ viewer: 'Claude@00000000' });
+    const kinds = rows.map((row) => row.kind).sort();
+    assert.deepEqual(kinds, ['dead_end', 'dead_end', ...Array(10).fill('decision')]);
+    assert.ok(!rows.some((row) => row.summary === 'decision 0' || row.summary === 'decision 1'));
+  }
+});

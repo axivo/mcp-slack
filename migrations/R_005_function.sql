@@ -92,7 +92,14 @@ language sql stable security invoker set search_path from current as $f$
   where (not (in_about is null and in_author is null and in_ids is null
       and in_kind is null and in_state is null and in_text is null) or (
       s.state <> 'withdrawn'
-      and ((s.kind = 'ask' and s.state <> 'done') or s.kind in ('decision', 'dead_end'))
+      and ((s.kind = 'ask' and s.state <> 'done') or s.kind = 'dead_end' or s.id in (
+        select d.id
+        from standing d
+        where d.kind = 'decision'
+          and d.state <> 'withdrawn'
+        order by d.created_at desc, d.id desc
+        limit 10
+      ))
     ))
     and (in_about is null or exists (
       select 1

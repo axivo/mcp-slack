@@ -4667,8 +4667,8 @@ export class Client {
    * A withdrawn memory shows only when a filter asks.
    *
    * With no filter the open asks come first, those of the viewer, then those
-   * nobody has, then the others, and after them the decisions and the dead
-   * ends, the newest first. A withdrawn memory comes after every standing one.
+   * nobody has, then the others, and after them the newest ten decisions and
+   * the dead ends, the newest first. A withdrawn memory comes after every standing one.
    *
    * With `rank`, the memories that hold every word of it come first, then by
    * how many words of `text` they hold and how close together, then the newest.
