@@ -925,6 +925,7 @@ begin
     and m.withdrawn_at is null
     and (
       m.saved_by = in_by
+      or m.saved_by = 'heritage'
       or (
         m.saved_by like 'Claude@%'
         and not exists (

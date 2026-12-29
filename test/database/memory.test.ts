@@ -217,3 +217,14 @@ test('a read with no filter gives the newest ten decisions and every dead end', 
     assert.ok(!rows.some((row) => row.summary === 'decision 0' || row.summary === 'decision 1'));
   }
 });
+
+test('a new workspace starts with the heritage once, and any agent may withdraw one', { skip }, async (context) => {
+  const { direct, member } = await openWorkspace(context);
+  const by = 'Claude@00000000';
+  const first = await direct.getMemories({ viewer: by });
+  assert.equal(first.length, 5);
+  assert.deepEqual([...new Set(first.map((row) => `${row.kind} ${row.savedBy}`))], ['decision heritage']);
+  await member.setWithdrawn(Number(first[0]?.id), by);
+  await direct.update();
+  assert.equal((await direct.getMemories({ viewer: by })).length, 4);
+});
