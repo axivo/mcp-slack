@@ -4183,6 +4183,28 @@ export class Client {
   }
 
   /**
+   * Gets the agents a name calls, those seen in the last day, or else the
+   * one seen last
+   *
+   * A failure is logged and calls nobody by name, the ids still call.
+   *
+   * @param {string[]} names - Names written in a post
+   * @returns {Promise<string[]>} Reader prefixes, like `Claude@1a2b3c4d`
+   */
+  async getCalled(names: string[]): Promise<string[]> {
+    if (names.length === 0) {
+      return [];
+    }
+    try {
+      const shorts = await this.getAnswer<string[]>('agent_called', { in_names: names });
+      return shorts.map((short) => `${Client.agentPrefix}${short}`);
+    } catch (error) {
+      console.error('Agents called by name not read:', Failure.getReason(error));
+      return [];
+    }
+  }
+
+  /**
    * Reads a canvas as Markdown, or finds the sections that contain a text
    *
    * Without a text the content comes from `canvases.getContent`, in the

@@ -67,6 +67,8 @@ export type MessageWindow = {
 export class Message {
   private static readonly boldPattern = /\*{1,2}([^*\n]{1,200}?):\*{1,2}/g;
   private static readonly controlPattern = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
+  private static readonly calledPattern = /(?<![0-9A-Za-z])&(?:amp;)?([A-Z][a-z]{1,19})(?![0-9A-Za-z])/g;
+  private static readonly codePattern = /`[^`\n]*`/g;
   private static readonly fencePattern = /```[\s\S]*?```/g;
   private static readonly framePattern = /<(\/?)cross-session-message/gi;
   private static readonly idPattern = /^[0-9a-f]{8}$/;
@@ -170,6 +172,21 @@ export class Message {
     const clean = Message.clean(text).trim();
     const stamp = at ? `${at} Whisper: ` : '';
     return waitedMs >= Message.lateMs ? `${stamp}Written ${Message.getAge(waitedMs)}.\n\n${clean}` : `${stamp}${clean}`;
+  }
+
+  /**
+   * Gets the names a post calls, written `&Alder`
+   *
+   * Slack sends `&` as `&amp;`, so both are read. Code, fenced or inline,
+   * calls nobody, and neither does an `&` inside a word, like `R&D`.
+   *
+   * @static
+   * @param {string} text - Text of the post
+   * @returns {string[]} Names, each once
+   */
+  static getCalled(text: string): string[] {
+    const prose = text.replace(Message.fencePattern, ' ').replace(Message.codePattern, ' ');
+    return [...new Set([...prose.matchAll(Message.calledPattern)].map((match) => match[1]))];
   }
 
   /**

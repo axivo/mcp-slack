@@ -368,3 +368,8 @@ test('the id part of a name calls its agent, the name alone does not', () => {
   assert.deepEqual(Message.getReaders('Alder@7ff5759c, can you look?'), ['Claude@7ff5759c']);
   assert.deepEqual(Message.getReaders('Alder, can you look? @Alder'), []);
 });
+
+test('a name after & calls, as Slack sends it too, and not inside a word or a fence', () => {
+  assert.deepEqual(Message.getCalled('&Alder and &amp;Wren, &Alder again'), ['Alder', 'Wren']);
+  assert.deepEqual(Message.getCalled('R&D, AT&amp;T, Alder, & Alder, `&Sorrel`, ```&Vega```'), []);
+});

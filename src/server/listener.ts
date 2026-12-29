@@ -37,6 +37,7 @@ type ListenerOptions = {
   appToken: () => Promise<string>;
   channelIds?: string;
   getBotId?: () => Promise<string | undefined>;
+  getCalled?: (names: string[]) => Promise<string[]>;
   getMissedMessages?: (channelId: string, threadTs: string | undefined, oldest: string) => Promise<MissedMessages>;
   getName?: (userId: string) => Promise<string | undefined>;
   getNamed?: (username?: string, botId?: string) => string | undefined;
@@ -122,6 +123,7 @@ export class Listener {
   private connecting: boolean = false;
   private cutKeys: Set<string> = new Set();
   private getBotId: (() => Promise<string | undefined>) | undefined;
+  private getCalled: ((names: string[]) => Promise<string[]>) | undefined;
   private getMissedMessages: ListenerOptions['getMissedMessages'];
   private getName: ((userId: string) => Promise<string | undefined>) | undefined;
   private getNamed: ((username?: string, botId?: string) => string | undefined) | undefined;
@@ -178,6 +180,7 @@ export class Listener {
     this.catchUpDelay = Listener.catchUpMs;
     this.channelIds = Message.getEntries(options.channelIds);
     this.getBotId = options.getBotId;
+    this.getCalled = options.getCalled;
     this.getMissedMessages = options.getMissedMessages;
     this.getName = options.getName;
     this.getNamed = options.getNamed;
@@ -328,7 +331,8 @@ export class Listener {
             continue;
           }
           await this.loadName(message.user);
-          const record = this.getRecord({ ...message, channel, type: 'message' });
+          const missed = { ...message, channel, type: 'message' as const };
+          const record = this.getRecord(missed, await this.getCalled?.(Message.getCalled(message.text ?? '')));
           if (record) {
             this.setSeen(record);
             writes.push(this.write(record));
@@ -396,9 +400,10 @@ export class Listener {
    *
    * @private
    * @param {SlackEvent} event - Slack event
+   * @param {string[]} [byName] - Agents the text calls by name
    * @returns {EventRecord | undefined} Record, `undefined` for an event that notifies nobody
    */
-  private getRecord(event: SlackEvent): EventRecord | undefined {
+  private getRecord(event: SlackEvent, byName: string[] = []): EventRecord | undefined {
     const { channel, ts } = event;
     if (event.type !== 'message' || !channel || !ts || Listener.skipped.includes(event.subtype ?? '')) {
       return undefined;
@@ -410,7 +415,7 @@ export class Listener {
       return undefined;
     }
     const text = event.text ?? '';
-    const readers = Message.getReaders(text);
+    const readers = [...new Set([...Message.getReaders(text), ...byName])];
     const named = this.getNamed?.(event.username, event.bot_id);
     const caller = named !== undefined || (event.user !== undefined && !event.bot_id);
     const threaded = Boolean(event.thread_ts && event.thread_ts !== ts && event.subtype !== 'thread_broadcast');
@@ -536,7 +541,8 @@ export class Listener {
       await this.loadBotId();
       await this.loadName(event?.user);
       await this.loadNamed?.(event ? [event] : []);
-      const record = event ? this.getRecord(event) : undefined;
+      const called = event ? await this.getCalled?.(Message.getCalled(event.text ?? '')) : undefined;
+      const record = event ? this.getRecord(event, called) : undefined;
       if (record && !this.seen.has(`${record.channel}:${record.ts}`)) {
         this.setSeen(record);
         void this.write(record);

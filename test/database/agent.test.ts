@@ -130,3 +130,17 @@ test('agent_named keeps the ids that are of agents, either way', { skip }, async
     assert.deepEqual([named(id.slice(0, 8)), named('ffffffff')], [true, false]);
   }
 });
+
+test('agent_called gives every agent of a name seen today, either way', { skip }, async (context) => {
+  const { direct, member } = await openWorkspace(context);
+  for (const [client, name] of [[direct, 'Alder'], [member, 'Wren']] as const) {
+    const ids = [randomUUID(), randomUUID()];
+    for (const id of ids) {
+      await client.setAgent({ hostname: 'host', id, machineId: randomUUID(), owner: 'me', product: 'code' as const });
+      await client.setAgentName(id, name);
+    }
+    const called = await client.getCalled([name]);
+    assert.deepEqual(called.sort(), ids.map((id) => `Claude@${id.slice(0, 8)}`).sort());
+    assert.deepEqual(await client.getCalled(['Nobody']), []);
+  }
+});
