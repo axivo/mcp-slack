@@ -234,6 +234,7 @@ export class Mcp {
   private static readonly sampleUuid = '00000000-0000-4000-8000-000000000000';
   private static readonly sessionMs = 2000;
   private static readonly stampPattern = /^\d+\.\d+$/;
+  private static readonly startPattern: RegExp = /^\s*#{1,6}[ \t]+\S[^\n]*\n(?:[ \t]*\n)*---[ \t]*\n/;
   private static readonly taskNudge = 'When something for a Claude Desktop agent cannot wait, `whisper` it and nudge them, `load` with `whisper` says how';
   private static readonly taskRefusal = 'A refused step sets and loses nothing, say it in the thread and read by hand meanwhile';
   private static readonly threadReplies = 20;
@@ -2699,7 +2700,11 @@ export class Mcp {
       ...(arrived && result.ts ? this.getArrivalSteps(result.channel, result.ts, true) : []),
       ...(author ? [] : ['Pass your `uuid` to show your name above your post'])
     ];
-    const tail = await this.getPostTail(args.text, author, args.uuid);
+    const tail: Awaited<ReturnType<Mcp['getPostTail']>> & { reminder?: Reminder } = await this.getPostTail(args.text, author, args.uuid);
+    if (!Mcp.startPattern.test(args.text)) {
+      const shape = await this.getReminderRows('starter_shape');
+      tail.reminder = Reminders.merge([...(tail.reminder ? [tail.reminder] : []), shape]);
+    }
     return this.structured({ ...result, ...tail, ...(next.length ? { next } : {}) });
   }
 

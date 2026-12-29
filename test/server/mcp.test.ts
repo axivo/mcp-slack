@@ -733,7 +733,8 @@ test('post and reply end with the same tail, in order', async () => {
     handleReplyToThread: (args: object, ctx: object) => Promise<string[]>;
   };
   const ctx = { mcpReq: { signal: new AbortController().signal } };
-  const post = await mcp.handlePostMessage({ channel_id: 'C1', text: 'hi', uuid: 'ABCDEF12-1111' }, ctx);
+  const starter = '### A Title\n\n---\nhi';
+  const post = await mcp.handlePostMessage({ channel_id: 'C1', text: starter, uuid: 'ABCDEF12-1111' }, ctx);
   assert.deepEqual(post, ['channel', 'ts', 'reminder', 'unsaved', 'now', 'status', 'next']);
   const replyArgs = { channel_id: 'C1', text: 'hi', thread_ts: '1794950600.000001', uuid: 'ABCDEF12-1111' };
   const reply = await mcp.handleReplyToThread(replyArgs, ctx);
@@ -1310,4 +1311,24 @@ test('a memory names its post when several posts were searched, though one match
   }) as { getLeads: (messages: object[]) => Promise<{ memories?: { for?: string }[] }> };
   const found = await mcp.getLeads([{ text: 'why one?', ts: '1.0', user: 'U1' }, { text: 'why two?', ts: '2.0', user: 'U1' }]);
   assert.equal(found.memories?.[0].for, '1.0');
+});
+
+test('a new post without the shape of a starter brings the shape back, one with it does not', async () => {
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    client: {
+      getArrival: async () => undefined,
+      postMessage: async () => ({ channel: 'C1', ts: '1794950600.000001' })
+    },
+    getFiles: () => undefined,
+    getMarkdown: (text: string) => text,
+    getPoster: async () => ({}),
+    getPostTail: async () => ({}),
+    getReminderRows: async (label: string) => ({ metrics: {}, preamble: [label], steps: {} }),
+    setLeaveStep: () => undefined,
+    structured: (output: object) => output
+  }) as { handlePostMessage: (args: object, ctx: object) => Promise<{ reminder?: { preamble: string[] } }> };
+  const ctx = { mcpReq: { signal: new AbortController().signal } };
+  const post = async (text: string) => (await mcp.handlePostMessage({ channel_id: 'C1', text }, ctx)).reminder?.preamble;
+  assert.deepEqual(await post('hello all'), ['starter_shape']);
+  assert.deepEqual(await post('### Title\n---\nwhat it is for'), undefined);
 });
