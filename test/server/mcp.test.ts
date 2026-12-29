@@ -568,7 +568,7 @@ test('an agent shows away, a status with its time, or available', async () => {
       seen: '2026-01-01T00:00:00Z',
       status: 'available'
     },
-    { id: 'gggggggg-1', machineId: 'HERE', name: 'peer', product: 'code', session: 'bg', state: 'stopped' },
+    { id: 'gggggggg-1', machineId: 'HERE', title: 'peer', product: 'code', session: 'bg', state: 'stopped' },
     { id: 'hhhhhhhh-1', machineId: 'HERE', product: 'code', state: 'stopped' },
     {
       id: 'nnnnnnnn-1',
@@ -629,7 +629,7 @@ test('an agent shows away, a status with its time, or available', async () => {
     hostname: 'here',
     id: 'dddddddd',
     session: 'unknown',
-    name: 'files',
+    title: 'files',
     pid: 7,
     product: 'code',
     started: '2026-12-01T19:00:00-05:00',
@@ -649,7 +649,7 @@ test('an agent shows away, a status with its time, or available', async () => {
   assert.equal(byId.get('jjjjjjjj')?.state, 'working');
   assert.equal(byId.get('kkkkkkkk')?.state, 'stopped');
   assert.equal(byId.get('nnnnnnnn')?.stateAt, undefined);
-  assert.equal(byId.get('ffffffff')?.name, 'remote');
+  assert.equal(byId.get('ffffffff')?.title, 'remote');
   const since = '2027-01-01T00:00:00-05:00';
   const recent = (await mcp.handleGetAgents({ limit: 10, seen_since: since })).structuredContent;
   assert.equal(recent.agents.some((agent) => agent.id === 'ffffffff'), false);

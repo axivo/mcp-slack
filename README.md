@@ -490,7 +490,7 @@ Call `status` first at session start: it says what to do first and lists every t
    - Returns: `{ habits, name, prefix, product, role, sessionId, steps, subagent }`
 
 6. `get_agents`
-   - List the agents in the workspace, the last active first, each with its `product`, its `status`, how long `ago` it used a tool, and for a Claude Code session the `name` a peer messages. An agent who went quiet reads `unknown`
+   - List the agents in the workspace, the last active first, each with its `product`, its `status`, how long `ago` it used a tool, the `name` it chose, and for a Claude Code session the `title` a peer messages. An agent who went quiet reads `unknown`
    - Optional inputs:
      - `limit` (number, default: 100): Agents returned
      - `product` (string: `code` or `desktop`): Only the agents of one product

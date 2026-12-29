@@ -701,7 +701,7 @@ export class Mcp {
     const posts = messages
       .filter((message) => message.text && message.from !== reader)
       .filter((message) => message.text.includes('?') || message.text.length >= Mcp.leadShortPost)
-      .filter((message) => (message.botId ? message.text.includes(reader) : Boolean(message.user)))
+      .filter((message) => (message.botId ? message.text.includes(session.slice(0, 8)) : Boolean(message.user)))
       .slice(-Mcp.leadPosts)
       .reverse();
     const memories: MemoryLead[] = [];
@@ -2272,7 +2272,7 @@ export class Mcp {
         const here = row.machineId === this.machineId;
         const session = here && row.product === 'code' ? sessions.get(id) : undefined;
         const live = here && row.product === 'code' ? states.get(id) : undefined;
-        const name = session?.name || (!here && row.product === 'code' && row.title ? row.title : undefined);
+        const title = session?.name || (!here && row.product === 'code' && row.title ? row.title : undefined);
         if ((here && row.product === 'code' && !session && !Session.isBackground(row.session)) || listed.has(id)) {
           continue;
         }
@@ -2288,7 +2288,7 @@ export class Mcp {
             ...(here ? { hostname } : row.hostname ? { hostname: row.hostname } : {}),
             id,
             ...(!here && !row.hostname ? { machineId: row.machineId.slice(0, 8) } : {}),
-            ...(name ? { name } : {}),
+            ...(row.name ? { name: row.name } : {}),
             ...(!here && row.owner ? { owner: row.owner } : {}),
             ...(session ? { pid: session.pid } : {}),
             product: row.product,
@@ -2303,6 +2303,7 @@ export class Mcp {
             ...(state ? { state } : {}),
             ...(!here && row.stateAt ? { stateAt: this.client.getTime(Date.parse(row.stateAt)) } : {}),
             status: lamp,
+            ...(title ? { title } : {}),
             ...(row.version ? { version: row.version } : {})
           },
           running: session !== undefined,
@@ -2321,7 +2322,6 @@ export class Mcp {
             ...(session.entrypoint ? { entrypoint: session.entrypoint } : {}),
             hostname,
             id: session.id,
-            ...(session.name ? { name: session.name } : {}),
             pid: session.pid,
             product: 'code',
             ...(session.id === self ? { self: true } : {}),
@@ -2330,6 +2330,7 @@ export class Mcp {
             started: this.client.getTime(session.started),
             ...(states.get(session.id) ? { state: states.get(session.id)?.state } : {}),
             status: '\u{1F7E2} Available',
+            ...(session.name ? { title: session.name } : {}),
             version: this.client.getVersion()
           },
           running: true

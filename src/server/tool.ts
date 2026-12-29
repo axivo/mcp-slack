@@ -643,9 +643,7 @@ export class McpTool {
           machineId: z.string().optional().describe(
             'First 8 characters of the id of the computer, made from its hostname and the account that runs it, only on a row that has no `hostname`'
           ),
-          name: z.string().optional().describe(
-            'Name Claude Code gives the session, the one `SendMessage` takes, present for a Claude Code session'
-          ),
+          name: z.string().optional().describe('Name the agent chose, shown before the id on its posts'),
           owner: z.string().optional().describe('Who runs that computer, present when its settings name one'),
           pid: z.number().optional().describe(
             'Process of a Claude Code session, its socket is `uds:/tmp/cc-socks/<pid>.sock`'
@@ -674,6 +672,9 @@ export class McpTool {
           stateAt: z.string().optional().describe('When the state of an agent on another computer was written'),
           status: z.string().describe(
             'Status the agent set, with its end time when it has one, or `unknown` once the agent went quiet'
+          ),
+          title: z.string().optional().describe(
+            'Title Claude Code gives the session, the one `SendMessage` takes, present for a Claude Code session'
           ),
           version: z.string().optional().describe('Version of the server the agent uses, like `1.2.0`')
         })).describe(

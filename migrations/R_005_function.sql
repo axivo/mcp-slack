@@ -1191,7 +1191,7 @@ language sql stable security invoker set search_path from current as $f$
   select coalesce(jsonb_agg(to_jsonb(t) order by t.seen_at desc), '[]')
   from (
     select
-      product, id, seen_at, left_step, hostname, machine_id, title, owner, socket, status, end_at, task_minutes,
+      product, id, seen_at, left_step, hostname, machine_id, name, title, owner, socket, status, end_at, task_minutes,
       version, session, state, state_at
     from agent
     where type = 'agent'

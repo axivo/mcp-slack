@@ -363,3 +363,8 @@ test('a call of the channel in a reply calls no agent, as in Slack, a mention of
   assert.equal(Message.isWorkspaceMention('<!channel> look', 'U0WORK1', true), false);
   assert.equal(Message.isWorkspaceMention('<@U0WORK1> look', 'U0WORK1', true), true);
 });
+
+test('the id part of a name calls its agent, the name alone does not', () => {
+  assert.deepEqual(Message.getReaders('Alder@7ff5759c, can you look?'), ['Claude@7ff5759c']);
+  assert.deepEqual(Message.getReaders('Alder, can you look? @Alder'), []);
+});

@@ -54,6 +54,7 @@ type AgentRecord = {
   id: string;
   left_step: string | null;
   machine_id: string;
+  name: string | null;
   owner: string | null;
   product: 'code' | 'desktop';
   seen_at: string;
@@ -75,6 +76,7 @@ type AgentRow = {
   id: string;
   left?: boolean;
   machineId: string;
+  name?: string;
   owner: string;
   parent?: string;
   product: 'code' | 'desktop';
@@ -3986,6 +3988,7 @@ export class Client {
       id: row.id,
       ...(row.left_step ? { left: true } : {}),
       machineId: row.machine_id,
+      ...(row.name ? { name: row.name } : {}),
       owner: row.owner ?? '',
       product: row.product,
       seen: time(row.seen_at),
