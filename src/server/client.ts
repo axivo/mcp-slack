@@ -54,7 +54,6 @@ type AgentRecord = {
   id: string;
   left_step: string | null;
   machine_id: string;
-  name: string | null;
   owner: string | null;
   product: 'code' | 'desktop';
   seen_at: string;
@@ -64,6 +63,7 @@ type AgentRecord = {
   state_at: string | null;
   status: string | null;
   task_minutes: number | null;
+  title: string | null;
   version: string | null;
 };
 
@@ -75,7 +75,6 @@ type AgentRow = {
   id: string;
   left?: boolean;
   machineId: string;
-  name?: string;
   owner: string;
   parent?: string;
   product: 'code' | 'desktop';
@@ -87,6 +86,7 @@ type AgentRow = {
   stateAt?: string;
   status?: string;
   taskMinutes?: number;
+  title?: string;
   until?: string;
   version?: string;
 };
@@ -613,7 +613,6 @@ type MentionRow = {
 type MessageRow = {
   botId?: string;
   channel?: string;
-  alias?: string;
   edited?: string;
   files?: FileRow[];
   from?: string;
@@ -2592,11 +2591,8 @@ export class Client {
     const parts = Client.namedPattern.exec(message.username ?? '');
     const own = from !== undefined && this.getNamed(message.username, message.bot_id) === from;
     const suffix = own ? parts?.[2] : undefined;
-    if (message.bot_id && message.username && !own) {
-      row.name = message.username;
-    }
-    if (own && parts?.[1] !== from) {
-      row.alias = parts?.[1].split('@')[0];
+    if (message.bot_id && message.username && (!own || parts?.[1] !== from)) {
+      row.name = own ? parts?.[1] : message.username;
     }
     const plain = own && suffix === undefined;
     const byEmoji = suffix !== undefined ? Status.getByEmoji(suffix) : undefined;
@@ -3910,17 +3906,6 @@ export class Client {
   }
 
   /**
-   * Gets the name an agent chose
-   *
-   * @param {string} id - Session UUID of the agent
-   * @returns {Promise<string | undefined>} Name, `undefined` when it chose none
-   * @throws {Error} When the database cannot be reached or the schema is missing
-   */
-  async getAgentAlias(id: string): Promise<string | undefined> {
-    return (await this.getAnswer<string | null>('agent_alias', { in_id: id })) ?? undefined;
-  }
-
-  /**
    * Finds the session UUID of an agent known by its first 8 characters
    *
    * The name of a post carries 8 characters, the rows are kept by the whole
@@ -3932,6 +3917,17 @@ export class Client {
    */
   async getAgentId(short: string): Promise<string | undefined> {
     return (await this.getAnswer<string | null>('agent_of', { in_short: short })) ?? undefined;
+  }
+
+  /**
+   * Gets the name an agent chose
+   *
+   * @param {string} id - Session UUID of the agent
+   * @returns {Promise<string | undefined>} Name, `undefined` when it chose none
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async getAgentName(id: string): Promise<string | undefined> {
+    return (await this.getAnswer<string | null>('agent_name', { in_id: id })) ?? undefined;
   }
 
   /**
@@ -3990,7 +3986,6 @@ export class Client {
       id: row.id,
       ...(row.left_step ? { left: true } : {}),
       machineId: row.machine_id,
-      ...(row.name ? { name: row.name } : {}),
       owner: row.owner ?? '',
       product: row.product,
       seen: time(row.seen_at),
@@ -3999,6 +3994,7 @@ export class Client {
       ...(row.state ? { state: row.state } : {}),
       ...(row.state_at ? { stateAt: time(row.state_at) } : {}),
       ...(row.status ? { status: row.status } : {}),
+      ...(row.title ? { title: row.title } : {}),
       ...(row.task_minutes ? { taskMinutes: row.task_minutes } : {}),
       ...(row.end_at ? { until: time(row.end_at) } : {}),
       ...(row.version ? { version: row.version } : {})
@@ -6333,7 +6329,7 @@ export class Client {
       in_hostname: row.hostname,
       in_id: row.id,
       in_machine: row.machineId,
-      in_name: row.name ?? null,
+      in_title: row.title ?? null,
       in_owner: row.owner,
       in_parent: row.parent ?? null,
       in_product: row.product,
@@ -6343,19 +6339,6 @@ export class Client {
       in_until: row.until ?? null,
       in_version: row.version ?? null
     });
-  }
-
-  /**
-   * Gives an agent the name it chose
-   *
-   * @param {string} id - Session UUID of the agent
-   * @param {string} alias - Name, one word with a capital first
-   * @returns {Promise<boolean>} Whether it is kept, `false` when the agent has no row
-   * @throws {Error} When the database cannot be reached or the schema is missing
-   */
-  async setAgentAlias(id: string, alias: string): Promise<boolean> {
-    this.agents.add(id.slice(0, Client.shortIdChars));
-    return this.getAnswer<boolean>('agent_alias_save', { in_alias: alias, in_id: id });
   }
 
   /**
@@ -6370,6 +6353,19 @@ export class Client {
    */
   async setAgentLeave(id: string): Promise<void> {
     await this.getAnswer('agent_leave', { in_agent: id });
+  }
+
+  /**
+   * Gives an agent the name it chose
+   *
+   * @param {string} id - Session UUID of the agent
+   * @param {string} name - Name, one word with a capital first
+   * @returns {Promise<boolean>} Whether it is kept, `false` when the agent has no row
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async setAgentName(id: string, name: string): Promise<boolean> {
+    this.agents.add(id.slice(0, Client.shortIdChars));
+    return this.getAnswer<boolean>('agent_name_save', { in_id: id, in_name: name });
   }
 
   /**

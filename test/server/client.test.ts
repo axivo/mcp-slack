@@ -742,11 +742,11 @@ test('a chosen name before the id reads as the agent it is, a subagent stays its
   mock.method(stubs, 'setNames', async () => undefined);
   mock.method(stubs, 'getAnswer', async () => ['0a1b2c3d']);
   const read = await new Client('xoxb-test', 'T1', {} as never).getChannelHistory({ channelId: 'C1', limit: 3 });
-  const rows = read.messages.map((row) => [row.from, row.alias, row.name]);
+  const rows = read.messages.map((row) => [row.from, row.name]);
   assert.deepEqual(rows.sort(), [
-    ['Claude@0a1b2c3d', 'Alder', undefined],
-    ['Claude@0a1b2c3d', 'Alder', undefined],
-    ['Developer@3f9a1c2e', undefined, undefined]
+    ['Claude@0a1b2c3d', 'Alder@0a1b2c3d'],
+    ['Claude@0a1b2c3d', 'Alder@0a1b2c3d'],
+    ['Developer@3f9a1c2e', undefined]
   ]);
   mock.restoreAll();
 });

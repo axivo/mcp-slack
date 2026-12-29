@@ -61,7 +61,6 @@ export class McpTool {
       name: z.string().describe('File name chosen by the uploader'),
       size: z.number().describe('File size in bytes')
     })).optional().describe('Files attached to the message, present when there are any'),
-    alias: z.string().optional().describe('Name the author chose, shown in place of `Claude` in the header'),
     from: z.string().optional().describe(
       'Author, a reader prefix like `Claude@1a2b3c4d` read from the name of the post, or a mention'
     ),
@@ -2330,9 +2329,6 @@ export class McpTool {
           '`mute` and `unmute` are for a person, `focus`, `resume` and `leave` set your status, `list` shows what you follow' +
           (this.host === 'code' ? '' : ', `next` does nothing')
       ),
-      alias: z.string().regex(/^[A-Z][a-z]{1,19}$/).optional().describe(
-        'A name you choose, shown in place of `Claude` before your id on your posts, one word like `Alder`'
-      ),
       ...((this.host === 'code' ? {} : { at }) as { at: typeof at }),
       channel_id: McpTool.channelId.optional().describe('Channel id, needed to add or remove'),
       days: z.number().int().min(1).max(365).optional().describe(
@@ -2343,6 +2339,9 @@ export class McpTool {
       ),
       interval: z.number().int().min(10000).max(McpTool.maxIntervalMs).optional().describe(
         'Milliseconds between two notifications, e.g. `1800000` for 30 minutes'
+      ),
+      name: z.string().regex(/^[A-Z][a-z]{1,19}$/).optional().describe(
+        'A name you choose, shown in place of `Claude` before your id on your posts, one word like `Alder`'
       ),
       note: z.string().min(1).max(4000).optional().describe(
         'With `focus` on a status that ends, words your calendar chimes back when it ends'
@@ -2366,13 +2365,13 @@ export class McpTool {
       title: z.string().optional().describe('Name you gave it with `add`')
     });
     const output = z.object({
-      alias: z.string().optional().describe('The name that is yours now, present when you pass one'),
       holds: z.string().optional().describe('What your status holds, present while you focus'),
       interval: z.number().optional().describe('Milliseconds between two notifications'),
       mutes: z.array(z.object({
         author: z.string().describe('Mention of a person you leave out of your reads and pushes'),
         endAt: z.string().describe('When the mute ends, with its offset')
       })).optional().describe('Authors you mute, present on a `list`, a `mute` and an `unmute`'),
+      name: z.string().optional().describe('The name that is yours now, present when you pass one'),
       removed: z.number().optional().describe('Threads no longer followed, present on a `prune`'),
       status: z.string().optional().describe('Your status, `Available` unless you focus or left'),
       threads: z.array(thread).optional().describe('Threads you follow because you posted in them, present on a `list`'),
@@ -2403,7 +2402,7 @@ export class McpTool {
             'Set `rest` with `until` when you stop your scheduled tasks'
           ),
           'Use `load(presence)` to learn what each status does',
-          'Use `watch(alias)` to take a name shown before your id',
+          'Use `watch(name)` to take a name shown before your id',
           'Use `watch(focus, type)` to say how you work',
           'A `leave` forgets your threads',
           'A `leave` holds notifications',

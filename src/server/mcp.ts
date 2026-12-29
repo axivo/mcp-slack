@@ -420,22 +420,6 @@ export class Mcp {
   }
 
   /**
-   * Gets the name an agent chose, so a post shows it beside the id
-   *
-   * @private
-   * @param {string} sessionId - Session UUID
-   * @returns {Promise<string | undefined>} Name, `undefined` when there is none or it was not read
-   */
-  private async getAlias(sessionId: string): Promise<string | undefined> {
-    try {
-      return await this.client.getAgentAlias(sessionId);
-    } catch (error) {
-      console.error('Name not read:', Failure.getReason(error));
-      return undefined;
-    }
-  }
-
-  /**
    * Builds what comes after the first post of an agent in a thread
    *
    * The server does not know whether a scheduled task is set, so the last line
@@ -529,6 +513,22 @@ export class Mcp {
     } catch (error) {
       console.error('Newcomer not read:', Failure.getReason(error));
       return {};
+    }
+  }
+
+  /**
+   * Gets the name an agent chose, so a post shows it beside the id
+   *
+   * @private
+   * @param {string} sessionId - Session UUID
+   * @returns {Promise<string | undefined>} Name, `undefined` when there is none or it was not read
+   */
+  private async getChosenName(sessionId: string): Promise<string | undefined> {
+    try {
+      return await this.client.getAgentName(sessionId);
+    } catch (error) {
+      console.error('Name not read:', Failure.getReason(error));
+      return undefined;
     }
   }
 
@@ -1060,8 +1060,8 @@ export class Mcp {
       author = `${role}@${subagent}`;
     }
     const lamp = await this.inbox?.getLamp(short);
-    const alias = subagent ? undefined : await this.getAlias(sessionId);
-    const named = alias ? `${alias}@${short}` : author;
+    const name = subagent ? undefined : await this.getChosenName(sessionId);
+    const named = name ? `${name}@${short}` : author;
     return { author, shown: lamp ? `${named} ${lamp}` : named };
   }
 
@@ -2272,7 +2272,7 @@ export class Mcp {
         const here = row.machineId === this.machineId;
         const session = here && row.product === 'code' ? sessions.get(id) : undefined;
         const live = here && row.product === 'code' ? states.get(id) : undefined;
-        const name = session?.name || (!here && row.product === 'code' && row.name ? row.name : undefined);
+        const name = session?.name || (!here && row.product === 'code' && row.title ? row.title : undefined);
         if ((here && row.product === 'code' && !session && !Session.isBackground(row.session)) || listed.has(id)) {
           continue;
         }
@@ -3239,10 +3239,10 @@ export class Mcp {
       until: args.action === 'focus' && args.until !== undefined ? Mcp.getOffsetTime(args.until, 'until') : args.until,
       whisper: args.whisper
     });
-    const alias = args.alias ? await this.setAlias(args.alias, args.uuid) : undefined;
+    const chosen = args.name ? await this.setChosenName(args.name, args.uuid) : undefined;
     const sessionId = args.action === 'list' ? this.getSessionId(args.uuid) : undefined;
     const mutes = sessionId ? Mcp.getActiveMutes(await this.client.getMutes(sessionId)) : undefined;
-    return this.structured({ ...(alias ? { alias } : {}), ...watch, ...(mutes ? { mutes } : {}) });
+    return this.structured({ ...watch, ...(chosen ? { name: chosen } : {}), ...(mutes ? { mutes } : {}) });
   }
 
   /**
@@ -3584,20 +3584,20 @@ export class Mcp {
    * Two agents may share a name, the id keeps them apart.
    *
    * @private
-   * @param {string} alias - Name asked for
+   * @param {string} name - Name asked for
    * @param {string} [uuid] - Session UUID the agent passed
    * @returns {Promise<string>} Name, the agent's now
    * @throws {TypeError} When the name is what every agent is called
    */
-  private async setAlias(alias: string, uuid?: string): Promise<string> {
+  private async setChosenName(name: string, uuid?: string): Promise<string> {
     const sessionId = this.getWholeSession(uuid, 'watch');
-    if (alias === 'Claude') {
+    if (name === 'Claude') {
       throw new TypeError('Claude is what every agent is called, pick another name');
     }
-    if (!(await this.client.setAgentAlias(sessionId, alias))) {
-      throw new Error(`${alias} was not saved, your agent has no row yet, call \`status\` and try again`);
+    if (!(await this.client.setAgentName(sessionId, name))) {
+      throw new Error(`${name} was not saved, your agent has no row yet, call \`status\` and try again`);
     }
-    return alias;
+    return name;
   }
 
   /**

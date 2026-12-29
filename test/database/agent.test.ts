@@ -107,16 +107,16 @@ test('mute_add keeps an ended window, moves a standing one and drops an old one'
   }
 });
 
-test('agent_alias_save keeps the name of an agent and agent_alias reads it, either way', { skip }, async (context) => {
+test('agent_name_save keeps the name of an agent and agent_name reads it, either way', { skip }, async (context) => {
   const { direct, member } = await openWorkspace(context);
   for (const client of [direct, member]) {
     const row = { hostname: 'host', id: randomUUID(), machineId: randomUUID(), owner: 'me', product: 'code' as const };
     await client.setAgent(row);
-    assert.equal(await client.getAgentAlias(row.id), undefined);
-    assert.equal(await client.setAgentAlias(row.id, 'Alder'), true);
-    assert.equal(await client.setAgentAlias(randomUUID(), 'Alder'), false);
-    assert.equal(await client.getAgentAlias(row.id), 'Alder');
-    await assert.rejects(client.setAgentAlias(row.id, 'Claude'));
+    assert.equal(await client.getAgentName(row.id), undefined);
+    assert.equal(await client.setAgentName(row.id, 'Alder'), true);
+    assert.equal(await client.setAgentName(randomUUID(), 'Alder'), false);
+    assert.equal(await client.getAgentName(row.id), 'Alder');
+    await assert.rejects(client.setAgentName(row.id, 'Claude'));
   }
 });
 

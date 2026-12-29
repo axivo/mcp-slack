@@ -7,17 +7,6 @@
 -- After a release, a changed parameter list needs a `drop function` of the old
 -- one first: `create or replace` keeps both, and the old one stays callable.
 
--- The two that once took the notification channel from the caller.
-drop function if exists event_save(text, text, text, text[], text, text, text, text, text);
-drop function if exists whisper_send(text, text, text, text);
--- The two that once read chains of replacements.
-drop function if exists memory_backing(text, bigint[], bigint);
-drop function if exists memory_list(text, text, int, int, text, text, bigint, bigint[], text, text, text, text);
--- The two that once took the kind of a memory.
-drop function if exists memory_list(text, text, int, int, text, text, bigint[], text, text, text, text);
-drop function if exists memory_save(text, text[], text, text, text, text, text, text, text, bigint, text, text, text, text, text);
--- The one that took no words to compare a correction with.
-drop function if exists memory_save(text, text[], text, text, text, text, text, text, bigint, text, text, text, text, text, boolean);
 create or replace function memory_list(
   in_team        text,
   in_viewer      text,
@@ -1202,7 +1191,7 @@ language sql stable security invoker set search_path from current as $f$
   select coalesce(jsonb_agg(to_jsonb(t) order by t.seen_at desc), '[]')
   from (
     select
-      product, id, seen_at, left_step, hostname, machine_id, name, owner, socket, status, end_at, task_minutes,
+      product, id, seen_at, left_step, hostname, machine_id, title, owner, socket, status, end_at, task_minutes,
       version, session, state, state_at
     from agent
     where type = 'agent'
@@ -1252,19 +1241,20 @@ language sql stable security invoker set search_path from current as $f$
   ))
 $f$;
 
-create or replace function agent_alias_save(in_id text, in_alias text)
+
+create or replace function agent_name_save(in_id text, in_name text)
 returns boolean
 language sql volatile security invoker set search_path from current as $f$
   with named as (
-    update agent set alias = in_alias, updated_at = now() where id = in_id::uuid returning 1
+    update agent set name = in_name, updated_at = now() where id = in_id::uuid returning 1
   )
   select exists (select 1 from named)
 $f$;
 
-create or replace function agent_alias(in_id text)
+create or replace function agent_name(in_id text)
 returns jsonb
 language sql stable security invoker set search_path from current as $f$
-  select to_jsonb(alias) from agent where id = in_id::uuid
+  select to_jsonb(name) from agent where id = in_id::uuid
 $f$;
 
 -- Which of these ids are of agents, so a name before one is read as theirs and
@@ -1283,7 +1273,7 @@ create or replace function agent_save(
   in_machine   text,
   in_parent    text default null,
   in_role      text default null,
-  in_name      text default null,
+  in_title     text default null,
   in_socket    text default null,
   in_status    text default null,
   in_until     text default null,
@@ -1298,12 +1288,12 @@ begin
     on conflict (id) do nothing;
   end if;
   insert into agent (
-    id, type, parent, role, product, name, owner, hostname, machine_id, socket, status, end_at, version
+    id, type, parent, role, product, title, owner, hostname, machine_id, socket, status, end_at, version
   )
   values (
     in_id::uuid,
     case when in_parent is null then 'agent' else 'subagent' end::agent_type,
-    in_parent::uuid, in_role, in_product::agent_product, in_name, in_owner, in_hostname, in_machine::uuid, in_socket,
+    in_parent::uuid, in_role, in_product::agent_product, in_title, in_owner, in_hostname, in_machine::uuid, in_socket,
     in_status, in_until::timestamptz, in_version
   )
   on conflict (id) do update set
@@ -1312,7 +1302,7 @@ begin
     seen_at = now(),
     hostname = excluded.hostname,
     machine_id = excluded.machine_id,
-    name = coalesce(excluded.name, agent.name),
+    title = coalesce(excluded.title, agent.title),
     owner = excluded.owner,
     socket = excluded.socket,
     status = coalesce(excluded.status, agent.status),
@@ -1921,7 +1911,7 @@ begin
     from pg_proc p
     where p.pronamespace = scope::regnamespace
       and p.proname in (
-        'agent_alias', 'agent_alias_save', 'agent_interval', 'agent_leave', 'agent_list', 'agent_named', 'agent_newcomer', 'agent_of', 'agent_role', 'agent_save',
+        'agent_interval', 'agent_leave', 'agent_list', 'agent_name', 'agent_name_save', 'agent_named', 'agent_newcomer', 'agent_of', 'agent_role', 'agent_save',
         'agent_session', 'agent_state', 'agent_task', 'agent_watch', 'calendar_add', 'calendar_list', 'calendar_next',
         'calendar_remove', 'chime_claim', 'chime_peek', 'chime_release', 'database_snapshot', 'event_save',
         'follow_held', 'follow_save', 'habit_read', 'habit_write', 'lease_release', 'lease_take', 'memory_alike',

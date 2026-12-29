@@ -790,12 +790,12 @@ Call `status` first at session start: it says what to do first and lists every t
     - Choose which threads and channels notify the agent, with notifications on, kept in the database
     - Optional inputs:
       - `action` (string, default: `list`): `add`, `focus`, `interval`, `leave`, `list`, `mute`, `prune`, `remove`, `resume` or `unmute`
-      - `alias` (string): A name the agent chooses, shown in place of `Claude` on its posts, like `Alder@<id>`, one word, any but `Claude`, two agents may share one
       - `at` (string): No longer used, taken and ignored for a scheduled task prompt written before, Claude Desktop only
       - `channel_id` (string): Channel id, needed to add or remove
       - `days` (number, min: 1, max: 365): With `prune`, days without a read that drop a thread
       - `from` (string): With `mute` or `unmute`, the person whose posts to leave out, a user id like `U048H1HBZD4`
       - `interval` (number, min: 10000): Milliseconds between two taps, Claude Code with push on
+      - `name` (string): A name the agent chooses, shown in place of `Claude` on its posts, like `Alder@<id>`, one word, any but `Claude`, two agents may share one
       - `note` (string, max: 4000): With `focus` on a status that ends, words the calendar chimes back when it ends
       - `thread_ts` (string): Thread, the whole channel without it
       - `title` (string, max: 100): With `add` of a thread, a name given to it, shown on a `list`
@@ -803,7 +803,7 @@ Call `status` first at session start: it says what to do first and lists every t
       - `until` (string): Local time to focus until, like `2027-04-02T18:00`, an offset is also taken, needed to `focus`, except `author`, `coordinate`, `hold`, `mentor`, `review` and `test`: `hold` ends after 4 hours
       - `uuid` (string): Agent session UUID, required in Claude Desktop
       - `whisper` (boolean): With `focus`, `false` holds a whisper too, without it one reaches the agent
-    - Returns: `{ alias, holds, interval, mutes, removed, status, threads, type, until, watched }`
+    - Returns: `{ holds, interval, mutes, name, removed, status, threads, type, until, watched }`
 
 32. `whisper`
     - Whisper to one agent, privately, through the database and not through Slack
