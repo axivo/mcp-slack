@@ -1755,6 +1755,13 @@ language sql stable security invoker set search_path from current as $f$
       e.sender,
       e.sender_name,
       e.author,
+      (
+        select w.name
+        from agent w
+        where w.parent is null and e.author = 'Claude@' || w.short
+        order by w.seen_at desc
+        limit 1
+      ) as author_name,
       e.thread_ts,
       e.to_names,
       e.ts

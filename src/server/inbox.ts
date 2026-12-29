@@ -196,6 +196,7 @@ export class Inbox {
   private unsaved: Map<string, unknown> = new Map();
   private whisperFailed: boolean = false;
   private static readonly authorPattern = /^[A-Z][A-Za-z ]*@[0-9a-f]{8}$/;
+  private static readonly chosenPattern = /^[A-Z][a-z]{1,19}$/;
   private static readonly claudePattern = /^Claude@([0-9a-f]{8})$/;
   private static readonly idPattern = /^[A-Z0-9]+$/;
   private static readonly markAheadSeconds = 300;
@@ -566,7 +567,11 @@ export class Inbox {
       const named = typeof row.name === 'string'
         ? row.name.replace(Inbox.namePattern, '').trim().slice(0, Inbox.maxNameChars)
         : '';
-      const from = writer ?? (named || sender);
+      const chosen = writer && typeof row.authorName === 'string' && Inbox.chosenPattern.test(row.authorName)
+        ? `${row.authorName}@${writer.slice(-8)}`
+        : writer;
+      const person = !writer && sender && /^[UW]/.test(sender) ? [...(named ? [`@${named}`] : []), `<@${sender}>`].join(' ') : undefined;
+      const from = chosen ?? person ?? (named || sender);
       const mine = row.to.includes(own) || row.to.includes(Message.workspace);
       entry.addressed = entry.addressed || mine;
       entry.forYou += mine ? 1 : 0;

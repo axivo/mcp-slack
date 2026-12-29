@@ -350,6 +350,7 @@ type EmojiRow = {
  */
 type EventRow = {
   author?: string;
+  authorName?: string;
   channel: string;
   created?: string;
   first?: string;
@@ -1043,6 +1044,7 @@ type ThreadOptions = {
  */
 type UnreadRecord = {
   author: string | null;
+  author_name?: string | null;
   channel_id: string;
   created_at: string;
   first_ts: string;
@@ -5654,6 +5656,7 @@ export class Client {
     });
     return rows.map((row) => ({
       ...(row.author ? { author: row.author } : {}),
+      ...(row.author_name ? { authorName: row.author_name } : {}),
       channel: row.channel_id,
       created: new Date(row.created_at).toISOString(),
       first: row.first_ts,
