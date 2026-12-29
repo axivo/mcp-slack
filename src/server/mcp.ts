@@ -1201,6 +1201,7 @@ export class Mcp {
    * @returns {Promise<Reminder>} Reminder
    */
   private async getReminderRows(label: string, values?: Record<string, string>): Promise<Reminder> {
+    let down = false;
     try {
       const isReminder = (row: { body: string; label?: string; parent: string }) =>
         row.parent === 'reminder' &&
@@ -1212,10 +1213,13 @@ export class Mcp {
         return built;
       }
     } catch (error) {
+      down = true;
       console.error('Reminder not read:', Failure.getReason(error));
     }
     const settled = ['claim_taken', 'mic_taken', 'no_reaction', 'reaction_taken'].includes(label);
-    const preamble = settled ? 'Already as asked' : 'The reminder of this answer was not read';
+    const preamble = settled
+      ? 'Already as asked'
+      : `The reminder of this answer was not read${down ? ', the database did not answer' : ''}`;
     return { metrics: values ?? {}, preamble: [preamble], steps: {} };
   }
 

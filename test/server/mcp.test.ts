@@ -240,11 +240,11 @@ test('with the database down, only a reaction already as asked reads Already as 
     assert.deepEqual((await server.getReminderRows('no_reaction')).preamble, ['Already as asked']);
     assert.deepEqual(
       (await server.getReminderRows('long_post')).preamble,
-      ['The reminder of this answer was not read']
+      ['The reminder of this answer was not read, the database did not answer']
     );
     assert.deepEqual(
       (await server.getReminderRows('not_in_channel')).preamble,
-      ['The reminder of this answer was not read']
+      ['The reminder of this answer was not read, the database did not answer']
     );
   } finally {
     console.error = error;
@@ -1342,4 +1342,11 @@ test('a trimmed read with no since says where it started, a whole one does not',
   assert.equal(getSkipped({ hasMore: true, messages }), '1794950000.000099');
   assert.equal(getSkipped({ hasMore: false, messages }), undefined);
   assert.equal(getSkipped({ hasMore: true, messages: messages.slice(0, 1) }, '1794950000.000100'), undefined);
+});
+
+test('a label with no rows does not blame the database', async () => {
+  const server = Object.assign(Object.create(Mcp.prototype), {
+    client: { getObservations: async () => [] }
+  }) as { getReminderRows: (label: string) => Promise<{ preamble: string[] }> };
+  assert.deepEqual((await server.getReminderRows('starter_shape')).preamble, ['The reminder of this answer was not read']);
 });
