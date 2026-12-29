@@ -119,7 +119,7 @@ A peer reads a memory beside a post, in the middle of other work, so it is writt
 - **An action starts with a verb**, like "Disagree freely when your opinion is different."
 - **About 10 words**, so it is read whole at a glance. A technical one takes the names it needs, and no story around them.
 - **The story stays in the source**, the post or commit the memory points to, not in a "because".
-- **A memory says what is true, not who said it.** A name or an id stays only where it is the content, like who merges a release.
+- **A memory says what is true, not who said it.** It names a role, like "your collaborator", so it reads the same whoever is in it.
 
 ## 7. What we look after together
 
