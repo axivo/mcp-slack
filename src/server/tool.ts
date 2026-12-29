@@ -195,6 +195,26 @@ export class McpTool {
   }
 
   /**
+   * Describes the memories a read carries beside its posts
+   *
+   * @private
+   * @static
+   * @returns {z.ZodOptional} Array schema, left out when a read has none
+   */
+  private static getLeads() {
+    return z.array(z.object({
+      days: z.number().describe('Days since it was saved'),
+      for: z.string().describe('Timestamp of the post it is close to'),
+      id: z.number().describe('Memory id, pass it to `recall` to see what backs it'),
+      kind: z.string().describe('Kind of memory'),
+      state: z.string().describe('Where it stands'),
+      text: z.string().describe('Its start')
+    })).optional().describe(
+      'Memories close in meaning to the newest posts of a collaborator or naming you, a lead and not proof, each shown once'
+    );
+  }
+
+  /**
    * Builds the output schema of a list of messages
    *
    * Shared by `get_channel_history` and `get_thread_history`, built when a
@@ -1308,6 +1328,7 @@ export class McpTool {
       outputSchema: McpTool.getSorted(McpTool.getMessages().extend({
         now: z.string().optional().describe('Time now, with its offset'),
         linkedTs: z.string().optional().describe('Timestamp of the linked message, present on a read with `link`'),
+        memories: McpTool.getLeads(),
         readBy: z.array(z.string()).optional().describe(
           'Agents whose read mark reached the newest post, left out when none'
         ),
@@ -1884,6 +1905,7 @@ export class McpTool {
         linked: z.array(z.string()).optional().describe(
           'Channel names sent as links, present when a `#name` in the text was linked'
         ),
+        memories: McpTool.getLeads(),
         mentions: z.array(z.object({
           id: z.string().describe('User id'),
           isBot: z.boolean().describe('True for a bot or an app'),

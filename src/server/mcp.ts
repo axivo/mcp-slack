@@ -90,6 +90,11 @@ type Input<K extends ToolName> = z.output<ReturnType<McpTool[K]>['inputSchema']>
 type InputSchema = { '~standard'?: { jsonSchema: { input: (options: { target: 'draft-2020-12' }) => unknown } } };
 
 /**
+ * A memory shown beside the post it may bear on
+ */
+type MemoryLead = { days: number; for: string; id: number; kind: string; state: string; text: string };
+
+/**
  * Result of a tool, inferred from its Zod output schema
  */
 type Output<K extends ToolName> = z.output<ReturnType<McpTool[K]>['outputSchema']>;
@@ -156,6 +161,7 @@ export class Mcp {
   private inbox: Inbox | undefined;
   private inputs: Record<string, unknown> = {};
   private kept: string = '';
+  private leadShown: Set<string> = new Set();
   private listensRows: boolean = false;
   private loaded: boolean = false;
   private launcher: Launcher = new Launcher();
@@ -197,6 +203,11 @@ export class Mcp {
   private static readonly longSeconds = 600;
   private static readonly maxMuteMs = 7 * 86400000;
   private static readonly maxNameChars = 80;
+  private static readonly leadChars = 120;
+  private static readonly leadMs = 3000;
+  private static readonly leadPerPost = 2;
+  private static readonly leadPerRead = 5;
+  private static readonly leadPosts = 3;
   private static readonly maxReadFiles = 10;
   private static readonly maxSocketChars = 200;
   private static readonly maxTaskThreads = 5;
@@ -636,6 +647,66 @@ export class Mcp {
   private static getLatest(message: { replies?: { ts: string }[]; ts: string }): string {
     const newer = (newest: string, reply: { ts: string }) => (Number(reply.ts) > Number(newest) ? reply.ts : newest);
     return (message.replies ?? []).reduce(newer, message.ts);
+  }
+
+  /**
+   * Gets the memories close in meaning to what a read brought
+   *
+   * The newest posts of a collaborator, and of peers who name the reader,
+   * are each searched by meaning. A memory is shown once to a session. A
+   * search that fails or is late is logged, and the read stands without it.
+   *
+   * @private
+   * @param {ReadMessages['messages']} messages - Posts of the read
+   * @param {string} [uuid] - Session UUID of the caller, given in Claude Desktop
+   * @returns {Promise<{ memories?: MemoryLead[] }>} The memories with the post each is for, left out when none
+   */
+  private async getLeads(messages: ReadMessages['messages'], uuid?: string): Promise<{ memories?: MemoryLead[] }> {
+    const session = this.getSessionId(uuid);
+    if (!session) {
+      return {};
+    }
+    const reader = `Claude@${session.slice(0, 8)}`;
+    const posts = messages
+      .filter((message) => message.text && message.from !== reader)
+      .filter((message) => (message.botId ? message.text.includes(reader) : Boolean(message.user)))
+      .slice(-Mcp.leadPosts)
+      .reverse();
+    const memories: MemoryLead[] = [];
+    const signal = AbortSignal.timeout(Mcp.leadMs);
+    const late = new Promise<never>((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(new Error('The search took too long')), { once: true });
+    });
+    const search = async () => {
+      for (const post of posts) {
+        const ids = await this.client.getNearestMemories(post.text.slice(0, 500));
+        const near = ids?.filter((id) => !this.leadShown.has(`${session}:${id}`)).slice(0, Mcp.leadPerPost);
+        if (!near?.length || signal.aborted) {
+          continue;
+        }
+        const rows = await this.client.getMemories({ ids: near, viewer: reader });
+        for (const row of rows.sort((a, b) => near.indexOf(a.id) - near.indexOf(b.id))) {
+          if (row.state === 'withdrawn' || memories.length === Mcp.leadPerRead || signal.aborted) {
+            continue;
+          }
+          this.leadShown.add(`${session}:${row.id}`);
+          const { days, id, kind, state, summary } = Memory.getItem(row, Date.now());
+          const chars = Array.from(summary);
+          const text = chars.length > Mcp.leadChars ? `${chars.slice(0, Mcp.leadChars - 1).join('')}…` : summary;
+          memories.push({ days, for: post.ts, id, kind, state, text });
+        }
+      }
+    };
+    try {
+      await Promise.race([search(), late]);
+    } catch (error) {
+      console.error('Memories of the posts not read:', Failure.getReason(error));
+    }
+    if (!memories.length) {
+      return {};
+    }
+    console.error('Memories shown:', memories.map((memory) => memory.id).join(' '));
+    return { memories: [...memories] };
   }
 
   /**
@@ -1596,7 +1667,8 @@ export class Mcp {
       const unread = others.messages.filter((message) => message.ts !== ownTs);
       const names = await this.client.getNames(unread, signal);
       await this.inbox?.setRead(channelId, read.latestTs, threadTs, agent, since);
-      return unread.length > 0 ? { ...(read.hasMore ? { moreUnread: true } : {}), names, unread } : {};
+      const leads = await this.getLeads(unread, uuid);
+      return unread.length > 0 ? { ...leads, ...(read.hasMore ? { moreUnread: true } : {}), names, unread } : {};
     } catch (error) {
       console.error('Unread posts not read:', Failure.getReason(error));
       return {};
@@ -2453,7 +2525,8 @@ export class Mcp {
     };
     const readBy = await this.client.getReadBy(result.channel, args.thread_ts, result.latestTs, reader).catch(unread);
     const tail = await this.getReadTail(left, shown.messages.length, args.since, args.uuid);
-    const output = { ...shown, ...(readBy.length > 0 ? { readBy } : {}), ...tail };
+    const leads = await this.getLeads(shown.messages, args.uuid);
+    const output = { ...shown, ...leads, ...(readBy.length > 0 ? { readBy } : {}), ...tail };
     return this.getReadResult(output, args.files, ctx.mcpReq.signal, args.uuid);
   }
 
@@ -2641,6 +2714,9 @@ export class Mcp {
     const session = this.getWholeSession(args.uuid, 'recall');
     const viewer = `Claude@${session.slice(0, 8)}`;
     if (args.id !== undefined) {
+      if (this.leadShown.has(`${session.toLowerCase()}:${args.id}`)) {
+        console.error('Shown memory opened:', args.id);
+      }
       return this.getRecallHistory(args, viewer);
     }
     const filter = { about: args.about, by: args.by, kind: args.kind, state: args.state, text: args.text, viewer };
