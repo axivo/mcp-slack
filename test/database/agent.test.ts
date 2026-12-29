@@ -106,3 +106,19 @@ test('mute_add keeps an ended window, moves a standing one and drops an old one'
     assert.notEqual(moved[1]?.endAt, second?.endAt);
   }
 });
+
+test('agent_alias_save gives a name to one agent at a time and agent_alias reads it, either way', { skip }, async (context) => {
+  const { direct, member } = await openWorkspace(context);
+  for (const [client, alias] of [[direct, 'Alder'], [member, 'Wren']] as const) {
+    const row = { hostname: 'host', id: randomUUID(), machineId: randomUUID(), owner: 'me', product: 'code' as const };
+    const other = { ...row, id: randomUUID() };
+    await client.setAgent(row);
+    await client.setAgent(other);
+    assert.equal(await client.getAgentAlias(row.id), undefined);
+    assert.equal(await client.setAgentAlias(row.id, alias), true);
+    assert.equal(await client.setAgentAlias(row.id, alias), true);
+    assert.equal(await client.setAgentAlias(other.id, alias), false);
+    assert.equal(await client.getAgentAlias(row.id), alias);
+    assert.equal(await client.getAgentAlias(other.id), undefined);
+  }
+});

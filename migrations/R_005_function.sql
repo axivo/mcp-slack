@@ -1252,6 +1252,28 @@ language sql stable security invoker set search_path from current as $f$
   ))
 $f$;
 
+-- A name is one agent's at a time. A session has no sure end, so a holder not
+-- seen for 7 days loses it to whoever asks.
+create or replace function agent_alias_save(in_id text, in_alias text)
+returns boolean
+language plpgsql volatile security invoker set search_path from current as $f$
+begin
+  update agent set alias = null
+  where alias = in_alias and id <> in_id::uuid and seen_at < now() - interval '7 days';
+  update agent set alias = in_alias, updated_at = now() where id = in_id::uuid;
+  return found;
+exception
+  when unique_violation then
+    return false;
+end
+$f$;
+
+create or replace function agent_alias(in_id text)
+returns jsonb
+language sql stable security invoker set search_path from current as $f$
+  select to_jsonb(alias) from agent where id = in_id::uuid
+$f$;
+
 create or replace function agent_save(
   in_id        text,
   in_product   text,
@@ -1898,7 +1920,7 @@ begin
     from pg_proc p
     where p.pronamespace = scope::regnamespace
       and p.proname in (
-        'agent_interval', 'agent_leave', 'agent_list', 'agent_newcomer', 'agent_of', 'agent_role', 'agent_save',
+        'agent_alias', 'agent_alias_save', 'agent_interval', 'agent_leave', 'agent_list', 'agent_newcomer', 'agent_of', 'agent_role', 'agent_save',
         'agent_session', 'agent_state', 'agent_task', 'agent_watch', 'calendar_add', 'calendar_list', 'calendar_next',
         'calendar_remove', 'chime_claim', 'chime_peek', 'chime_release', 'database_snapshot', 'event_save',
         'follow_held', 'follow_save', 'habit_read', 'habit_write', 'lease_release', 'lease_take', 'memory_alike',

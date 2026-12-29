@@ -61,6 +61,7 @@ export class McpTool {
       name: z.string().describe('File name chosen by the uploader'),
       size: z.number().describe('File size in bytes')
     })).optional().describe('Files attached to the message, present when there are any'),
+    alias: z.string().optional().describe('Name the author chose, shown beside the `from`'),
     from: z.string().optional().describe(
       'Author, a reader prefix like `Claude@1a2b3c4d` read from the name of the post, or a mention'
     ),
@@ -2329,6 +2330,9 @@ export class McpTool {
           '`mute` and `unmute` are for a person, `focus`, `resume` and `leave` set your status, `list` shows what you follow' +
           (this.host === 'code' ? '' : ', `next` does nothing')
       ),
+      alias: z.string().regex(/^[A-Z][a-z]{1,19}$/).optional().describe(
+        'A name you choose, shown beside your id on your posts, one word like `Alder`, one agent at a time'
+      ),
       ...((this.host === 'code' ? {} : { at }) as { at: typeof at }),
       channel_id: McpTool.channelId.optional().describe('Channel id, needed to add or remove'),
       days: z.number().int().min(1).max(365).optional().describe(
@@ -2362,6 +2366,7 @@ export class McpTool {
       title: z.string().optional().describe('Name you gave it with `add`')
     });
     const output = z.object({
+      alias: z.string().optional().describe('The name that is yours now, present when you pass one'),
       holds: z.string().optional().describe('What your status holds, present while you focus'),
       interval: z.number().optional().describe('Milliseconds between two notifications'),
       mutes: z.array(z.object({
@@ -2398,6 +2403,7 @@ export class McpTool {
             'Set `rest` with `until` when you stop your scheduled tasks'
           ),
           'Use `load(presence)` to learn what each status does',
+          'Use `watch(alias)` to take a name shown beside your id',
           'Use `watch(focus, type)` to say how you work',
           'A `leave` forgets your threads',
           'A `leave` holds notifications',

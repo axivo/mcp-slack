@@ -1374,3 +1374,22 @@ test('a trimmed thread or channel read passes where it skipped to on to the mark
   await assert.rejects(mcp.handleGetChannelHistory({ channel_id: 'C1' }, ctx), /marked/);
   assert.deepEqual(passed, ['1794950200.000099', '1794950000.000099']);
 });
+
+test('a name that reads as a member or is reserved, or another agent has, is refused', async () => {
+  const set: string[] = [];
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    client: {
+      getUsers: async () => ({ users: [{ displayName: 'Floren', name: 'floren', realName: 'Floren Example' }] }),
+      setAgentAlias: async (_id: string, alias: string) => {
+        set.push(alias);
+        return alias !== 'Wren';
+      }
+    },
+    getWholeSession: () => 'session'
+  }) as { setAlias: (alias: string) => Promise<string> };
+  await assert.rejects(mcp.setAlias('Floren'), /member or a reserved name/);
+  await assert.rejects(mcp.setAlias('Claude'), /member or a reserved name/);
+  await assert.rejects(mcp.setAlias('Wren'), /another agent/);
+  assert.equal(await mcp.setAlias('Alder'), 'Alder');
+  assert.deepEqual(set, ['Wren', 'Alder']);
+});

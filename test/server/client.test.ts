@@ -725,3 +725,27 @@ test('a server on the Data API finds the embedding function beside it, not at th
   assert.deepEqual(asked, ['https://example.test/functions/v1/embed']);
   mock.restoreAll();
 });
+
+test('a name after the id is read apart from it and from the status', async () => {
+  const bot = { bot_id: 'B1', type: 'message' };
+  const messages = [
+    { ...bot, text: 'name and emoji', ts: '3.000100', username: 'Claude@0a1b2c3d Alder ✋' },
+    { ...bot, text: 'name alone', ts: '2.000100', username: 'Claude@0a1b2c3d Alder' },
+    { ...bot, text: 'a subagent', ts: '1.000100', username: 'Developer@0a1b2c3d' }
+  ];
+  mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({ has_more: false, messages, ok: true })));
+  type Stubbed = 'checkSettings' | 'getBotId' | 'getUserNames' | 'setNames';
+  const stubs = Client.prototype as unknown as Record<Stubbed, (...args: unknown[]) => unknown>;
+  mock.method(stubs, 'checkSettings', async () => undefined);
+  mock.method(stubs, 'getBotId', () => 'B1');
+  mock.method(stubs, 'getUserNames', async (rows: unknown) => rows);
+  mock.method(stubs, 'setNames', async () => undefined);
+  const read = await new Client('xoxb-test', 'T1', {} as never).getChannelHistory({ channelId: 'C1', limit: 3 });
+  const rows = read.messages.map((row) => [row.from, row.alias, row.name]);
+  assert.deepEqual(rows.sort(), [
+    ['Claude@0a1b2c3d', 'Alder', undefined],
+    ['Claude@0a1b2c3d', 'Alder', undefined],
+    ['Developer@0a1b2c3d', undefined, undefined]
+  ]);
+  mock.restoreAll();
+});

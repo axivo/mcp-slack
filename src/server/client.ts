@@ -613,6 +613,7 @@ type MentionRow = {
 type MessageRow = {
   botId?: string;
   channel?: string;
+  alias?: string;
   edited?: string;
   files?: FileRow[];
   from?: string;
@@ -1311,7 +1312,7 @@ export class Client {
     'missing_scope',
     'not_allowed_token_type'
   ];
-  private static readonly namedPattern = /^([A-Z][A-Za-z ]*@[0-9a-f]{8})(?: \S{1,8})?$/u;
+  private static readonly namedPattern = /^([A-Z][A-Za-z ]*@[0-9a-f]{8})(?: ([A-Z][a-z]{1,19}))?(?: (\S{1,8}))?$/u;
   private static readonly newcomerDays = 1;
   private static readonly noDatabaseCode = '3D000';
   private static readonly noFunctionCode = '42883';
@@ -2586,16 +2587,16 @@ export class Client {
     if (from) {
       row.from = from;
     }
-    const suffixed = from !== undefined && message.username?.startsWith(`${from} `);
-    const suffix = suffixed ? message.username?.slice(from.length + 1) : undefined;
-    const oneWord = suffix !== undefined && !Client.whitespacePattern.test(suffix);
-    if (message.bot_id && message.username && message.username !== from && !oneWord) {
+    const parts = Client.namedPattern.exec(message.username ?? '');
+    const own = from !== undefined && parts?.[1] === from;
+    const suffix = own ? parts?.[3] : undefined;
+    if (message.bot_id && message.username && !own) {
       row.name = message.username;
     }
-    const plain =
-      from !== undefined &&
-      message.username === from &&
-      this.getNamed(message.username, message.bot_id) === from;
+    if (own && parts?.[2]) {
+      row.alias = parts[2];
+    }
+    const plain = own && suffix === undefined && this.getNamed(message.username, message.bot_id) === from;
     const byEmoji = suffix !== undefined ? Status.getByEmoji(suffix) : undefined;
     const shown = byEmoji ?? (plain ? Status.get('available') : undefined);
     if (shown) {
@@ -3904,6 +3905,17 @@ export class Client {
   getAddress(): DatabaseAddress {
     const { host, port } = this.config.getDatabase();
     return { host, port };
+  }
+
+  /**
+   * Gets the name an agent chose
+   *
+   * @param {string} id - Session UUID of the agent
+   * @returns {Promise<string | undefined>} Name, `undefined` when it chose none
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async getAgentAlias(id: string): Promise<string | undefined> {
+    return (await this.getAnswer<string | null>('agent_alias', { in_id: id })) ?? undefined;
   }
 
   /**
@@ -6290,6 +6302,18 @@ export class Client {
       in_until: row.until ?? null,
       in_version: row.version ?? null
     });
+  }
+
+  /**
+   * Gives an agent the name it chose
+   *
+   * @param {string} id - Session UUID of the agent
+   * @param {string} alias - Name, one word with a capital first
+   * @returns {Promise<boolean>} Whether it is the agent's now, `false` when another has it
+   * @throws {Error} When the database cannot be reached or the schema is missing
+   */
+  async setAgentAlias(id: string, alias: string): Promise<boolean> {
+    return this.getAnswer<boolean>('agent_alias_save', { in_alias: alias, in_id: id });
   }
 
   /**
