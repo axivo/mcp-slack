@@ -2020,8 +2020,8 @@ begin
         'calendar_remove', 'chime_claim', 'chime_peek', 'chime_release', 'database_snapshot', 'event_save',
         'follow_held', 'follow_save', 'habit_read', 'habit_write', 'lease_release', 'lease_take', 'memory_alike',
         'memory_ask', 'memory_backing', 'memory_check', 'memory_closest', 'memory_list', 'memory_near_names',
-        'memory_near_nodes', 'memory_page', 'memory_release', 'memory_save', 'memory_source', 'memory_span', 'memory_subject',
-        'memory_subjects', 'memory_vectors', 'memory_withdraw', 'mute_add', 'mute_lift', 'mute_read',
+        'memory_near_nodes', 'memory_page', 'memory_release', 'memory_save', 'memory_scored', 'memory_source', 'memory_span',
+        'memory_subject', 'memory_subjects', 'memory_vectors', 'memory_withdraw', 'mute_add', 'mute_lift', 'mute_read',
         'observation_list', 'reaction_list', 'read_by', 'ring_remove', 'scan_due', 'scan_save', 'status_list',
         'template_list', 'unread_list', 'upload_names', 'upload_write', 'watch_list', 'whisper_claim', 'whisper_peek',
         'whisper_release', 'whisper_send'

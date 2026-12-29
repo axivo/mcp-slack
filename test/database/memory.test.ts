@@ -117,5 +117,13 @@ test('memory_vectors and memory_closest find the same over the Data API as over 
   assert.deepEqual(scored.map((memory) => memory.id), [ids[1], ids[0]]);
   assert.ok(scored[0].distance < 0.01 && scored[1].distance > 0.8);
   assert.deepEqual(await ask<Scored>(member, 'memory_scored', closest), scored);
+  await seed(async (tx) => {
+    const [granted] = await tx`
+      select bool_or(has_function_privilege('public', p.oid, 'execute')) as anyone
+      from pg_proc p
+      where p.pronamespace = current_schema()::regnamespace and p.proname in ('memory_closest', 'memory_scored')
+    `;
+    assert.equal(granted.anyone, false);
+  });
   assert.deepEqual(await ask(member, 'memory_vectors', {}), { ready: true, used: true });
 });
