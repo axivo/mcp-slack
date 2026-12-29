@@ -1428,3 +1428,27 @@ test('a read with since shows once the older posts that got a reaction, and none
   assert.equal((await step())?.length, 5);
   assert.equal((await step())?.length, 2);
 });
+
+test('reactions on older posts are read without a uuid, and a failed read is said', async () => {
+  const post = { reactions: [{ count: 1, name: 'heart', users: ['U1'] }], text: 'p', ts: '1794950600.000002' };
+  let down = false;
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    client: {
+      getNewestReplies: async () => {
+        if (down) {
+          throw new Error('ratelimited');
+        }
+        return [post];
+      }
+    },
+    getWithoutMuted: async (read: object) => read,
+    ownReactions: new Set(),
+    sessionId: 'ABCDEF12-1111',
+    shownReactions: new Map()
+  }) as { getReactedOlder: (read: object, args: object) => Promise<{ reacted?: object[]; reactedUnread?: string }> };
+  const args = { channel_id: 'C1', since: '1794950700.000001', thread_ts: '1794950600.000001' };
+  const read = { latestTs: args.since, messages: [] };
+  assert.equal((await mcp.getReactedOlder(read, args)).reacted?.length, 1);
+  down = true;
+  assert.match((await mcp.getReactedOlder(read, args)).reactedUnread ?? '', /ratelimited/);
+});

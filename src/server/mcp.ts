@@ -1122,7 +1122,7 @@ export class Mcp {
     args: Input<'getThreadHistory'>,
     signal?: AbortSignal
   ) {
-    const agent = this.getAgentId(args.uuid);
+    const agent = this.getSessionId(args.uuid)?.slice(0, 8);
     if (!agent || !args.channel_id || !args.thread_ts) {
       return {};
     }
@@ -2862,7 +2862,7 @@ export class Mcp {
       ? await this.client.removeReaction(args.channel_id, args.timestamp, args.reaction, ctx.mcpReq.signal)
       : await this.client.addReaction(args.channel_id, args.timestamp, args.reaction, ctx.mcpReq.signal);
     const { settled, ...reaction } = result;
-    const mine = `${this.getAgentId(args.uuid)}:${reaction.ts}:${reaction.reaction}`;
+    const mine = `${this.getSessionId(args.uuid)?.slice(0, 8)}:${reaction.ts}:${reaction.reaction}`;
     if (args.action === 'remove') {
       this.ownReactions.delete(mine);
     } else if (!settled) {
@@ -3111,7 +3111,7 @@ export class Mcp {
     await this.inbox?.setThread(author, result.channel, threadTs);
     const next = [...(arrived ? this.getArrivalSteps(result.channel, threadTs, arrived === 'named') : [])];
     const tail = await this.getPostTail(args.text, author, args.uuid);
-    const { reacted, warnings } = await this.getReacted(result.channel, args.reactions, signal, this.getAgentId(args.uuid));
+    const { reacted, warnings } = await this.getReacted(result.channel, args.reactions, signal, this.getSessionId(args.uuid)?.slice(0, 8));
     const said = [...(result.warnings ?? []), ...warnings];
     return this.structured({
       ...result,
