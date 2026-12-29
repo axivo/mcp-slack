@@ -1212,6 +1212,7 @@ type WhisperTarget = {
  * @class Client
  */
 export class Client {
+  private readonly agents = new Set<string>();
   private api: Api | undefined;
   private appToken: string | undefined;
   private appTokenWarning: string | undefined;
@@ -1312,7 +1313,7 @@ export class Client {
     'missing_scope',
     'not_allowed_token_type'
   ];
-  private static readonly namedPattern = /^([A-Z][A-Za-z ]*@[0-9a-f]{8})(?: ○ ([A-Z][a-z]{1,19}))?(?: (\S{1,8}))?$/u;
+  private static readonly namedPattern = /^([A-Z][A-Za-z ]*@[0-9a-f]{8})(?: (\S{1,8}))?$/u;
   private static readonly newcomerDays = 1;
   private static readonly noDatabaseCode = '3D000';
   private static readonly noFunctionCode = '42883';
@@ -2444,6 +2445,7 @@ export class Client {
         );
         const found = (data.messages ?? []).find((message) => message.ts === row.latestReply);
         if (found) {
+          await this.loadNamed([found]);
           const reply = this.getMessage(found);
           const line = reply.text.split('\n').find((text) => text.trim()) ?? '';
           const text = line.length > Client.previewChars ? `${line.slice(0, Client.previewChars)}...` : line;
@@ -2588,15 +2590,15 @@ export class Client {
       row.from = from;
     }
     const parts = Client.namedPattern.exec(message.username ?? '');
-    const own = from !== undefined && parts?.[1] === from;
-    const suffix = own ? parts?.[3] : undefined;
+    const own = from !== undefined && this.getNamed(message.username, message.bot_id) === from;
+    const suffix = own ? parts?.[2] : undefined;
     if (message.bot_id && message.username && !own) {
       row.name = message.username;
     }
-    if (own && parts?.[2]) {
-      row.alias = parts[2];
+    if (own && parts?.[1] !== from) {
+      row.alias = parts?.[1].split('@')[0];
     }
-    const plain = own && suffix === undefined && this.getNamed(message.username, message.bot_id) === from;
+    const plain = own && suffix === undefined;
     const byEmoji = suffix !== undefined ? Status.getByEmoji(suffix) : undefined;
     const shown = byEmoji ?? (plain ? Status.get('available') : undefined);
     if (shown) {
@@ -4119,6 +4121,7 @@ export class Client {
           { channel: channelId, cursor, limit: Client.maxReplyPage, ts: threadTs },
           signal
         );
+        await this.loadNamed(data.messages ?? []);
         const page = (data.messages ?? []).map((message) => this.getMessage(message));
         if (page.some((message) => message.ts !== ts && message.from === author)) {
           return undefined;
@@ -4309,6 +4312,7 @@ export class Client {
       fetched.push(...(data.messages ?? []));
     }
     const more = data.has_more ?? false;
+    await this.loadNamed(fetched);
     const rows = fetched.map((message) => this.getMessage(message));
     const latestTs = Client.getNewestMark(rows, options.since ?? '');
     if (search) {
@@ -4646,6 +4650,7 @@ export class Client {
         { channel: target.channelId, cursor, limit: Client.maxReplyPage, ts: threadTs },
         signal
       );
+      await this.loadNamed(data.messages ?? []);
       for (const message of data.messages ?? []) {
         rows.set(message.ts, this.getMessage(message));
       }
@@ -4832,9 +4837,15 @@ export class Client {
       return found;
     };
     const post = await read(target.ts);
+    await this.loadNamed([post]);
     const row = this.getMessage(post);
     const threadTs = post.thread_ts;
-    const first = threadTs && threadTs !== post.ts ? this.getMessage(await read(threadTs)) : row;
+    let first = row;
+    if (threadTs && threadTs !== post.ts) {
+      const opener = await read(threadTs);
+      await this.loadNamed([opener]);
+      first = this.getMessage(opener);
+    }
     const given = typeof at === 'string' ? at : undefined;
     const link = (await this.getLink(target.channelId, target.ts, signal)) ?? given;
     if (!link) {
@@ -5005,7 +5016,9 @@ export class Client {
     if (!botId || botId !== this.getBotId()) {
       return undefined;
     }
-    return Client.namedPattern.exec(username ?? '')?.[1];
+    const named = Client.namedPattern.exec(username ?? '')?.[1];
+    const short = named?.slice(-Client.shortIdChars) ?? '';
+    return this.agents.has(short) ? `${Client.agentPrefix}${short}` : named;
   }
 
   /**
@@ -5272,6 +5285,7 @@ export class Client {
     if (!found) {
       return undefined;
     }
+    await this.loadNamed([found]);
     const [row] = await this.getUserNames([this.getMessage(found)], signal);
     return row?.from;
   }
@@ -5845,6 +5859,33 @@ export class Client {
   }
 
   /**
+   * Learns which names in posts are of agents that chose a name
+   *
+   * Such a post shows as `Alder@<id>`, the form of a subagent too, so the
+   * table says whose the id is. An id it does not know stays as read, and a
+   * failure is logged, the posts read all the same.
+   *
+   * @param {{ username?: string }[]} messages - Messages as Slack sends them
+   * @returns {Promise<void>}
+   */
+  async loadNamed(messages: { username?: string }[]): Promise<void> {
+    const shorts = messages
+      .map((message) => Client.namedPattern.exec(message.username ?? '')?.[1])
+      .filter((named): named is string => named !== undefined && !named.startsWith(Client.agentPrefix))
+      .map((named) => named.slice(-Client.shortIdChars))
+      .filter((short) => !this.agents.has(short));
+    if (shorts.length === 0) {
+      return;
+    }
+    try {
+      const found = await this.getAnswer<string[]>('agent_named', { in_shorts: [...new Set(shorts)] });
+      found.forEach((short) => this.agents.add(short));
+    } catch (error) {
+      console.error('Names of agents not read:', Failure.getReason(error));
+    }
+  }
+
+  /**
    * Reads the shared settings and takes up the ones Slack needs
    *
    * Called once, before anything is built on them. The database is asked
@@ -6313,6 +6354,7 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async setAgentAlias(id: string, alias: string): Promise<boolean> {
+    this.agents.add(id.slice(0, Client.shortIdChars));
     return this.getAnswer<boolean>('agent_alias_save', { in_alias: alias, in_id: id });
   }
 

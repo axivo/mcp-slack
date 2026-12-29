@@ -41,6 +41,7 @@ type ListenerOptions = {
   getName?: (userId: string) => Promise<string | undefined>;
   getNamed?: (username?: string, botId?: string) => string | undefined;
   getUploadNames?: (fileIds: string[]) => Promise<Map<string, string>>;
+  loadNamed?: (messages: { username?: string }[]) => Promise<void>;
   notifyFrom?: string;
   relay?: Relay;
 };
@@ -124,6 +125,7 @@ export class Listener {
   private getMissedMessages: ListenerOptions['getMissedMessages'];
   private getName: ((userId: string) => Promise<string | undefined>) | undefined;
   private getNamed: ((username?: string, botId?: string) => string | undefined) | undefined;
+  private loadNamed: ((messages: { username?: string }[]) => Promise<void>) | undefined;
   private getUploadNames: ((fileIds: string[]) => Promise<Map<string, string>>) | undefined;
   private lastBeat: number = 0;
   private lastCatchUp: number = 0;
@@ -180,6 +182,7 @@ export class Listener {
     this.getName = options.getName;
     this.getNamed = options.getNamed;
     this.getUploadNames = options.getUploadNames;
+    this.loadNamed = options.loadNamed;
     this.notifyFrom = Message.getEntries(options.notifyFrom);
     this.relay = options.relay;
   }
@@ -532,6 +535,7 @@ export class Listener {
       }
       await this.loadBotId();
       await this.loadName(event?.user);
+      await this.loadNamed?.(event ? [event] : []);
       const record = event ? this.getRecord(event) : undefined;
       if (record && !this.seen.has(`${record.channel}:${record.ts}`)) {
         this.setSeen(record);

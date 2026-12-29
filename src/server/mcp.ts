@@ -1061,7 +1061,7 @@ export class Mcp {
     }
     const lamp = await this.inbox?.getLamp(short);
     const alias = subagent ? undefined : await this.getAlias(sessionId);
-    const named = alias ? `${author} ○ ${alias}` : author;
+    const named = alias ? `${alias}@${short}` : author;
     return { author, shown: lamp ? `${named} ${lamp}` : named };
   }
 

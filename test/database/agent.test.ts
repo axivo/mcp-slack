@@ -119,3 +119,14 @@ test('agent_alias_save keeps the name of an agent and agent_alias reads it, eith
     await assert.rejects(client.setAgentAlias(row.id, 'Claude'));
   }
 });
+
+test('agent_named keeps the ids that are of agents, either way', { skip }, async (context) => {
+  const { direct, member } = await openWorkspace(context);
+  for (const client of [direct, member]) {
+    const id = randomUUID();
+    await client.setAgent({ hostname: 'host', id, machineId: randomUUID(), owner: 'me', product: 'code' as const });
+    await client.loadNamed([{ username: `Alder@${id.slice(0, 8)}` }, { username: 'Developer@ffffffff' }]);
+    const named = (username: string) => (client as unknown as { agents: Set<string> }).agents.has(username);
+    assert.deepEqual([named(id.slice(0, 8)), named('ffffffff')], [true, false]);
+  }
+});

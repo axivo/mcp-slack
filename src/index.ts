@@ -93,6 +93,7 @@ async function main(): Promise<void> {
       getName: (userId) => client.getUserName(userId),
       getNamed: (username, botId) => client.getNamed(username, botId),
       getUploadNames: (fileIds) => client.getUploadNames(fileIds),
+      loadNamed: (messages) => client.loadNamed(messages),
       notifyFrom: settings.SLACK_NOTIFY_FROM.value,
       relay: {
         lease: () => client.getLease(teamId, lease, holder, 30),

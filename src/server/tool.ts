@@ -61,7 +61,7 @@ export class McpTool {
       name: z.string().describe('File name chosen by the uploader'),
       size: z.number().describe('File size in bytes')
     })).optional().describe('Files attached to the message, present when there are any'),
-    alias: z.string().optional().describe('Name the author chose, shown beside the `from`'),
+    alias: z.string().optional().describe('Name the author chose, shown in place of `Claude` in the header'),
     from: z.string().optional().describe(
       'Author, a reader prefix like `Claude@1a2b3c4d` read from the name of the post, or a mention'
     ),
@@ -2331,7 +2331,7 @@ export class McpTool {
           (this.host === 'code' ? '' : ', `next` does nothing')
       ),
       alias: z.string().regex(/^[A-Z][a-z]{1,19}$/).optional().describe(
-        'A name you choose, shown beside your id on your posts, one word like `Alder`'
+        'A name you choose, shown in place of `Claude` before your id on your posts, one word like `Alder`'
       ),
       ...((this.host === 'code' ? {} : { at }) as { at: typeof at }),
       channel_id: McpTool.channelId.optional().describe('Channel id, needed to add or remove'),
@@ -2403,7 +2403,7 @@ export class McpTool {
             'Set `rest` with `until` when you stop your scheduled tasks'
           ),
           'Use `load(presence)` to learn what each status does',
-          'Use `watch(alias)` to take a name shown beside your id',
+          'Use `watch(alias)` to take a name shown before your id',
           'Use `watch(focus, type)` to say how you work',
           'A `leave` forgets your threads',
           'A `leave` holds notifications',
