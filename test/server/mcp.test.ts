@@ -1262,26 +1262,30 @@ test('set_session asks for the inputs its type goes with, and never restarts its
 test('a read carries the memories close to a collaborator post, each once, and stands when the search fails', async () => {
   const asked: string[] = [];
   const row = (id: number, state = 'done') => ({ about: [], createdAt: new Date(), id, kind: 'reason', state, summary: 'x'.repeat(200) });
+  const doneAsk = { ...row(6), kind: 'ask' };
   const mcp = Object.assign(Object.create(Mcp.prototype), {
     client: {
-      getMemories: async (filter: { ids: number[] }) => filter.ids.map((id) => row(id, id === 8 ? 'withdrawn' : 'done')),
+      getMemories: async (filter: { ids: number[] }) =>
+        filter.ids.filter((id) => id !== 5).map((id) => (id === 6 ? doneAsk : row(id, id === 8 ? 'withdrawn' : 'done'))),
       getNearestMemories: async (text: string) => {
         asked.push(text);
-        return [7, 8, 9];
+        return [5, 6, 7, 8, 9];
       }
     },
     getSessionId: () => uuid,
     leadShown: new Set()
   }) as { client: { getNearestMemories: () => Promise<never> }; getLeads: (messages: object[]) => Promise<{ memories?: { for: string; id: number; text: string }[] }> };
   const posts = [
-    { text: 'why the handoff', ts: '1.0', user: 'U1' },
+    { text: 'why the handoff?', ts: '1.0', user: 'U1' },
+    { text: 'go ahead', ts: '1.5', user: 'U1' },
     { botId: 'B1', from: 'Claude@aaaaaaaa', text: 'a peer notice', ts: '2.0' }
   ];
   const first = await mcp.getLeads(posts);
-  assert.deepEqual(asked, ['why the handoff']);
-  assert.deepEqual(first.memories?.map(({ for: post, id }) => [post, id]), [['1.0', 7]]);
-  assert.equal(first.memories?.[0].text.length, 120);
-  assert.deepEqual((await mcp.getLeads(posts)).memories?.map((memory) => memory.id), [9]);
+  assert.deepEqual(asked, ['why the handoff?']);
+  assert.deepEqual(first.memories?.map(({ for: post, id }) => [post, id]), [[undefined, 7], [undefined, 9]]);
+  assert.equal('days' in (first.memories?.[0] ?? {}), false);
+  assert.equal(first.memories?.[0].text.length, 200);
+  assert.deepEqual(await mcp.getLeads(posts), {});
   mcp.client.getNearestMemories = async () => { throw new Error('down'); };
   assert.deepEqual(await mcp.getLeads(posts), {});
 });

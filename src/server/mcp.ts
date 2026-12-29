@@ -92,7 +92,15 @@ type InputSchema = { '~standard'?: { jsonSchema: { input: (options: { target: 'd
 /**
  * A memory shown beside the post it may bear on
  */
-type MemoryLead = { days: number; for: string; id: number; kind: string; state: string; text: string };
+type MemoryLead = {
+  about: string[];
+  days?: number;
+  for?: string;
+  id: number;
+  kind: string;
+  state: string;
+  text: string;
+};
 
 /**
  * Result of a tool, inferred from its Zod output schema
@@ -203,11 +211,14 @@ export class Mcp {
   private static readonly longSeconds = 600;
   private static readonly maxMuteMs = 7 * 86400000;
   private static readonly maxNameChars = 80;
-  private static readonly leadChars = 120;
+  private static readonly leadChars = 240;
   private static readonly leadMs = 3000;
+  private static readonly leadNearest = 10;
   private static readonly leadPerPost = 2;
   private static readonly leadPerRead = 5;
   private static readonly leadPosts = 3;
+  private static readonly leadShortPost = 60;
+  private static readonly leadTotalChars = 600;
   private static readonly maxReadFiles = 10;
   private static readonly maxSocketChars = 200;
   private static readonly maxTaskThreads = 5;
@@ -653,7 +664,9 @@ export class Mcp {
    * Gets the memories close in meaning to what a read brought
    *
    * The newest posts of a collaborator, and of peers who name the reader,
-   * are each searched by meaning. A memory is shown once to a session. A
+   * are each searched by meaning, a short one only when it asks. A memory is
+   * shown once to a session, a done ask never. The post is named only when
+   * the memories are of several posts, and the age from one day on. A
    * search that fails or is late is logged, and the read stands without it.
    *
    * @private
@@ -669,6 +682,7 @@ export class Mcp {
     const reader = `Claude@${session.slice(0, 8)}`;
     const posts = messages
       .filter((message) => message.text && message.from !== reader)
+      .filter((message) => message.text.includes('?') || message.text.length >= Mcp.leadShortPost)
       .filter((message) => (message.botId ? message.text.includes(reader) : Boolean(message.user)))
       .slice(-Mcp.leadPosts)
       .reverse();
@@ -680,20 +694,26 @@ export class Mcp {
     const search = async () => {
       for (const post of posts) {
         const ids = await this.client.getNearestMemories(post.text.slice(0, 500));
-        const near = ids?.filter((id) => !this.leadShown.has(`${session}:${id}`)).slice(0, Mcp.leadPerPost);
+        const near = ids?.filter((id) => !this.leadShown.has(`${session}:${id}`)).slice(0, Mcp.leadNearest);
         if (!near?.length || signal.aborted) {
           continue;
         }
         const rows = await this.client.getMemories({ ids: near, viewer: reader });
-        for (const row of rows.sort((a, b) => near.indexOf(a.id) - near.indexOf(b.id))) {
-          if (row.state === 'withdrawn' || memories.length === Mcp.leadPerRead || signal.aborted) {
+        const standing = rows
+          .filter((row) => row.state !== 'withdrawn' && !(row.kind === 'ask' && row.state === 'done'))
+          .sort((a, b) => near.indexOf(a.id) - near.indexOf(b.id));
+        for (const row of standing.slice(0, Mcp.leadPerPost)) {
+          if (memories.length === Mcp.leadPerRead || signal.aborted) {
             continue;
           }
-          this.leadShown.add(`${session}:${row.id}`);
-          const { days, id, kind, state, summary } = Memory.getItem(row, Date.now());
-          const chars = Array.from(summary);
-          const text = chars.length > Mcp.leadChars ? `${chars.slice(0, Mcp.leadChars - 1).join('')}…` : summary;
-          memories.push({ days, for: post.ts, id, kind, state, text });
+          const { about, days, id, kind, state, summary } = Memory.getItem(row, Date.now());
+          const text = Memory.getStart(summary, Mcp.leadChars);
+          const used = memories.reduce((total, memory) => total + memory.text.length, 0);
+          if (used + text.length > Mcp.leadTotalChars) {
+            continue;
+          }
+          this.leadShown.add(`${session}:${id}`);
+          memories.push({ about, ...(days ? { days } : {}), for: post.ts, id, kind, state, text });
         }
       }
     };
@@ -703,10 +723,14 @@ export class Mcp {
       console.error('Memories of the posts not read:', Failure.getReason(error));
     }
     if (!memories.length) {
+      if (posts.length) {
+        console.error('Memories shown: none for', posts.length, 'posts');
+      }
       return {};
     }
     console.error('Memories shown:', memories.map((memory) => memory.id).join(' '));
-    return { memories: [...memories] };
+    const several = new Set(memories.map((memory) => memory.for)).size > 1;
+    return { memories: memories.map(({ for: post, ...memory }) => (several ? { ...memory, for: post } : memory)) };
   }
 
   /**

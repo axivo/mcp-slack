@@ -203,8 +203,9 @@ export class McpTool {
    */
   private static getLeads() {
     return z.array(z.object({
-      days: z.number().describe('Days since it was saved'),
-      for: z.string().describe('Timestamp of the post it is close to'),
+      about: z.array(z.string()).describe('Its subjects'),
+      days: z.number().optional().describe('Days since it was saved, left out on the first day'),
+      for: z.string().optional().describe('Timestamp of the post it is close to, present with several posts'),
       id: z.number().describe('Memory id, pass it to `recall` to see what backs it'),
       kind: z.string().describe('Kind of memory'),
       state: z.string().describe('Where it stands'),

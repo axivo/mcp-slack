@@ -414,6 +414,24 @@ export class Memory {
   }
 
   /**
+   * Gets the start of a text, ended at a sentence when one ends late enough
+   *
+   * @static
+   * @param {string} text - Whole text
+   * @param {number} most - Characters at most
+   * @returns {string} The text, or its start, with `…` when cut inside a sentence
+   */
+  static getStart(text: string, most: number): string {
+    const chars = Array.from(text);
+    if (chars.length <= most) {
+      return text;
+    }
+    const start = chars.slice(0, most - 1).join('');
+    const end = Math.max(...['. ', '? ', '! '].map((mark) => start.lastIndexOf(mark)));
+    return end * 3 >= start.length ? start.slice(0, end + 1) : `${start}…`;
+  }
+
+  /**
    * Gets the subject a thread gives, from the first line of its first post
    *
    * @static

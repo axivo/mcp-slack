@@ -239,3 +239,9 @@ test('two by meaning, the best by words that is not among them, each saying how 
   assert.deepEqual(merged.map((row) => [row.id, row.found]), [[1, 'meaning'], [2, 'words'], [4, 'some words']]);
   assert.deepEqual(Memory.getMerged([at(1), at(2), at(3)], [], new Set()).map((row) => row.id), [1, 2, 3]);
 });
+
+test('ends the start of a memory at a sentence, or marks the cut', () => {
+  assert.equal(Memory.getStart('One. Two.', 20), 'One. Two.');
+  assert.equal(Memory.getStart('One is here. Two goes on and on', 20), 'One is here.');
+  assert.equal(Memory.getStart('no end anywhere in these words', 10), 'no end an…');
+});
