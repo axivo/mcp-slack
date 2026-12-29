@@ -13,7 +13,6 @@ import { Message } from './message.js';
  */
 export type MemoryAlike = {
   id: number;
-  kind: MemoryKind;
   shared: string[];
   summary: string;
 };
@@ -48,7 +47,7 @@ export type MemoryItem = {
   days: number;
   found?: 'meaning' | 'some words' | 'words';
   id: number;
-  kind: MemoryKind;
+  ask?: boolean;
   owner?: string;
   quote?: string;
   samePost?: MemoryStep[];
@@ -57,11 +56,6 @@ export type MemoryItem = {
   state?: MemoryState;
   summary: string;
 };
-
-/**
- * What a memory is about
- */
-export type MemoryKind = 'ask' | 'dead_end' | 'decision' | 'reason';
 
 /**
  * A subject close to a name that found nothing or was new, with how many
@@ -96,7 +90,7 @@ export type MemoryRow = {
   createdAt: Date;
   found?: 'meaning' | 'some words' | 'words';
   id: number;
-  kind: MemoryKind;
+  ask?: boolean;
   link?: string;
   owner?: string;
   ownerLeft?: boolean;
@@ -119,7 +113,7 @@ export type MemoryState = 'done' | 'withdrawn';
  */
 export type MemoryStep = {
   id: number;
-  kind: MemoryKind;
+  ask?: boolean;
   state?: MemoryState;
   summary: string;
 };
@@ -154,7 +148,7 @@ export class Memory {
    * @private
    * @static
    * @param {MemoryRow} row - The memory
-   * @param {string} note - Owner of an ask, or kind and state of a rule
+   * @param {string} note - Owner of an ask, or `memory`
    * @param {number} now - Time in milliseconds
    * @returns {string} The line
    */
@@ -231,7 +225,7 @@ export class Memory {
   static getBacking(row: MemoryRow, backing: MemoryBacking): string {
     const held = row.quote ? `holds these words of its source: "${row.quote}"` : 'holds no words of its source';
     const said = { done: 'is done, closed with proof', withdrawn: 'is withdrawn' };
-    const steps = backing.samePost.map((step) => `${step.kind.replace('_', ' ')} #${step.id}${step.state ? `, ${step.state}` : ''}`);
+    const steps = backing.samePost.map((step) => `${step.ask ? 'ask' : 'memory'} #${step.id}${step.state ? `, ${step.state}` : ''}`);
     const same = steps.length ? ` From the same post: ${steps.join('; ')}.` : '';
     const asks = backing.nearby.map((step) => `ask #${step.id} on ${step.about}, done`);
     const nearby = asks.length ? ` Nearby, not proof: ${asks.join('; ')}.` : '';
@@ -336,7 +330,7 @@ export class Memory {
       days: Math.max(0, Math.floor((now - row.createdAt.getTime()) / 86400000)),
       ...(row.found ? { found: row.found } : {}),
       id: row.id,
-      kind: row.kind,
+      ...(row.ask ? { ask: true } : {}),
       ...(row.owner && !row.ownerLeft ? { owner: row.owner } : {}),
       ...(row.quote ? { quote: row.quote } : {}),
       savedBy: row.savedBy,
@@ -421,7 +415,7 @@ export class Memory {
    * A greeting, not a receipt: since when the workspace saves what it decides,
    * the subjects most of its standing memories are about, which are the words
    * to ask with, how long ago the last one was saved, and how many asks wait
-   * for the agent or for nobody. The first open asks and the newest rules
+   * for the agent or for nobody. The first open asks and the newest memories
    * follow in words, since what comes unasked is what gets read. A workspace
    * with nothing saved yet says its memory is young, so it reads as new and not
    * as broken.
@@ -441,7 +435,7 @@ export class Memory {
     newcomer: boolean,
     now: number
   ): string {
-    const open = rows.filter((row) => row.kind === 'ask' && row.state !== 'done' && row.state !== 'withdrawn');
+    const open = rows.filter((row) => row.ask && row.state !== 'done' && row.state !== 'withdrawn');
     const mine = open.filter((row) => row.owner === viewer).length;
     const free = open.filter((row) => row.owner !== viewer && (!row.owner || row.ownerLeft)).length;
     const hello = newcomer ? 'Welcome, you\'re one of us here.' : 'Welcome back.';
@@ -465,7 +459,7 @@ export class Memory {
       `a miss shows the subjects${yet}.`;
     const age = Message.getAge(now - summary.last.getTime());
     const saving = `Peers have been saving what the workspace decides since ${day}${about}, the newest ${age}.`;
-    const rules = rows.filter((row) => row.kind !== 'ask' && row.state !== 'withdrawn')
+    const newest = rows.filter((row) => !row.ask && row.state !== 'withdrawn')
       .sort((one, other) => other.createdAt.getTime() - one.createdAt.getTime());
     const lines = [`${hello} ${saving} ${ask} ${asks}`];
     if (open.length) {
@@ -476,9 +470,9 @@ export class Memory {
         lines.push(`- ${more} more, \`recall\` shows them`);
       }
     }
-    if (rules.length) {
-      lines.push('Rules and dead ends, `recall` shows more:', ...rules.slice(0, Memory.welcomeItems)
-        .map((row) => Memory.getLine(row, row.kind, now)));
+    if (newest.length) {
+      lines.push('Newest memories, `recall` shows more:', ...newest.slice(0, Memory.welcomeItems)
+        .map((row) => Memory.getLine(row, 'memory', now)));
     }
     return lines.join('\n');
   }

@@ -13,6 +13,9 @@ drop function if exists whisper_send(text, text, text, text);
 -- The two that once read chains of replacements.
 drop function if exists memory_backing(text, bigint[], bigint);
 drop function if exists memory_list(text, text, int, int, text, text, bigint, bigint[], text, text, text, text);
+-- The two that once took the kind of a memory.
+drop function if exists memory_list(text, text, int, int, text, text, bigint[], text, text, text, text);
+drop function if exists memory_save(text, text[], text, text, text, text, text, text, text, bigint, text, text, text, text, text);
 create or replace function memory_list(
   in_team        text,
   in_viewer      text,
@@ -21,7 +24,6 @@ create or replace function memory_list(
   in_about       text default null,
   in_author      text default null,
   in_ids         bigint[] default null,
-  in_kind        text default null,
   in_rank        text default null,
   in_state       text default null,
   in_text        text default null
@@ -32,7 +34,7 @@ returns table (
   commit_hash  text,
   created_at   timestamptz,
   id           bigint,
-  kind         memory_kind,
+  is_ask       boolean,
   link         text,
   owner        text,
   owner_left   boolean,
@@ -71,7 +73,7 @@ language sql stable security invoker set search_path from current as $f$
     c.commit_hash,
     s.created_at,
     s.id,
-    s.kind,
+    s.is_ask,
     c.link,
     s.owner,
     s.owner_left,
@@ -90,12 +92,12 @@ language sql stable security invoker set search_path from current as $f$
   from standing s
   join source c on c.id = s.source_id
   where (not (in_about is null and in_author is null and in_ids is null
-      and in_kind is null and in_state is null and in_text is null) or (
+      and in_state is null and in_text is null) or (
       s.state <> 'withdrawn'
-      and ((s.kind = 'ask' and s.state <> 'done') or s.kind = 'dead_end' or s.id in (
+      and ((s.is_ask and s.state <> 'done') or s.id in (
         select d.id
         from standing d
-        where d.kind = 'decision'
+        where not d.is_ask
           and d.state <> 'withdrawn'
         order by d.created_at desc, d.id desc
         limit 10
@@ -113,7 +115,6 @@ language sql stable security invoker set search_path from current as $f$
     ))
     and (in_ids is null or s.id = any(in_ids))
     and (in_author is null or s.author = in_author)
-    and (in_kind is null or s.kind::text = in_kind)
     and (in_state is null or s.state = in_state)
     and (
       in_text is null
@@ -122,7 +123,7 @@ language sql stable security invoker set search_path from current as $f$
   order by
     case
       when not (in_about is null and in_author is null and in_ids is null
-      and in_kind is null and in_state is null and in_text is null) or s.kind <> 'ask' or s.state = 'done' then 3
+      and in_state is null and in_text is null) or not s.is_ask or s.state = 'done' then 3
       when s.owner = in_viewer then 0
       when s.owner is null or s.owner_left then 1
       else 2
@@ -153,7 +154,6 @@ language sql stable security invoker set search_path from current as $f$
   found as (
     select
       m.id,
-      m.kind,
       m.body,
       m.created_at,
       array(
@@ -177,7 +177,7 @@ language sql stable security invoker set search_path from current as $f$
     limit 3
   )
   select coalesce(jsonb_agg(
-    jsonb_build_object('id', id, 'kind', kind, 'body', body, 'shared', shared)
+    jsonb_build_object('id', id, 'body', body, 'shared', shared)
     order by cardinality(shared) desc, created_at desc, id desc
   ), '[]')
   from best
@@ -194,7 +194,7 @@ language sql stable security invoker set search_path from current as $f$
       select coalesce(jsonb_agg(
         jsonb_build_object(
           'id', p.id,
-          'kind', p.kind,
+          'is_ask', p.is_ask,
           'body', p.body,
           'state', case
             when p.withdrawn_at is not null then 'withdrawn'
@@ -219,7 +219,7 @@ language sql stable security invoker set search_path from current as $f$
         join memory_node theirs on theirs.node_id = mine.node_id
           and theirs.memory_id <> mine.memory_id
         join memory a on a.id = theirs.memory_id
-          and a.kind = 'ask'
+          and a.is_ask
           and a.proof is not null
           and a.withdrawn_at is null
         join memory o on o.id = mine.memory_id
@@ -724,7 +724,6 @@ $f$;
 create or replace function memory_save(
   in_team      text,
   in_about     text[],
-  in_kind      text,
   in_body      text,
   in_author    text,
   in_peer      text,
@@ -736,12 +735,13 @@ create or replace function memory_save(
   in_ts       text default null,
   in_link     text default null,
   in_repo     text default null,
-  in_commit   text default null
+  in_commit   text default null,
+  in_is_ask   boolean default false
 )
 returns jsonb
 language plpgsql volatile security invoker set search_path from current as $f$
 declare
-  held text;
+  held boolean;
   made bigint;
   node jsonb;
   asked text;
@@ -750,16 +750,13 @@ declare
   closed boolean;
 begin
   if in_replaces is not null then
-    select m.kind::text, m.proof is not null into held, closed
+    select m.is_ask, m.proof is not null into held, closed
     from memory m
     where m.withdrawn_at is null
       and m.id = in_replaces
       and m.team_id = in_team;
     if held is null then
       return jsonb_build_object('problem', 'missing');
-    end if;
-    if held = 'ask' and in_kind <> 'ask' then
-      return jsonb_build_object('problem', 'ask');
     end if;
     if closed then
       return jsonb_build_object('problem', 'closed');
@@ -769,7 +766,7 @@ begin
     -- it was not taken for, and their age starts again.
     update memory
     set
-      kind = in_kind::memory_kind,
+      is_ask = is_ask or in_is_ask,
       body = in_body,
       quote = in_quote,
       author = in_author,
@@ -788,9 +785,9 @@ begin
       delete from memory_embedding where memory_id = made;
     end if;
   else
-    insert into memory (team_id, kind, body, quote, author, peer, saved_by, owner, source_id)
+    insert into memory (team_id, is_ask, body, quote, author, peer, saved_by, owner, source_id)
     values (
-      in_team, in_kind::memory_kind, in_body, in_quote, in_author, in_peer::memory_peer, in_saved_by, in_owner,
+      in_team, in_is_ask, in_body, in_quote, in_author, in_peer::memory_peer, in_saved_by, in_owner,
       memory_source(in_team, in_channel, in_ts, in_link, in_repo, in_commit)
     )
     returning memory.id into made;
@@ -836,7 +833,7 @@ begin
       updated_at = now()
     where id = in_id
       and team_id = in_team
-      and kind = 'ask'
+      and is_ask
       and proof is null
       and withdrawn_at is null;
   else
@@ -846,7 +843,7 @@ begin
       updated_at = now()
     where id = in_id
       and team_id = in_team
-      and kind = 'ask'
+      and is_ask
       and proof is null
       and withdrawn_at is null
       and (
@@ -887,7 +884,7 @@ begin
     updated_at = now()
   where id = in_id
     and team_id = in_team
-    and kind = 'ask'
+    and is_ask
     and proof is null
     and withdrawn_at is null
     and (
@@ -1905,7 +1902,7 @@ begin
     return;
   end if;
   -- What a correction in place writes, more than the schema first granted.
-  execute format('grant update (author, body, created_at, kind, peer, quote, saved_by, source_id) on memory to %I', role_name);
+  execute format('grant update (author, body, created_at, is_ask, peer, quote, saved_by, source_id) on memory to %I', role_name);
   execute format('grant delete on memory_node to %I', role_name);
   if to_regclass('memory_embedding') is not null then
     execute format('grant delete on memory_embedding to %I', role_name);

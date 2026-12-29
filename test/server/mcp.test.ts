@@ -857,7 +857,7 @@ test('a recall with no answer reminds to save once per session, and a list with 
     structured: (result: object) => result
   }) as { handleRecall: (args: object) => Promise<{ reminder?: { preamble: string[] } }> };
   const saves = async (args: object) => (await mcp.handleRecall(args)).reminder?.preamble.includes('recall_save') ?? false;
-  assert.equal(await saves({ kind: 'ask', uuid: '11111111' }), false);
+  assert.equal(await saves({ state: 'done', uuid: '11111111' }), false);
   assert.equal(await saves({ text: 'who', uuid: '11111111' }), true);
   assert.equal(await saves({ text: 'who', uuid: '11111111' }), false);
   assert.equal(await saves({ about: 'diary', uuid: '22222222' }), true);
@@ -1262,8 +1262,8 @@ test('set_session asks for the inputs its type goes with, and never restarts its
 test('a read carries the memories close to a collaborator post, each once, and stands when the search fails', async () => {
   const asked: string[] = [];
   const saved: unknown[] = [];
-  const row = (id: number, state = 'done') => ({ about: [], createdAt: new Date(), id, kind: 'reason', state, summary: 'x'.repeat(200) });
-  const doneAsk = { ...row(6), kind: 'ask' };
+  const row = (id: number, state = 'done') => ({ about: [], createdAt: new Date(), id, state, summary: 'x'.repeat(200) });
+  const doneAsk = { ...row(6), ask: true };
   const mcp = Object.assign(Object.create(Mcp.prototype), {
     client: {
       getMemories: async (filter: { ids: number[] }) =>
@@ -1302,7 +1302,7 @@ test('a read carries the memories close to a collaborator post, each once, and s
 test('a memory names its post when several posts were searched, though one matched', async () => {
   const mcp = Object.assign(Object.create(Mcp.prototype), {
     client: {
-      getMemories: async () => [{ about: [], createdAt: new Date(), id: 7, kind: 'reason', state: 'quoted', summary: 'x' }],
+      getMemories: async () => [{ about: [], createdAt: new Date(), id: 7, summary: 'x' }],
       getNearestMemories: async (text: string) => (text === 'why one?' ? [7] : [])
     },
     getSessionId: () => uuid,

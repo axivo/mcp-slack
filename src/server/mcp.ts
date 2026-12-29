@@ -97,7 +97,7 @@ type MemoryLead = {
   days?: number;
   for?: string;
   id: number;
-  kind: string;
+  ask?: boolean;
   state?: string;
   text: string;
 };
@@ -702,13 +702,13 @@ export class Mcp {
         }
         const rows = await this.client.getMemories({ ids: near, viewer: reader });
         const standing = rows
-          .filter((row) => row.state !== 'withdrawn' && !(row.kind === 'ask' && row.state === 'done'))
+          .filter((row) => row.state !== 'withdrawn' && !(row.ask && row.state === 'done'))
           .sort((a, b) => near.indexOf(a.id) - near.indexOf(b.id));
         for (const row of standing.slice(0, Mcp.leadPerPost)) {
           if (memories.length === Mcp.leadPerRead || signal.aborted) {
             continue;
           }
-          const { about, days, id, kind, state, summary } = Memory.getItem(row, Date.now());
+          const { about, ask, days, id, state, summary } = Memory.getItem(row, Date.now());
           const text = Memory.getStart(summary, Mcp.leadChars);
           const used = memories.reduce((total, memory) => total + memory.text.length, 0);
           if (used + text.length > Mcp.leadTotalChars) {
@@ -719,7 +719,7 @@ export class Mcp {
           if (distance !== undefined) {
             hits.push({ distance, id });
           }
-          memories.push({ about, ...(days ? { days } : {}), for: post.ts, id, kind, ...(state ? { state } : {}), text });
+          memories.push({ about, ...(days ? { days } : {}), for: post.ts, id, ...(ask ? { ask } : {}), ...(state ? { state } : {}), text });
         }
       }
     };
@@ -1169,7 +1169,7 @@ export class Mcp {
    * @throws {Error} When the database cannot be reached
    */
   private async getRecallOne(args: Input<'recall'>, viewer: string) {
-    if (args.about || args.by || args.kind || args.state || args.text) {
+    if (args.about || args.by || args.state || args.text) {
       throw new TypeError('Pass `id` alone, it gives one memory and what backs it');
     }
     const id = args.id as number;
@@ -2746,7 +2746,7 @@ export class Mcp {
         .catch((error) => console.error('Memory opening not saved:', Failure.getReason(error)));
       return this.getRecallOne(args, viewer);
     }
-    const filter = { about: args.about, by: args.by, kind: args.kind, state: args.state, text: args.text, viewer };
+    const filter = { about: args.about, by: args.by, state: args.state, text: args.text, viewer };
     const anyWord = (args.text && Memory.getAnyWord(args.text)) ?? args.text;
     const rows = await this.client.getMemories({ ...filter, rank: args.text, text: anyWord });
     let meaning: typeof rows = [];
@@ -2755,7 +2755,7 @@ export class Mcp {
       try {
         const ids = await this.client.getNearestMemories(args.text);
         if (ids?.length) {
-          const near = { about: args.about, by: args.by, ids, kind: args.kind, state: args.state, viewer };
+          const near = { about: args.about, by: args.by, ids, state: args.state, viewer };
           const found = await this.client.getMemories(near);
           meaning = found.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
         }
@@ -2773,7 +2773,7 @@ export class Mcp {
     } else if (args.text) {
       best = rows.slice(0, Mcp.recallBest);
     }
-    const filtered = Boolean(args.about || args.by || args.kind || args.state || args.text);
+    const filtered = Boolean(args.about || args.by || args.state || args.text);
     const checking = !meaning.length && filtered && args.state !== 'withdrawn' && (best.length === 0 || args.text);
     const check = checking ? await this.client.getMemoryCheck(args.text, best.map((row) => row.id)) : undefined;
     const whole = !args.text || best.length === 0 || (check?.held.get(best[0].id)?.length ?? 0) === check?.words.length;
@@ -2795,7 +2795,7 @@ export class Mcp {
     if (toSave) {
       this.saveReminded.add(session);
     }
-    const paged = !args.by && !args.kind && !args.state && !args.text && memories.length;
+    const paged = !args.by && !args.state && !args.text && memories.length;
     const page = args.about && paged ? await this.client.getNodePage(args.about) : undefined;
     const shown = String(memories.length);
     const cut: MemoryReminder | undefined = memories.length && more > 0 && !meaning.length
@@ -2886,25 +2886,25 @@ export class Mcp {
       await this.client.setAsk(args.id, { savedBy, source });
       return this.structured({ id: args.id, state: 'done' as const });
     }
-    if (!args.kind || !args.statement) {
-      throw new TypeError('A new memory takes a `kind` and a `statement`');
+    if (!args.statement) {
+      throw new TypeError('A new memory takes a `statement`');
     }
-    if (owner && args.kind !== 'ask') {
+    if (owner && !args.ask) {
       throw new TypeError('Only an `ask` has an `owner`');
     }
     if (args.quote && !post) {
       throw new TypeError('A `quote` is taken from a post, pass its `link`, or its `channel_id` and `ts`');
     }
     const quote = args.quote && post ? Memory.checkQuote(args.quote, post.text) : undefined;
-    const about = args.about ?? (post?.title ? [post.title] : []);
-    if (about.length === 0) {
+    const subject = args.about ?? post?.title;
+    if (!subject) {
       throw new TypeError('Pass `about`, this source gives no subject');
     }
     const peer = post?.peer ?? 'agent';
     const saved = await this.client.setMemory({
-      about,
+      about: [subject],
+      ask: args.ask,
       author: post?.author ?? savedBy,
-      kind: args.kind,
       owner,
       peer,
       quote,

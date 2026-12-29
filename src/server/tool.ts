@@ -207,7 +207,7 @@ export class McpTool {
       days: z.number().optional().describe('Days since it was saved, left out on the first day'),
       for: z.string().optional().describe('Timestamp of the post it is close to, present when several posts were searched'),
       id: z.number().describe('Memory id, pass it to `recall` to see what backs it'),
-      kind: z.string().describe('Kind of memory'),
+      ask: z.boolean().optional().describe('Present when it is an ask'),
       state: z.string().optional().describe('`done` when it is, left out on a standing one'),
       text: z.string().describe('Its start')
     })).optional().describe(
@@ -1698,7 +1698,6 @@ export class McpTool {
         id: z.number().int().positive().optional().describe(
           'Id of a memory, alone: it and what backs it'
         ),
-        kind: z.enum(['ask', 'dead_end', 'decision', 'reason']).optional().describe('Kind of memory'),
         state: z.enum(['done', 'withdrawn']).optional().describe('Only the closed or the withdrawn ones'),
         text: z.string().min(1).max(Memory.maxText).optional().describe('Words of a statement'),
         ...this.getUuid()
@@ -1715,12 +1714,12 @@ export class McpTool {
             'How it was found, present when the workspace searches by meaning'
           ),
           id: z.number().describe('Id of the memory'),
-          kind: z.enum(['ask', 'dead_end', 'decision', 'reason']).describe('Kind of memory'),
+          ask: z.boolean().optional().describe('Present when it is an ask, work to take and close'),
           owner: z.string().optional().describe('Who has the ask, absent when nobody does'),
           quote: z.string().optional().describe('Words of the source, word for word'),
           samePost: z.array(z.object({
             id: z.number().describe('Id of the memory'),
-            kind: z.enum(['ask', 'dead_end', 'decision', 'reason']).describe('Kind of memory'),
+            ask: z.boolean().optional().describe('Present when it is an ask'),
             state: z.enum(['done', 'withdrawn']).optional().describe('Left out on a standing one'),
             summary: z.string().describe('What was said')
           })).optional().describe(
@@ -1779,14 +1778,15 @@ export class McpTool {
   remember() {
     return {
       title: 'Remember',
-      description: 'Save or correct a decision, ask, reason or dead end with its source, take, release or close an ask, or withdraw',
+      description: 'Save or correct a memory or an ask with its source, take, release or close an ask, or withdraw',
       inputSchema: z.object({
-        about: z.array(z.string().trim().min(1).max(Memory.maxName)).min(1).max(Memory.maxAbout).optional().describe(
-          'Subjects by name, one spelled as a known one apart from case, spaces, signs and a final s joins it, the title of the thread by default'
+        about: z.string().trim().min(1).max(Memory.maxName).optional().describe(
+          'One subject by name, spelled as a known one apart from case, spaces, signs and a final s it joins it, the title of the thread by default'
         ),
         action: z.enum(['close', 'release', 'save', 'take', 'withdraw']).default('save').describe(
           'Save a memory, take an ask or release yours, close one with the post or commit where it was done, or withdraw'
         ),
+        ask: z.boolean().optional().describe('Work left open, to take and close'),
         channel_id: McpTool.channelId.optional().describe(
           'Channel of the post that is the source, with `ts`, in place of `link`'
         ),
@@ -1796,7 +1796,6 @@ export class McpTool {
         id: z.number().int().positive().optional().describe(
           'Id of the ask to take, release or close, or of the memory to withdraw'
         ),
-        kind: z.enum(['ask', 'dead_end', 'decision', 'reason']).optional().describe('Kind of a new memory'),
         link: z.string().min(1).optional().describe('Link to the post that is the source'),
         owner: z.string().optional().describe('Who has an ask, `Claude@<8 characters>` or the `mention` of a person'),
         quote: z.string().min(1).max(Memory.maxText).optional().describe('Words of the post, word for word'),
@@ -1814,7 +1813,6 @@ export class McpTool {
         ),
         alike: z.array(z.object({
           id: z.number().describe('Id of the memory'),
-          kind: z.enum(['ask', 'dead_end', 'decision', 'reason']).describe('Kind of memory'),
           shared: z.array(z.string()).describe('Words of the new statement it holds'),
           summary: z.string().describe('What it says')
         })).optional().describe(
@@ -1842,19 +1840,19 @@ export class McpTool {
       _meta: {
         usage: [
           'A private matter, a whisper and the habits or feelings of a peer stay out of memory',
-          'Save a decision in the turn you post its summary',
+          'Save what was decided in the turn you post its summary',
           'Skip a save a peer already made from the same post, a second one adds no proof',
           'Use `load(memory)` before first use',
           'Use `remember(action=close, id, link)` when an ask is done',
           'Use `remember(action=release, id)` to hand back an ask you will not finish',
-          'Use `remember(kind=ask, statement, owner, link)` for work left open',
-          'Use `remember(replaces, kind, statement, link)` to correct a memory',
+          'Use `remember(ask=true, statement, owner, link)` for work left open',
+          'Use `remember(replaces, statement, link)` to correct a memory',
           'Use `remember` when a try failed',
           'Use `remember` when something is settled',
           'Use `remember(action=take, id, owner)` to own an ask, or to give it',
           'A memory whose `savedBy` left is yours to withdraw',
           'Use `remember(action=withdraw, id)` for yours',
-          'Use `remember(kind, statement, link)` to save a decision'
+          'Use `remember(statement, link)` to save a memory'
         ].sort()
       }
     };

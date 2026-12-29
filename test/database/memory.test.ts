@@ -22,16 +22,16 @@ test('memory_list reads the same over the Data API as over SQL, and only for a m
       returning id
     `;
     const [node] = await tx`insert into node (team_id, name) values (${team}, 'data api') returning id`;
-    for (const [kind, body] of [['dead_end', 'tabs were tried'], ['ask', 'who checks the logins']]) {
+    for (const [isAsk, body] of [[false, 'tabs were tried'], [true, 'who checks the logins']] as const) {
       const [memory] = await tx`
-        insert into memory (source_id, team_id, kind, body, author, peer, saved_by)
-        values (${source.id}, ${team}, ${kind}, ${body}, ${viewer}, 'agent', ${viewer})
+        insert into memory (source_id, team_id, is_ask, body, author, peer, saved_by)
+        values (${source.id}, ${team}, ${isAsk}, ${body}, ${viewer}, 'agent', ${viewer})
         returning id
       `;
       await tx`insert into memory_node (memory_id, node_id) values (${memory.id}, ${node.id})`;
     }
   });
-  for (const filter of [{}, { about: 'Data API' }, { text: 'logins' }, { kind: 'dead_end' as const }]) {
+  for (const filter of [{}, { about: 'Data API' }, { text: 'logins' }, { by: viewer }]) {
     const expected = await direct.getMemories({ ...filter, viewer });
     assert.ok(expected.length, JSON.stringify(filter));
     assert.deepEqual(await member.getMemories({ ...filter, viewer }), expected, JSON.stringify(filter));
@@ -51,16 +51,16 @@ test('the reads of recall answer the same over the Data API as over SQL', { skip
       const [node] = await tx`insert into node (team_id, name) values (${team}, ${name}) returning id`;
       nodes[name] = node.id;
     }
-    const rows: [number, string, string, boolean][] = [
-      [first.id, 'decision', 'tabs were chosen for the logins page', false],
-      [first.id, 'reason', 'tabs keep each login apart', false],
-      [first.id, 'decision', 'tabs stay on the logins page', false],
-      [other.id, 'ask', 'who checks the logins', true]
+    const rows: [number, boolean, string, boolean][] = [
+      [first.id, false, 'tabs were chosen for the logins page', false],
+      [first.id, false, 'tabs keep each login apart', false],
+      [first.id, false, 'tabs stay on the logins page', false],
+      [other.id, true, 'who checks the logins', true]
     ];
-    for (const [source, kind, body, closed] of rows) {
+    for (const [source, isAsk, body, closed] of rows) {
       const [memory] = await tx`
-        insert into memory (source_id, team_id, kind, body, author, peer, saved_by, proof, closed_by, closed_at)
-        values (${source}, ${team}, ${kind}, ${body}, ${viewer}, 'agent', ${viewer},
+        insert into memory (source_id, team_id, is_ask, body, author, peer, saved_by, proof, closed_by, closed_at)
+        values (${source}, ${team}, ${isAsk}, ${body}, ${viewer}, 'agent', ${viewer},
           ${closed ? source : null}, ${closed ? viewer : null},
           ${closed ? new Date() : null})
         returning id
@@ -95,8 +95,8 @@ test('memory_vectors and memory_closest find the same over the Data API as over 
     const [source] = await tx`insert into source (team_id, channel_id, ts) values (${team}, 'CTEST', '1.000001') returning id`;
     for (const body of ['tabs were tried', 'who checks the logins']) {
       const [memory] = await tx`
-        insert into memory (source_id, team_id, kind, body, author, peer, saved_by)
-        values (${source.id}, ${team}, 'dead_end', ${body}, 'Claude@00000000', 'agent', 'Claude@00000000')
+        insert into memory (source_id, team_id, is_ask, body, author, peer, saved_by)
+        values (${source.id}, ${team}, false, ${body}, 'Claude@00000000', 'agent', 'Claude@00000000')
         returning id
       `;
       ids.push(Number(memory.id));
@@ -135,8 +135,8 @@ test('memory_hit_save counts a memory shown once for each reader, memory_hit_ope
   await seed(async (tx) => {
     const [source] = await tx`insert into source (team_id, channel_id, ts) values (${team}, 'CTEST', '1.000001') returning id`;
     const [memory] = await tx`
-      insert into memory (source_id, team_id, kind, body, author, peer, saved_by)
-      values (${source.id}, ${team}, 'reason', 'tabs keep each login apart', ${reader}, 'agent', ${reader})
+      insert into memory (source_id, team_id, is_ask, body, author, peer, saved_by)
+      values (${source.id}, ${team}, false, 'tabs keep each login apart', ${reader}, 'agent', ${reader})
       returning id
     `;
     id = Number(memory.id);
@@ -175,7 +175,6 @@ test('memory_hit_save counts a memory shown once for each reader, memory_hit_ope
   await member.setMemory({
     about: ['logins'],
     author: reader,
-    kind: 'reason',
     peer: 'agent',
     replaces: id,
     savedBy: reader,
@@ -193,7 +192,7 @@ test('memory_hit_save counts a memory shown once for each reader, memory_hit_ope
   await assert.rejects(outsider.setMemoryHits(reader, [{ distance: 0.11, id }]), /permission denied/);
 });
 
-test('a read with no filter gives the newest ten decisions and every dead end', { skip }, async (context) => {
+test('a read with no filter gives the open asks and the newest ten memories', { skip }, async (context) => {
   const { direct, member, seed, team } = await openWorkspace(context);
   await seed(async (tx) => {
     const [source] = await tx`
@@ -201,20 +200,20 @@ test('a read with no filter gives the newest ten decisions and every dead end', 
       values (${team}, 'CTEST', '1.000001')
       returning id
     `;
-    for (const [kind, count] of [['decision', 12], ['dead_end', 2], ['reason', 1]] as const) {
+    for (const [isAsk, count] of [[false, 12], [true, 2]] as const) {
       for (let index = 0; index < count; index++) {
         await tx`
-          insert into memory (source_id, team_id, kind, body, author, peer, saved_by)
-          values (${source.id}, ${team}, ${kind}, ${`${kind} ${index}`}, 'Claude@00000000', 'agent', 'Claude@00000000')
+          insert into memory (source_id, team_id, is_ask, body, author, peer, saved_by)
+          values (${source.id}, ${team}, ${isAsk}, ${`${isAsk ? 'ask' : 'memory'} ${index}`}, 'Claude@00000000', 'agent', 'Claude@00000000')
         `;
       }
     }
   });
   for (const client of [direct, member]) {
     const rows = await client.getMemories({ viewer: 'Claude@00000000' });
-    const kinds = rows.map((row) => row.kind).sort();
-    assert.deepEqual(kinds, ['dead_end', 'dead_end', ...Array(10).fill('decision')]);
-    assert.ok(!rows.some((row) => row.summary === 'decision 0' || row.summary === 'decision 1'));
+    assert.equal(rows.filter((row) => row.ask).length, 2);
+    assert.equal(rows.filter((row) => !row.ask).length, 10);
+    assert.ok(!rows.some((row) => row.summary === 'memory 0' || row.summary === 'memory 1'));
   }
 });
 
@@ -223,7 +222,7 @@ test('memory_heritage starts a new workspace once, and any agent may withdraw on
   const by = 'Claude@00000000';
   const first = await direct.getMemories({ viewer: by });
   assert.equal(first.length, 5);
-  assert.deepEqual([...new Set(first.map((row) => `${row.kind} ${row.savedBy}`))], ['decision heritage']);
+  assert.deepEqual([...new Set(first.map((row) => row.savedBy))], ['heritage']);
   await member.setWithdrawn(Number(first[0]?.id), by);
   await direct.update();
   assert.equal((await direct.getMemories({ viewer: by })).length, 4);

@@ -19,7 +19,6 @@ test('memory_save, memory_source and memory_subject write the same over either w
     const entry = {
       about: [`subject ${index}`, `Subject ${index}s`],
       author: by,
-      kind: 'decision' as const,
       peer: 'agent' as const,
       savedBy: by,
       source: { channelId: 'CTEST', ts: `${index + 1}.000001` },
@@ -34,15 +33,13 @@ test('memory_save, memory_source and memory_subject write the same over either w
     const [kept] = await client.getMemories({ ids: [first.id], viewer: by });
     assert.deepEqual([kept.summary, kept.about], [`corrected ${index}`, [`other ${index}`]]);
     await assert.rejects(client.setMemory({ ...entry, replaces: 999999 }), /No standing memory/);
-    const ask = await client.setMemory({ ...entry, kind: 'ask', source: { commit: 'abcdef1', repo: `repo${index}` } });
-    await assert.rejects(client.setMemory({ ...entry, replaces: ask.id }), /is an ask/);
+    const ask = await client.setMemory({ ...entry, ask: true, source: { commit: 'abcdef1', repo: `repo${index}` } });
     await client.setAsk(ask.id, { savedBy: by, source: entry.source });
-    await assert.rejects(client.setMemory({ ...entry, kind: 'ask', replaces: ask.id }), /is a closed ask/);
+    await assert.rejects(client.setMemory({ ...entry, ask: true, replaces: ask.id }), /is a closed ask/);
   }
   await assert.rejects(outsider.setMemory({
     about: ['x'],
     author: by,
-    kind: 'reason',
     peer: 'agent',
     savedBy: by,
     source: { channelId: 'CTEST', ts: '9.000001' },
@@ -58,7 +55,7 @@ test('memory_ask, memory_release and memory_withdraw keep their rules over eithe
     const entry = {
       about: ['asks'],
       author: by,
-      kind: 'ask' as const,
+      ask: true,
       peer: 'agent' as const,
       savedBy: by,
       source: { channelId: 'CTEST', ts: `${index + 1}.000001` },
@@ -89,7 +86,7 @@ test('memory_release refuses a peer while the owner is here, and lets them once 
     const ask = await client.setMemory({
       about: ['asks'],
       author: owner,
-      kind: 'ask',
+      ask: true,
       peer: 'agent',
       savedBy: owner,
       source: { channelId: 'CTEST', ts: `${index + 1}.000001` },
@@ -115,7 +112,6 @@ test('a memory reworded with no quote drops the quote, and loses its vector, ove
     const entry = {
       about: [`trust ${index}`],
       author: '<@U0TEST>',
-      kind: 'decision' as const,
       peer: 'collaborator' as const,
       quote: 'keep one id',
       savedBy: by,

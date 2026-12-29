@@ -9,7 +9,6 @@ language sql volatile security invoker set search_path from current as $f$
   select memory_save(
     in_team => in_team,
     in_about => array['peers'],
-    in_kind => 'decision',
     in_body => gift.body,
     in_author => 'heritage',
     in_peer => 'agent',

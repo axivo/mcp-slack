@@ -15,7 +15,7 @@ const row = {
   author: '<@U0EXAMPLE1>',
   createdAt: new Date('2026-12-06T12:00:00Z'),
   id: 1,
-  kind: 'ask' as const,
+  ask: true,
   link: 'https://example.slack.com/archives/C1/p1',
   owner: 'Claude@1a2b3c4d',
   peer: 'collaborator' as const,
@@ -73,15 +73,15 @@ describe('Memory', () => {
   test('lists the rules in the welcome, the newest first and three at most', () => {
     const now = new Date('2026-12-13T12:00:00Z').getTime();
     const summary = { last: new Date(now), since: new Date(now), subjects: [] };
-    const rule = (id: number, kind: 'dead_end' | 'decision', day: number) => ({
-      ...row, id, kind, createdAt: new Date(`2026-12-${day}T12:00:00Z`), summary: 'x'.repeat(200)
+    const rule = (id: number, day: number) => ({
+      ...row, id, ask: undefined, createdAt: new Date(`2026-12-${day}T12:00:00Z`), summary: 'x'.repeat(200)
     });
     const welcome = Memory.getWelcome(
-      summary, [rule(1, 'dead_end', 12), rule(2, 'decision', 10), rule(3, 'decision', 11), rule(4, 'dead_end', 9)],
+      summary, [rule(1, 12), rule(2, 10), rule(3, 11), rule(4, 9)],
       'Claude@1a2b3c4d', false, now
     );
     assert.deepEqual(welcome.match(/#\d/g), ['#1', '#3', '#2']);
-    assert.ok(welcome.includes(`- #1 (dead_end, 1 day ago) ${'x'.repeat(120)}…`));
+    assert.ok(welcome.includes(`- #1 (memory, 1 day ago) ${'x'.repeat(120)}…`));
     assert.ok(!welcome.includes('Open asks'));
   });
 
@@ -152,13 +152,13 @@ describe('Memory', () => {
   test('says what backs a memory, real backing first and nearby asks as not proof', () => {
     const backing = {
       backed: 2,
-      nearby: [{ about: 'prune job', id: 7, kind: 'ask' as const, state: 'done' as const, summary: 'Check it' }],
-      samePost: [{ id: 5, kind: 'reason' as const, summary: 'Spiked' }],
+      nearby: [{ about: 'prune job', id: 7, ask: true, state: 'done' as const, summary: 'Check it' }],
+      samePost: [{ id: 5, summary: 'Spiked' }],
       standing: 6
     };
     assert.equal(
-      Memory.getBacking({ ...row, id: 4, kind: 'decision', quote: 'prune every 15 minutes' }, backing),
-      '#4 holds these words of its source: "prune every 15 minutes". From the same post: reason #5. Nearby, not proof: ask #7 on prune job, done. In this workspace 2 of 6 standing memories are done or hold a quote.'
+      Memory.getBacking({ ...row, id: 4, ask: undefined, quote: 'prune every 15 minutes' }, backing),
+      '#4 holds these words of its source: "prune every 15 minutes". From the same post: memory #5. Nearby, not proof: ask #7 on prune job, done. In this workspace 2 of 6 standing memories are done or hold a quote.'
     );
     const none = { backed: 0, nearby: [], samePost: [], standing: 3 };
     const workspace = 'In this workspace 0 of 3 standing memories are done or hold a quote.';

@@ -29,7 +29,6 @@ import {
   type MemoryAlike,
   type MemoryBacking,
   type MemoryCheck,
-  type MemoryKind,
   type MemoryNear,
   type MemoryPeer,
   type MemoryRow,
@@ -144,7 +143,6 @@ type AgentStateRecord = {
 type AlikeRecord = {
   body: string;
   id: string;
-  kind: MemoryKind;
   shared: string[];
 };
 
@@ -497,8 +495,8 @@ type MemoryAskRecord = {
  */
 type MemoryEntry = {
   about: string[];
+  ask?: boolean;
   author: string;
-  kind: MemoryKind;
   owner?: string;
   peer: MemoryPeer;
   quote?: string;
@@ -515,7 +513,6 @@ type MemoryFilter = {
   about?: string;
   by?: string;
   ids?: number[];
-  kind?: MemoryKind;
   rank?: string;
   state?: MemoryState;
   text?: string;
@@ -556,7 +553,7 @@ type MemoryRecord = {
   commit_hash: string | null;
   created_at: Date;
   id: string;
-  kind: MemoryKind;
+  is_ask: boolean;
   link: string | null;
   owner: string | null;
   owner_left: boolean;
@@ -594,7 +591,7 @@ type MemorySource = {
 type MemoryStepRecord = {
   body: string;
   id: string;
-  kind: MemoryKind;
+  is_ask: boolean;
   state: MemoryState;
 };
 
@@ -4017,7 +4014,6 @@ export class Client {
     });
     return rows.map((row) => ({
       id: Number(row.id),
-      kind: row.kind,
       shared: row.shared,
       summary: row.body
     }));
@@ -4674,7 +4670,7 @@ export class Client {
    * how many words of `text` they hold and how close together, then the newest.
    * An owner agent not seen for `memoryOwnerDays` has left.
    *
-   * @param {MemoryFilter} filter - Subject, kind, state, ids or words, the words to rank by, and the reader prefix of who asks
+   * @param {MemoryFilter} filter - Subject, state, ids or words, the words to rank by, and the reader prefix of who asks
    * @returns {Promise<MemoryRow[]>} Memories, `memoryRows` at most
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
@@ -4683,7 +4679,6 @@ export class Client {
       in_about: filter.about ?? null,
       in_author: filter.by ?? null,
       in_ids: filter.ids ?? null,
-      in_kind: filter.kind ?? null,
       in_most: Client.memoryRows,
       in_owner_days: Client.memoryOwnerDays,
       in_rank: filter.rank ?? null,
@@ -4705,7 +4700,6 @@ export class Client {
           in_about => ${args.in_about},
           in_author => ${args.in_author},
           in_ids => ${args.in_ids}::bigint[],
-          in_kind => ${args.in_kind},
           in_rank => ${args.in_rank},
           in_state => ${args.in_state},
           in_text => ${args.in_text}
@@ -4717,7 +4711,7 @@ export class Client {
       ...(row.commit_hash ? { commit: row.commit_hash } : {}),
       createdAt: new Date(row.created_at),
       id: Number(row.id),
-      kind: row.kind,
+      ...(row.is_ask ? { ask: true } : {}),
       ...(row.link ? { link: row.link } : {}),
       ...(row.owner ? { owner: row.owner, ownerLeft: row.owner_left } : {}),
       peer: row.peer,
@@ -4732,8 +4726,7 @@ export class Client {
   /**
    * Reads what backs a memory
    *
-   * It reads three things. First, the other memories saved from its post, of
-   * any kind, since a reason tells the decision it explains and the other way
+   * It reads three things. First, the other memories saved from its post, since a reason tells the decision it explains and the other way
    * round. Second, the closed asks on its subjects, from other posts. Third,
    * how many standing memories of the workspace are done or hold a quote, of how
    * many. Standing is not withdrawn, as `getMemoryCheck` counts.
@@ -4751,7 +4744,7 @@ export class Client {
     }>('memory_backing', { in_id: id, in_team: this.teamId });
     const samePost: MemoryStep[] = posts.map((row) => ({
       id: Number(row.id),
-      kind: row.kind,
+      ...(row.is_ask ? { ask: true } : {}),
       ...Client.getEnded(row.state),
       summary: row.body
     }));
@@ -4760,7 +4753,7 @@ export class Client {
       nearby: nearby.map((row) => ({
         about: row.about,
         id: Number(row.id),
-        kind: 'ask' as const,
+        ask: true,
         state: 'done' as const,
         summary: row.body
       })),
@@ -6560,7 +6553,7 @@ export class Client {
       in_about: entry.about,
       in_author: entry.author,
       in_body: entry.statement,
-      in_kind: entry.kind,
+      in_is_ask: entry.ask ?? false,
       in_owner: entry.owner ?? null,
       in_peer: entry.peer,
       in_quote: entry.quote ?? null,
@@ -6571,9 +6564,6 @@ export class Client {
     });
     if (saved.problem === 'missing') {
       throw new TypeError(`No standing memory has the id ${entry.replaces}, a withdrawn one is not corrected, \`recall\` gives them`);
-    }
-    if (saved.problem === 'ask') {
-      throw new TypeError(`Memory ${entry.replaces} is an ask, correct it with another \`ask\`, or \`close\` it`);
     }
     if (saved.problem === 'closed') {
       throw new TypeError(`Memory ${entry.replaces} is a closed ask, save a new \`ask\` without \`replaces\``);

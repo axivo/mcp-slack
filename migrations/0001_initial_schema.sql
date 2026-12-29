@@ -64,7 +64,6 @@ create type agent_type as enum ('agent', 'subagent');
 
 create type leave_step as enum ('pending', 'said');
 
-create type memory_kind as enum ('ask', 'dead_end', 'decision', 'reason');
 
 create type memory_peer as enum ('agent', 'collaborator');
 
@@ -435,7 +434,7 @@ create table memory (
   source_id     bigint not null references source (id) on delete no action,
   proof         bigint references source (id) on delete no action,
   team_id       text not null check (team_id ~ '^[A-Z0-9]+$'),
-  kind          memory_kind not null,
+  is_ask        boolean not null default false,
   body          text not null check (char_length(body) between 1 and 500),
   quote         text check (char_length(quote) between 1 and 500),
   author        text not null,
@@ -448,12 +447,12 @@ create table memory (
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now(),
   withdrawn_at  timestamptz,
-  constraint memory_proof_closes_an_ask check (proof is null or kind = 'ask'),
+  constraint memory_proof_closes_an_ask check (proof is null or is_ask),
   constraint memory_proof_with_closer check ((proof is null) = (closed_by is null) and (proof is null) = (closed_at is null)),
   constraint memory_withdrawn_with_author check ((withdrawn_at is null) = (withdrawn_by is null))
 );
 
-create index idx_memory_open on memory (team_id, owner, created_at) where kind = 'ask' and proof is null and withdrawn_at is null;
+create index idx_memory_open on memory (team_id, owner, created_at) where is_ask and proof is null and withdrawn_at is null;
 
 create index idx_memory_recent on memory (team_id, created_at desc);
 
