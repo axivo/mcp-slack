@@ -964,3 +964,12 @@ test('the read of an edit starts before the edited post, also when the post was 
   const [entry] = await inbox.getUnread(agent, state);
   assert.equal(entry?.since, before(at(400)));
 });
+
+test('a long read that starts at an edited post goes on page by page and ends by marking the edit read', async () => {
+  const { inbox, kept } = buildMarks([post(50, { added: [], first: at(400), postTs: at(400), threadTs: thread, to: [`Claude@${agent}`] })], { [key]: at(200) });
+  assert.equal(await inbox.setRead(channel, at(300), thread, agent, before(at(400))), undefined);
+  assert.equal(await inbox.setRead(channel, at(250), thread, agent, at(300)), undefined, 'the next page');
+  assert.equal(await inbox.setRead(channel, at(50), thread, agent, at(250)), undefined, 'the last page');
+  assert.deepEqual(kept.at(-1), { [key]: at(50) });
+  assert.equal(await inbox.setRead(channel, at(10), thread, agent, at(100)), before(at(400)), 'a jump is still refused');
+});

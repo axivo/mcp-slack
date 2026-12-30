@@ -194,6 +194,7 @@ export class Inbox {
   private pushed: Map<string, string> = new Map();
   private pushedEdits: Map<string, { ts: string; wakes: boolean }> = new Map();
   private pushing: boolean = false;
+  private reached: Map<string, string> = new Map();
   private sessionId: string | undefined;
   private socketPath: string | undefined;
   private store: Store;
@@ -1248,6 +1249,9 @@ export class Inbox {
    * there. The unread posts come from the same list the push reads, with its
    * filters, so the two never disagree.
    *
+   * An edited post is older than the mark, so its read can take more than one
+   * page. A read from where the last one ended goes on, and jumps over nothing.
+   *
    * A read that leaves the mark also forgets what the push pointed at in that
    * thread or channel. The push points at the same posts only once, so without
    * this a read with a wrong `since` would keep its unread posts until a newer
@@ -1279,7 +1283,9 @@ export class Inbox {
         const posts = await this.getUnread(agent, state);
         const entry = posts.find((item) => Inbox.getKey(item.channel_id, item.thread_ts) === key);
         const start = entry?.since ?? state.read[key];
-        if (start !== undefined && Time.isNewer(since, start)) {
+        // A read that goes on where the last one ended jumps over nothing.
+        const goesOn = this.reached.get(`${id}:${key}`) === since;
+        if (start !== undefined && Time.isNewer(since, start) && !goesOn) {
           this.pushed.delete(key);
           this.schedulePush();
           return entry ? start : undefined;
@@ -1287,6 +1293,7 @@ export class Inbox {
       }
       if (id) {
         await this.store.setFollows(id, { add: [], marks: { [key]: ts }, remove: [] });
+        this.reached.set(`${id}:${key}`, ts);
         this.failures.delete(key);
         this.schedulePush();
       }
