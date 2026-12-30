@@ -965,3 +965,9 @@ test('the read of an edit starts at the mark, and the edited posts are named apa
   assert.equal(entry?.since, at(200));
   assert.deepEqual(entry?.edited?.map((edit) => edit.postTs), [at(400)]);
 });
+
+test('a lookup of edits that fails is thrown, so the read can keep them unread', async () => {
+  const down = async (): Promise<never> => { throw new Error('unreachable'); };
+  const inbox = new Inbox({ getAgentId: async () => session, getAgentState: down, getMutes: down, getUnread: down } as never);
+  await assert.rejects(inbox.getEdited(channel, thread, agent), /unreachable/);
+});
