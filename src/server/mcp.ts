@@ -540,16 +540,20 @@ export class Mcp {
    * Gets the edited posts a thread read hands back
    *
    * @private
-   * @param {string[]} stamps - Posts edited since the agent read them
    * @param {object} args - Arguments of the thread read
+   * @param {string} [agent] - Agent id
    * @param {AbortSignal} [signal] - Cancellation signal
    * @returns {Promise<object>} `edited`, or `editedUnread` with why they were not read, or neither
    */
-  private async getEditedPosts(stamps: string[], args: Input<'getThreadHistory'>, signal?: AbortSignal) {
-    if (stamps.length === 0 || !args.channel_id) {
+  private async getEditedPosts(args: Input<'getThreadHistory'>, agent?: string, signal?: AbortSignal) {
+    if (!args.channel_id || !args.thread_ts) {
       return {};
     }
     try {
+      const stamps = await this.inbox?.getEdited?.(args.channel_id, args.thread_ts, agent) ?? [];
+      if (stamps.length === 0) {
+        return {};
+      }
       const posts = await this.client.getPosts(args.channel_id, stamps, signal);
       const heard = await this.getWithoutMuted({ count: posts.length, messages: posts }, args.muted, args.uuid);
       return heard.messages.length > 0 ? { edited: heard.messages } : {};
@@ -2701,9 +2705,8 @@ export class Mcp {
     };
     const agent = this.getAgentId(args.uuid);
     const reactedTs = await this.inbox?.getReactedTs?.(args.channel_id, args.thread_ts, agent);
-    const stamps = await this.inbox?.getEdited?.(args.channel_id, args.thread_ts, agent) ?? [];
     const result = await this.client.getThreadHistory(options, ctx.mcpReq.signal);
-    const edited = await this.getEditedPosts(stamps, args, ctx.mcpReq.signal);
+    const edited = await this.getEditedPosts(args, agent, ctx.mcpReq.signal);
     const mark = reactedTs && !edited.editedUnread && !(args.since && result.hasMore) && Number(reactedTs) > Number(result.latestTs)
       ? reactedTs
       : result.latestTs;

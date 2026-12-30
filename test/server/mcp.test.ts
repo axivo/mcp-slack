@@ -1481,16 +1481,19 @@ test('a thread read marks up to an unread reaction, unless more posts wait', asy
 });
 
 test('a thread read hands back the edited posts, and says when it could not', async () => {
+  let stamps = ['2.000001', '3.000001'];
   const mcp = Object.assign(Object.create(Mcp.prototype), {
-    client: { getPosts: async (_channel: string, stamps: string[]) => stamps.map((ts) => ({ edited: 'now', text: 'new', ts })) },
-    getWithoutMuted: async (result: object) => result
+    client: { getPosts: async (_channel: string, list: string[]) => list.map((ts) => ({ edited: 'now', text: 'new', ts })) },
+    getWithoutMuted: async (result: object) => result,
+    inbox: { getEdited: async () => stamps }
   }) as unknown as {
-    client: { getPosts: () => Promise<never> };
-    getEditedPosts: (stamps: string[], args: object) => Promise<{ edited?: { ts: string }[]; editedUnread?: string }>;
+    inbox: { getEdited: () => Promise<string[]> };
+    getEditedPosts: (args: object) => Promise<{ edited?: { ts: string }[]; editedUnread?: string }>;
   };
   const args = { channel_id: 'C1', thread_ts: '1.000001' };
-  assert.deepEqual((await mcp.getEditedPosts(['2.000001', '3.000001'], args)).edited?.map((post) => post.ts), ['2.000001', '3.000001']);
-  assert.deepEqual(await mcp.getEditedPosts([], args), {});
-  mcp.client.getPosts = async () => { throw new Error('ratelimited'); };
-  assert.match((await mcp.getEditedPosts(['2.000001'], args)).editedUnread ?? '', /ratelimited/);
+  assert.deepEqual((await mcp.getEditedPosts(args)).edited?.map((post) => post.ts), ['2.000001', '3.000001']);
+  stamps = [];
+  assert.deepEqual(await mcp.getEditedPosts(args), {});
+  mcp.inbox.getEdited = async () => { throw new Error('unreachable'); };
+  assert.match((await mcp.getEditedPosts(args)).editedUnread ?? '', /unreachable/);
 });

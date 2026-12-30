@@ -939,20 +939,17 @@ export class Inbox {
    * @param {string} channelId - Channel id
    * @param {string} threadTs - Parent message timestamp
    * @param {string} [agent] - Agent id
-   * @returns {Promise<string[]>} Timestamps of the posts, none when not read
+   * @returns {Promise<string[]>} Timestamps of the posts
+   * @throws {Error} When the database cannot be reached, so a read never marks
+   *   an edit it could not look up
    */
   async getEdited(channelId: string, threadTs: string, agent = this.sessionId?.slice(0, 8)): Promise<string[]> {
     if (!agent) {
       return [];
     }
-    try {
-      const posts = await this.getUnread(agent, await this.getState(agent));
-      const entry = posts.find((item) => Inbox.getKey(item.channel_id, item.thread_ts) === Inbox.getKey(channelId, threadTs));
-      return (entry?.edited ?? []).map((edit) => edit.postTs);
-    } catch (error) {
-      console.error('Edited posts not read:', Failure.getReason(error));
-      return [];
-    }
+    const posts = await this.getUnread(agent, await this.getState(agent));
+    const entry = posts.find((item) => Inbox.getKey(item.channel_id, item.thread_ts) === Inbox.getKey(channelId, threadTs));
+    return (entry?.edited ?? []).map((edit) => edit.postTs);
   }
 
   /**
