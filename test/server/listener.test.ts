@@ -324,7 +324,11 @@ test('a reaction of a person wakes the writer of the post alone, and one of this
 async function edit(before: string, text: string, readers: string[] = ['Claude@1a2b3c4d']): Promise<object[]> {
   const written: object[] = [];
   const listener = Object.assign(
-    new Listener({ appToken: async () => '', getReadBy: async (_channel, thread) => thread ? readers : [] }),
+    new Listener({
+      appToken: async () => '',
+      getCalled: async (names) => names.includes('Linden') ? ['Claude@b8ba3167'] : [],
+      getReadBy: async (_channel, thread) => thread ? readers : []
+    }),
     { write: (record: object) => written.push(record) }
   );
   const handle = (listener as unknown as Handled).handle.bind(listener);
@@ -352,4 +356,10 @@ test('an edit of a post nobody read wakes nobody, unless it names one', async ()
   assert.deepEqual(await edit('hi', 'hello', []), []);
   const [record] = await edit('hi', 'hi &5e6f7a8b', []) as { to: string[] }[];
   assert.equal(record.to.length, 1);
+});
+
+test('an edit that corrects a mistyped name wakes the one it names, fixing other words does not', async () => {
+  const [record] = await edit('&Libden we have a plan?', '&Linden we have a plan?', []) as { added: string[]; to: string[] }[];
+  assert.deepEqual([record.added, record.to], [['Claude@b8ba3167'], ['Claude@b8ba3167']]);
+  assert.deepEqual(await edit('&Linden we hav a plan?', '&Linden we have a plan?', []), []);
 });
