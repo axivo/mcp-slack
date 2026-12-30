@@ -194,7 +194,6 @@ export class Inbox {
   private pushed: Map<string, string> = new Map();
   private pushedEdits: Map<string, { ts: string; wakes: boolean }> = new Map();
   private pushing: boolean = false;
-  private reached: Map<string, string> = new Map();
   private sessionId: string | undefined;
   private socketPath: string | undefined;
   private store: Store;
@@ -403,18 +402,15 @@ export class Inbox {
     let what = `${entry.count} new`;
     if (entry.reactions === entry.count) {
       what = `${entry.count} ${entry.count === 1 ? 'reaction on your post' : 'reactions on your posts'}`;
-    } else if (entry.edited?.length === entry.count) {
-      what = `${entry.count} ${entry.count === 1 ? 'edit' : 'edits'} of posts you read`;
     }
-    const edits = (entry.edited ?? []).slice(0, Inbox.maxPushWriters).map((edit) => {
-      const time = Time.toServerLocal(new Date(Number(edit.ts) * 1000))?.slice(11, 16);
-      return `Post ${edit.postTs} edited${time ? ` ${time}` : ''}${edit.added ? ', you were added' : ''}`;
-    });
+    const edited = entry.edited?.length;
+    const where = entry.thread_ts ? ` in thread ${entry.thread_ts}` : '';
+    const added = entry.edited?.some((edit) => edit.added) ? ', you were added' : '';
     const parts = [
       `${at ? `${at} ` : ''}Slack: ${what} in ${entry.channel_id}${from}`,
       ...(entry.forYou ? [`${entry.forYou} for you`] : []),
-      ...edits,
-      ...(entry.thread_ts ? [`Thread ${entry.thread_ts}`] : []),
+      ...(edited ? [`${edited} edited${where}${added}`] : []),
+      ...(entry.thread_ts && !edited ? [`Thread ${entry.thread_ts}`] : []),
       entry.thread_ts
         ? `Use \`get_thread_history\` since ${entry.since}`
         : `Use \`get_channel_history\` since ${entry.since}, read on while \`hasMore\``
@@ -618,9 +614,6 @@ export class Inbox {
         entry.edited = [...(entry.edited ?? []), { added, first: row.ts, postTs: row.postTs, ts: row.ts, wakes: mine }];
       }
       if (row.postTs) {
-        // The edited post is older than the mark, the read starts before it.
-        const post = (Number(row.postTs) - 0.000001).toFixed(6);
-        entry.since = Time.isNewer(entry.since, post) ? post : entry.since;
         entry.quiet = entry.edited?.filter((edit) => !edit.wakes).length;
         entry.reactedTs = entry.reactedTs && Time.isNewer(entry.reactedTs, row.ts) ? entry.reactedTs : row.ts;
       }
@@ -938,6 +931,31 @@ export class Inbox {
   }
 
   /**
+   * Gets the posts of a thread edited since the agent read them
+   *
+   * A thread read hands them back beside the new ones, since an edited post is
+   * older than the mark and the read from the mark does not reach it.
+   *
+   * @param {string} channelId - Channel id
+   * @param {string} threadTs - Parent message timestamp
+   * @param {string} [agent] - Agent id
+   * @returns {Promise<string[]>} Timestamps of the posts, none when not read
+   */
+  async getEdited(channelId: string, threadTs: string, agent = this.sessionId?.slice(0, 8)): Promise<string[]> {
+    if (!agent) {
+      return [];
+    }
+    try {
+      const posts = await this.getUnread(agent, await this.getState(agent));
+      const entry = posts.find((item) => Inbox.getKey(item.channel_id, item.thread_ts) === Inbox.getKey(channelId, threadTs));
+      return (entry?.edited ?? []).map((edit) => edit.postTs);
+    } catch (error) {
+      console.error('Edited posts not read:', Failure.getReason(error));
+      return [];
+    }
+  }
+
+  /**
    * Gives the shortest time between two pushes, the setting of the workspace
    *
    * @returns {number} Milliseconds
@@ -1249,9 +1267,6 @@ export class Inbox {
    * there. The unread posts come from the same list the push reads, with its
    * filters, so the two never disagree.
    *
-   * An edited post is older than the mark, so its read can take more than one
-   * page. A read from where the last one ended goes on, and jumps over nothing.
-   *
    * A read that leaves the mark also forgets what the push pointed at in that
    * thread or channel. The push points at the same posts only once, so without
    * this a read with a wrong `since` would keep its unread posts until a newer
@@ -1283,9 +1298,7 @@ export class Inbox {
         const posts = await this.getUnread(agent, state);
         const entry = posts.find((item) => Inbox.getKey(item.channel_id, item.thread_ts) === key);
         const start = entry?.since ?? state.read[key];
-        // A read that goes on where the last one ended jumps over nothing.
-        const goesOn = this.reached.get(`${id}:${key}`) === since;
-        if (start !== undefined && Time.isNewer(since, start) && !goesOn) {
+        if (start !== undefined && Time.isNewer(since, start)) {
           this.pushed.delete(key);
           this.schedulePush();
           return entry ? start : undefined;
@@ -1293,7 +1306,6 @@ export class Inbox {
       }
       if (id) {
         await this.store.setFollows(id, { add: [], marks: { [key]: ts }, remove: [] });
-        this.reached.set(`${id}:${key}`, ts);
         this.failures.delete(key);
         this.schedulePush();
       }

@@ -1334,6 +1334,12 @@ export class McpTool {
       }),
       outputSchema: McpTool.getSorted(McpTool.getMessages().extend({
         now: z.string().optional().describe('Time now, with its offset'),
+        edited: z.array(z.looseObject({
+          edited: z.string().optional().describe('Time of the edit'),
+          text: z.string().describe('New text'),
+          ts: z.string().describe('Message timestamp')
+        })).optional().describe('Posts of the thread edited since you read them, with their new text'),
+        editedUnread: z.string().optional().describe('Why the edited posts were not read'),
         linkedTs: z.string().optional().describe('Timestamp of the linked message, present on a read with `link`'),
         memories: McpTool.getLeads(),
         reacted: z.array(z.object({

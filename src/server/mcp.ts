@@ -537,6 +537,29 @@ export class Mcp {
   }
 
   /**
+   * Gets the edited posts a thread read hands back
+   *
+   * @private
+   * @param {string[]} stamps - Posts edited since the agent read them
+   * @param {object} args - Arguments of the thread read
+   * @param {AbortSignal} [signal] - Cancellation signal
+   * @returns {Promise<object>} `edited`, or `editedUnread` with why they were not read, or neither
+   */
+  private async getEditedPosts(stamps: string[], args: Input<'getThreadHistory'>, signal?: AbortSignal) {
+    if (stamps.length === 0 || !args.channel_id) {
+      return {};
+    }
+    try {
+      const posts = await this.client.getPosts(args.channel_id, stamps, signal);
+      const heard = await this.getWithoutMuted({ count: posts.length, messages: posts }, args.muted, args.uuid);
+      return heard.messages.length > 0 ? { edited: heard.messages } : {};
+    } catch (error) {
+      console.error('Edited posts not read:', Failure.getReason(error));
+      return { editedUnread: Failure.getReason(error) };
+    }
+  }
+
+  /**
    * Builds the content blocks and rows of fetched files
    *
    * Images become image blocks and other types an embedded resource, each
@@ -1230,7 +1253,8 @@ export class Mcp {
     signal: AbortSignal,
     uuid?: string
   ) {
-    const older = (result as { reacted?: ReadMessages['messages'] }).reacted ?? [];
+    const { edited = [], reacted = [] } = result as { edited?: ReadMessages['messages']; reacted?: ReadMessages['messages'] };
+    const older = [...edited, ...reacted];
     const names = await this.client.getNames([...result.messages, ...older], signal);
     const usage = await this.getUsage(uuid);
     const origins = new Map<string, string>();
@@ -2677,8 +2701,10 @@ export class Mcp {
     };
     const agent = this.getAgentId(args.uuid);
     const reactedTs = await this.inbox?.getReactedTs?.(args.channel_id, args.thread_ts, agent);
+    const stamps = await this.inbox?.getEdited?.(args.channel_id, args.thread_ts, agent) ?? [];
     const result = await this.client.getThreadHistory(options, ctx.mcpReq.signal);
-    const mark = reactedTs && !(args.since && result.hasMore) && Number(reactedTs) > Number(result.latestTs)
+    const edited = await this.getEditedPosts(stamps, args, ctx.mcpReq.signal);
+    const mark = reactedTs && !edited.editedUnread && !(args.since && result.hasMore) && Number(reactedTs) > Number(result.latestTs)
       ? reactedTs
       : result.latestTs;
     const from = args.since ?? Mcp.getSkipped(result, args.thread_ts);
@@ -2697,7 +2723,7 @@ export class Mcp {
     const tail = await this.getReadTail(left, shown.messages.length, args.since, args.uuid);
     const leads = await this.getLeads(shown.messages, args.uuid);
     const reacted = await this.getReactedOlder(shown, args, ctx.mcpReq.signal);
-    const output = { ...shown, ...leads, ...reacted, ...(readBy.length > 0 ? { readBy } : {}), ...tail };
+    const output = { ...shown, ...leads, ...edited, ...reacted, ...(readBy.length > 0 ? { readBy } : {}), ...tail };
     return this.getReadResult(output, args.files, ctx.mcpReq.signal, args.uuid);
   }
 

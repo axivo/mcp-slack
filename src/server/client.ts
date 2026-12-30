@@ -5448,6 +5448,20 @@ export class Client {
   }
 
   /**
+   * Reads some messages by their timestamps, as a read gives them
+   *
+   * @param {string} channelId - Channel id
+   * @param {string[]} stamps - Message timestamps
+   * @param {AbortSignal} [signal] - Cancellation signal
+   * @returns {Promise<MessageRow[]>} Messages found, one request each
+   * @throws {Error} When Slack refuses a request
+   */
+  async getPosts(channelId: string, stamps: string[], signal?: AbortSignal): Promise<MessageRow[]> {
+    const found = await Promise.all(stamps.map((ts) => this.getPostAt(channelId, ts)));
+    return this.getUserNames(found.flatMap((message) => message ? [this.getMessage(message)] : []), signal);
+  }
+
+  /**
    * Reads the interval an agent chose between two pushes, in milliseconds
    *
    * @param {string} agent - Session UUID of the agent

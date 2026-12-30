@@ -937,7 +937,7 @@ test('the edit of an agent waits for the next push, unless it names the reader, 
   rows.push(row(at(300)));
   assert.equal(await read(), '', 'the edit of an agent wakes nobody');
   rows.push({ channel, threadTs: thread, ts: at(200), to: [] });
-  assert.match(await read(), /Post \S+ edited/);
+  assert.match(await read(), /1 edited in thread \S+/);
   rows.splice(0, rows.length, row(at(300), [`Claude@${agent}`]));
   assert.match(await read(), /you were added/);
   inbox.pushedEdits.set(at(400), { ts: at(300), wakes: true });
@@ -954,22 +954,14 @@ test('the edit of an agent waits for the next push, unless it names the reader, 
   assert.match(await read(), /1 for you/, 'even when the quiet edit was pointed at');
 });
 
-test('the read of an edit starts before the edited post, also when the post was read', async () => {
+test('the read of an edit starts at the mark, and the edited posts are named apart', async () => {
   const rows: object[] = [{ channel, threadTs: thread, ts: at(100), first: at(400), to: [] }];
   rows.push({ added: [], channel, first: at(400), from: 'U1', postTs: at(400), threadTs: thread, to: [`Claude@${agent}`], ts: at(50) });
   const inbox = new Inbox({ getAgentId: async () => session, getUnread: async () => rows } as never) as unknown as {
-    getUnread: (agent: string, state: object) => Promise<{ since: string }[]>;
+    getUnread: (agent: string, state: object) => Promise<{ edited?: { postTs: string }[]; since: string }[]>;
   };
   const state = { muted: new Set(), names: [], read: { [key]: at(200) }, threads: [] };
   const [entry] = await inbox.getUnread(agent, state);
-  assert.equal(entry?.since, before(at(400)));
-});
-
-test('a long read that starts at an edited post goes on page by page and ends by marking the edit read', async () => {
-  const { inbox, kept } = buildMarks([post(50, { added: [], first: at(400), postTs: at(400), threadTs: thread, to: [`Claude@${agent}`] } as Partial<Unread>)], { [key]: at(200) });
-  assert.equal(await inbox.setRead(channel, at(300), thread, agent, before(at(400))), undefined);
-  assert.equal(await inbox.setRead(channel, at(250), thread, agent, at(300)), undefined, 'the next page');
-  assert.equal(await inbox.setRead(channel, at(50), thread, agent, at(250)), undefined, 'the last page');
-  assert.deepEqual(kept.at(-1), { [key]: at(50) });
-  assert.equal(await inbox.setRead(channel, at(10), thread, agent, at(100)), before(at(400)), 'a jump is still refused');
+  assert.equal(entry?.since, at(200));
+  assert.deepEqual(entry?.edited?.map((edit) => edit.postTs), [at(400)]);
 });
