@@ -966,7 +966,7 @@ test('the read of an edit starts before the edited post, also when the post was 
 });
 
 test('a long read that starts at an edited post goes on page by page and ends by marking the edit read', async () => {
-  const { inbox, kept } = buildMarks([post(50, { added: [], first: at(400), postTs: at(400), threadTs: thread, to: [`Claude@${agent}`] })], { [key]: at(200) });
+  const { inbox, kept } = buildMarks([post(50, { added: [], first: at(400), postTs: at(400), threadTs: thread, to: [`Claude@${agent}`] } as Partial<Unread>)], { [key]: at(200) });
   assert.equal(await inbox.setRead(channel, at(300), thread, agent, before(at(400))), undefined);
   assert.equal(await inbox.setRead(channel, at(250), thread, agent, at(300)), undefined, 'the next page');
   assert.equal(await inbox.setRead(channel, at(50), thread, agent, at(250)), undefined, 'the last page');
