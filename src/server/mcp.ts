@@ -1852,13 +1852,19 @@ export class Mcp {
       return {};
     }
     try {
+      const args = { channel_id: channelId, muted: false, thread_ts: threadTs, uuid } as Input<'getThreadHistory'>;
+      // Looked up before the mark moves, a read past an edit marks it read.
+      const edited = await this.getEditedPosts(args, agent, signal);
       const read = await this.client.getThreadHistory({ channelId, limit: Mcp.threadReplies, since, threadTs }, signal);
       const others = await this.getWithoutMuted(this.getWithoutOwn(read, true, uuid), false, uuid);
       const unread = others.messages.filter((message) => message.ts !== ownTs);
-      const names = await this.client.getNames(unread, signal);
-      await this.inbox?.setRead(channelId, read.latestTs, threadTs, agent, since);
+      const names = await this.client.getNames([...unread, ...(edited.edited ?? [])], signal);
+      if (!edited.editedUnread) {
+        await this.inbox?.setRead(channelId, read.latestTs, threadTs, agent, since);
+      }
       const leads = await this.getLeads(unread, uuid);
-      return unread.length > 0 ? { ...leads, ...(read.hasMore ? { moreUnread: true } : {}), names, unread } : {};
+      const fresh = unread.length > 0 ? { ...leads, ...(read.hasMore ? { moreUnread: true } : {}), unread } : {};
+      return unread.length > 0 || edited.edited ? { ...edited, ...fresh, names } : edited;
     } catch (error) {
       console.error('Unread posts not read:', Failure.getReason(error));
       return {};

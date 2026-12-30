@@ -728,7 +728,8 @@ Call `status` first at session start: it says what to do first and lists every t
       - `reactions` (array, 1 to 5): Reactions added after the reply, each a `reaction` name and the `ts` of the message to react on, so a reaction needs no call of its own
       - `subagent` (string): Id of a subagent that posts, the post then shows under its role and id
       - `uuid` (string): Agent session UUID, required in Claude Desktop
-    - Returns: `{ channel, fileIds, link, linked, memories, mentions, moreUnread, name, names, next, now, reacted, reminder, status, threadTs, ts, unread, unsaved, warnings }`
+    - `edited` holds the posts of the thread edited since you read them, with their new text
+    - Returns: `{ channel, edited, editedUnread, fileIds, link, linked, memories, mentions, moreUnread, name, names, next, now, reacted, reminder, status, threadTs, ts, unread, unsaved, warnings }`
 
 26. `schedule_message`
     - Schedule a message to post at a set time, or remove a scheduled one

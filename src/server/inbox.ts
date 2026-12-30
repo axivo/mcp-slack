@@ -1372,7 +1372,8 @@ export class Inbox {
         const key = Inbox.getKey(channelId, threadTs);
         const entry = posts.find((item) => Inbox.getKey(item.channel_id, item.thread_ts) === key);
         const start = entry?.since ?? state.read[key];
-        const covered = start !== undefined && !Time.isNewer(since, start) && Time.isNewer(latest, start);
+        // A channel read hands no edit back, so a thread with one keeps its mark.
+        const covered = !entry?.edited && start !== undefined && !Time.isNewer(since, start) && Time.isNewer(latest, start);
         if (covered && Time.isMark(key, latest, Date.now(), Inbox.markAheadSeconds)) {
           marks[key] = latest;
         }

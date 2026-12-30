@@ -1931,6 +1931,12 @@ export class McpTool {
           name: z.string().describe('Name of the member'),
           timezone: z.string().optional().describe('Their timezone, e.g. `Europe/Moscow`, absent for a bot')
         })).optional().describe('Members the text mentions, present when there are any'),
+        edited: z.array(z.looseObject({
+          edited: z.string().optional().describe('Time of the edit'),
+          text: z.string().describe('New text'),
+          ts: z.string().describe('Message timestamp')
+        })).optional().describe('Posts of the thread edited since you read them, with their new text'),
+        editedUnread: z.string().optional().describe('Why the edited posts were not read'),
         moreUnread: z.boolean().optional().describe('True when more posts wait than `unread` holds, the next reply brings them'),
         name: z.string().describe(
           'Name the message shows under, yours when your session UUID is known, the one of the bot otherwise'

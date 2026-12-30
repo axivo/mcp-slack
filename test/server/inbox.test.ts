@@ -971,3 +971,10 @@ test('a lookup of edits that fails is thrown, so the read can keep them unread',
   const inbox = new Inbox({ getAgentId: async () => session, getAgentState: down, getMutes: down, getUnread: down } as never);
   await assert.rejects(inbox.getEdited(channel, thread, agent), /unreachable/);
 });
+
+test('a channel read leaves the mark of a thread with an edit not handed back', async () => {
+  const row = { added: [], first: at(400), postTs: at(400), threadTs: thread, to: [`Claude@${agent}`] } as Partial<Unread>;
+  const { inbox, kept } = buildMarks([post(50, row)], { [key]: at(200) });
+  await inbox.setThreadsRead(channel, [{ latest: at(10), threadTs: thread }], at(300), agent);
+  assert.deepEqual(kept, []);
+});
