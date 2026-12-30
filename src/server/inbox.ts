@@ -70,7 +70,7 @@ type Notification = {
   addressed: boolean;
   channel_id: string;
   count: number;
-  edited?: { added: boolean; first: string; postTs: string; ts: string }[];
+  edited?: { added: boolean; first: string; postTs: string; ts: string; wakes: boolean }[];
   quiet?: number;
   forYou: number;
   from: string[];
@@ -192,7 +192,7 @@ export class Inbox {
   private pushAt: number = 0;
   private pushTimer: NodeJS.Timeout | undefined;
   private pushed: Map<string, string> = new Map();
-  private pushedEdits: Map<string, string> = new Map();
+  private pushedEdits: Map<string, { ts: string; wakes: boolean }> = new Map();
   private pushing: boolean = false;
   private sessionId: string | undefined;
   private socketPath: string | undefined;
@@ -604,25 +604,24 @@ export class Inbox {
       const from = chosen ?? person ?? (named || sender);
       const added = row.added?.some((name) => name === own || name === Message.workspace) ?? false;
       const mine = row.postTs ? added || !writer : row.to.includes(own) || row.to.includes(Message.workspace);
-      if (row.postTs) {
-        entry.reactedTs = entry.reactedTs && Time.isNewer(entry.reactedTs, row.ts) ? entry.reactedTs : row.ts;
-        const known = entry.edited?.find((edit) => edit.postTs === row.postTs);
-        if (known) {
-          known.added = known.added || added;
-          known.ts = row.ts;
-          continue;
-        }
-        entry.edited = [...(entry.edited ?? []), { added, first: row.ts, postTs: row.postTs, ts: row.ts }];
-        entry.quiet = (entry.quiet ?? 0) + (mine ? 0 : 1);
-      }
+      const known = row.postTs ? entry.edited?.find((edit) => edit.postTs === row.postTs) : undefined;
       entry.addressed = entry.addressed || mine;
-      entry.forYou += mine ? 1 : 0;
-      entry.count++;
+      entry.forYou += mine && !known?.wakes ? 1 : 0;
+      entry.count += known ? 0 : 1;
       entry.latestTs = Time.isNewer(row.ts, entry.latestTs) ? row.ts : entry.latestTs;
+      if (known) {
+        known.added = known.added || added;
+        known.ts = Time.isNewer(row.ts, known.ts) ? row.ts : known.ts;
+        known.wakes = known.wakes || mine;
+      } else if (row.postTs) {
+        entry.edited = [...(entry.edited ?? []), { added, first: row.ts, postTs: row.postTs, ts: row.ts, wakes: mine }];
+      }
+      if (row.postTs) {
+        entry.quiet = entry.edited?.filter((edit) => !edit.wakes).length;
+        entry.reactedTs = entry.reactedTs && Time.isNewer(entry.reactedTs, row.ts) ? entry.reactedTs : row.ts;
+      }
       if (row.reaction) {
         entry.reactions = (entry.reactions ?? 0) + 1;
-      }
-      if (row.reaction) {
         entry.reactedTs = entry.reactedTs && Time.isNewer(entry.reactedTs, row.ts) ? entry.reactedTs : row.ts;
       }
       if (from && !entry.from.includes(from)) {
@@ -648,7 +647,7 @@ export class Inbox {
    * Whether an entry holds only edits a push already pointed at
    *
    * A post is pointed at once until its edit is read, however often it is
-   * edited. After a read the first unread edit is newer than the one pointed
+   * edited, and once more when a later edit is the first to wake. After a read the first unread edit is newer than the one pointed
    * at, so the next edit is pointed at again.
    *
    * @private
@@ -659,7 +658,7 @@ export class Inbox {
     const edits = entry.edited ?? [];
     return edits.length === entry.count && edits.every((edit) => {
       const pointed = this.pushedEdits.get(edit.postTs);
-      return pointed !== undefined && !Time.isNewer(edit.first, pointed);
+      return pointed !== undefined && (pointed.wakes || !edit.wakes) && !Time.isNewer(edit.first, pointed.ts);
     });
   }
 
@@ -730,7 +729,7 @@ export class Inbox {
     for (const entry of posts) {
       if (keys.includes(Inbox.getKey(entry.channel_id, entry.thread_ts))) {
         for (const edit of entry.edited ?? []) {
-          this.pushedEdits.set(edit.postTs, edit.ts);
+          this.pushedEdits.set(edit.postTs, { ts: edit.ts, wakes: edit.wakes });
         }
       }
     }

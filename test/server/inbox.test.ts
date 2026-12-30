@@ -928,7 +928,7 @@ test('the edit of an agent waits for the next push, unless it names the reader, 
   const inbox = new Inbox({ getAgentId: async () => session, getUnread: async () => rows } as never) as unknown as {
     getPushLines: (posts: unknown[], reach: string) => { lines: string[] };
     getUnread: (agent: string, state: object) => Promise<object[]>;
-    pushedEdits: Map<string, string>;
+    pushedEdits: Map<string, { ts: string; wakes: boolean }>;
   };
   const state = { muted: new Set(), names: [], read: {}, threads: [] };
   const read = async (): Promise<string> => inbox.getPushLines(await inbox.getUnread(agent, state), 'all').lines.join(' ');
@@ -940,9 +940,16 @@ test('the edit of an agent waits for the next push, unless it names the reader, 
   assert.match(await read(), /Post \S+ edited/);
   rows.splice(0, rows.length, row(at(300), [`Claude@${agent}`]));
   assert.match(await read(), /you were added/);
-  inbox.pushedEdits.set(at(400), at(300));
+  inbox.pushedEdits.set(at(400), { ts: at(300), wakes: true });
   rows.push(row(at(100)));
   assert.equal(await read(), '', 'the same post is pointed at once until read');
   rows.splice(0, rows.length, { ...row(at(50), [`Claude@${agent}`]), first: at(50) });
   assert.match(await read(), /you were added/, 'an edit after the read is pointed at again');
+  inbox.pushedEdits.clear();
+  rows.splice(0, rows.length, row(at(300)), row(at(200), [`Claude@${agent}`]));
+  assert.match(await read(), /1 for you.*you were added/, 'a second edit that adds the name wakes');
+  rows.splice(0, rows.length, row(at(300)), { ...row(at(200)), author: undefined, from: 'U1' });
+  assert.match(await read(), /1 for you/, 'the edit of a person wakes after the edit of an agent');
+  inbox.pushedEdits.set(at(400), { ts: at(300), wakes: false });
+  assert.match(await read(), /1 for you/, 'even when the quiet edit was pointed at');
 });
