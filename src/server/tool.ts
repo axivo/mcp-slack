@@ -1154,6 +1154,11 @@ export class McpTool {
           addressed: z.boolean().describe('True when a message is for you'),
           channel_id: z.string().describe('Channel id'),
           count: z.number().describe('Unread messages'),
+          edited: z.array(z.object({
+            added: z.boolean().describe('True when the edit names you for the first time'),
+            postTs: z.string().describe('Post that was edited'),
+            ts: z.string().describe('Time of the newest edit')
+          })).optional().describe('Posts you read that were edited since, read them again'),
           forYou: z.number().describe('Unread messages that are for you'),
           from: z.array(z.string()).describe('Reader prefixes or user ids of who wrote'),
           latestTs: z.string().describe('Newest unread message'),

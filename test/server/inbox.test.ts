@@ -922,3 +922,27 @@ test('a thread added with a title is listed with it and its last read, a title w
   const empty = { channelId: 'C0123456789', threadTs: '1797965960.361819', title: '\u0001 ' };
   await assert.rejects(inbox.setWatch(agent, 'add', empty), TypeError, 'a title that cleans to nothing is refused');
 });
+
+test('the edit of an agent waits for the next push, unless it names the reader, and is pointed at once until read', async () => {
+  const rows: object[] = [];
+  const inbox = new Inbox({ getAgentId: async () => session, getUnread: async () => rows } as never) as unknown as {
+    getPushLines: (posts: unknown[], reach: string) => { lines: string[] };
+    getUnread: (agent: string, state: object) => Promise<object[]>;
+    pushedEdits: Map<string, string>;
+  };
+  const state = { muted: new Set(), names: [], read: {}, threads: [] };
+  const read = async (): Promise<string> => inbox.getPushLines(await inbox.getUnread(agent, state), 'all').lines.join(' ');
+  const row = (ts: string, added: string[] = []) =>
+    ({ added, channel, from: 'B1', authorName: 'Claude', author: 'Claude@beefbeef', first: at(400), postTs: at(400), threadTs: thread, to: [`Claude@${agent}`], ts });
+  rows.push(row(at(300)));
+  assert.equal(await read(), '', 'the edit of an agent wakes nobody');
+  rows.push({ channel, threadTs: thread, ts: at(200), to: [] });
+  assert.match(await read(), /Post \S+ edited/);
+  rows.splice(0, rows.length, row(at(300), [`Claude@${agent}`]));
+  assert.match(await read(), /you were added/);
+  inbox.pushedEdits.set(at(400), at(300));
+  rows.push(row(at(100)));
+  assert.equal(await read(), '', 'the same post is pointed at once until read');
+  rows.splice(0, rows.length, { ...row(at(50), [`Claude@${agent}`]), first: at(50) });
+  assert.match(await read(), /you were added/, 'an edit after the read is pointed at again');
+});

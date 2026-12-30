@@ -70,7 +70,8 @@ type Notification = {
   addressed: boolean;
   channel_id: string;
   count: number;
-  edits?: number;
+  edited?: { added: boolean; first: string; postTs: string; ts: string }[];
+  quiet?: number;
   forYou: number;
   from: string[];
   latestTs: string;
@@ -191,6 +192,7 @@ export class Inbox {
   private pushAt: number = 0;
   private pushTimer: NodeJS.Timeout | undefined;
   private pushed: Map<string, string> = new Map();
+  private pushedEdits: Map<string, string> = new Map();
   private pushing: boolean = false;
   private sessionId: string | undefined;
   private socketPath: string | undefined;
@@ -400,12 +402,17 @@ export class Inbox {
     let what = `${entry.count} new`;
     if (entry.reactions === entry.count) {
       what = `${entry.count} ${entry.count === 1 ? 'reaction on your post' : 'reactions on your posts'}`;
-    } else if (entry.edits === entry.count) {
-      what = `${entry.count} ${entry.count === 1 ? 'edit' : 'edits'} of posts you read, read again,`;
+    } else if (entry.edited?.length === entry.count) {
+      what = `${entry.count} ${entry.count === 1 ? 'edit' : 'edits'} of posts you read`;
     }
+    const edits = (entry.edited ?? []).slice(0, Inbox.maxPushWriters).map((edit) => {
+      const time = Time.toServerLocal(new Date(Number(edit.ts) * 1000))?.slice(11, 16);
+      return `Post ${edit.postTs} edited${time ? ` ${time}` : ''}${edit.added ? ', you were added' : ''}`;
+    });
     const parts = [
       `${at ? `${at} ` : ''}Slack: ${what} in ${entry.channel_id}${from}`,
       ...(entry.forYou ? [`${entry.forYou} for you`] : []),
+      ...edits,
       ...(entry.thread_ts ? [`Thread ${entry.thread_ts}`] : []),
       entry.thread_ts
         ? `Use \`get_thread_history\` since ${entry.since}`
@@ -430,6 +437,7 @@ export class Inbox {
     const keys: string[] = [];
     const lines: string[] = [];
     const marks = new Map<string, string>();
+    const quiet: { entry: Notification; key: string }[] = [];
     for (const entry of [...posts.filter((item) => item.addressed), ...posts.filter((item) => !item.addressed)]) {
       const key = Inbox.getKey(entry.channel_id, entry.thread_ts);
       const stamps = [entry.thread_ts ?? entry.since, entry.since];
@@ -437,8 +445,21 @@ export class Inbox {
       if (reach === 'named' && !entry.addressed) {
         continue;
       }
+      if (entry.quiet === entry.count) {
+        quiet.push({ entry, key });
+        continue;
+      }
       const pointed = this.pushed.get(key);
-      if ((pointed && !Time.isNewer(entry.latestTs, pointed)) || !known) {
+      if ((pointed && !Time.isNewer(entry.latestTs, pointed)) || !known || this.isPointed(entry)) {
+        continue;
+      }
+      keys.push(key);
+      marks.set(key, entry.latestTs);
+      lines.push(Inbox.getPushLine(entry));
+    }
+    for (const { entry, key } of keys.length > 0 ? quiet : []) {
+      const pointed = this.pushed.get(key);
+      if ((pointed && !Time.isNewer(entry.latestTs, pointed)) || this.isPointed(entry)) {
         continue;
       }
       keys.push(key);
@@ -581,18 +602,27 @@ export class Inbox {
         : writer;
       const person = !writer && sender && /^[UW]/.test(sender) ? (named ? `${named.split(' ')[0]}@${sender}` : `<@${sender}>`) : undefined;
       const from = chosen ?? person ?? (named || sender);
-      const mine = row.to.includes(own) || row.to.includes(Message.workspace);
+      const added = row.added?.some((name) => name === own || name === Message.workspace) ?? false;
+      const mine = row.postTs ? added || !writer : row.to.includes(own) || row.to.includes(Message.workspace);
+      if (row.postTs) {
+        entry.reactedTs = entry.reactedTs && Time.isNewer(entry.reactedTs, row.ts) ? entry.reactedTs : row.ts;
+        const known = entry.edited?.find((edit) => edit.postTs === row.postTs);
+        if (known) {
+          known.added = known.added || added;
+          known.ts = row.ts;
+          continue;
+        }
+        entry.edited = [...(entry.edited ?? []), { added, first: row.ts, postTs: row.postTs, ts: row.ts }];
+        entry.quiet = (entry.quiet ?? 0) + (mine ? 0 : 1);
+      }
       entry.addressed = entry.addressed || mine;
       entry.forYou += mine ? 1 : 0;
       entry.count++;
       entry.latestTs = Time.isNewer(row.ts, entry.latestTs) ? row.ts : entry.latestTs;
-      if (row.postTs) {
-        entry.edits = (entry.edits ?? 0) + 1;
-      }
       if (row.reaction) {
         entry.reactions = (entry.reactions ?? 0) + 1;
       }
-      if (row.reaction || row.postTs) {
+      if (row.reaction) {
         entry.reactedTs = entry.reactedTs && Time.isNewer(entry.reactedTs, row.ts) ? entry.reactedTs : row.ts;
       }
       if (from && !entry.from.includes(from)) {
@@ -612,6 +642,25 @@ export class Inbox {
    */
   private getWritten(waitedMs: number): string | undefined {
     return Time.toServerLocal(new Date(Date.now() - waitedMs));
+  }
+
+  /**
+   * Whether an entry holds only edits a push already pointed at
+   *
+   * A post is pointed at once until its edit is read, however often it is
+   * edited. After a read the first unread edit is newer than the one pointed
+   * at, so the next edit is pointed at again.
+   *
+   * @private
+   * @param {Notification} entry - Thread with unread posts
+   * @returns {boolean} Whether there is nothing to point at
+   */
+  private isPointed(entry: Notification): boolean {
+    const edits = entry.edited ?? [];
+    return edits.length === entry.count && edits.every((edit) => {
+      const pointed = this.pushedEdits.get(edit.postTs);
+      return pointed !== undefined && !Time.isNewer(edit.first, pointed);
+    });
   }
 
   /**
@@ -670,12 +719,20 @@ export class Inbox {
       this.schedulePush(quiet);
       return;
     }
-    const { keys, lines, marks } = this.getPushLines(await this.getUnread(agent, state), reach);
+    const posts = await this.getUnread(agent, state);
+    const { keys, lines, marks } = this.getPushLines(posts, reach);
     if (keys.length === 0) {
       return;
     }
     for (const [key, ts] of marks) {
       this.pushed.set(key, ts);
+    }
+    for (const entry of posts) {
+      if (keys.includes(Inbox.getKey(entry.channel_id, entry.thread_ts))) {
+        for (const edit of entry.edited ?? []) {
+          this.pushedEdits.set(edit.postTs, edit.ts);
+        }
+      }
     }
     this.lastPush = Date.now();
     const quo = focused ? undefined : state.statusQuo;
@@ -934,7 +991,7 @@ export class Inbox {
     const end = Date.now() + waitSeconds * 1000;
     const state = await this.getState(agent);
     let posts = await this.getUnread(agent, state);
-    while (posts.length === 0 && Date.now() < end && !signal.aborted) {
+    while (posts.every((entry) => entry.quiet === entry.count) && Date.now() < end && !signal.aborted) {
       await new Promise((resolve) => setTimeout(resolve, Inbox.waitStepMs));
       posts = await this.getUnread(agent, state);
     }

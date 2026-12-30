@@ -349,6 +349,7 @@ type EmojiRow = {
  * One row of the `event` table: where a message is and who it is for, no text
  */
 type EventRow = {
+  added?: string[];
   author?: string;
   authorName?: string;
   channel: string;
@@ -1055,6 +1056,7 @@ type UnreadRecord = {
   thread_ts: string | null;
   is_reaction?: boolean;
   post_ts?: string | null;
+  added_names?: string[];
   to_names: string[];
   ts: string;
 };
@@ -5806,7 +5808,7 @@ export class Client {
       ...(row.sender_name ? { name: row.sender_name } : {}),
       ...(row.thread_ts ? { threadTs: row.thread_ts } : {}),
       ...(row.is_reaction ? { reaction: true } : {}),
-      ...(row.post_ts ? { postTs: row.post_ts } : {}),
+      ...(row.post_ts ? { added: row.added_names ?? [], postTs: row.post_ts } : {}),
       to: row.to_names,
       ts: row.ts
     }));
@@ -6689,6 +6691,8 @@ export class Client {
   async setEvent(teamId: string, row: EventRow): Promise<void> {
     if (row.postTs) {
       await this.getAnswer('edit_save', {
+        in_added: row.added ?? [],
+        in_author: row.author ?? null,
         in_channel: row.channel,
         in_name: row.name ?? null,
         in_post: row.postTs,

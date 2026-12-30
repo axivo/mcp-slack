@@ -220,8 +220,9 @@ create table thread (
 -- -----------------------------------------------------------------------------
 
 -- A row with `is_reaction` wakes the writer of the post alone, its `ts` is the
--- time of the reaction. A row with `post_ts` is an edit, it wakes those it
--- names, its `ts` is the time of the edit and `post_ts` the post edited.
+-- time of the reaction. A row with `post_ts` is an edit, it is for those in
+-- `to_names`, its `ts` is the time of the edit and `post_ts` the post edited.
+-- Those in `added_names` are named by the edit for the first time.
 -- Pruned by `prune()` after 3 days.
 create table event (
   seq          bigint generated always as identity primary key,
@@ -233,6 +234,7 @@ create table event (
   sender_name  text check (sender_name is null or char_length(sender_name) <= 40),
   author       text,
   to_names     text[] not null default '{}',
+  added_names  text[] not null default '{}',
   is_reaction  boolean not null default false,
   post_ts      text check (post_ts is null or post_ts ~ '^\d+\.\d+$'),
   created_at   timestamptz not null default now(),

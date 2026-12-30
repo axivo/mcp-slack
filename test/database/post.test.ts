@@ -214,4 +214,9 @@ test('an edit reaches who read the post before it, and nobody else, over a real 
   assert.deepEqual(await edits(reader), []);
   await edit('6.000001', 'd', 'e');
   assert.deepEqual(await edits(reader), ['6.000001'], 'an edit after the read of an edit tells again');
+  const mine = { edited: { ts: '7.000001' }, text: 'f', thread_ts: '1.000001', ts: '2.000002', user: 'U1' };
+  const added = { added: [own(later)], channel, from: 'U1', name: 'x', postTs: '2.000002', threadTs: '1.000001', to: [own(later)], ts: mine.edited.ts };
+  await direct.setEvent(team, added);
+  const rows = (await direct.getUnread(later, own(later))).filter((row) => row.postTs);
+  assert.deepEqual(rows.map((row) => row.added), [[own(later)]], 'who the edit added is kept');
 });

@@ -22,12 +22,14 @@ import { Message } from '../lib/message.js';
  */
 type EditedMessage = Partial<Pick<GenericMessageEvent, 'edited' | 'text' | 'thread_ts' | 'ts' | 'user'>> & {
   bot_id?: string;
+  username?: string;
 };
 
 /**
  * One record of the `event` table: where a message is and who it is for
  */
 type EventRecord = {
+  added?: string[];
   author?: string;
   channel: string;
   from?: string;
@@ -414,45 +416,54 @@ export class Listener {
   }
 
   /**
-   * Builds the record of an edit a person made to a post
+   * Builds the record of an edit made to a post, by a person or an agent
    *
-   * It wakes those who already read the post, so nobody keeps the old text,
+   * It is for those who already read the post, so nobody keeps the old text,
    * and those the edit names for the first time. An agent that has not read
-   * the post reads the new text anyway. Slack also sends this event when it
-   * adds a link preview, which leaves the text as it was, so only a changed
-   * text counts. The record carries the time of the edit, and the time of the
-   * post, so the read starts before the post. An edit made while no connection
-   * was open is not found by the catch-up.
+   * the post reads the new text anyway. The edit of a person wakes them, the
+   * edit of an agent waits for their next push, unless it names them. Slack
+   * also sends this event when it adds a link preview, which leaves the text
+   * as it was, so only a changed text counts. The record carries the time of
+   * the edit, and the time of the post, so the read starts before the post. An
+   * edit made while no connection was open is not found by the catch-up.
    *
    * @private
    * @param {SlackEvent} event - `message` event of subtype `message_changed`
-   * @returns {Promise<EventRecord | undefined>} Record, `undefined` for an edit that notifies nobody
+   * @returns {Promise<EventRecord | undefined>} Record, `undefined` for an edit that is for nobody
    */
   private async getEditRecord(event: SlackEvent): Promise<EventRecord | undefined> {
     const { channel, message, previous_message: before } = event;
     const ts = message?.edited?.ts;
     const postTs = message?.ts;
-    const user = message?.user;
-    if (!channel || !ts || !postTs || !user || message.bot_id || user === this.botId) {
+    if (!channel || !ts || !postTs) {
+      return undefined;
+    }
+    await this.loadNamed?.([message]);
+    const author = this.getNamed?.(message.username, message.bot_id);
+    const from = author ? message.bot_id : message.user;
+    if (!from || (!author && (message.bot_id || from === this.botId))) {
       return undefined;
     }
     const text = message.text ?? '';
     const old = before?.text;
     const unlisted = this.channelIds.length > 0 && !this.channelIds.includes(channel);
-    const unwanted = this.notifyFrom.length > 0 && !this.notifyFrom.includes(user);
+    const unwanted = this.notifyFrom.length > 0 && !this.notifyFrom.includes(from);
     if (old === undefined || old === text || unlisted || unwanted) {
       return undefined;
     }
     const threadTs = message.thread_ts ?? postTs;
     const places = threadTs === postTs ? [postTs, ''] : [threadTs];
     const readers = await Promise.all(places.map((place) => this.getReadBy?.(channel, place, postTs) ?? []));
-    const added = await this.getAdded(old, text);
-    const to = [...new Set([...readers.flat(), ...added])];
+    const added = (await this.getAdded(old, text)).filter((name) => name !== author);
+    const to = [...new Set([...readers.flat(), ...added])].filter((name) => name !== author);
     if (to.length === 0) {
       return undefined;
     }
-    await this.loadName(user);
-    return { channel, from: user, name: this.getSender(user), postTs, threadTs, to, ts };
+    if (!author) {
+      await this.loadName(from);
+    }
+    const name = author ? undefined : this.getSender(from);
+    return { added, author, channel, from, name, postTs, threadTs, to, ts };
   }
 
   /**

@@ -1770,6 +1770,7 @@ language sql stable security invoker set search_path from current as $f$
       e.to_names,
       e.is_reaction,
       e.post_ts,
+      e.added_names,
       e.ts
     from event e
     join agent a on a.id = in_agent::uuid
@@ -1839,15 +1840,17 @@ create or replace function edit_save(
   in_to       text[],
   in_thread   text default null,
   in_sender   text default null,
-  in_name     text default null
+  in_name     text default null,
+  in_author   text default null,
+  in_added    text[] default '{}'
 )
 returns void
 language plpgsql volatile security invoker set search_path from current as $f$
 declare
   made bigint;
 begin
-  insert into event (team_id, channel_id, ts, thread_ts, sender, sender_name, to_names, post_ts)
-  values (in_team, in_channel, in_ts, in_thread, in_sender, in_name, in_to, in_post)
+  insert into event (team_id, channel_id, ts, thread_ts, sender, sender_name, author, to_names, added_names, post_ts)
+  values (in_team, in_channel, in_ts, in_thread, in_sender, in_name, in_author, in_to, in_added, in_post)
   on conflict (channel_id, ts) do nothing
   returning event.seq into made;
   if made is not null then
