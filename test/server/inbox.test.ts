@@ -953,3 +953,14 @@ test('the edit of an agent waits for the next push, unless it names the reader, 
   inbox.pushedEdits.set(at(400), { ts: at(300), wakes: false });
   assert.match(await read(), /1 for you/, 'even when the quiet edit was pointed at');
 });
+
+test('the read of an edit starts before the edited post, also when the post was read', async () => {
+  const rows: object[] = [{ channel, threadTs: thread, ts: at(100), first: at(400), to: [] }];
+  rows.push({ added: [], channel, first: at(400), from: 'U1', postTs: at(400), threadTs: thread, to: [`Claude@${agent}`], ts: at(50) });
+  const inbox = new Inbox({ getAgentId: async () => session, getUnread: async () => rows } as never) as unknown as {
+    getUnread: (agent: string, state: object) => Promise<{ since: string }[]>;
+  };
+  const state = { muted: new Set(), names: [], read: { [key]: at(200) }, threads: [] };
+  const [entry] = await inbox.getUnread(agent, state);
+  assert.equal(entry?.since, before(at(400)));
+});

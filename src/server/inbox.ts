@@ -617,6 +617,9 @@ export class Inbox {
         entry.edited = [...(entry.edited ?? []), { added, first: row.ts, postTs: row.postTs, ts: row.ts, wakes: mine }];
       }
       if (row.postTs) {
+        // The edited post is older than the mark, the read starts before it.
+        const post = (Number(row.postTs) - 0.000001).toFixed(6);
+        entry.since = Time.isNewer(entry.since, post) ? post : entry.since;
         entry.quiet = entry.edited?.filter((edit) => !edit.wakes).length;
         entry.reactedTs = entry.reactedTs && Time.isNewer(entry.reactedTs, row.ts) ? entry.reactedTs : row.ts;
       }
