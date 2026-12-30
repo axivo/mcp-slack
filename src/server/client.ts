@@ -6687,12 +6687,24 @@ export class Client {
    * @throws {Error} When the database cannot be reached or the schema is missing
    */
   async setEvent(teamId: string, row: EventRow): Promise<void> {
+    if (row.postTs) {
+      await this.getAnswer('edit_save', {
+        in_channel: row.channel,
+        in_name: row.name ?? null,
+        in_post: row.postTs,
+        in_sender: row.from ?? null,
+        in_team: teamId,
+        in_thread: row.threadTs ?? null,
+        in_to: row.to,
+        in_ts: row.ts
+      });
+      return;
+    }
     await this.getAnswer('event_save', {
       in_author: row.author ?? null,
       in_channel: row.channel,
       in_name: row.name ?? null,
       ...(row.reaction ? { in_reaction: true } : {}),
-      ...(row.postTs ? { in_post: row.postTs } : {}),
       in_sender: row.from ?? null,
       in_team: teamId,
       in_thread: row.threadTs ?? null,

@@ -1812,16 +1812,42 @@ create or replace function event_save(
   in_sender   text default null,
   in_name     text default null,
   in_author   text default null,
-  in_reaction boolean default false,
-  in_post     text default null
+  in_reaction boolean default false
 )
 returns void
 language plpgsql volatile security invoker set search_path from current as $f$
 declare
   made bigint;
 begin
-  insert into event (team_id, channel_id, ts, thread_ts, sender, sender_name, author, to_names, is_reaction, post_ts)
-  values (in_team, in_channel, in_ts, in_thread, in_sender, in_name, in_author, in_to, in_reaction, in_post)
+  insert into event (team_id, channel_id, ts, thread_ts, sender, sender_name, author, to_names, is_reaction)
+  values (in_team, in_channel, in_ts, in_thread, in_sender, in_name, in_author, in_to, in_reaction)
+  on conflict (channel_id, ts) do nothing
+  returning event.seq into made;
+  if made is not null then
+    perform pg_notify('slack_event', made::text);
+  end if;
+end
+$f$;
+
+-- An edit of a person, apart from `event_save`, so a build before it that makes
+-- its own `event_save` again leaves one of each.
+create or replace function edit_save(
+  in_team     text,
+  in_channel  text,
+  in_ts       text,
+  in_post     text,
+  in_to       text[],
+  in_thread   text default null,
+  in_sender   text default null,
+  in_name     text default null
+)
+returns void
+language plpgsql volatile security invoker set search_path from current as $f$
+declare
+  made bigint;
+begin
+  insert into event (team_id, channel_id, ts, thread_ts, sender, sender_name, to_names, post_ts)
+  values (in_team, in_channel, in_ts, in_thread, in_sender, in_name, in_to, in_post)
   on conflict (channel_id, ts) do nothing
   returning event.seq into made;
   if made is not null then

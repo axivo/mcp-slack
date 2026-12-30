@@ -13,7 +13,7 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { openWorkspace, skip } from './harness.ts';
 
-test('follow_save, follow_held, read_by, event_save and unread_list work over either way', { skip }, async (context) => {
+test('follow_save, follow_held, read_by, edit_save, event_save and unread_list work over either way', { skip }, async (context) => {
   const { direct, member, outsider, seed, team } = await openWorkspace(context);
   for (const [index, client] of [direct, member].entries()) {
     const id = randomUUID();
