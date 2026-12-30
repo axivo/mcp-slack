@@ -405,11 +405,10 @@ export class Inbox {
     }
     const edited = entry.edited?.length;
     const where = entry.thread_ts ? ` in thread ${entry.thread_ts}` : '';
-    const added = entry.edited?.some((edit) => edit.added) ? ', names you' : '';
     const parts = [
       `${at ? `${at} ` : ''}Slack: ${what} in ${entry.channel_id}${from}`,
       ...(entry.forYou ? [`${entry.forYou} for you`] : []),
-      ...(edited ? [`${edited} edited${where}${added}`] : []),
+      ...(edited ? [`${edited} edited${where}`] : []),
       ...(entry.thread_ts && !edited ? [`Thread ${entry.thread_ts}`] : []),
       entry.thread_ts
         ? `Use \`get_thread_history\` since ${entry.since}`
