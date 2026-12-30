@@ -11,6 +11,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import { Listener } from '../../dist/server/listener.js';
 import { openWorkspace, skip } from './harness.ts';
 
 test('follow_save, follow_held, read_by, edit_save, event_save and unread_list work over either way', { skip }, async (context) => {
@@ -177,4 +178,40 @@ test('a login with no way to the database reads the settings and the state of th
   const { direct, member } = await openWorkspace(context);
   assert.deepEqual(await member.getSetting('SLACK_EMBED_KEY'), await direct.getSetting('SLACK_EMBED_KEY'));
   assert.deepEqual(await member.getDatabase(), await direct.getDatabase());
+});
+
+test('an edit reaches who read the post before it, and nobody else, over a real database', { skip }, async (context) => {
+  const { direct, team } = await openWorkspace(context);
+  const reader = randomUUID();
+  const later = randomUUID();
+  const channel = 'CEDIT';
+  const own = (id: string): string => `Claude@${id.slice(0, 8)}`;
+  for (const id of [reader, later]) {
+    await direct.setAgent({ hostname: 'host', id, machineId: randomUUID(), owner: 'me', product: 'code' });
+    await direct.setFollows(id, { add: [{ key: `${channel}:1.000001`, kind: 'followed' }], marks: {}, remove: [] });
+  }
+  const written: Promise<void>[] = [];
+  const listener = Object.assign(
+    new Listener({ appToken: async () => '', getReadBy: (where, thread, ts) => direct.getReadBy(where, thread, ts) }),
+    { write: (record: Parameters<typeof direct.setEvent>[1]) => written.push(direct.setEvent(team, record)) }
+  ) as unknown as { handle: (socket: object, data: string) => Promise<void> };
+  const edit = async (at: string, before: string, text: string): Promise<void> => {
+    const message = { edited: { ts: at }, text, thread_ts: '1.000001', ts: '2.000001', user: 'U1' };
+    const event = { channel, message, previous_message: { text: before }, subtype: 'message_changed', type: 'message' };
+    await listener.handle({ close: () => undefined, send: () => undefined }, JSON.stringify({ payload: { event } }));
+    await Promise.all(written);
+  };
+  const edits = async (id: string): Promise<string[]> =>
+    (await direct.getUnread(id, own(id))).filter((row) => row.postTs).map((row) => row.ts);
+  await edit('3.000001', 'a', 'b');
+  assert.deepEqual([await edits(reader), await edits(later)], [[], []], 'an edit before any read tells nobody');
+  await direct.setFollows(reader, { add: [], marks: { [`${channel}:1.000001`]: '3.000001' }, remove: [] });
+  await edit('4.000001', 'b', 'c');
+  assert.deepEqual([await edits(reader), await edits(later)], [['4.000001'], []], 'only who read is told');
+  await edit('5.000001', 'c', 'd');
+  assert.deepEqual(await edits(reader), ['4.000001', '5.000001'], 'a second edit before the read counts too');
+  await direct.setFollows(reader, { add: [], marks: { [`${channel}:1.000001`]: '5.000001' }, remove: [] });
+  assert.deepEqual(await edits(reader), []);
+  await edit('6.000001', 'd', 'e');
+  assert.deepEqual(await edits(reader), ['6.000001'], 'an edit after the read of an edit tells again');
 });

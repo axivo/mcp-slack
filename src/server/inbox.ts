@@ -401,7 +401,7 @@ export class Inbox {
     if (entry.reactions === entry.count) {
       what = `${entry.count} ${entry.count === 1 ? 'reaction on your post' : 'reactions on your posts'}`;
     } else if (entry.edits === entry.count) {
-      what = `${entry.count} ${entry.count === 1 ? 'edited post' : 'edited posts'}, read again,`;
+      what = `${entry.count} ${entry.count === 1 ? 'edit' : 'edits'} of posts you read, read again,`;
     }
     const parts = [
       `${at ? `${at} ` : ''}Slack: ${what} in ${entry.channel_id}${from}`,
