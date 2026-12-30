@@ -5453,12 +5453,19 @@ export class Client {
    * @param {string} channelId - Channel id
    * @param {string[]} stamps - Message timestamps
    * @param {AbortSignal} [signal] - Cancellation signal
-   * @returns {Promise<MessageRow[]>} Messages found, one request each
+   * @returns {Promise<MessageRow[]>} Messages found, one request each, in turn so a read sends no burst
    * @throws {Error} When Slack refuses a request
    */
   async getPosts(channelId: string, stamps: string[], signal?: AbortSignal): Promise<MessageRow[]> {
-    const found = await Promise.all(stamps.map((ts) => this.getPostAt(channelId, ts)));
-    return this.getUserNames(found.flatMap((message) => message ? [this.getMessage(message)] : []), signal);
+    const found: MessageRow[] = [];
+    for (const ts of stamps) {
+      signal?.throwIfAborted();
+      const message = await this.getPostAt(channelId, ts);
+      if (message) {
+        found.push(this.getMessage(message));
+      }
+    }
+    return this.getUserNames(found, signal);
   }
 
   /**
