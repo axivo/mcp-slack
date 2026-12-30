@@ -60,6 +60,13 @@ test('follow_save, follow_held, read_by, event_save and unread_list work over ei
     assert.deepEqual(await client.getUnread(follower, `Claude@${follower.slice(0, 8)}`), [], 'a follower is not woken');
     await client.setEvent(space, { channel, reaction: true, threadTs: '1.000001', to: [author], ts: '9.000001' });
     assert.deepEqual(await client.getScans(space, randomUUID()), [], 'a reaction is not a message to catch up from');
+    await client.setEvent(team, { channel, from: 'U1', postTs: '6.000001', threadTs: '6.000001', to: [author], ts: '7.000001' });
+    const edited = (await client.getUnread(writer, author)).find((row) => row.ts === '7.000001');
+    assert.deepEqual([edited?.postTs, edited?.first], ['6.000001', '6.000001'], 'the read starts at the post edited');
+    const seen = await client.getUnread(follower, `Claude@${follower.slice(0, 8)}`);
+    assert.deepEqual(seen, [], 'an edit wakes only those it names');
+    await client.setEvent(`${space}E`, { channel, postTs: '6.000001', to: [author], ts: '8.000001' });
+    assert.deepEqual(await client.getScans(`${space}E`, randomUUID()), [], 'an edit is not a message to catch up from');
   }
   const busy = randomUUID();
   await member.setFollows(busy, { add: [{ key: 'CBUSY', kind: 'followed' }], marks: {}, remove: [] });

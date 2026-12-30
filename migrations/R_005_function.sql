@@ -1659,6 +1659,7 @@ begin
         from event
         where team_id = in_team
           and not is_reaction
+          and post_ts is null
           and created_at > now() - make_interval(days => in_event_days)
           and (thread_ts is not null or created_at > now() - make_interval(days => in_parent_days))
         union all
@@ -1666,6 +1667,7 @@ begin
         from event
         where team_id = in_team
           and not is_reaction
+          and post_ts is null
           and created_at > now() - make_interval(days => in_event_days)
         union all
         select channel_id, '' as thread_ts, coalesce(scanned_ts, '0.0') as ts
@@ -1751,7 +1753,7 @@ language sql stable security invoker set search_path from current as $f$
   select coalesce(jsonb_agg(to_jsonb(newest) order by newest.ts::numeric), '[]')
   from (
     select
-      min(e.ts::numeric) over (partition by e.channel_id, coalesce(e.thread_ts, ''))::text as first_ts,
+      min(coalesce(e.post_ts, e.ts)::numeric) over (partition by e.channel_id, coalesce(e.thread_ts, ''))::text as first_ts,
       e.channel_id,
       e.created_at,
       e.sender,
@@ -1767,6 +1769,7 @@ language sql stable security invoker set search_path from current as $f$
       e.thread_ts,
       e.to_names,
       e.is_reaction,
+      e.post_ts,
       e.ts
     from event e
     join agent a on a.id = in_agent::uuid
@@ -1775,6 +1778,7 @@ language sql stable security invoker set search_path from current as $f$
       and e.author is distinct from in_own
       and (cardinality(in_channels) = 0 or e.channel_id = any(in_channels))
       and (not e.is_reaction or in_own = any(e.to_names))
+      and (e.post_ts is null or in_own = any(e.to_names))
       and (
         in_own = any(e.to_names)
         or in_workspace = any(e.to_names)
@@ -1808,15 +1812,16 @@ create or replace function event_save(
   in_sender   text default null,
   in_name     text default null,
   in_author   text default null,
-  in_reaction boolean default false
+  in_reaction boolean default false,
+  in_post     text default null
 )
 returns void
 language plpgsql volatile security invoker set search_path from current as $f$
 declare
   made bigint;
 begin
-  insert into event (team_id, channel_id, ts, thread_ts, sender, sender_name, author, to_names, is_reaction)
-  values (in_team, in_channel, in_ts, in_thread, in_sender, in_name, in_author, in_to, in_reaction)
+  insert into event (team_id, channel_id, ts, thread_ts, sender, sender_name, author, to_names, is_reaction, post_ts)
+  values (in_team, in_channel, in_ts, in_thread, in_sender, in_name, in_author, in_to, in_reaction, in_post)
   on conflict (channel_id, ts) do nothing
   returning event.seq into made;
   if made is not null then

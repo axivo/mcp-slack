@@ -317,3 +317,39 @@ test('a reaction of a person wakes the writer of the post alone, and one of this
     { channel: 'C1', from: 'U1', name: undefined, reaction: true, threadTs: '1.000001', to: ['Claude@1a2b3c4d'], ts: '2.000000' }
   ]);
 });
+
+/**
+ * Sends a listener one edit of a post, and keeps what it would write
+ */
+async function edit(before: string, text: string, readers: string[] = ['Claude@1a2b3c4d']): Promise<object[]> {
+  const written: object[] = [];
+  const listener = Object.assign(
+    new Listener({ appToken: async () => '', getReadBy: async (_channel, thread) => thread ? readers : [] }),
+    { write: (record: object) => written.push(record) }
+  );
+  const handle = (listener as unknown as Handled).handle.bind(listener);
+  const message = { edited: { ts: '9.000001', user: 'U1' }, text, thread_ts: '1.000001', ts: '2.000001', user: 'U1' };
+  const event = { channel: 'C1', message, previous_message: { text: before }, subtype: 'message_changed', type: 'message' };
+  await handle({ close: () => undefined, send: () => undefined }, JSON.stringify({ payload: { event } }));
+  return written;
+}
+
+test('an edited text wakes those who read the post, and carries the time of the post', async () => {
+  const [record] = await edit('You should a notification', 'You should get a notification') as {
+    postTs: string; threadTs: string; to: string[]; ts: string;
+  }[];
+  assert.deepEqual(record.to, ['Claude@1a2b3c4d']);
+  assert.equal(record.postTs, '2.000001');
+  assert.equal(record.threadTs, '1.000001');
+  assert.equal(record.ts, '9.000001');
+});
+
+test('a link preview leaves the text as it was, and wakes nobody', async () => {
+  assert.deepEqual(await edit('see https://example.com', 'see https://example.com'), []);
+});
+
+test('an edit of a post nobody read wakes nobody, unless it names one', async () => {
+  assert.deepEqual(await edit('hi', 'hello', []), []);
+  const [record] = await edit('hi', 'hi &5e6f7a8b', []) as { to: string[] }[];
+  assert.equal(record.to.length, 1);
+});

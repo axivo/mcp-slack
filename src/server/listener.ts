@@ -18,6 +18,13 @@ import { Failure } from '../lib/failure.js';
 import { Message } from '../lib/message.js';
 
 /**
+ * A message as an edit event carries it, before or after the edit
+ */
+type EditedMessage = Partial<Pick<GenericMessageEvent, 'edited' | 'text' | 'thread_ts' | 'ts' | 'user'>> & {
+  bot_id?: string;
+};
+
+/**
  * One record of the `event` table: where a message is and who it is for
  */
 type EventRecord = {
@@ -25,6 +32,7 @@ type EventRecord = {
   channel: string;
   from?: string;
   name?: string;
+  postTs?: string;
   reaction?: boolean;
   threadTs?: string;
   to: string[];
@@ -43,6 +51,7 @@ type ListenerOptions = {
   getName?: (userId: string) => Promise<string | undefined>;
   getNamed?: (username?: string, botId?: string) => string | undefined;
   getPost?: (channel: string, ts: string) => Promise<SlackEvent | undefined>;
+  getReadBy?: (channel: string, threadTs: string, ts: string) => Promise<string[]>;
   getUploadNames?: (fileIds: string[]) => Promise<Map<string, string>>;
   loadNamed?: (messages: { username?: string }[]) => Promise<void>;
   notifyFrom?: string;
@@ -91,6 +100,8 @@ type SlackEvent = Partial<Pick<BotMessageEvent, 'bot_id' | 'channel' | 'text' | 
     event_ts?: string;
     files?: { id: string }[];
     item?: { channel?: string; ts?: string; type?: string };
+    message?: EditedMessage;
+    previous_message?: EditedMessage;
     subtype?: string;
     type?: string;
   };
@@ -132,6 +143,7 @@ export class Listener {
   private getName: ((userId: string) => Promise<string | undefined>) | undefined;
   private getNamed: ((username?: string, botId?: string) => string | undefined) | undefined;
   private getPost: ((channel: string, ts: string) => Promise<SlackEvent | undefined>) | undefined;
+  private getReadBy: ListenerOptions['getReadBy'];
   private loadNamed: ((messages: { username?: string }[]) => Promise<void>) | undefined;
   private getUploadNames: ((fileIds: string[]) => Promise<Map<string, string>>) | undefined;
   private lastBeat: number = 0;
@@ -190,6 +202,7 @@ export class Listener {
     this.getName = options.getName;
     this.getNamed = options.getNamed;
     this.getPost = options.getPost;
+    this.getReadBy = options.getReadBy;
     this.getUploadNames = options.getUploadNames;
     this.loadNamed = options.loadNamed;
     this.notifyFrom = Message.getEntries(options.notifyFrom);
@@ -380,6 +393,66 @@ export class Listener {
     } finally {
       this.connecting = false;
     }
+  }
+
+  /**
+   * Gets whom a new text names that the old one did not
+   *
+   * @private
+   * @param {string} old - Text before the edit
+   * @param {string} text - Text after it
+   * @returns {Promise<string[]>} Reader prefixes, and the workspace for a new mention of the bot
+   */
+  private async getAdded(old: string, text: string): Promise<string[]> {
+    const named = async (value: string): Promise<string[]> => [
+      ...Message.getReaders(value),
+      ...(await this.getCalled?.(Message.getCalled(value)) ?? []),
+      ...(this.botId && Message.isWorkspaceMention(value, this.botId, true) ? [Message.workspace] : [])
+    ];
+    const known = new Set(await named(old));
+    return (await named(text)).filter((name) => !known.has(name));
+  }
+
+  /**
+   * Builds the record of an edit a person made to a post
+   *
+   * It wakes those who already read the post, so nobody keeps the old text,
+   * and those the edit names for the first time. An agent that has not read
+   * the post reads the new text anyway. Slack also sends this event when it
+   * adds a link preview, which leaves the text as it was, so only a changed
+   * text counts. The record carries the time of the edit, and the time of the
+   * post, so the read starts before the post. An edit made while no connection
+   * was open is not found by the catch-up.
+   *
+   * @private
+   * @param {SlackEvent} event - `message` event of subtype `message_changed`
+   * @returns {Promise<EventRecord | undefined>} Record, `undefined` for an edit that notifies nobody
+   */
+  private async getEditRecord(event: SlackEvent): Promise<EventRecord | undefined> {
+    const { channel, message, previous_message: before } = event;
+    const ts = message?.edited?.ts;
+    const postTs = message?.ts;
+    const user = message?.user;
+    if (!channel || !ts || !postTs || !user || message.bot_id || user === this.botId) {
+      return undefined;
+    }
+    const text = message.text ?? '';
+    const old = before?.text;
+    const unlisted = this.channelIds.length > 0 && !this.channelIds.includes(channel);
+    const unwanted = this.notifyFrom.length > 0 && !this.notifyFrom.includes(user);
+    if (old === undefined || old === text || unlisted || unwanted) {
+      return undefined;
+    }
+    const threadTs = message.thread_ts ?? postTs;
+    const places = threadTs === postTs ? [postTs, ''] : [threadTs];
+    const readers = await Promise.all(places.map((place) => this.getReadBy?.(channel, place, postTs) ?? []));
+    const added = await this.getAdded(old, text);
+    const to = [...new Set([...readers.flat(), ...added])];
+    if (to.length === 0) {
+      return undefined;
+    }
+    await this.loadName(user);
+    return { channel, from: user, name: this.getSender(user), postTs, threadTs, to, ts };
   }
 
   /**
@@ -593,7 +666,9 @@ export class Listener {
       const called = event ? await this.getCalled?.(Message.getCalled(event.text ?? '')) : undefined;
       const record = event?.type === 'reaction_added'
         ? await this.getReactionRecord(event)
-        : event ? this.getRecord(event, called) : undefined;
+        : event?.subtype === 'message_changed'
+          ? await this.getEditRecord(event)
+          : event ? this.getRecord(event, called) : undefined;
       if (record && !this.seen.has(`${record.channel}:${record.ts}`)) {
         this.setSeen(record);
         void this.write(record);

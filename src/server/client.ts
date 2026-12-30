@@ -358,6 +358,7 @@ type EventRow = {
   name?: string;
   threadTs?: string;
   reaction?: boolean;
+  postTs?: string;
   to: string[];
   ts: string;
 };
@@ -1053,6 +1054,7 @@ type UnreadRecord = {
   sender_name: string | null;
   thread_ts: string | null;
   is_reaction?: boolean;
+  post_ts?: string | null;
   to_names: string[];
   ts: string;
 };
@@ -5804,6 +5806,7 @@ export class Client {
       ...(row.sender_name ? { name: row.sender_name } : {}),
       ...(row.thread_ts ? { threadTs: row.thread_ts } : {}),
       ...(row.is_reaction ? { reaction: true } : {}),
+      ...(row.post_ts ? { postTs: row.post_ts } : {}),
       to: row.to_names,
       ts: row.ts
     }));
@@ -6689,6 +6692,7 @@ export class Client {
       in_channel: row.channel,
       in_name: row.name ?? null,
       ...(row.reaction ? { in_reaction: true } : {}),
+      ...(row.postTs ? { in_post: row.postTs } : {}),
       in_sender: row.from ?? null,
       in_team: teamId,
       in_thread: row.threadTs ?? null,

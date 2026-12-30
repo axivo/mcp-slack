@@ -70,6 +70,7 @@ type Notification = {
   addressed: boolean;
   channel_id: string;
   count: number;
+  edits?: number;
   forYou: number;
   from: string[];
   latestTs: string;
@@ -396,9 +397,12 @@ export class Inbox {
     const others = entry.from.length - Inbox.maxPushWriters;
     const from = writers ? ` from ${writers}${others > 0 ? ` and ${others} more` : ''}` : '';
     const at = Time.toServerLocal(new Date(Number(entry.latestTs) * 1000));
-    const what = entry.reactions === entry.count
-      ? `${entry.count} ${entry.count === 1 ? 'reaction on your post' : 'reactions on your posts'}`
-      : `${entry.count} new`;
+    let what = `${entry.count} new`;
+    if (entry.reactions === entry.count) {
+      what = `${entry.count} ${entry.count === 1 ? 'reaction on your post' : 'reactions on your posts'}`;
+    } else if (entry.edits === entry.count) {
+      what = `${entry.count} ${entry.count === 1 ? 'edited post' : 'edited posts'}, read again,`;
+    }
     const parts = [
       `${at ? `${at} ` : ''}Slack: ${what} in ${entry.channel_id}${from}`,
       ...(entry.forYou ? [`${entry.forYou} for you`] : []),
@@ -582,8 +586,13 @@ export class Inbox {
       entry.forYou += mine ? 1 : 0;
       entry.count++;
       entry.latestTs = Time.isNewer(row.ts, entry.latestTs) ? row.ts : entry.latestTs;
+      if (row.postTs) {
+        entry.edits = (entry.edits ?? 0) + 1;
+      }
       if (row.reaction) {
         entry.reactions = (entry.reactions ?? 0) + 1;
+      }
+      if (row.reaction || row.postTs) {
         entry.reactedTs = entry.reactedTs && Time.isNewer(entry.reactedTs, row.ts) ? entry.reactedTs : row.ts;
       }
       if (from && !entry.from.includes(from)) {
