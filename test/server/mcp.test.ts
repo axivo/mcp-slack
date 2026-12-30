@@ -284,6 +284,7 @@ test('a reply returns the unread posts of its thread without its own, and counts
         messages: [reply('2.000000'), reply('3.000000')]
       })
     },
+    getEditedPosts: async () => ({}),
     getLeads: async () => ({}),
     getSessionId: () => '0123456789abcdef',
     getWithoutMuted: async <T>(result: T) => result,
@@ -313,6 +314,7 @@ test('a reply with more unread posts than it returns moves the mark to the last 
         messages: [{ text: 'a', ts: '2.000000' }, { text: 'b', ts: '3.000000' }]
       })
     },
+    getEditedPosts: async () => ({}),
     getLeads: async () => ({}),
     getSessionId: () => '0123456789abcdef',
     getWithoutMuted: async <T>(result: T) => result,
@@ -1496,4 +1498,29 @@ test('a thread read hands back the edited posts, and says when it could not', as
   assert.deepEqual(await mcp.getEditedPosts(args), {});
   mcp.inbox.getEdited = async () => { throw new Error('unreachable'); };
   assert.match((await mcp.getEditedPosts(args)).editedUnread ?? '', /unreachable/);
+});
+
+test('a reply hands back the edited posts, and keeps the mark when it could not', async () => {
+  const marks: unknown[][] = [];
+  let edits: object = { edited: [{ text: 'new', ts: '1.500000' }] };
+  const self = {
+    client: {
+      getNames: async () => ({}),
+      getThreadHistory: async () => ({ count: 0, hasMore: false, latestTs: '3.000000', messages: [] })
+    },
+    getEditedPosts: async () => edits,
+    getLeads: async () => ({}),
+    getSessionId: () => '0123456789abcdef',
+    getWithoutMuted: async <T>(result: T) => result,
+    getWithoutOwn: <T>(result: T) => result,
+    inbox: { getStart: async () => '2.000000', setRead: async (...args: unknown[]) => { marks.push(args); } }
+  };
+  type Unread = { getUnread: (this: unknown, ...args: unknown[]) => Promise<{ edited?: object[]; editedUnread?: string }> };
+  const getUnread = (Mcp.prototype as unknown as Unread).getUnread;
+  const call = () => getUnread.call(self, 'C1', '0.500000', '3.000000', undefined, new AbortController().signal);
+  assert.equal((await call()).edited?.length, 1);
+  assert.equal(marks.length, 1);
+  edits = { editedUnread: 'unreachable' };
+  assert.equal((await call()).editedUnread, 'unreachable');
+  assert.equal(marks.length, 1);
 });

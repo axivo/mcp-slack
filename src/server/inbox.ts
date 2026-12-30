@@ -405,7 +405,7 @@ export class Inbox {
     }
     const edited = entry.edited?.length;
     const where = entry.thread_ts ? ` in thread ${entry.thread_ts}` : '';
-    const added = entry.edited?.some((edit) => edit.added) ? ', you were added' : '';
+    const added = entry.edited?.some((edit) => edit.added) ? ', you were mentioned' : '';
     const parts = [
       `${at ? `${at} ` : ''}Slack: ${what} in ${entry.channel_id}${from}`,
       ...(entry.forYou ? [`${entry.forYou} for you`] : []),
