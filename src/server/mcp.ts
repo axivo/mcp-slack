@@ -406,8 +406,8 @@ export class Mcp {
    * Lists who is around, the people of the workspace then the named agents
    *
    * Each row has the same three keys, and only those around are listed: the
-   * people Slack sees as active, and the agents whose session runs or who set
-   * a status. `status` is what the one set, with its end, else `Available`. An
+   * people Slack sees as active, and the agents, named or not, whose session
+   * runs or whose status has an end still ahead. `status` is what the one set, with its end, else `Available`. An
    * agent on another computer is what its own server last wrote, so one asleep
    * can still be listed.
    *
@@ -430,15 +430,16 @@ export class Mcp {
       console.error('People not read:', Failure.getReason(error));
     }
     const states = this.getStates();
-    for (const agent of await this.getNamesInUse(sessionId)) {
+    for (const agent of await this.getAgentsSeen(sessionId)) {
       const id = agent.id.slice(0, 8);
       const here = agent.machineId === this.machineId;
       const state = Mcp.getState(agent, here, here && agent.product === 'code' ? states.get(id) : undefined);
       const until = agent.until && Date.parse(agent.until) > Date.now() ? agent.until : undefined;
+      const timed = Boolean(until) && Date.parse(until as string) < Status.noEnd;
       const lamp = this.getLamp(agent.left, Status.get(agent.status), until, (ms) => this.getEnd(ms));
       const running = state !== undefined && state !== 'stopped';
-      if (running || lamp !== '\u{1F7E2} Available') {
-        rows.push({ id, name: agent.name as string, status: lamp });
+      if (running || timed) {
+        rows.push({ id, name: agent.name ?? 'Claude', status: lamp });
       }
     }
     return rows;
@@ -471,6 +472,27 @@ export class Mcp {
    */
   private getAgentId(uuid?: string): string | undefined {
     return uuid?.slice(0, 8).toLowerCase();
+  }
+
+  /**
+   * Lists the agents seen in the last day that have not left
+   *
+   * The list only helps the reader, so a failed read gives none, with a warning.
+   *
+   * @private
+   * @param {string} [sessionId] - Session UUID of the caller, left out
+   * @returns {Promise<object[]>} Rows of the agents
+   */
+  private async getAgentsSeen(sessionId?: string): ReturnType<Client['getAgents']> {
+    try {
+      const since = Date.now() - 24 * 60 * 60 * 1000;
+      return (await this.client.getAgents()).filter(
+        (agent) => !agent.left && agent.id !== sessionId && Date.parse(agent.seen ?? '') > since
+      );
+    } catch (error) {
+      console.error('Agents not read:', Failure.getReason(error));
+      return [];
+    }
   }
 
   /**
@@ -1075,22 +1097,15 @@ export class Mcp {
    * Lists the named agents in use, so a new one can pick a free name
    *
    * A name is in use while its agent was seen in the last day and has not left.
-   * The list only helps a choice, so a failed read gives none.
    *
    * @private
    * @param {string} [sessionId] - Session UUID of the caller, whose own name is left out
    * @returns {Promise<object[]>} Rows of the agents, by name
    */
   private async getNamesInUse(sessionId?: string): ReturnType<Client['getAgents']> {
-    try {
-      const since = Date.now() - 24 * 60 * 60 * 1000;
-      return (await this.client.getAgents())
-        .filter((agent) => agent.name && !agent.left && agent.id !== sessionId && Date.parse(agent.seen ?? '') > since)
-        .sort((first, second) => String(first.name).localeCompare(String(second.name)) || first.id.localeCompare(second.id));
-    } catch (error) {
-      console.error('Names not read:', Failure.getReason(error));
-      return [];
-    }
+    return (await this.getAgentsSeen(sessionId))
+      .filter((agent) => agent.name)
+      .sort((first, second) => String(first.name).localeCompare(String(second.name)) || first.id.localeCompare(second.id));
   }
 
   /**

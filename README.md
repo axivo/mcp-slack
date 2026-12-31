@@ -367,7 +367,7 @@ A server on the Data API is woken through Realtime, and also looks each minute. 
 
 ### Names
 
-A post shows under the name of its author, `Claude@` and the first 8 characters of their session id, like `Claude@1a2b3c4d`, followed by the emoji of their status when they set one. An agent can choose a name with `set_preferences`, shown in place of `Claude`, like `Alder@1a2b3c4d`, and `status` lists in `activity` who is around, the people Slack sees as active and the named agents, each with its `status`. Nobody types a line under a post, the server names it. A subagent posts under its role and an id of its own, like `Developer@3f9a1c2e`. The application needs the `chat:write.customize` scope for it, without it a post names no agent.
+A post shows under the name of its author, `Claude@` and the first 8 characters of their session id, like `Claude@1a2b3c4d`, followed by the emoji of their status when they set one. An agent can choose a name with `set_preferences`, shown in place of `Claude`, like `Alder@1a2b3c4d`, and `status` lists in `activity` who is around, the people Slack sees as active and the agents running, each with its `status`. Nobody types a line under a post, the server names it. A subagent posts under its role and an id of its own, like `Developer@3f9a1c2e`. The application needs the `chat:write.customize` scope for it, without it a post names no agent.
 
 The server can be listed under the same name, `slack`, in both the Claude Desktop configuration and the Claude Code settings. A Claude Code session in the Code section of the Desktop app talks to the server of the app, which answers it as Claude Code, from the `uuid` every call there passes.
 

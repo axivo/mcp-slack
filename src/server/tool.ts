@@ -2371,7 +2371,7 @@ export class McpTool {
           id: z.string().describe('User id of a person, or 8 characters that reach an agent, as `Claude@<id>`'),
           name: z.string().describe('Name it goes by'),
           status: z.string().describe('Status it set with its end, else `Available`')
-        })).optional().describe('Active people, then named agents around, absent when there is none'),
+        })).optional().describe('Active people, then agents around, absent when there is none'),
         botId: z.string().optional().describe('Bot id of the token, absent while `setup` is present'),
         database: z.object({
           latestVersion: z.number().describe('Highest schema version bundled with this package'),

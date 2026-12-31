@@ -1567,7 +1567,10 @@ test('activity lists people first, then agents, and leaves out an agent that is 
   const agent = { id: 'abcdef12-0000-4000-8000-000000000000', name: 'Alder', product: 'desktop', seen: new Date().toISOString() };
   const mcp = Object.assign(Object.create(Mcp.prototype), {
     client: {
-      getAgents: async () => [agent],
+      getAgents: async () => [
+        { ...agent, status: 'test', until: '9999-12-31T23:59:59Z' },
+        { ...agent, id: 'fedcba98-0000', name: undefined, status: 'rest', until: '2099-12-31T19:00:00-05:00' }
+      ],
       getPeople: async () => [
         { ...person, id: 'U1' },
         { ...person, emoji: ':bus:', expiration: 4102444800, id: 'U2', text: 'Commuting' }
@@ -1579,6 +1582,7 @@ test('activity lists people first, then agents, and leaves out an agent that is 
   const rows = await (mcp as unknown as { getActivity(): Promise<object[]> }).getActivity();
   assert.deepEqual(rows, [
     { id: 'U1', name: 'Floren', status: '\u{1F7E2} Available' },
-    { id: 'U2', name: 'Floren', status: ':bus: Commuting until 2099-12-31 19:00' }
+    { id: 'U2', name: 'Floren', status: ':bus: Commuting until 2099-12-31 19:00' },
+    { id: 'fedcba98', name: 'Claude', status: '\u{1F7E2} Available' }
   ]);
 });
