@@ -90,6 +90,13 @@ type PushLines = {
   marks: Map<string, string>;
 };
 
+/** What changed on the status board, and the board to keep once it is told */
+type StatusChanges = {
+  line: string;
+  seen: Map<string, string> | undefined;
+  wakes: boolean;
+};
+
 /**
  * What keeps the state of the agents, the database in practice
  */
@@ -546,31 +553,37 @@ export class Inbox {
   }
 
   /**
-   * Words which people and agents changed their status since the last look
+   * Words which people and agents changed their status since the last push
    *
    * The first look only notes what everyone has. The line names who, never
-   * the status itself, and it rides a push, it never starts one. It is kept
-   * in memory, so a restart starts over, since `status` always reads it new.
+   * the status itself. A change of a person wakes, one of an agent waits for
+   * a push, since agents change theirs often. It is kept in memory, so a
+   * restart starts over, `status` always reads it new.
    *
    * @private
    * @param {string} agent - 8 characters of the agent, whose own change is left out
-   * @returns {Promise<string>} Line, empty when nothing changed or nothing is read
+   * @returns {Promise<StatusChanges>} Line, empty when nothing changed or nothing is read
    */
-  private async getStatusLine(agent: string): Promise<string> {
+  private async getStatusChanges(agent: string): Promise<StatusChanges> {
     try {
       const board = await this.store.getStatusBoard();
       const seen = this.statusSeen;
-      this.statusSeen = new Map(board.map((row) => [row.id, row.status]));
+      const next = new Map(board.map((row) => [row.id, row.status]));
       const changed = board.filter((row) => row.id !== agent && seen?.has(row.id) && seen.get(row.id) !== row.status);
-      if (changed.length === 0) {
-        return '';
+      if (!seen || changed.length === 0) {
+        this.statusSeen = next;
+        return { line: '', seen: next, wakes: false };
       }
       const names = changed.map((row) => `${row.name.replace(Inbox.namePattern, '').slice(0, Inbox.maxNameChars)}@${row.id}`);
       const what = changed.length === 1 ? 'status update' : 'status updates';
-      return `\u25cb ${changed.length} ${what} from ${names.join(', ')}`;
+      return {
+        line: `\u25cb ${changed.length} ${what} from ${names.join(', ')}`,
+        seen: next,
+        wakes: changed.some((row) => /^[UW]/.test(row.id))
+      };
     } catch (error) {
       console.error('Statuses not read:', Failure.getReason(error));
-      return '';
+      return { line: '', seen: this.statusSeen, wakes: false };
     }
   }
 
@@ -747,7 +760,8 @@ export class Inbox {
     }
     const posts = await this.getUnread(agent, state);
     const { keys, lines, marks } = this.getPushLines(posts, reach);
-    if (keys.length === 0) {
+    const changes = await this.getStatusChanges(agent);
+    if (keys.length === 0 && !(changes.wakes && reach === 'all')) {
       return;
     }
     for (const [key, ts] of marks) {
@@ -763,14 +777,14 @@ export class Inbox {
     this.lastPush = Date.now();
     const quo = focused ? undefined : state.statusQuo;
     const { named, text: footer } = await this.getFooter(quo);
-    const changes = await this.getStatusLine(agent);
-    const body = [...lines, ...(changes ? [changes] : []), ...(footer ? [footer] : [])].join('\n');
+    const body = [...lines, ...(changes.line ? [changes.line] : []), ...(footer ? [footer] : [])].join('\n');
     const message = Message.getEnvelope(socketPath, body, randomUUID());
     const socket = createConnection(socketPath, () => {
       for (const key of keys) {
         this.failures.delete(key);
       }
       socket.end(`${JSON.stringify(message)}\n`);
+      this.statusSeen = changes.seen;
       if (named) {
         void this.clearStatusQuo(agent);
       }
@@ -1588,7 +1602,7 @@ export class Inbox {
       }
       this.schedulePush();
     };
-    void this.getStatusLine(this.sessionId.slice(0, 8));
+    void this.getStatusChanges(this.sessionId.slice(0, 8));
     look();
     this.timer = setInterval(look, Inbox.scanMs);
     this.timer.unref();

@@ -979,16 +979,25 @@ test('a channel read leaves the mark of a thread with an edit not handed back', 
   assert.deepEqual(kept, []);
 });
 
-test('a status line names who changed, leaves out the reader, and says nothing the first time', async () => {
+test('a status change names who, leaves out the reader, and only that of a person wakes', async () => {
   const rows = [
     { id: 'U1', name: 'Floren', status: '' },
-    { id: 'abcdef12', name: 'Alder', status: 'author' }
+    { id: 'abcdef12', name: 'Alder', status: 'author' },
+    { id: 'bbbbbbbb', name: 'Vega', status: 'explore' }
   ];
   const inbox = new Inbox({ getStatusBoard: async () => rows.map((row) => ({ ...row })) } as never);
-  const look = () => (inbox as unknown as { getStatusLine(agent: string): Promise<string> }).getStatusLine('abcdef12');
-  assert.equal(await look(), '');
-  rows[0].status = ':bus: Commuting';
+  type Changes = { line: string; seen: Map<string, string>; wakes: boolean };
+  const look = async () => {
+    const changes = await (inbox as unknown as { getStatusChanges(agent: string): Promise<Changes> })
+      .getStatusChanges('abcdef12');
+    Object.assign(inbox, { statusSeen: changes.seen });
+    return { line: changes.line, wakes: changes.wakes };
+  };
+  assert.deepEqual(await look(), { line: '', wakes: false });
   rows[1].status = 'review';
-  assert.equal(await look(), '\u25cb 1 status update from Floren@U1');
-  assert.equal(await look(), '');
+  rows[2].status = 'test';
+  assert.deepEqual(await look(), { line: '\u25cb 1 status update from Vega@bbbbbbbb', wakes: false });
+  rows[0].status = ':bus: Commuting';
+  assert.deepEqual(await look(), { line: '\u25cb 1 status update from Floren@U1', wakes: true });
+  assert.deepEqual(await look(), { line: '', wakes: false });
 });

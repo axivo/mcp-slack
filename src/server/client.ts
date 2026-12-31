@@ -1244,6 +1244,7 @@ export class Client {
   private api: Api | undefined;
   private appToken: string | undefined;
   private appTokenWarning: string | undefined;
+  private board?: { read: number; rows: PresenceRow[] };
   private botId: string | undefined;
   private botIdAsked: boolean = false;
   private botToken: string;
@@ -5738,12 +5739,16 @@ export class Client {
    * Lists the status each person and agent has now, to tell what changed
    *
    * A person is read from Slack and an agent from its row. Presence is not
-   * asked, so one call to Slack covers the first `maxUsers` accounts.
+   * asked, so one call to Slack covers the first `maxUsers` accounts. The
+   * answer is kept for `peopleMs`, since each server asks at each scan.
    *
    * @returns {Promise<PresenceRow[]>} Name and status of each, `id` as a post names it
    * @throws {Error} When Slack or the database cannot be reached
    */
   async getStatusBoard(): Promise<PresenceRow[]> {
+    if (this.board && Date.now() - this.board.read < Client.peopleMs) {
+      return this.board.rows;
+    }
     const data = await this.request<SlackResponse & { members?: SlackUser[] }>('users.list', 'GET', {
       limit: Client.maxUsers,
       team_id: this.teamId
@@ -5753,12 +5758,16 @@ export class Client {
       .map((user) => ({
         id: user.id,
         name: user.profile?.display_name || user.real_name || user.name || user.id,
-        status: `${user.profile?.status_emoji ?? ''} ${user.profile?.status_text ?? ''}`.trim()
+        status: [user.profile?.status_emoji, user.profile?.status_text, user.profile?.status_expiration]
+          .filter(Boolean)
+          .join(' ')
       }));
     const agents = (await this.getAgents())
       .filter((agent) => !agent.left)
       .map((agent) => ({ id: agent.id.slice(0, 8), name: agent.name ?? 'Claude', status: agent.status ?? '' }));
-    return [...people, ...agents];
+    const rows = [...people, ...agents];
+    this.board = { read: Date.now(), rows };
+    return rows;
   }
 
   /**
