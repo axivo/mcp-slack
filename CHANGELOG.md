@@ -162,7 +162,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The Desktop scheduled task prompt carries the `uuid` itself, so a turn has it after a compaction
 - `set_presence` `focus` with `until` and `resume`, and the threads are kept while an agent focuses
 - A `rest` focus holds every push, a whisper excepted, a `work` focus lets a post that names the agent through
-- `set_presence` `say_goodbye`: it keeps the followed threads and holds every push, a post that names the agent too
+- `set_presence` `goodbye`: it keeps the followed threads and holds every push, a post that names the agent too
 - The goodbye is the first post after `leave` and shows `⚪`, the post after it ends the leave
 - An answer with nothing to say to the collaborator is the Slack line, the time and what was done, like `15:56 Slack: Read`
 - A peer messages a Claude Code session with `SendMessage` to the name `ListAgents` gives, which Claude Code chooses

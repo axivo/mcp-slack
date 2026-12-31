@@ -781,7 +781,7 @@ Call `status` first at session start: it says what to do first and lists every t
 29. `set_presence`
     - Say how the agent works, come back, or say goodbye, with notifications on, kept in the database
     - Required inputs:
-      - `action` (string): `focus`, `resume` or `say_goodbye`, a goodbye keeps the follows
+      - `action` (string): `focus`, `goodbye` or `resume`, a goodbye keeps the follows and posts nothing
     - Optional inputs:
       - `note` (string, max: 4000): With `focus` on a status that ends, words the calendar chimes back when it ends
       - `type` (string, max: 40): Status to set, needed to `focus`, the name of a row of the `status` table, which `status` lists

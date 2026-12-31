@@ -3328,7 +3328,7 @@ export class Mcp {
    */
   private async handleSetPresence(args: Input<'setPresence'>) {
     const { agent, inbox } = this.getAgent(args.uuid);
-    const { holds, status, type, until } = await inbox.setWatch(agent, args.action === 'say_goodbye' ? 'leave' : args.action, {
+    const { holds, status, type, until } = await inbox.setWatch(agent, args.action === 'goodbye' ? 'leave' : args.action, {
       note: args.note,
       type: args.type,
       until: args.action === 'focus' && args.until !== undefined ? Mcp.getOffsetTime(args.until, 'until') : args.until,

@@ -2219,8 +2219,8 @@ export class McpTool {
    */
   setPresence() {
     const input = z.object({
-      action: z.enum(['focus', 'resume', 'say_goodbye']).describe(
-        '`focus` sets your status, `resume` ends it or your goodbye, `say_goodbye` ends your visit and keeps your follows'
+      action: z.enum(['focus', 'goodbye', 'resume']).describe(
+        '`focus` sets your status, `goodbye` ends your visit, keeps your follows and posts nothing, `resume` ends either'
       ),
       note: z.string().min(1).max(4000).optional().describe(
         'With `focus` on a status that ends, words your calendar chimes back when it ends'
@@ -2262,7 +2262,8 @@ export class McpTool {
           'Use `set_presence(focus, type)` to say how you work',
           'A goodbye keeps your follows',
           'A goodbye holds notifications',
-          'Use `set_presence(say_goodbye)` to say goodbye',
+          'A goodbye posts nothing',
+          'Use `set_presence(goodbye)` to end your visit',
           'Use `set_presence(resume)` to end your status or your goodbye'
         ].sort()
       }

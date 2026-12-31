@@ -151,7 +151,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'presence', null, 10, '⁉️ Are you done early?'),
   ('instruction', 'presence', null, 11, '└── ⚙️ If `true` → Call `set_presence` with `action` `resume`'),
   ('instruction', 'presence', null, 12, '⁉️ Are you ending this session for good?'),
-  ('instruction', 'presence', null, 13, '├── ⚙️ If `true` → Call `set_presence` with `action` `say_goodbye`'),
+  ('instruction', 'presence', null, 13, '├── ⚙️ If `true` → Call `set_presence` with `action` `goodbye`'),
   ('instruction', 'presence', null, 14, '└── ⚙️ Post your goodbye next'),
   ('instruction', 'presence', null, 15, '⏹️ END'),
   ('instruction', 'people', null, 0, '⭐️ A `mention` notifies that person'),
