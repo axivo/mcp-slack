@@ -1731,6 +1731,20 @@ export class Client {
   }
 
   /**
+   * Takes the emoji of a status off the name a post shows under
+   *
+   * The result has `status` for that, and the bare name is what a reader
+   * writes to call the agent.
+   *
+   * @private
+   * @param {string} username - Name as Slack shows it
+   * @returns {string} Name and id of an agent, any other name as it is
+   */
+  private getBareName(username: string): string {
+    return Client.namedPattern.exec(username)?.[1] ?? username;
+  }
+
+  /**
    * Gives the bot id of this app
    *
    * It is asked from Slack once, in the background, so a call made before
@@ -3519,7 +3533,7 @@ export class Client {
       link,
       ...(sent.linked ? { linked: sent.linked } : {}),
       ...mentions,
-      name: data.name ?? Client.botName,
+      name: this.getBareName(data.name ?? Client.botName),
       ...(threadTs ? { threadTs } : {}),
       ts: data.ts,
       ...Client.getWarned(data)
@@ -3700,13 +3714,14 @@ export class Client {
       try {
         const named = { ...params, username: name };
         const data = await this.request<PostedResponse>('chat.postMessage', 'POST', named, signal);
-        return { ...data, name: data.message?.username ?? name };
+        return { ...data, name: this.getBareName(data.message?.username ?? name) };
       } catch (error) {
         this.checkRefused(error);
       }
     }
     const data = await this.request<PostedResponse>('chat.postMessage', 'POST', params, signal);
-    return { ...data, name: data.message?.username ?? data.message?.bot_profile?.name ?? Client.botName };
+    const shown = data.message?.username ?? data.message?.bot_profile?.name ?? Client.botName;
+    return { ...data, name: this.getBareName(shown) };
   }
 
   /**
@@ -6316,7 +6331,7 @@ export class Client {
       link,
       ...(sent.linked ? { linked: sent.linked } : {}),
       ...mentions,
-      name: data.name ?? Client.botName,
+      name: this.getBareName(data.name ?? Client.botName),
       ts: data.ts,
       ...Client.getWarned(data)
     };
@@ -6370,7 +6385,7 @@ export class Client {
       link,
       ...(sent.linked ? { linked: sent.linked } : {}),
       ...mentions,
-      name: data.name ?? Client.botName,
+      name: this.getBareName(data.name ?? Client.botName),
       threadTs: data.message?.thread_ts ?? threadTs,
       ts: data.ts,
       ...Client.getWarned(data)
