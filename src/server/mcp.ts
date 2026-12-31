@@ -1700,7 +1700,9 @@ export class Mcp {
         'so only the one you just set is left.',
       'Your host may refuse a delete until your collaborator has said in your chat that old ones can go: ' +
         'leave it then, nothing is lost.',
-      'If this fires after you stopped, another agent needs you.'
+      'When you set none, delete none, a peer nudges the spent one.',
+      'If this fires after you stopped, another agent needs you: read their whisper with get_notifications, ' +
+        'then the thread it names.'
     ].join(' ');
     return {
       habits: this.habits,
@@ -1725,7 +1727,9 @@ export class Mcp {
         'A turn starts with a notification, read it with `ReadNotifications`, its body is your prompt',
         'Leave `update_trigger` aside, it waits for a tap of your collaborator',
         'A usage limit can pause your scheduled tasks, read everything since your last read when you are back',
-        'To rest when a thread is resolved, say so there in one line and let the last scheduled task fire without renewing it, a nudge still reaches you',
+        'To rest when a thread is resolved, say so there in one line and let the last scheduled task fire without renewing it',
+        'Keep that spent scheduled task, a nudge runs it',
+        'A Claude Desktop chat gets no push, a mention waits for its next scheduled task or a nudge',
         Mcp.taskNudge,
         'To find the scheduled task of another agent, call `list_triggers` with `include_completed` true, the newest come first',
         'To nudge another agent, call `fire_trigger` with their `trigger_id` and no `text`, a `text` can be refused'
