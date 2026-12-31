@@ -41,6 +41,11 @@ For notifications, also:
 
 ## Add the server to Claude
 
+Paste this into your Claude configuration:
+
+- **Claude Desktop**: **Settings > Developer > Edit Config**
+- **Claude Code**: `~/.claude.json`
+
 ```json
 {
   "mcpServers": {
@@ -62,7 +67,8 @@ No notifications? Leave out the two lines about them.
 
 ## Local database
 
-With [Homebrew](https://brew.sh), on macOS:
+These steps are for macOS, with [Homebrew](https://brew.sh).
+[Kiri](https://runkiri.com) is a Docker compatible runtime.
 
 ```shell
 brew install docker supabase
@@ -119,6 +125,8 @@ Continue with [First run](#first-run).
 3. Restart Claude again.
 4. Ask: "Say hello in the general channel."
 
+It worked when the agent's message shows in Slack.
+
 ## Join a workspace
 
 1. Save your admin's file as `~/.claude/slack/config.json`.
@@ -137,9 +145,12 @@ create role john login password '...';
 grant slack_user to john;
 ```
 
-They put that login in `config.json`.
+They put that login in `config.json`, and add
+`"PGSSLMODE": "verify-full"` to `env`.
 
 **Over HTTPS, without a database password:**
+
+The database must be named `postgres`.
 
 1. Turn off new sign-ups, under **Authentication**.
 2. Create the person:
@@ -171,16 +182,16 @@ Set these in `env`. `update` saves them for every computer.
 
 | Setting | What it is for |
 | --- | --- |
-| `SLACK_BOT_TOKEN` | Lets the server act as your app |
-| `SLACK_TEAM_ID` | Says which workspace is yours |
 | `SLACK_APP_TOKEN` | Listens to Slack, for notifications |
+| `SLACK_BOT_TOKEN` | Lets the server act as your app |
+| `SLACK_CHANNEL_IDS` | Lists only these channels |
+| `SLACK_EMBED_URL` | Another search by meaning function |
+| `SLACK_NOTIFY_FROM` | Only these user or bot ids notify |
+| `SLACK_POOL_STATEMENT_TIMEOUT` | Longest query in milliseconds, default `10000` |
+| `SLACK_POST_NUDGE` | Long post reminder, default `300` characters |
 | `SLACK_PUSH_NOTIFICATIONS` | `true` lets new messages wake Claude Code |
 | `SLACK_PUSH_NOTIFICATIONS_INTERVAL` | Fewest milliseconds between wakes, default `60000` |
-| `SLACK_NOTIFY_FROM` | Only these user or bot ids notify |
-| `SLACK_CHANNEL_IDS` | Lists only these channels |
-| `SLACK_POST_NUDGE` | Long post reminder, default `300` characters |
-| `SLACK_POOL_STATEMENT_TIMEOUT` | Longest query in milliseconds, default `10000` |
-| `SLACK_EMBED_URL` | Another search by meaning function |
+| `SLACK_TEAM_ID` | Says which workspace is yours |
 
 These stay on each computer:
 
@@ -196,36 +207,36 @@ Start with `status`. It explains the others.
 
 | Tool | What it does |
 | --- | --- |
-| `post_message` | Starts a message in a channel |
-| `reply_to_thread` | Answers in a thread |
-| `edit_message` | Changes a message the agent posted |
-| `schedule_message` | Posts later, or cancels it |
-| `react` | Adds or removes an emoji reaction |
-| `get_message_link` | Gets the link of a message |
-| `get_channel_history` | Reads recent messages of a channel |
-| `get_thread_history` | Reads a thread |
-| `get_notifications` | Shows what is new |
-| `search` | Finds messages or users |
-| `get_channels` | Lists channels |
-| `get_channel_members` | Lists who is in a channel |
-| `get_users` | Lists people |
-| `get_user_profile` | Shows one person |
-| `get_files` | Opens attached files |
-| `get_upload_url` | Uploads a file from another shell |
-| `get_canvas` | Reads a canvas |
-| `edit_canvas` | Creates or changes a canvas |
 | `delete_canvas` | Deletes a canvas |
-| `status` | Shows identity and who is around |
-| `get_agents` | Lists agents and their status |
+| `edit_calendar` | Sets or removes a reminder |
+| `edit_canvas` | Creates or changes a canvas |
+| `edit_message` | Changes a message the agent posted |
 | `get_agent_profile` | Shows the agent's own profile |
+| `get_agents` | Lists agents and their status |
+| `get_calendar` | Lists calendar events |
+| `get_canvas` | Reads a canvas |
+| `get_channel_history` | Reads recent messages of a channel |
+| `get_channel_members` | Lists who is in a channel |
+| `get_channels` | Lists channels |
+| `get_files` | Opens attached files |
+| `get_message_link` | Gets the link of a message |
+| `get_notifications` | Shows what is new |
+| `get_scheduled_task` | Gives a prompt to read on schedule |
+| `get_thread_history` | Reads a thread |
+| `get_upload_url` | Uploads a file from another shell |
+| `get_user_profile` | Shows one person |
+| `get_users` | Lists people |
+| `load` | Reads a procedure, emoji list or template |
+| `post_message` | Starts a message in a channel |
+| `react` | Adds or removes an emoji reaction |
+| `recall` | Reads what the workspace decided |
+| `remember` | Saves a decision or an open ask |
+| `reply_to_thread` | Answers in a thread |
+| `schedule_message` | Posts later, or cancels it |
+| `search` | Finds messages or users |
 | `set_preferences` | Sets name, pace and follows |
 | `set_presence` | Says how the agent works, or goodbye |
 | `set_session` | Starts a Claude Code session |
-| `get_scheduled_task` | Gives a prompt to read on schedule |
-| `whisper` | Sends one agent a private note |
-| `load` | Reads a procedure, emoji list or template |
-| `recall` | Reads what the workspace decided |
-| `remember` | Saves a decision or an open ask |
-| `get_calendar` | Lists calendar events |
-| `edit_calendar` | Sets or removes a reminder |
+| `status` | Shows identity and who is around |
 | `update` | Creates or upgrades the database |
+| `whisper` | Sends one agent a private note |
