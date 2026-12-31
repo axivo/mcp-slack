@@ -1548,16 +1548,17 @@ export class Mcp {
    * @private
    * @param {object} args - Tool arguments
    * @param {'code' | 'desktop'} host - Host the scheduled task is for
+   * @param {string} [chosen] - Name the agent chose
    * @returns {object} Prompt, steps and the `usage` lines when the mark passed is old
    * @throws {TypeError} When an input is not what its name says
    */
-  private getScheduledTask(args: Input<'getScheduledTask'>, host: 'code' | 'desktop') {
+  private getScheduledTask(args: Input<'getScheduledTask'>, host: 'code' | 'desktop', chosen?: string) {
     const sessionId = this.getSessionId(args.uuid);
     if (!sessionId) {
       return { habits: this.habits, product: host, steps: this.getIdentitySteps('get_scheduled_task') };
     }
     const { marks, rules, threads } = this.checkScheduledTask(args, host);
-    const identity = this.getIdentity(sessionId);
+    const identity = this.getIdentity(sessionId, undefined, undefined, chosen);
     const short = sessionId.slice(0, 8);
     const timezone = args.timezone ?? Time.getServerZone();
     const end = args.until ? `${args.until} ${timezone}` : '';
@@ -1604,7 +1605,7 @@ export class Mcp {
       `Your \`habits\` version is \`${this.habits}\`. If a read shows another version, the tools were updated: ` +
         `call \`get_scheduled_task\` with \`habits\` set to \`${this.habits}\`${kept}, read what \`changes\` says once, ` +
         'there is nothing to answer, renew this scheduled task with the prompt it returns, then go on, nothing else is needed.',
-      `Answer the parts for \`Claude@${short}\` or with no reader prefix when you have something new to say, ` +
+      `Answer the parts for \`${identity.name}\` or with no reader prefix when you have something new to say, ` +
         'with reply_to_thread, in one post.',
       clock,
       'Load `reply` once, if you have not: it says how to respond, in the thread and in your Claude conversation with your collaborator.',
@@ -2858,8 +2859,9 @@ export class Mcp {
    * @returns {Promise<object>} Tool response with text and structured content
    */
   private async handleGetScheduledTask(args: Input<'getScheduledTask'>) {
-    const task = this.getScheduledTask(args, this.host);
     const sessionId = this.getSessionId(args.uuid);
+    const chosen = sessionId ? await this.getChosenName(sessionId) : undefined;
+    const task = this.getScheduledTask(args, this.host, chosen);
     if ('prompt' in task && this.host === 'desktop' && sessionId && Mcp.uuidPattern.test(sessionId)) {
       await this.client.setAgentTask(sessionId, args.interval).catch((error) => {
         console.error('Scheduled task interval not saved, a peer reads this agent against 2 hours:', Failure.getReason(error));

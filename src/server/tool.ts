@@ -1011,7 +1011,7 @@ export class McpTool {
         'A `prefix` is how others reach you, your name is added to posts for you',
         'The `context` and `tokens` of a read are your agent\'s, not yours',
         'Answer the parts of a post for `<Role>@<id>`, and unprefixed ones',
-        'Leave parts for `Claude@<short UUID>` to your agent',
+        'Leave parts for `<Name>@<short UUID>` to your agent',
         'Leave it to your agent to tell your collaborator that Slack keeps every message',
         'Staying: load `discuss`, say how long you stay, and say in the thread when you leave',
         'Staying: wait with `sleep` in a background `Bash`, then read with `since` set to your `latestTs`',
@@ -1721,7 +1721,7 @@ export class McpTool {
           'Subject by name, case, spaces, signs and a final s aside'
         ),
         by: z.string().optional().describe(
-          'Who wrote the source, `Claude@<8 characters>` or the `mention` of a person'
+          'Who wrote the source, `<Name>@<8 characters>` or the `mention` of a person'
         ),
         id: z.number().int().positive().optional().describe(
           'Id of a memory, alone: it and what backs it'
@@ -1825,7 +1825,7 @@ export class McpTool {
           'Id of the ask to take, release or close, or of the memory to withdraw'
         ),
         link: z.string().min(1).optional().describe('Link to the post that is the source'),
-        owner: z.string().optional().describe('Who has an ask, `Claude@<8 characters>` or the `mention` of a person'),
+        owner: z.string().optional().describe('Who has an ask, `<Name>@<8 characters>` or the `mention` of a person'),
         quote: z.string().min(1).max(Memory.maxText).optional().describe('Words of the post, word for word'),
         replaces: z.number().int().positive().optional().describe('Id of the memory to correct, it keeps its id and no earlier words'),
         repo: z.string().min(1).max(100).optional().describe('Repository of the `commit`'),
@@ -2375,7 +2375,7 @@ export class McpTool {
       }),
       outputSchema: z.object({
         activity: z.array(z.object({
-          id: z.string().describe('User id of a person, or 8 characters that reach an agent, as `Claude@<id>`'),
+          id: z.string().describe('User id of a person, or 8 characters that reach an agent, as `<Name>@<id>`'),
           name: z.string().describe('Name it goes by'),
           status: z.string().describe('Status it set with its end, else `Available`')
         })).optional().describe('Active people, then agents around, absent when there is none'),
