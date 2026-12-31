@@ -212,13 +212,13 @@ export class Inbox {
   private whisperFailed: boolean = false;
   private static readonly authorPattern = /^[A-Z][A-Za-z ]*@[0-9a-f]{8}$/;
   private static readonly chosenPattern = /^[A-Z][a-z]{1,19}$/;
+  private static readonly agentPattern = /@[0-9a-f]{8}$/;
   private static readonly claudePattern = /^Claude@([0-9a-f]{8})$/;
   private static readonly idPattern = /^[A-Z0-9]+$/;
   private static readonly markAheadSeconds = 300;
   private static readonly maxChimes = 10;
   private static readonly maxNameChars = 40;
   private static readonly maxPushTries = 3;
-  private static readonly maxPushWriters = 3;
   private static readonly maxWhispers = 10;
   private static readonly namePattern = /[^\p{L}\p{N} ._-]/gu;
   private static readonly pushMs = 500;
@@ -406,10 +406,10 @@ export class Inbox {
    * Builds the line of a push for one thread or channel
    *
    * Every line has the same parts in the same order, so several compare at
-   * a glance: how many posts are new or edited and from whom, how many are
-   * for the agent, the thread and its channel, then the call that reads them.
-   * The thread and the channel are each said once. A part with nothing
-   * to say is left out. The text of a post is never in it.
+   * a glance: how many posts are new or edited, which people wrote, how many
+   * mention the agent, then the call that reads them, ready to copy. Agents
+   * are not named, the read gives them. A part with nothing to say is left
+   * out. The text of a post is never in it.
    *
    * @private
    * @static
@@ -417,9 +417,8 @@ export class Inbox {
    * @returns {string} Line, led by the time of the newest post
    */
   private static getPushLine(entry: Notification): string {
-    const writers = entry.from.slice(0, Inbox.maxPushWriters).join(', ');
-    const others = entry.from.length - Inbox.maxPushWriters;
-    const from = writers ? ` from ${writers}${others > 0 ? ` and ${others} more` : ''}` : '';
+    const writers = entry.from.filter((writer) => !Inbox.agentPattern.test(writer)).join(', ');
+    const from = writers ? ` from ${writers}` : '';
     const at = Time.toServerLocal(new Date(Number(entry.latestTs) * 1000));
     const edited = entry.edited?.length ?? 0;
     const added = entry.count - edited;
@@ -430,14 +429,14 @@ export class Inbox {
     if (entry.reactions === entry.count) {
       what = `${entry.count} ${entry.count === 1 ? 'reaction on your post' : 'reactions on your posts'}`;
     }
-    const where = entry.thread_ts ? '' : ` in ${entry.channel_id}`;
+    const channel = `channel_id: "${entry.channel_id}"`;
+    const mentions = entry.forYou === 1 ? 'mention' : 'mentions';
     const parts = [
-      `${at ? `${at} ` : ''}Slack: ${what}${where}${from}`,
-      ...(entry.forYou ? [`${entry.forYou} for you`] : []),
-      ...(entry.thread_ts ? [`Thread ${entry.thread_ts} in ${entry.channel_id}`] : []),
+      `${at ? `${at} ` : ''}Slack: ${what}${from}`,
+      ...(entry.forYou ? [`${entry.forYou} ${mentions}`] : []),
       entry.thread_ts
-        ? `Use \`get_thread_history\` since ${entry.since}`
-        : `Use \`get_channel_history\` since ${entry.since}, read on while \`hasMore\``
+        ? `Use \`get_thread_history(${channel}, thread_ts: "${entry.thread_ts}", since: "${entry.since}")\``
+        : `Use \`get_channel_history(${channel}, since: "${entry.since}")\`, read on while \`hasMore\``
     ];
     return parts.join(' ○ ');
   }

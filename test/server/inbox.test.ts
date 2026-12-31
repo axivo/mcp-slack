@@ -68,18 +68,19 @@ test('a push line keeps its parts in one order and leaves out what it has not', 
     channel_id: 'C1',
     count: 3,
     forYou: 1,
-    from: ['Floren'],
+    from: ['Floren@U1', 'Claude@1a2b3c4d', 'Alder@0a1b2c3d'],
     latestTs: '1796696657.450119',
     since: '1796696657.450118',
     thread_ts: '1796696000.000100'
   };
   assert.equal(
     line(entry),
-    'Slack: 3 new from Floren ○ 1 for you ○ Thread 1796696000.000100 in C1 ○ Use `get_thread_history` since 1796696657.450118'
+    'Slack: 3 new from Floren@U1 ○ 1 mention ○ Use `get_thread_history(channel_id: "C1", ' +
+      'thread_ts: "1796696000.000100", since: "1796696657.450118")`'
   );
   assert.equal(
     line({ ...entry, addressed: false, forYou: 0, from: [], thread_ts: undefined }),
-    'Slack: 3 new in C1 ○ Use `get_channel_history` since 1796696657.450118, read on while `hasMore`'
+    'Slack: 3 new ○ Use `get_channel_history(channel_id: "C1", since: "1796696657.450118")`, read on while `hasMore`'
   );
 });
 
@@ -636,7 +637,7 @@ test('a push writes one frame with its lines and its footer, the shape a session
   assert.equal(lines[0], `<cross-session-message from="${from}">`);
   assert.match(
     lines[1],
-    new RegExp(`Slack: 1 new in ${channel} ○ Use \`get_channel_history\` since ${before(at(100))}`)
+    new RegExp(`Slack: 1 new ○ Use \`get_channel_history\\(channel_id: "${channel}", since: "${before(at(100))}"\\)`)
   );
   assert.deepEqual(lines.slice(2), ['Read it', '</cross-session-message>']);
   assert.equal(message.from, from);
@@ -939,21 +940,21 @@ test('the edit of an agent waits for the next push, unless it names the reader, 
   rows.push(row(at(300)));
   assert.equal(await read(), '', 'the edit of an agent wakes nobody');
   rows.push({ channel, threadTs: thread, ts: at(200), to: [] });
-  assert.match(await read(), /1 edit from \S+ ○ Thread \S+ in \S+/);
+  assert.match(await read(), /1 edit ○ Use `get_thread_history\(channel_id: "\S+", thread_ts: "\S+"/);
   rows.splice(0, rows.length, row(at(300), [`Claude@${agent}`]));
-  assert.match(await read(), /1 edit from .*1 for you/);
+  assert.match(await read(), /1 edit ○ 1 mention/);
   inbox.pushedEdits.set(at(400), { ts: at(300), wakes: true });
   rows.push(row(at(100)));
   assert.equal(await read(), '', 'the same post is pointed at once until read');
   rows.splice(0, rows.length, { ...row(at(50), [`Claude@${agent}`]), first: at(50) });
-  assert.match(await read(), /1 edit from/, 'an edit after the read is pointed at again');
+  assert.match(await read(), /1 edit/, 'an edit after the read is pointed at again');
   inbox.pushedEdits.clear();
   rows.splice(0, rows.length, row(at(300)), row(at(200), [`Claude@${agent}`]));
-  assert.match(await read(), /1 edit from .*1 for you/, 'a second edit that adds the name wakes');
+  assert.match(await read(), /1 edit ○ 1 mention/, 'a second edit that adds the name wakes');
   rows.splice(0, rows.length, row(at(300)), { ...row(at(200)), author: undefined, from: 'U1' });
-  assert.match(await read(), /1 for you/, 'the edit of a person wakes after the edit of an agent');
+  assert.match(await read(), /1 mention/, 'the edit of a person wakes after the edit of an agent');
   inbox.pushedEdits.set(at(400), { ts: at(300), wakes: false });
-  assert.match(await read(), /1 for you/, 'even when the quiet edit was pointed at');
+  assert.match(await read(), /1 mention/, 'even when the quiet edit was pointed at');
 });
 
 test('the read of an edit starts at the mark, and the edited posts are named apart', async () => {
