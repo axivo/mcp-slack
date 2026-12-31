@@ -813,7 +813,6 @@ type RateCounter = {
  */
 type ReactionResult = {
   channel: string;
-  link?: string;
   reaction: string;
   settled?: boolean;
   ts: string;
