@@ -5740,13 +5740,14 @@ export class Client {
    *
    * A person is read from Slack and an agent from its row. Presence is not
    * asked, so one call to Slack covers the first `maxUsers` accounts. The
-   * answer is kept for `peopleMs`, since each server asks at each scan.
+   * answer is kept for `maxAgeMs`, since each server asks at each scan.
    *
+   * @param {number} maxAgeMs - How old a kept answer may be, the push interval of the agent
    * @returns {Promise<PresenceRow[]>} Name and status of each, `id` as a post names it
    * @throws {Error} When Slack or the database cannot be reached
    */
-  async getStatusBoard(): Promise<PresenceRow[]> {
-    if (this.board && Date.now() - this.board.read < Client.peopleMs) {
+  async getStatusBoard(maxAgeMs: number): Promise<PresenceRow[]> {
+    if (this.board && Date.now() - this.board.read < maxAgeMs) {
       return this.board.rows;
     }
     const data = await this.request<SlackResponse & { members?: SlackUser[] }>('users.list', 'GET', {

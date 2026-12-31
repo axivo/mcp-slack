@@ -562,11 +562,12 @@ export class Inbox {
    *
    * @private
    * @param {string} agent - 8 characters of the agent, whose own change is left out
+   * @param {number} [maxAgeMs] - How old the board may be, the push interval of the agent
    * @returns {Promise<StatusChanges>} Line, empty when nothing changed or nothing is read
    */
-  private async getStatusChanges(agent: string): Promise<StatusChanges> {
+  private async getStatusChanges(agent: string, maxAgeMs = this.intervalMs): Promise<StatusChanges> {
     try {
-      const board = await this.store.getStatusBoard();
+      const board = await this.store.getStatusBoard(maxAgeMs);
       const seen = this.statusSeen;
       const next = new Map(board.map((row) => [row.id, row.status]));
       const changed = board.filter((row) => row.id !== agent && seen?.has(row.id) && seen.get(row.id) !== row.status);
@@ -760,7 +761,7 @@ export class Inbox {
     }
     const posts = await this.getUnread(agent, state);
     const { keys, lines, marks } = this.getPushLines(posts, reach);
-    const changes = await this.getStatusChanges(agent);
+    const changes = await this.getStatusChanges(agent, state.interval ?? this.intervalMs);
     if (keys.length === 0 && !(changes.wakes && reach === 'all')) {
       return;
     }
