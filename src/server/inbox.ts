@@ -157,9 +157,9 @@ type WatchOptions = {
  * What a `set_preferences` or `set_presence` call gives back
  */
 type WatchResult = {
-  defaultInterval: number;
   holds?: string;
   interval: number;
+  minimumInterval: number;
   removed?: number;
   status: string;
   threads?: WatchThread[];
@@ -1573,8 +1573,8 @@ export class Inbox {
       ...(state.titles[thread] ? { title: state.titles[thread] } : {})
     });
     return {
-      defaultInterval: this.intervalMs,
       interval: this.getPace(state),
+      minimumInterval: this.intervalMs,
       ...(action === 'prune' ? { removed: pruned.length } : {}),
       ...(listed ? { threads: state.threads.map(getThread) } : {}),
       ...(focused ? focus : {}),

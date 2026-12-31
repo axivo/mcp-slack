@@ -284,7 +284,7 @@ export class Mcp {
     this.procedures = parent?.procedures;
     this.sessionId = sessionId;
     this.push = push;
-    this.tool = new McpTool(host, push, sessionId !== undefined);
+    this.tool = new McpTool(host, push, sessionId !== undefined, inbox?.getInterval?.());
     if (host === 'code' && sessionId) {
       this.setRow(sessionId);
       this.watchSession(sessionId);

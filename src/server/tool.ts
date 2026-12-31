@@ -22,6 +22,7 @@ import { Message } from '../lib/message.js';
  */
 export class McpTool {
   private host: 'code' | 'desktop';
+  private intervalMs: number;
   private push: boolean;
   private session: boolean;
   private uuidReminder: string = 'Desktop environment requires session UUID\n1. Run `echo "$CLAUDE_CODE_SESSION_ID"` in the default `Bash` tool\n2. Call the tool again with that value as `uuid`';
@@ -43,6 +44,7 @@ export class McpTool {
   );
 
   private static readonly maxIntervalMs = 2147483647;
+  private static readonly minIntervalMs = 10000;
 
   /**
    * Fields of a message
@@ -149,9 +151,11 @@ export class McpTool {
    * @param {'code' | 'desktop'} host - Host that started the server
    * @param {boolean} [push] - Whether replies are pushed to the session, only ever true in Claude Code
    * @param {boolean} [session] - Whether the host gave the session of its agent, only in Claude Code
+   * @param {number} [intervalMs] - Configured push interval, the lowest an agent can choose
    */
-  constructor(host: 'code' | 'desktop', push = false, session = false) {
+  constructor(host: 'code' | 'desktop', push = false, session = false, intervalMs = McpTool.minIntervalMs) {
     this.host = host;
+    this.intervalMs = Math.max(intervalMs, McpTool.minIntervalMs);
     this.push = push;
     this.session = host === 'code' && session;
   }
@@ -2152,8 +2156,8 @@ export class McpTool {
       from: z.string().min(1).max(100).optional().describe(
         'With `mute` or `unmute`, the person whose posts to leave out, a user id like `U048H1HBZD4`'
       ),
-      interval: z.number().int().min(10000).max(McpTool.maxIntervalMs).optional().describe(
-        'Milliseconds between two notifications, e.g. `1800000` for 30 minutes, never under `defaultInterval`'
+      interval: z.number().int().min(this.intervalMs).max(McpTool.maxIntervalMs).default(this.intervalMs).describe(
+        'With `interval`, milliseconds between two notifications, the minimum is what your collaborator set'
       ),
       name: z.string().regex(/^[A-Z][a-z]{1,19}$/).optional().describe(
         'A name you choose, shown in place of `Claude` before your id on your posts, one word like `Alder`, not for a subagent'
@@ -2173,9 +2177,9 @@ export class McpTool {
       title: z.string().optional().describe('Name you gave it with `add`')
     });
     const output = z.object({
-      defaultInterval: z.number().optional().describe('Configured pace, the lowest one can choose'),
       holds: z.string().optional().describe('What your status holds, present while you focus'),
       interval: z.number().optional().describe('Milliseconds between two notifications'),
+      minimumInterval: z.number().optional().describe('Lowest `interval` you can choose, your collaborator set it'),
       mutes: z.array(z.object({
         author: z.string().describe('Mention of a person you leave out of your reads and pushes'),
         endAt: z.string().describe('When the mute ends, with its offset')
