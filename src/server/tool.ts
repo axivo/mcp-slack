@@ -2315,7 +2315,7 @@ export class McpTool {
           'Use `claude stop <id>` to close a `background` session you started',
           'Use `load(invite)` to start a session on a remote computer through ssh',
           'Use `set_session(type, directory, message)` to start a session on this computer',
-          'Use `set_session(type=respawn, id)` to restart a background session, it waits idle',
+          'Use `set_session(type=respawn, id)` to restart a background session, it keeps its conversation and waits idle',
           'Use `set_session(type=resume, id, message)` to restart a stopped session with a task'
         ].sort()
       }

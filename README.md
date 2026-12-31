@@ -792,7 +792,7 @@ Call `status` first at session start: it says what to do first and lists every t
 
 30. `set_session`
     - Start or restart a Claude Code session on this computer
-    - `respawn` restarts a background session, running or stopped, and it waits idle
+    - `respawn` restarts a background session, running or stopped, it keeps its conversation and waits idle
     - `resume` restarts a stopped session with a task
     - `interactive` is not built for Windows
     - Required inputs:
