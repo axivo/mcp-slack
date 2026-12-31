@@ -441,7 +441,7 @@ export class Inbox {
     const added = entry.count - edited;
     let what = [
       ...(added > 0 ? [`${added} new`] : []),
-      ...(edited ? [`${edited} ${edited === 1 ? 'edit' : 'edits'}`] : [])
+      ...(edited ? [`${edited} edited`] : [])
     ].join(' ○ ');
     if (entry.reactions === entry.count) {
       what = `${entry.count} ${entry.count === 1 ? 'reaction on your post' : 'reactions on your posts'}`;

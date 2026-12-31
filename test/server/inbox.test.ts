@@ -75,7 +75,7 @@ test('a push line keeps its parts in one order and leaves out what it has not', 
     thread_ts: '1796696000.000100'
   };
   const edit = { added: false, first: '1.0', postTs: '1.0', ts: '1.0', wakes: false };
-  assert.match(line({ ...entry, edited: [edit] }), /^Slack: 2 new ○ 1 edit ○/, 'an edit is counted apart, no writer named');
+  assert.match(line({ ...entry, edited: [edit] }), /^Slack: 2 new ○ 1 edited ○/, 'an edit is counted apart, no writer named');
   assert.equal(
     line(entry),
     'Slack: 3 new ○ 1 mention ○ Use `get_thread_history(channel_id: "C1", ' +
@@ -949,17 +949,17 @@ test('the edit of an agent waits for the next push, unless it names the reader, 
   rows.push(row(at(300)));
   assert.equal(await read(), '', 'the edit of an agent wakes nobody');
   rows.push({ channel, threadTs: thread, ts: at(200), to: [] });
-  assert.match(await read(), /1 edit ○ Use `get_thread_history\(channel_id: "\S+", thread_ts: "\S+"/);
+  assert.match(await read(), /1 edited ○ Use `get_thread_history\(channel_id: "\S+", thread_ts: "\S+"/);
   rows.splice(0, rows.length, row(at(300), [`Claude@${agent}`]));
-  assert.match(await read(), /1 edit ○ 1 mention/);
+  assert.match(await read(), /1 edited ○ 1 mention/);
   inbox.pushedEdits.set(at(400), { ts: at(300), wakes: true });
   rows.push(row(at(100)));
   assert.equal(await read(), '', 'the same post is pointed at once until read');
   rows.splice(0, rows.length, { ...row(at(50), [`Claude@${agent}`]), first: at(50) });
-  assert.match(await read(), /1 edit/, 'an edit after the read is pointed at again');
+  assert.match(await read(), /1 edited/, 'an edit after the read is pointed at again');
   inbox.pushedEdits.clear();
   rows.splice(0, rows.length, row(at(300)), row(at(200), [`Claude@${agent}`]));
-  assert.match(await read(), /1 edit ○ 1 mention/, 'a second edit that adds the name wakes');
+  assert.match(await read(), /1 edited ○ 1 mention/, 'a second edit that adds the name wakes');
   rows.splice(0, rows.length, row(at(300)), { ...row(at(200)), author: undefined, from: 'U1' });
   assert.match(await read(), /1 mention/, 'the edit of a person wakes after the edit of an agent');
   inbox.pushedEdits.set(at(400), { ts: at(300), wakes: false });
