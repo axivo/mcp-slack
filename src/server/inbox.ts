@@ -157,6 +157,7 @@ type WatchOptions = {
  * What a `set_preferences` or `set_presence` call gives back
  */
 type WatchResult = {
+  defaultInterval: number;
   holds?: string;
   interval: number;
   removed?: number;
@@ -388,6 +389,17 @@ export class Inbox {
       console.error('Mutes not read, no author is held:', Failure.getReason(error));
     }
     return muted;
+  }
+
+  /**
+   * Gives the pace of an agent, its own choice on the configured one as base
+   *
+   * @private
+   * @param {AgentState} state - State of the agent
+   * @returns {number} Shortest time between two pushes, in milliseconds
+   */
+  private getPace(state: AgentState): number {
+    return Math.max(state.interval ?? this.intervalMs, this.intervalMs);
   }
 
   /**
@@ -727,7 +739,7 @@ export class Inbox {
    * posts
    *
    * Unread posts after a quiet spell go at once, then nothing for the interval,
-   * the one the agent chose or `intervalMs`, and the next message has one line
+   * the one the agent chose, never under `intervalMs`, and the next message has one line
    * for each thread with unread posts. Choosing an interval starts the quiet. A
    * thread is pointed at once for what it holds, and again when a newer post
    * arrives, read or not, so one unread thread never silences what comes after.
@@ -748,7 +760,7 @@ export class Inbox {
     const state = await this.getState(agent);
     const focused = (state.focusUntil ?? 0) > Date.now();
     const reach = focused ? (Status.get(state.focusType) ?? Status.get('rest'))?.reach ?? 'none' : 'all';
-    const quiet = (state.interval ?? this.intervalMs) - (Date.now() - Math.max(this.lastPush, state.quietFrom ?? 0));
+    const quiet = this.getPace(state) - (Date.now() - Math.max(this.lastPush, state.quietFrom ?? 0));
     if (!state.left) {
       await this.pushPrivate(socketPath, this.sessionId, state, reach);
     }
@@ -761,7 +773,7 @@ export class Inbox {
     }
     const posts = await this.getUnread(agent, state);
     const { keys, lines, marks } = this.getPushLines(posts, reach);
-    const changes = await this.getStatusChanges(agent, state.interval ?? this.intervalMs);
+    const changes = await this.getStatusChanges(agent, this.getPace(state));
     if (keys.length === 0 && !(changes.wakes && reach === 'all')) {
       return;
     }
@@ -1561,7 +1573,8 @@ export class Inbox {
       ...(state.titles[thread] ? { title: state.titles[thread] } : {})
     });
     return {
-      interval: state.interval ?? this.intervalMs,
+      defaultInterval: this.intervalMs,
+      interval: this.getPace(state),
       ...(action === 'prune' ? { removed: pruned.length } : {}),
       ...(listed ? { threads: state.threads.map(getThread) } : {}),
       ...(focused ? focus : {}),

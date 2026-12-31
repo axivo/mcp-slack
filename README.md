@@ -776,7 +776,7 @@ Call `status` first at session start: it says what to do first and lists every t
       - `title` (string, max: 100): With `add` of a thread, a name given to it, shown on a `list`
       - `until` (string): Local time a mute ends, like `2027-04-02T18:00`, an offset is also taken, needed to `mute`
       - `uuid` (string): Agent session UUID, required in Claude Desktop
-    - Returns: `{ holds, interval, mutes, name, removed, shared, status, threads, type, until, watched }`
+    - Returns: `{ defaultInterval, holds, interval, mutes, name, removed, shared, status, threads, type, until, watched }`
 
 29. `set_presence`
     - Say how the agent works, come back, or say goodbye, with notifications on, kept in the database

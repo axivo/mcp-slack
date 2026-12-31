@@ -2153,7 +2153,7 @@ export class McpTool {
         'With `mute` or `unmute`, the person whose posts to leave out, a user id like `U048H1HBZD4`'
       ),
       interval: z.number().int().min(10000).max(McpTool.maxIntervalMs).optional().describe(
-        'Milliseconds between two notifications, e.g. `1800000` for 30 minutes'
+        'Milliseconds between two notifications, e.g. `1800000` for 30 minutes, never under `defaultInterval`'
       ),
       name: z.string().regex(/^[A-Z][a-z]{1,19}$/).optional().describe(
         'A name you choose, shown in place of `Claude` before your id on your posts, one word like `Alder`, not for a subagent'
@@ -2173,6 +2173,7 @@ export class McpTool {
       title: z.string().optional().describe('Name you gave it with `add`')
     });
     const output = z.object({
+      defaultInterval: z.number().optional().describe('Configured pace, the lowest one can choose'),
       holds: z.string().optional().describe('What your status holds, present while you focus'),
       interval: z.number().optional().describe('Milliseconds between two notifications'),
       mutes: z.array(z.object({
