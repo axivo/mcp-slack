@@ -249,7 +249,7 @@ Call `status` first at session start: it says what to do first and lists every t
       - `uuid` (string): Agent session UUID, required in Claude Desktop
     - With `text`: the memories that hold any of its words, those holding every word first, then by how many and how close together, the best three, and a code name like `checkRateLimit` reads as its words too; a withdrawn memory comes after every standing one
     - A `reminder` comes with an empty answer, and with a weak one when the best memory holds fewer than two thirds of the words of `text`: what was compared, by words not meaning, and the words missed. It comes too when a search by meaning failed, and when memories were cut
-    - With [search by meaning](#search-by-meaning) set up, a `text` also finds what was said in other words: two memories closest in meaning and the best by words, each with `found`, `words`, `some words` or `meaning`, and the `reminder` says how to read them
+    - With [search by meaning](administration.md#search-by-meaning) set up, a `text` also finds what was said in other words: two memories closest in meaning and the best by words, each with `found`, `words`, `some words` or `meaning`, and the `reminder` says how to read them
     - With `id`: that memory, with `samePost`, the other memories saved from its post. `backing` says what ended it or the words of its source it holds, what its post holds, closed asks on its subjects as nearby and not proof, and how many memories of the workspace are done or hold a quote
     - With `about` alone: `related` lists the subjects that share standing memories with it
     - A miss or a weak answer lists in `subjects` the subjects holding the most memories
