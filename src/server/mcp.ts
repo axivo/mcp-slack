@@ -2838,7 +2838,17 @@ export class Mcp {
     return this.structured({
       ...(chimes.length > 0 ? { chimes } : {}),
       ...(nextDueAt ? { nextDueAt } : {}),
-      notifications,
+      notifications: notifications.map((entry) => ({
+        addressed: entry.addressed,
+        channel_id: entry.channel_id,
+        count: entry.count,
+        ...(entry.edited ? { edited: entry.edited.map(({ added, postTs, ts }) => ({ added, postTs, ts })) } : {}),
+        forYou: entry.forYou,
+        from: entry.from,
+        latestTs: entry.latestTs,
+        since: entry.since,
+        thread_ts: entry.thread_ts
+      })),
       now: this.getNow(),
       ...(reminder ? { reminder } : {}),
       ...(whispers.length > 0 ? { whispers } : {})

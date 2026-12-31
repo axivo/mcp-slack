@@ -1136,6 +1136,36 @@ test('get_notifications reads what can fail before it claims, and marks posts re
   assert.deepEqual(calls, ['due'], 'nothing is claimed or marked read when a read fails');
 });
 
+test('get_notifications gives only the fields its output schema declares', async () => {
+  const entry = { addressed: true, channel_id: 'C1', count: 1, forYou: 1, from: ['a'], latestTs: '2.0', since: '1.0' };
+  const edit = { added: false, postTs: '1.5', ts: '2.0' };
+  const inbox = {
+    getChimes: async () => [],
+    getNextDue: async () => undefined,
+    getNotifications: async () => [{
+      ...entry,
+      called: true,
+      edited: [{ ...edit, first: '2.0', wakes: true }],
+      quiet: 0,
+      reactedTs: '2.0',
+      reactions: 1
+    }],
+    getStatusQuo: async () => undefined,
+    getWhispers: async () => []
+  };
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    getAgent: () => ({ agent: 'aaaaaaaa', inbox }),
+    getNow: () => 'now',
+    host: 'desktop',
+    push: false,
+    sessionId: undefined
+  });
+  const call = Mcp.prototype['handleGetNotifications' as never] as (a: unknown, c: unknown) => Promise<unknown>;
+  const result = await call.call(mcp, { peek: true, wait_seconds: 0 }, { mcpReq: {} });
+  const [given] = (result as { structuredContent: { notifications: object[] } }).structuredContent.notifications;
+  assert.deepEqual(JSON.parse(JSON.stringify(given)), { ...entry, edited: [edit] });
+});
+
 test('a call reads the rows only when the copy is old, whether the server listens or not', async () => {
   let reads = 0;
   const build = (listensRows: boolean, readAt: number) => Object.assign(Object.create(Mcp.prototype), {
