@@ -4086,7 +4086,10 @@ export class Client {
     if (!link) {
       throw new Error('Slack gave no link to the post, send without `adding_to`. Nothing was sent');
     }
-    const name = (post.userName ?? post.from ?? 'a peer').split('@')[0].replace(/[[\]<>*]/g, '') || 'a peer';
+    // A post of an agent reads `Claude@<id>` in `from`, its chosen name is in `name`.
+    const id = post.from?.startsWith('Claude@') ? post.from.slice('Claude'.length) : undefined;
+    const chosen = id && post.name?.endsWith(id) && !post.name.includes(' ') ? post.name : post.from;
+    const name = (post.userName ?? chosen ?? 'a peer').split('@')[0].replace(/[[\]<>*]/g, '') || 'a peer';
     return `**Adding to [${name}'s post](${link}):**`;
   }
 
