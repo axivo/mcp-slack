@@ -1794,6 +1794,33 @@ export class Mcp {
   }
 
   /**
+   * Puts the chosen name of an agent in the `from` of its rows
+   *
+   * @private
+   * @static
+   * @param {unknown} value - Part of an output
+   * @returns {unknown} The same part, each row of a named agent under that name
+   */
+  private static getSigned(value: unknown): unknown {
+    if (Array.isArray(value)) {
+      return value.map((item) => Mcp.getSigned(item));
+    }
+    if (value === null || typeof value !== 'object' || Object.getPrototypeOf(value) !== Object.prototype) {
+      return value;
+    }
+    const row = Object.fromEntries(Object.entries(value).map(([key, item]) => [key, Mcp.getSigned(item)]));
+    const { from, name } = row as { from?: unknown; name?: unknown };
+    if (typeof from !== 'string' || typeof name !== 'string' || !from.startsWith('Claude@')) {
+      return row;
+    }
+    if (!name.endsWith(from.slice('Claude'.length)) || name.includes(' ')) {
+      return row;
+    }
+    delete row.name;
+    return { ...row, from: name };
+  }
+
+  /**
    * Returns where a trimmed read with no `since` started
    *
    * Such a read returns the newest posts, so older unread ones may be left
@@ -4115,6 +4142,10 @@ export class Mcp {
    * The `habits` mark is left out for a Claude Code agent with push, since its
    * tools load when its session starts and it has no scheduled task to renew.
    *
+   * A row of an agent with a chosen name is given that name as its `from`, with
+   * no `name` beside it. The server keeps `Claude@<id>` until here, so a
+   * memory, a mute or a read mark never follows a name that can change.
+   *
    * @private
    * @param {object} output - Structured output payload
    * @param {boolean} [lines] - Whether to put each key and item on its own line
@@ -4122,7 +4153,7 @@ export class Mcp {
    */
   private structured<T extends Record<string, unknown>>(output: T, lines = false): Structured<T> {
     const stays = !this.push || this.host !== 'code';
-    const entries = Object.entries(output).filter(([key]) => stays || key !== 'habits');
+    const entries = Object.entries(Mcp.getSigned(output) as T).filter(([key]) => stays || key !== 'habits');
     const sorted = Object.fromEntries(entries.sort(([a], [b]) => (a < b ? -1 : 1))) as T;
     return {
       content: [{ type: 'text', text: lines ? Mcp.getLines(sorted) : JSON.stringify(sorted) }],

@@ -64,7 +64,7 @@ export class McpTool {
       size: z.number().describe('File size in bytes')
     })).optional().describe('Files attached to the message, present when there are any'),
     from: z.string().optional().describe(
-      'Author, a reader prefix like `Claude@1a2b3c4d` read from the name of the post, or a mention'
+      'Author, an agent like `Alder@1a2b3c4d`, `Claude@1a2b3c4d` when it chose no name, or a mention'
     ),
     latest: z.object({
       from: z.string().optional().describe('Author of the newest reply'),

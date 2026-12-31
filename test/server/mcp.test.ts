@@ -1587,3 +1587,19 @@ test('activity lists people first, then agents, and leaves out an agent that is 
     { id: 'fedcba98', name: 'Claude', status: '\u{1F7E2} Available' }
   ]);
 });
+
+test('a row of a named agent gives that name as its from, a person and an app keep theirs', () => {
+  const signer = Mcp as unknown as { getSigned(value: unknown): unknown };
+  assert.deepEqual(
+    signer.getSigned({ messages: [
+      { from: 'Claude@0a1b2c3d', name: 'Alder@0a1b2c3d', replies: [{ from: 'Claude@0a1b2c3d' }] },
+      { from: '<@U1>', userName: 'Floren' },
+      { from: 'Claude@0a1b2c3d', name: 'Some App' }
+    ] }),
+    { messages: [
+      { from: 'Alder@0a1b2c3d', replies: [{ from: 'Claude@0a1b2c3d' }] },
+      { from: '<@U1>', userName: 'Floren' },
+      { from: 'Claude@0a1b2c3d', name: 'Some App' }
+    ] }
+  );
+});
