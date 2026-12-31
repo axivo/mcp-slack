@@ -126,48 +126,64 @@ The agent picks a name and posts. When you see its message in Slack, you are don
 
 ## Add People to a Remote Database
 
-Anyone with a login can read the Slack tokens, so add only people you trust. There are two ways.
+Anyone with a login can read the Slack tokens, so add only people you trust. In the steps below, you are the administrator, and John is the person you add. There are two ways to add John.
 
 ### With a Database Login
 
+Run this on the database, with a password for John:
+
 ```sql
-create role john login password '...';
+create role john login password 'john-password';
 grant slack_user to john;
 ```
 
-John puts that login in `config.json`, and adds `"PGSSLMODE": "verify-full"` to `env`.
+Then John saves this file on his own computer, as `~/.claude/slack/config.json`:
+
+```json
+{
+  "database": {
+    "host": "db.example.com",
+    "port": 5432,
+    "name": "postgres",
+    "user": "john",
+    "password": "john-password"
+  }
+}
+```
+
+John also adds `"PGSSLMODE": "verify-full"` to `env` in his Claude configuration, to encrypt the connection.
 
 ### Over HTTPS
 
-John needs no database password. This works when the database is named `postgres`.
+This way John never gets a database password. It works only when the database is named `postgres`.
 
 1. In Supabase, turn off new sign-ups under **Authentication**.
-2. Create the user:
+2. Create a user for John. `SUPABASE_SECRET_KEY` is the secret key of your Supabase project:
 
    ```shell
    read -rs PASSWORD
    jq -n --arg password "$PASSWORD" \
-     '{email: "name@example.com", password: $password, email_confirm: true, role: "slack_user"}' |
+     '{email: "john@example.com", password: $password, email_confirm: true, role: "slack_user"}' |
      curl "https://your-project.supabase.co/auth/v1/admin/users" \
        -H "apikey: $SUPABASE_SECRET_KEY" -H "Content-Type: application/json" -d @-
    ```
 
-3. John saves this as `~/.claude/slack/config.json`:
+3. John saves this file on his own computer, as `~/.claude/slack/config.json`:
 
    ```json
    {
      "api": {
        "url": "https://your-project.supabase.co",
        "key": "your-publishable-key",
-       "email": "name@example.com",
-       "password": "their-password"
+       "email": "john@example.com",
+       "password": "john-password"
      }
    }
    ```
 
 ## Settings
 
-Put these in `env`. The `update` tool saves them in the database, so other computers do not need them. Tokens are stored encrypted.
+Put these in `env`. The `update` tool saves them in the database, so your other computers do not need them. Tokens are stored encrypted.
 
 | Setting                             | What it is for                                                 |
 | ----------------------------------- | -------------------------------------------------------------- |
