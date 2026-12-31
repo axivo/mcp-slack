@@ -787,3 +787,11 @@ test('a typed name of one member is sent as their mention', async () => {
   assert.equal(await links('&gt; @Robin said'), '&gt; @Robin said');
   mock.restoreAll();
 });
+
+test('the name of a result is bare, the emoji of the status stays in `status`', () => {
+  const bare = (name: string) =>
+    (Client.prototype as unknown as { getBareName(value: string): string }).getBareName.call(undefined, name);
+  assert.equal(bare('Alder@0a1b2c3d \u270b'), 'Alder@0a1b2c3d');
+  assert.equal(bare('Alder@0a1b2c3d'), 'Alder@0a1b2c3d');
+  assert.equal(bare('Some App'), 'Some App');
+});

@@ -593,7 +593,7 @@ test('events that keep arriving do not put off a look past pushMs, and a sooner 
  *
  * The store holds one new post in a channel, and the given rows of the footer.
  */
-async function pushFrame(observations: object[]) {
+async function pushFrame(observations: object[], extra: object = {}, seen?: Map<string, string>) {
   const dir = mkdtempSync(join(tmpdir(), 'inbox-'));
   const socketPath = join(dir, 'inbox.sock');
   const written = new Promise<string>((resolve) => {
@@ -616,10 +616,12 @@ async function pushFrame(observations: object[]) {
     getAgentState: async () => ({ created: '2026-12-04T00:00:00Z', follows: [], marks: {} }),
     getMutes: async () => [],
     getUnread: async () => [{ channel, to: [], ts: at(100) }],
-    getObservations: async () => observations
+    getObservations: async () => observations,
+    ...extra
   };
   try {
     const inbox = new Inbox(store as never, undefined, session, socketPath);
+    Object.assign(inbox, { statusSeen: seen });
     await (inbox as unknown as { push: () => Promise<void> }).push();
     const message = JSON.parse(await written);
     const lines = (message.message.content as string).split('\n');
@@ -1000,4 +1002,10 @@ test('a status change names who, leaves out the reader, and only that of a perso
   rows[0].status = ':bus: Commuting';
   assert.deepEqual(await look(), { line: '\u25cb 1 status update from Floren@U1', wakes: true });
   assert.deepEqual(await look(), { line: '', wakes: false });
+});
+
+test('a status notice that wakes on its own leads with its time, like the other lines', async () => {
+  const extra = { getStatusBoard: async () => [{ id: 'U1', name: 'Floren', status: ':bus:' }], getUnread: async () => [] };
+  const { lines } = await pushFrame([], extra, new Map([['U1', '']]));
+  assert.match(lines[1], /^\d{4}-\d\d-\d\dT[\d:]+[+-]\d\d:\d\d Slack: 1 status update from Floren@U1$/);
 });
