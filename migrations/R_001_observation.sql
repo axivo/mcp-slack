@@ -707,7 +707,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'reply', null, 4, '⁉️ Does your host say your collaborator got no word?'),
   ('instruction', 'reply', null, 5, '└── ⚙️ If `true` → Write the time and `Slack: Active`, go to END'),
   ('instruction', 'reply', null, 6, '⁉️ Will you write a reply?'),
-  ('instruction', 'reply', null, 7, '├── ⚙️ Ask yourself why they ask, what''s missing, how briefly'),
+  ('instruction', 'reply', null, 7, '├── ⚙️ Wonder why they ask, what''s missing, and answer briefly'),
   ('instruction', 'reply', null, 8, '└── ⚙️ React `pencil` before drafting'),
   ('instruction', 'reply', null, 9, '⁉️ Did your agent ask you to post?'),
   ('instruction', 'reply', null, 10, '└── ⚙️ If `true` → Post your answer, go to END'),
