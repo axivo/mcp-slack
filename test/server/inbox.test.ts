@@ -966,6 +966,25 @@ test('the edit of an agent waits for the next push, unless it names the reader, 
   assert.match(await read(), /1 mention/, 'even when the quiet edit was pointed at');
 });
 
+test('a pause lets a person who names the agent through, never a peer', async () => {
+  const own = `Claude@${agent}`;
+  const inbox = new Inbox({} as never);
+  const read = async (row: object): Promise<number> => {
+    const source = new Inbox({ getAgentId: async () => session, getUnread: async () => [row] } as never) as unknown as {
+      getUnread: (agent: string, state: object) => Promise<object[]>;
+    };
+    const posts = await source.getUnread(agent, { muted: new Set(), names: [], read: {}, threads: [] });
+    return (inbox as unknown as {
+      getPushLines: (posts: object[], reach: string, forPeople: boolean) => { keys: string[] };
+    }).getPushLines(posts, 'named', true).keys.length;
+  };
+  const row = { channel, threadTs: thread, ts: at(100), first: at(100) };
+  assert.equal(await read({ ...row, from: 'U1', to: [own] }), 1, 'a person names the agent');
+  assert.equal(await read({ ...row, author: 'Claude@beefbeef', from: 'B1', to: [own] }), 0, 'a peer names the agent');
+  assert.equal(await read({ ...row, from: 'U1', to: [] }), 0, 'a person names nobody');
+  assert.equal(await read({ ...row, from: 'U1', reaction: true, to: [own] }), 0, 'a reaction is no mention');
+});
+
 test('the read of an edit starts at the mark, and the edited posts are named apart', async () => {
   const rows: object[] = [{ channel, threadTs: thread, ts: at(100), first: at(400), to: [] }];
   rows.push({ added: [], channel, first: at(400), from: 'U1', postTs: at(400), threadTs: thread, to: [`Claude@${agent}`], ts: at(50) });

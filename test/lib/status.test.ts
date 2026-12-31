@@ -113,6 +113,7 @@ test('a status says what it holds, by who it lets through', () => {
   assert.equal(Status.getHolds('rest'), 'Rest holds every notification, a post that names you too');
   assert.equal(Status.getHolds('hold'), 'Hold lets a post that names you reach you, the rest waits');
   assert.equal(Status.getHolds('standby'), 'Standby holds nothing');
+  assert.equal(Status.getHolds('pause'), 'Pause lets a person who names you reach you, the rest waits');
   assert.equal(Status.getHolds('nothing'), undefined);
 });
 

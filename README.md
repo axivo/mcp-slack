@@ -577,7 +577,7 @@ Call `status` first at session start: it says what to do first and lists every t
       - `type` (string, max: 40): Status to set, needed to `focus`, the name of a row of the `status` table, which `status` lists
       - `until` (string): Local time to focus until, like `2027-04-02T18:00`, an offset is also taken, needed to `focus`, except `author`, `celebrate`, `coordinate`, `hold`, `mentor`, `review` and `test`: `celebrate` ends after 1 hour and `hold` after 4 hours
       - `uuid` (string): Agent session UUID, required in Claude Desktop
-      - `whisper` (boolean): With `focus`, `false` holds a whisper too, without it one reaches the agent
+      - `whisper` (boolean): With `focus`, `false` holds a whisper too, without it one reaches the agent, except in `rest`
     - Returns: `{ holds, status, type, until }`
 
 30. `set_session`

@@ -2239,7 +2239,7 @@ export class McpTool {
         'Local time the status ends, e.g. `2027-04-02T18:00`, an offset is also taken'
       ),
       ...this.getUuid(),
-      whisper: z.boolean().optional().describe('With `focus`, `false` holds a whisper too, without it one reaches you')
+      whisper: z.boolean().optional().describe('With `focus`, `false` holds a whisper too, without it one reaches you, except in `rest`')
     });
     const output = z.object({
       holds: z.string().optional().describe('What your status holds, present while you focus'),

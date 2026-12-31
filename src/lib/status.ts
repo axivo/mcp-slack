@@ -137,7 +137,8 @@ export class Status {
       named: 'lets a post that names you reach you, the rest waits',
       none: 'holds every notification, a post that names you too'
     };
-    return `${status.word} ${said[status.reach]}`;
+    const holds = Status.isForPeople(name) ? 'lets a person who names you reach you, the rest waits' : said[status.reach];
+    return `${status.word} ${holds}`;
   }
 
   /**
@@ -205,6 +206,21 @@ export class Status {
       return `${status.emoji} ${status.word}`;
     }
     return `${status.emoji} ${status.word} until ${Time.toLocal(new Date(until), zone)}`;
+  }
+
+  /**
+   * Tells whether only a person who names the agent gets through a status
+   *
+   * A peer names a peer all the time, so a mention of any writer would end most
+   * pauses. The `reach` of the row is `named`, which a build before this one
+   * reads as a mention of anyone.
+   *
+   * @static
+   * @param {string} [name] - Name of the status, like `pause`
+   * @returns {boolean} True for `pause`
+   */
+  static isForPeople(name?: string): boolean {
+    return name === 'pause';
   }
 
   /**

@@ -68,6 +68,7 @@ type HeldWhisper = {
  */
 type Notification = {
   addressed: boolean;
+  called?: boolean;
   channel_id: string;
   count: number;
   edited?: { added: boolean; first: string; postTs: string; ts: string; wakes: boolean }[];
@@ -468,9 +469,10 @@ export class Inbox {
    * @private
    * @param {Notification[]} posts - Threads with unread posts
    * @param {string} reach - Whose posts get through, `all` or `named`
+   * @param {boolean} [forPeople] - Whether only a person who names the agent gets through
    * @returns {PushLines} Threads, lines and their latest marks
    */
-  private getPushLines(posts: Notification[], reach: string): PushLines {
+  private getPushLines(posts: Notification[], reach: string, forPeople = false): PushLines {
     const keys: string[] = [];
     const lines: string[] = [];
     const marks = new Map<string, string>();
@@ -479,7 +481,7 @@ export class Inbox {
       const key = Inbox.getKey(entry.channel_id, entry.thread_ts);
       const stamps = [entry.thread_ts ?? entry.since, entry.since];
       const known = Inbox.idPattern.test(entry.channel_id) && stamps.every((ts) => Inbox.stampPattern.test(ts));
-      if (reach === 'named' && !entry.addressed) {
+      if (reach === 'named' && !(forPeople ? entry.called : entry.addressed)) {
         continue;
       }
       if (entry.quiet === entry.count) {
@@ -679,6 +681,10 @@ export class Inbox {
       const mine = row.postTs ? added || !writer : row.to.includes(own) || row.to.includes(Message.workspace);
       const known = row.postTs ? entry.edited?.find((edit) => edit.postTs === row.postTs) : undefined;
       entry.addressed = entry.addressed || mine;
+      const asked = row.postTs ? added : mine && !row.reaction;
+      if (person && asked) {
+        entry.called = true;
+      }
       entry.forYou += mine && !known?.wakes ? 1 : 0;
       entry.count += known ? 0 : 1;
       entry.latestTs = Time.isNewer(row.ts, entry.latestTs) ? row.ts : entry.latestTs;
@@ -780,9 +786,11 @@ export class Inbox {
     const state = await this.getState(agent);
     const focused = (state.focusUntil ?? 0) > Date.now();
     const reach = focused ? (Status.get(state.focusType) ?? Status.get('rest'))?.reach ?? 'none' : 'all';
+    const forPeople = focused && Status.isForPeople(state.focusType);
     const quiet = this.getPace(state) - (Date.now() - Math.max(this.lastPush, state.quietFrom ?? 0));
     if (!state.left) {
-      await this.pushPrivate(socketPath, this.sessionId, state, reach);
+      // A chime is no person, it waits like the posts of peers.
+      await this.pushPrivate(socketPath, this.sessionId, state, forPeople ? 'none' : reach);
     }
     if (state.left || reach === 'none') {
       return;
@@ -792,7 +800,7 @@ export class Inbox {
       return;
     }
     const posts = await this.getUnread(agent, state);
-    const { keys, lines, marks } = this.getPushLines(posts, reach);
+    const { keys, lines, marks } = this.getPushLines(posts, reach, forPeople);
     const changes = await this.getStatusChanges(agent, this.getPace(state));
     if (keys.length === 0 && !(changes.wakes && reach === 'all')) {
       return;
@@ -1552,7 +1560,7 @@ export class Inbox {
         left: null,
         status: status?.name ?? 'rest',
         until: new Date(end).toISOString(),
-        whisper: options.whisper ?? true
+        whisper: options.whisper ?? status?.name !== 'rest'
       });
     } else if (action === 'leave') {
       await this.store.deleteStatusRings(id);
