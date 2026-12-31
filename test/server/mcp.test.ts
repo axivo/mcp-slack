@@ -1420,6 +1420,15 @@ test('each line of what a failed call left unchanged is for a tool there is', ()
   }
 });
 
+test('each tool is kept under the name it is registered with', () => {
+  const source = readFileSync(new URL('../../src/server/mcp.ts', import.meta.url), 'utf8');
+  const kept = [...source.matchAll(/tools\.(\w+) = this\.register\(\s*server,\s*'(\w+)'/g)];
+  assert.ok(kept.length > 30);
+  for (const [, key, name] of kept) {
+    assert.equal(key, name);
+  }
+});
+
 test('a read with since shows once the older posts that got a reaction, and none the agent added', async () => {
   const react = (name: string, count = 1) => [{ count, name, users: ['U1'] }];
   const mine = { name: 'Claude@abcdef12', text: 'my post\nsecond line', ts: '1794950600.000002' };

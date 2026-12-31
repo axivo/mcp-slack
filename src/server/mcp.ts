@@ -3767,8 +3767,8 @@ export class Mcp {
         this.tool.getNotifications(),
         this.handleGetNotifications.bind(this)
       );
-      tools.setPreferences = this.register(server, 'set_preferences', this.tool.setPreferences(), this.handleSetPreferences.bind(this));
-      tools.setPresence = this.register(server, 'set_presence', this.tool.setPresence(), this.handleSetPresence.bind(this));
+      tools.set_preferences = this.register(server, 'set_preferences', this.tool.setPreferences(), this.handleSetPreferences.bind(this));
+      tools.set_presence = this.register(server, 'set_presence', this.tool.setPresence(), this.handleSetPresence.bind(this));
       tools.whisper = this.register(server, 'whisper', this.tool.whisper(), this.handleWhisper.bind(this));
     }
     const usage: Record<string, string[]> = { first: this.tool.getFirstSteps() };
