@@ -1623,3 +1623,21 @@ test('an owner given by its chosen name is kept as the id of the agent', () => {
   assert.equal(Memory.getKeptName('Alder@0a1b2c3d'), 'Claude@0a1b2c3d');
   assert.throws(() => Memory.checkOwner('Alder'), /An `owner` is/);
 });
+
+test('a reply that adds to a post opens with the label the server writes, and posts nothing without it', async () => {
+  const sent: string[] = [];
+  const mcp = Object.create(Mcp.prototype) as { handleReplyToThread: (args: object, ctx: object) => Promise<unknown> };
+  Object.assign(mcp, {
+    client: {
+      getAddingTo: async () => {
+        throw new TypeError('No post 2.000000 is in the thread');
+      },
+      postReply: async (_channel: string, _thread: string, text: string) => sent.push(text)
+    },
+    getFiles: () => undefined,
+    getPoster: async () => ({})
+  });
+  const args = { adding_to: '2.000000', channel_id: 'C1', text: 'Yes.', thread_ts: '1.000000' };
+  await assert.rejects(mcp.handleReplyToThread(args, { mcpReq: {} }), /is in the thread/);
+  assert.deepEqual(sent, []);
+});

@@ -813,3 +813,11 @@ test('a pencil comes back with the link of its message, free or taken', async ()
   const second = await client.addReaction('C1', '1.000001', 'pencil');
   assert.deepEqual([second.settled, second.link], [true, 'https://x.slack.com/archives/C1/p1']);
 });
+
+test('the opening of an addition names the writer plainly and links the post, only inside the thread', async () => {
+  const client = Object.create(Client.prototype) as Client;
+  const post = { from: 'Wren@b5cf7acf', threadTs: '1.000000', ts: '2.000000' };
+  Object.assign(client, { getLink: async () => 'https://x/p2', getPosts: async () => [post] });
+  assert.equal(await client.getAddingTo('C1', '1.000000', '2.000000'), "**Adding to [Wren's post](https://x/p2):**");
+  await assert.rejects(client.getAddingTo('C1', '9.000000', '2.000000'), TypeError);
+});

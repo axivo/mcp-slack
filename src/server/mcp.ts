@@ -3337,10 +3337,11 @@ export class Mcp {
       );
     }
     const { author, shown } = await this.getPoster(args.uuid, args.subagent);
-    const text = `${this.getMarkdown(args.text)}${this.getCall(args.notify)}`;
     const files = this.getFiles(args.files);
     const { signal } = ctx.mcpReq;
-    const { broadcast, channel_id: channel, thread_ts: thread } = args;
+    const { adding_to: added, broadcast, channel_id: channel, thread_ts: thread } = args;
+    const opening = added ? `${await this.client.getAddingTo(channel, thread, added, signal)} ` : '';
+    const text = `${opening}${this.getMarkdown(args.text)}${this.getCall(args.notify)}`;
     const result = await this.client.postReply(channel, thread, text, broadcast, signal, shown, files);
     const threadTs = result.threadTs ?? args.thread_ts;
     const arrived = result.ts

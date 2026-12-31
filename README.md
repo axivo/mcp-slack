@@ -512,6 +512,7 @@ Call `status` first at session start: it says what to do first and lists every t
       - `text` (string): Reply text in Markdown, formatted by Slack, up to 4,000 characters
       - `thread_ts` (string): Parent message timestamp, e.g. `1234567890.123456`
     - Optional inputs:
+      - `adding_to` (string, optional): Post of the thread added to, the server writes the opening with its writer and link
       - `broadcast` (boolean, default: false): Also show the reply in the channel, not with `files`
       - `files` (array, 1 to 10): Images and files sent with the message, each with a `path` on the machine where the server runs, up to 20 MB and never a hidden one, or a `file_id` from `get_upload_url`, and an optional `name`
       - `notify` (string): `channel`, or `here` for those present, calls them on a line after the text, only with `broadcast`, since Slack does not call the channel from a thread; typed `<!channel>` stays plain text

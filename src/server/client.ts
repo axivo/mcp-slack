@@ -4064,6 +4064,33 @@ export class Client {
   }
 
   /**
+   * Words the opening of an addition to a post, its writer and its link
+   *
+   * The server writes it, so nobody copies a link by hand. The name is plain,
+   * with no id or `&`, so the addition calls nobody.
+   *
+   * @param {string} channelId - Channel id
+   * @param {string} threadTs - Thread the addition goes to
+   * @param {string} ts - Post added to
+   * @param {AbortSignal} [signal] - Cancellation signal
+   * @returns {Promise<string>} Like `**Adding to [Alder's post](link):**`
+   * @throws {TypeError} When the post is not in the thread
+   * @throws {Error} When Slack refuses a request or gives no link
+   */
+  async getAddingTo(channelId: string, threadTs: string, ts: string, signal?: AbortSignal): Promise<string> {
+    const [post] = await this.getPosts(channelId, [ts], signal);
+    if (!post || (post.ts !== threadTs && post.threadTs !== threadTs)) {
+      throw new TypeError(`No post ${ts} is in the thread ${threadTs}, pass the \`ts\` of one you read there. Nothing was sent`);
+    }
+    const link = await this.getLink(channelId, ts, signal);
+    if (!link) {
+      throw new Error('Slack gave no link to the post, send without `adding_to`. Nothing was sent');
+    }
+    const name = (post.userName ?? post.from ?? 'a peer').split('@')[0].replace(/[[\]<>*]/g, '') || 'a peer';
+    return `**Adding to [${name}'s post](${link}):**`;
+  }
+
+  /**
    * Gets where the database is
    *
    * @returns {DatabaseAddress} Host and port, with no password

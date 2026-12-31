@@ -1897,6 +1897,9 @@ export class McpTool {
       title: 'Reply',
       description: 'Reply in a message thread',
       inputSchema: z.object({
+        adding_to: McpTool.ts.optional().describe(
+          'Post of the thread you add to, the server opens your text with its writer and link'
+        ),
         broadcast: z.boolean().default(false).describe('Also show the reply in the channel'),
         channel_id: McpTool.channelId.describe('Channel id'),
         files: z.array(z.object({
