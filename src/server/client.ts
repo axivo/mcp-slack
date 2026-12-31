@@ -3851,11 +3851,9 @@ export class Client {
       if (Failure.getCode(error) !== 'already_reacted') {
         throw error;
       }
-      const taken = name === 'pencil' ? await this.getLink(channelId, ts, signal) : undefined;
-      return { channel: channelId, ...(taken ? { link: taken } : {}), reaction: name, settled: true, ts };
+      return { channel: channelId, reaction: name, settled: true, ts };
     }
-    const link = name === 'pencil' ? await this.getLink(channelId, ts, signal) : undefined;
-    return { channel: channelId, ...(link ? { link } : {}), reaction: name, ts };
+    return { channel: channelId, reaction: name, ts };
   }
 
   /**
