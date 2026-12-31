@@ -2400,6 +2400,7 @@ export class McpTool {
           'Computer the server runs on, the hostname as its system gives it, absent with a `tool`'
         ),
         name: z.string().optional().describe('Name your posts show under in Slack, where the app may set one'),
+        names: z.array(z.string()).optional().describe('Names peers hold, while you have none, pick another'),
         prefix: z.string().optional().describe(
           'Reader prefix other agents use for you, present when your session UUID is known'
         ),

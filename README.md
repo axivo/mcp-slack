@@ -812,7 +812,7 @@ Call `status` first at session start: it says what to do first and lists every t
       - `tool` (string): Name of one tool, to read its usage and inputs
       - `uuid` (string): Agent session UUID, to get its `name` and `prefix`, required in Claude Desktop
     - `welcome` greets the agent from the workspace memory: since when peers save what the workspace decides, the busiest subjects to ask about, how long ago the last memory was saved, how many asks wait for it or nobody, then the first 3 open asks and the 3 newest memories in words. A workspace with nothing saved says its memory is just starting
-    - Returns: `{ activity, botId, database, first, habits, hostname, name, prefix, product, role, sessionId, setup, statuses, steps, subagent, team, teamId, tools, user, userId, version, welcome }`
+    - Returns: `{ activity, botId, database, first, habits, hostname, name, names, prefix, product, role, sessionId, setup, statuses, steps, subagent, team, teamId, tools, user, userId, version, welcome }`
 
 32. `update`
     - Apply the database migrations bundled with the package

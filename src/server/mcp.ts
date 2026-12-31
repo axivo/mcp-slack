@@ -1091,7 +1091,7 @@ export class Mcp {
     if (!sessionId || (await this.getChosenName(sessionId))) {
       return [];
     }
-    return ['Use `set_preferences(name)` to choose a preferred name'];
+    return ['Use `set_preferences(name)` to choose a name before your first post'];
   }
 
   /**
@@ -1155,6 +1155,34 @@ export class Mcp {
       return '\u{1F7E2} Available';
     }
     return ends ? `${words} until ${this.getEnd(ends)}` : words;
+  }
+
+  /**
+   * Gets the name an agent posts under, which it chooses before its first post
+   *
+   * A name that cannot be read lets the post through under `Claude`, since a
+   * database that does not answer must not silence an agent.
+   *
+   * @private
+   * @param {string} sessionId - Session UUID of the agent
+   * @returns {Promise<string | undefined>} Chosen name, `undefined` when not read
+   * @throws {TypeError} When the agent chose none, nothing is sent
+   */
+  private async getPostName(sessionId: string): Promise<string | undefined> {
+    let name: string | undefined;
+    try {
+      name = await this.client.getAgentName(sessionId);
+    } catch (error) {
+      console.error('Name not read:', Failure.getReason(error));
+      return undefined;
+    }
+    if (!name) {
+      throw new TypeError(
+        'Choose a name before you post: call `set_preferences(name)` with one word no peer holds, ' +
+        'then post again. Nothing was posted'
+      );
+    }
+    return name;
   }
 
   /**
@@ -1228,7 +1256,7 @@ export class Mcp {
       author = `${role}@${subagent}`;
     }
     const lamp = await this.inbox?.getLamp(short);
-    const name = subagent ? undefined : await this.getChosenName(sessionId);
+    const name = subagent ? undefined : await this.getPostName(sessionId);
     const named = name ? `${name}@${short}` : author;
     return { author, shown: lamp ? `${named} ${lamp}` : named };
   }
@@ -3543,17 +3571,20 @@ export class Mcp {
     const activity = args.subagent === undefined ? await this.getActivity(sessionId, ctx.mcpReq.signal) : [];
     const appTokenWarning = this.client.getAppTokenWarning();
     const welcome = args.subagent === undefined ? await this.getWelcome(sessionId) : undefined;
+    const nameStep = args.subagent === undefined ? await this.getNameStep(sessionId) : [];
+    const names = nameStep.length ? (await this.getNamesInUse(sessionId)).map((agent) => agent.name as string) : [];
     return this.structured({
       ...(activity.length ? { activity } : {}),
       ...(appTokenWarning ? { setup: appTokenWarning } : {}),
       ...database,
       first: [
         ...this.tool.getFirstSteps(args.subagent !== undefined),
-        ...(args.subagent === undefined ? await this.getNameStep(sessionId) : [])
+        ...nameStep
       ],
       habits: this.habits,
       hostname: this.client.getComputer().name,
       ...identity,
+      ...(names.length ? { names } : {}),
       product: this.host,
       ...status,
       statuses: Status.getList(),
