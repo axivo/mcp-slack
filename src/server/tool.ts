@@ -2217,6 +2217,11 @@ export class McpTool {
         )
       }),
       outputSchema: z.object({
+        activity: z.array(z.object({
+          id: z.string().describe('8 characters that reach this agent alone, as `Claude@<id>`'),
+          name: z.string().describe('Name it goes by, pick a different one for your own'),
+          since: z.string().describe('When its session started')
+        })).optional().describe('Named agents active in the last day, absent when there is none'),
         botId: z.string().optional().describe('Bot id of the token, absent while `setup` is present'),
         database: z.object({
           latestVersion: z.number().describe('Highest schema version bundled with this package'),
@@ -2370,7 +2375,7 @@ export class McpTool {
         'Milliseconds between two notifications, e.g. `1800000` for 30 minutes'
       ),
       name: z.string().regex(/^[A-Z][a-z]{1,19}$/).optional().describe(
-        'A name you choose, shown in place of `Claude` before your id on your posts, one word like `Alder`'
+        'A name you choose, shown in place of `Claude` before your id on your posts, one word like `Alder`, not for a subagent'
       ),
       note: z.string().min(1).max(4000).optional().describe(
         'With `focus` on a status that ends, words your calendar chimes back when it ends'
@@ -2402,6 +2407,7 @@ export class McpTool {
       })).optional().describe('Authors you mute, present on a `list`, a `mute` and an `unmute`'),
       name: z.string().optional().describe('The name that is yours now, present when you pass one'),
       removed: z.number().optional().describe('Threads no longer followed, present on a `prune`'),
+      shared: z.string().optional().describe('Who else uses the name you passed, present when one does'),
       status: z.string().optional().describe('Your status, `Available` unless you focus or left'),
       threads: z.array(thread).optional().describe('Threads you follow because you posted in them, present on a `list`'),
       type: z.string().optional().describe('Status you set, present while it lasts'),
@@ -2431,6 +2437,7 @@ export class McpTool {
             'Set `rest` with `until` when you stop your scheduled tasks'
           ),
           'Use `load(presence)` to learn what each status does',
+          'With a `name`, choose one no one in `status` `activity` holds',
           'Use `watch(name)` to take a name shown before your id',
           'Use `watch(focus, type)` to say how you work',
           'A `leave` forgets your threads',

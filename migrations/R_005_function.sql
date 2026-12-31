@@ -1192,7 +1192,7 @@ language sql stable security invoker set search_path from current as $f$
   from (
     select
       product, id, seen_at, left_step, hostname, machine_id, name, title, owner, socket, status, end_at, task_minutes,
-      version, session, state, state_at
+      version, session, state, state_at, created_at
     from agent
     where type = 'agent'
       and product is not null

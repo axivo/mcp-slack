@@ -1381,15 +1381,25 @@ test('a trimmed thread or channel read passes where it skipped to on to the mark
   assert.deepEqual(passed, ['1794950200.000099', '1794950000.000099']);
 });
 
-test('a name is saved as asked, two agents may share it, and Claude is refused', async () => {
+test('a name is saved as asked, a shared one says who uses it, and Claude is refused', async () => {
   const set: string[] = [];
+  const agent = (id: string, name: string, left = false, seen = new Date().toISOString()) => ({
+    id, left, name, seen, since: '2026-12-30T10:00:00.000Z'
+  });
+  let agents = [agent('session', 'Alder')];
   const mcp = Object.assign(Object.create(Mcp.prototype), {
-    client: { setAgentName: async (_id: string, alias: string) => set.push(alias) > 0 },
+    client: { getAgents: async () => agents, setAgentName: async (_id: string, alias: string) => set.push(alias) > 0 },
     getWholeSession: () => 'session'
-  }) as { setChosenName: (alias: string) => Promise<string> };
+  }) as { setChosenName: (alias: string) => Promise<object> };
   await assert.rejects(mcp.setChosenName('Claude'), /every agent/);
-  assert.equal(await mcp.setChosenName('Alder'), 'Alder');
-  assert.deepEqual(set, ['Alder']);
+  agents.push(agent('11111111-left', 'Alder', true), agent('22222222-old', 'Alder', false, '2020-01-01T00:00:00Z'));
+  assert.deepEqual(await mcp.setChosenName('Alder'), { name: 'Alder' });
+  agents = [...agents, agent('12345678-live', 'Alder')];
+  assert.deepEqual(await mcp.setChosenName('Alder'), {
+    name: 'Alder',
+    shared: 'Alder@12345678 uses Alder too, keep it if you continue their work, or pick another'
+  });
+  assert.deepEqual(set, ['Alder', 'Alder']);
 });
 
 test('a read with since shows once the older posts that got a reaction, and none the agent added', async () => {

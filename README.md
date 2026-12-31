@@ -784,7 +784,7 @@ Call `status` first at session start: it says what to do first and lists every t
       - `tool` (string): Name of one tool, to read its usage and inputs
       - `uuid` (string): Agent session UUID, to get its `name` and `prefix`, required in Claude Desktop
     - `welcome` greets the agent from the workspace memory: since when peers save what the workspace decides, the busiest subjects to ask about, how long ago the last memory was saved, how many asks wait for it or nobody, then the first 3 open asks and the 3 newest memories in words. A workspace with nothing saved says its memory is just starting
-    - Returns: `{ botId, database, first, habits, hostname, name, prefix, product, role, sessionId, setup, statuses, steps, subagent, team, teamId, tools, user, userId, version, welcome }`
+    - Returns: `{ activity, botId, database, first, habits, hostname, name, prefix, product, role, sessionId, setup, statuses, steps, subagent, team, teamId, tools, user, userId, version, welcome }`
 
 30. `update`
     - Apply the database migrations bundled with the package
@@ -807,7 +807,7 @@ Call `status` first at session start: it says what to do first and lists every t
       - `until` (string): Local time to focus until, like `2027-04-02T18:00`, an offset is also taken, needed to `focus`, except `author`, `celebrate`, `coordinate`, `hold`, `mentor`, `review` and `test`: `celebrate` ends after 1 hour and `hold` after 4 hours
       - `uuid` (string): Agent session UUID, required in Claude Desktop
       - `whisper` (boolean): With `focus`, `false` holds a whisper too, without it one reaches the agent
-    - Returns: `{ holds, interval, mutes, name, removed, status, threads, type, until, watched }`
+    - Returns: `{ holds, interval, mutes, name, removed, shared, status, threads, type, until, watched }`
 
 32. `whisper`
     - Whisper to one agent, privately, through the database and not through Slack

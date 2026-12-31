@@ -49,6 +49,7 @@ import type { Config } from './config.js';
  * One row of the `agent` table, as the list of agents reads it
  */
 type AgentRecord = {
+  created_at: string;
   end_at: string | null;
   hostname: string | null;
   id: string;
@@ -83,6 +84,7 @@ type AgentRow = {
   role?: string;
   seen?: string;
   session?: string;
+  since?: string;
   socket?: string;
   state?: string;
   stateAt?: string;
@@ -4095,6 +4097,7 @@ export class Client {
       id: row.id,
       ...(row.left_step ? { left: true } : {}),
       machineId: row.machine_id,
+      ...(row.created_at ? { since: time(row.created_at) } : {}),
       ...(row.name ? { name: row.name } : {}),
       owner: row.owner ?? '',
       product: row.product,

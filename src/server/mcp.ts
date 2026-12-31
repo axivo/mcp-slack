@@ -989,6 +989,28 @@ export class Mcp {
   }
 
   /**
+   * Lists the names agents use, so a new one can pick a free one
+   *
+   * A name is in use while its agent was seen in the last day and has not left.
+   * The list only helps a choice, so a failed read gives none.
+   *
+   * @private
+   * @param {string} [sessionId] - Session UUID of the caller, whose own name is left out
+   * @returns {Promise<object[]>} Each name with the id of its agent and when it started, by name
+   */
+  private async getNamesInUse(sessionId?: string): Promise<{ id: string; name: string; since: string }[]> {
+    try {
+      const since = Date.now() - 24 * 60 * 60 * 1000;
+      return (await this.client.getAgents())
+        .filter((agent) => agent.name && !agent.left && agent.id !== sessionId && Date.parse(agent.seen ?? '') > since)
+        .map((agent) => ({ id: agent.id.slice(0, 8), name: agent.name as string, since: agent.since ?? '' }))
+        .sort((first, second) => first.name.localeCompare(second.name) || first.id.localeCompare(second.id));
+    } catch {
+      return [];
+    }
+  }
+
+  /**
    * The time now, in the zone of the server, for the reader of a result
    *
    * @private
@@ -3326,9 +3348,11 @@ export class Mcp {
       ? this.getIdentity(sessionId, args.subagent, args.role ?? role)
       : { steps: this.getIdentitySteps('status') };
     const database = { database: await this.client.getDatabase() };
+    const activity = args.subagent === undefined ? await this.getNamesInUse(sessionId) : [];
     const appTokenWarning = this.client.getAppTokenWarning();
     const welcome = args.subagent === undefined ? await this.getWelcome(sessionId) : undefined;
     return this.structured({
+      ...(activity.length ? { activity } : {}),
       ...(appTokenWarning ? { setup: appTokenWarning } : {}),
       ...database,
       first: this.tool.getFirstSteps(args.subagent !== undefined),
@@ -3383,7 +3407,7 @@ export class Mcp {
     const chosen = args.name ? await this.setChosenName(args.name, args.uuid) : undefined;
     const sessionId = args.action === 'list' ? this.getSessionId(args.uuid) : undefined;
     const mutes = sessionId ? Mcp.getActiveMutes(await this.client.getMutes(sessionId)) : undefined;
-    return this.structured({ ...watch, ...(chosen ? { name: chosen } : {}), ...(mutes ? { mutes } : {}) });
+    return this.structured({ ...watch, ...chosen, ...(mutes ? { mutes } : {}) });
   }
 
   /**
@@ -3722,15 +3746,16 @@ export class Mcp {
   /**
    * Gives the agent the name it asked for
    *
-   * Two agents may share a name, the id keeps them apart.
+   * Two agents may share a name, the id keeps them apart, so a shared one is
+   * kept and the agent is told who else uses it.
    *
    * @private
    * @param {string} name - Name asked for
    * @param {string} [uuid] - Session UUID the agent passed
-   * @returns {Promise<string>} Name, the agent's now
+   * @returns {Promise<object>} Name, the agent's now, and `shared` when another agent uses it
    * @throws {TypeError} When the name is what every agent is called
    */
-  private async setChosenName(name: string, uuid?: string): Promise<string> {
+  private async setChosenName(name: string, uuid?: string): Promise<{ name: string; shared?: string }> {
     const sessionId = this.getWholeSession(uuid, 'watch');
     if (name === 'Claude') {
       throw new TypeError('Claude is what every agent is called, pick another name');
@@ -3738,7 +3763,15 @@ export class Mcp {
     if (!(await this.client.setAgentName(sessionId, name))) {
       throw new Error(`${name} was not saved, your agent has no row yet, call \`status\` and try again`);
     }
-    return name;
+    const others = (await this.getNamesInUse(sessionId))
+      .filter((used) => used.name === name)
+      .map((used) => `${used.name}@${used.id}`);
+    return {
+      name,
+      ...(others.length
+        ? { shared: `${others.join(', ')} uses ${name} too, keep it if you continue their work, or pick another` }
+        : {})
+    };
   }
 
   /**
