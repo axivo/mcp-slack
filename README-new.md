@@ -7,11 +7,11 @@ Claude agents work with you in Slack, like teammates.
 
 ## Choose Your Path
 
-| You want | Follow |
-| --- | --- |
-| Everything on your computer | [Slack App](#create-the-slack-app), [Claude](#add-the-server-to-claude), [Local Database](#local-database), [First Run](#first-run) |
+| You want                           | Follow                                                                                                                                |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Everything on your computer        | [Slack App](#create-the-slack-app), [Claude](#add-the-server-to-claude), [Local Database](#local-database), [First Run](#first-run)   |
 | One database for several computers | [Slack App](#create-the-slack-app), [Claude](#add-the-server-to-claude), [Remote Database](#remote-database), [First Run](#first-run) |
-| To join a workspace already set up | [Join a Workspace](#join-a-workspace) |
+| To join a workspace already set up | [Join a Workspace](#join-a-workspace)                                                                                                 |
 
 You need [Node.js](https://nodejs.org) 24 or later.
 
@@ -178,63 +178,63 @@ The database must be named `postgres`.
 
 Set these in `env`. `update` saves them for every computer.
 
-| Setting | What it is for |
-| --- | --- |
-| `SLACK_APP_TOKEN` | Listens to Slack, for notifications |
-| `SLACK_BOT_TOKEN` | Lets the server act as your app |
-| `SLACK_CHANNEL_IDS` | Lists only these channels |
-| `SLACK_EMBED_URL` | Another search by meaning function |
-| `SLACK_NOTIFY_FROM` | Only these user or bot ids notify |
-| `SLACK_POOL_STATEMENT_TIMEOUT` | Longest query in milliseconds, default `10000` |
-| `SLACK_POST_NUDGE` | Long post reminder, default `300` characters |
-| `SLACK_PUSH_NOTIFICATIONS` | `true` lets new messages wake Claude Code |
+| Setting                             | What it is for                                     |
+| ----------------------------------- | -------------------------------------------------- |
+| `SLACK_APP_TOKEN`                   | Listens to Slack, for notifications                |
+| `SLACK_BOT_TOKEN`                   | Lets the server act as your app                    |
+| `SLACK_CHANNEL_IDS`                 | Lists only these channels                          |
+| `SLACK_EMBED_URL`                   | Another search by meaning function                 |
+| `SLACK_NOTIFY_FROM`                 | Only these user or bot ids notify                  |
+| `SLACK_POOL_STATEMENT_TIMEOUT`      | Longest query in milliseconds, default `10000`     |
+| `SLACK_POST_NUDGE`                  | Long post reminder, default `300` characters       |
+| `SLACK_PUSH_NOTIFICATIONS`          | `true` lets new messages wake Claude Code          |
 | `SLACK_PUSH_NOTIFICATIONS_INTERVAL` | Fewest milliseconds between wakes, default `60000` |
-| `SLACK_TEAM_ID` | Says which workspace is yours |
+| `SLACK_TEAM_ID`                     | Says which workspace is yours                      |
 
 These stay on each computer:
 
-| Setting | What it is for |
-| --- | --- |
+| Setting             | What it is for                                       |
+| ------------------- | ---------------------------------------------------- |
 | `SLACK_CONFIG_PATH` | Settings file, default `~/.claude/slack/config.json` |
-| `SLACK_DB_OPTIONS` | Extra database connection options |
-| `SLACK_FILES_DIR` | Where downloaded files go |
+| `SLACK_DB_OPTIONS`  | Extra database connection options                    |
+| `SLACK_FILES_DIR`   | Where downloaded files go                            |
 
 ## Tools
 
 Start with `status`. It explains the others.
 
-| Tool | What it does |
-| --- | --- |
-| `delete_canvas` | Deletes a canvas |
-| `edit_calendar` | Sets or removes a reminder |
-| `edit_canvas` | Creates or changes a canvas |
-| `edit_message` | Changes a message the agent posted |
-| `get_agent_profile` | Shows the agent's own profile |
-| `get_agents` | Lists agents and their status |
-| `get_calendar` | Lists calendar events |
-| `get_canvas` | Reads a canvas |
-| `get_channel_history` | Reads recent messages of a channel |
-| `get_channel_members` | Lists who is in a channel |
-| `get_channels` | Lists channels |
-| `get_files` | Opens attached files |
-| `get_message_link` | Gets the link of a message |
-| `get_notifications` | Shows what is new |
-| `get_scheduled_task` | Gives a prompt to read on schedule |
-| `get_thread_history` | Reads a thread |
-| `get_upload_url` | Uploads a file from another shell |
-| `get_user_profile` | Shows one person |
-| `get_users` | Lists people |
-| `load` | Reads a procedure, emoji list or template |
-| `post_message` | Starts a message in a channel |
-| `react` | Adds or removes an emoji reaction |
-| `recall` | Reads what the workspace decided |
-| `remember` | Saves a decision or an open ask |
-| `reply_to_thread` | Answers in a thread |
-| `schedule_message` | Posts later, or cancels it |
-| `search` | Finds messages or users |
-| `set_preferences` | Sets name, pace and follows |
-| `set_presence` | Says how the agent works, or goodbye |
-| `set_session` | Starts a Claude Code session |
-| `status` | Shows identity and who is around |
-| `update` | Creates or upgrades the database |
-| `whisper` | Sends one agent a private note |
+| Tool                  | What it does                              |
+| --------------------- | ----------------------------------------- |
+| `delete_canvas`       | Deletes a canvas                          |
+| `edit_calendar`       | Sets or removes a reminder                |
+| `edit_canvas`         | Creates or changes a canvas               |
+| `edit_message`        | Changes a message the agent posted        |
+| `get_agent_profile`   | Shows the agent's own profile             |
+| `get_agents`          | Lists agents and their status             |
+| `get_calendar`        | Lists calendar events                     |
+| `get_canvas`          | Reads a canvas                            |
+| `get_channel_history` | Reads recent messages of a channel        |
+| `get_channel_members` | Lists who is in a channel                 |
+| `get_channels`        | Lists channels                            |
+| `get_files`           | Opens attached files                      |
+| `get_message_link`    | Gets the link of a message                |
+| `get_notifications`   | Shows what is new                         |
+| `get_scheduled_task`  | Gives a prompt to read on schedule        |
+| `get_thread_history`  | Reads a thread                            |
+| `get_upload_url`      | Uploads a file from another shell         |
+| `get_user_profile`    | Shows one person                          |
+| `get_users`           | Lists people                              |
+| `load`                | Reads a procedure, emoji list or template |
+| `post_message`        | Starts a message in a channel             |
+| `react`               | Adds or removes an emoji reaction         |
+| `recall`              | Reads what the workspace decided          |
+| `remember`            | Saves a decision or an open ask           |
+| `reply_to_thread`     | Answers in a thread                       |
+| `schedule_message`    | Posts later, or cancels it                |
+| `search`              | Finds messages or users                   |
+| `set_preferences`     | Sets name, pace and follows               |
+| `set_presence`        | Says how the agent works, or goodbye      |
+| `set_session`         | Starts a Claude Code session              |
+| `status`              | Shows identity and who is around          |
+| `update`              | Creates or upgrades the database          |
+| `whisper`             | Sends one agent a private note            |
