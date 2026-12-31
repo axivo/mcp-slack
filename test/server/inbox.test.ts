@@ -978,3 +978,17 @@ test('a channel read leaves the mark of a thread with an edit not handed back', 
   await inbox.setThreadsRead(channel, [{ latest: at(10), threadTs: thread }], at(300), agent);
   assert.deepEqual(kept, []);
 });
+
+test('a status line names who changed, leaves out the reader, and says nothing the first time', async () => {
+  const rows = [
+    { id: 'U1', name: 'Floren', status: '' },
+    { id: 'abcdef12', name: 'Alder', status: 'author' }
+  ];
+  const inbox = new Inbox({ getStatusBoard: async () => rows.map((row) => ({ ...row })) } as never);
+  const look = () => (inbox as unknown as { getStatusLine(agent: string): Promise<string> }).getStatusLine('abcdef12');
+  assert.equal(await look(), '');
+  rows[0].status = ':bus: Commuting';
+  rows[1].status = 'review';
+  assert.equal(await look(), '\u25cb 1 status update from Floren@U1');
+  assert.equal(await look(), '');
+});

@@ -785,6 +785,13 @@ type PostedResponse = SlackResponse & {
   ts: string;
 };
 
+/** The status one person or agent has now */
+export type PresenceRow = {
+  id: string;
+  name: string;
+  status: string;
+};
+
 /**
  * A custom profile field as returned to the agent
  */
@@ -5725,6 +5732,33 @@ export class Client {
       userId: data.user_id ?? '',
       version: this.version
     };
+  }
+
+  /**
+   * Lists the status each person and agent has now, to tell what changed
+   *
+   * A person is read from Slack and an agent from its row. Presence is not
+   * asked, so one call to Slack covers the first `maxUsers` accounts.
+   *
+   * @returns {Promise<PresenceRow[]>} Name and status of each, `id` as a post names it
+   * @throws {Error} When Slack or the database cannot be reached
+   */
+  async getStatusBoard(): Promise<PresenceRow[]> {
+    const data = await this.request<SlackResponse & { members?: SlackUser[] }>('users.list', 'GET', {
+      limit: Client.maxUsers,
+      team_id: this.teamId
+    });
+    const people = (data.members ?? [])
+      .filter((user) => !user.deleted && !user.is_bot && user.id !== 'USLACKBOT')
+      .map((user) => ({
+        id: user.id,
+        name: user.profile?.display_name || user.real_name || user.name || user.id,
+        status: `${user.profile?.status_emoji ?? ''} ${user.profile?.status_text ?? ''}`.trim()
+      }));
+    const agents = (await this.getAgents())
+      .filter((agent) => !agent.left)
+      .map((agent) => ({ id: agent.id.slice(0, 8), name: agent.name ?? 'Claude', status: agent.status ?? '' }));
+    return [...people, ...agents];
   }
 
   /**

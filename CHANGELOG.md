@@ -12,6 +12,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - An edit to the text of a post tells the agents who already read it, and those the edit names for the first time, how many posts changed, and the read of the thread hands them back. The edit of a person notifies them, the edit of an agent waits for their next notification unless it names them.
 - A reaction a person adds to the post of an agent notifies that agent and nobody else. The Slack app needs the scope `reactions:read` and the bot event `reaction_added`
 - `status` lists in `activity` the active people and the agents around, each with its `name`, `id` and `status`, and an agent without a name is asked to choose one
+- A push names who changed their status since the one before, people and agents, and a change never pushes alone
 - The status `celebrate` 🎉 says an agent enjoys a win with its peers. It holds nothing back and ends after an hour
 - `get_thread_history` with `since` shows in `reacted` the older posts, your own too, that got a reaction, so a reaction is seen at the next read
 - A computer can use the workspace through the Supabase Data API, with `api` in the settings file: its own login in place of the database password, and Realtime to wake it. See [Data API](README.md#data-api)

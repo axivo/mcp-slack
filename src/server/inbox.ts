@@ -102,6 +102,7 @@ type Store = Pick<
   | 'getAgentState'
   | 'getMutes'
   | 'getNextDue'
+  | 'getStatusBoard'
   | 'getObservations'
   | 'getStatuses'
   | 'getTime'
@@ -196,6 +197,7 @@ export class Inbox {
   private pushing: boolean = false;
   private sessionId: string | undefined;
   private socketPath: string | undefined;
+  private statusSeen: Map<string, string> | undefined;
   private store: Store;
   private timer: NodeJS.Timeout | undefined;
   private unsaved: Map<string, unknown> = new Map();
@@ -544,6 +546,35 @@ export class Inbox {
   }
 
   /**
+   * Words which people and agents changed their status since the last look
+   *
+   * The first look only notes what everyone has. The line names who, never
+   * the status itself, and it rides a push, it never starts one. It is kept
+   * in memory, so a restart starts over, since `status` always reads it new.
+   *
+   * @private
+   * @param {string} agent - 8 characters of the agent, whose own change is left out
+   * @returns {Promise<string>} Line, empty when nothing changed or nothing is read
+   */
+  private async getStatusLine(agent: string): Promise<string> {
+    try {
+      const board = await this.store.getStatusBoard();
+      const seen = this.statusSeen;
+      this.statusSeen = new Map(board.map((row) => [row.id, row.status]));
+      const changed = board.filter((row) => row.id !== agent && seen?.has(row.id) && seen.get(row.id) !== row.status);
+      if (changed.length === 0) {
+        return '';
+      }
+      const names = changed.map((row) => `${row.name.replace(Inbox.namePattern, '').slice(0, Inbox.maxNameChars)}@${row.id}`);
+      const what = changed.length === 1 ? 'status update' : 'status updates';
+      return `\u25cb ${changed.length} ${what} from ${names.join(', ')}`;
+    } catch (error) {
+      console.error('Statuses not read:', Failure.getReason(error));
+      return '';
+    }
+  }
+
+  /**
    * Groups the unread messages of an agent by thread
    *
    * The events come from the table, where any computer that can write can
@@ -732,7 +763,9 @@ export class Inbox {
     this.lastPush = Date.now();
     const quo = focused ? undefined : state.statusQuo;
     const { named, text: footer } = await this.getFooter(quo);
-    const message = Message.getEnvelope(socketPath, [...lines, ...(footer ? [footer] : [])].join('\n'), randomUUID());
+    const changes = await this.getStatusLine(agent);
+    const body = [...lines, ...(changes ? [changes] : []), ...(footer ? [footer] : [])].join('\n');
+    const message = Message.getEnvelope(socketPath, body, randomUUID());
     const socket = createConnection(socketPath, () => {
       for (const key of keys) {
         this.failures.delete(key);
@@ -1555,6 +1588,7 @@ export class Inbox {
       }
       this.schedulePush();
     };
+    void this.getStatusLine(this.sessionId.slice(0, 8));
     look();
     this.timer = setInterval(look, Inbox.scanMs);
     this.timer.unref();
