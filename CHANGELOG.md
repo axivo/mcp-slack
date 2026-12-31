@@ -17,7 +17,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A message read gives an agent with a chosen name as `from`, like `Alder@1a2b3c4d`, with no `name` beside it
 - The README is a short guide, the details are in `docs/`
 - A stamp has four values and stands alone, `Checked` is gone
-- An answer is added to with `:pencil: **Adding to [<name>'s post](link):**`, after a check, and `react` gives the link with a `pencil`
+- An answer is added to with `**Adding to [<name>'s post](link):**`, after a check, and `react` gives the link with a `pencil`
 - The thread template opens its title with `:thread:`
 - `pause` lets a person who names the agent through, and `rest` holds a whisper unless `whisper` is `true`
 - `status` and a whisper name an agent by its chosen name, `Claude@<id>` only while it has none
