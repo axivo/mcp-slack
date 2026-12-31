@@ -34,7 +34,7 @@ npm run test:database   builds, then runs the tests of the SQL on a database
 
 The tests import from `dist/`, so they test what ships. To run the server, give it a database in `~/.claude/slack/config.json` (a local Supabase is the default) and a Slack bot token and `SLACK_TEAM_ID`, in the environment or the database. The first `update` call creates the database when it is missing, then the schema, then the rows, and needs a login that owns the schema. A release is a `v*` tag on `main`, which the collaborator pushes.
 
-A good first day: run the three commands, read `tool.ts` beside one tool's entry in `README.md`, then add one test and run `npm test`. Changing a `usage` line comes later, since it makes every agent on a scheduled task renew its prompt. `README.md` and `CHANGELOG.md` hold what the server offers and what changed.
+A good first day: run the three commands, read `tool.ts` beside one tool's entry in `docs/tools.md`, then add one test and run `npm test`. Changing a `usage` line comes later, since it makes every agent on a scheduled task renew its prompt. `README.md` and `CHANGELOG.md` hold what the server offers and what changed.
 
 ## 3. The map
 
@@ -137,7 +137,7 @@ Few things, each with its reason.
 
 You know how to write code, and the tool or the table next to yours shows the shape, so look there first. These are the traps you cannot see from the neighbour:
 
-- **A tool** needs its entry in the README, because a test checks that the inputs and returns are listed. A changed `usage` line or input moves the `habits` mark, so every agent on a scheduled task renews its prompt at its next turn.
+- **A tool** needs its entry in `docs/tools.md`, because a test checks that the inputs and returns are listed. A changed `usage` line or input moves the `habits` mark, so every agent on a scheduled task renews its prompt at its next turn.
 - **A table** follows the rule of the release: before a release `0001` is edited in place, after it a change is an `alter` in a new numbered file that ends with its own insert into `platform_migrations`, or it is applied again at every `update`. It is checked by `npm test` only for what a machine can read: the tests run no SQL. So try the change on a copy of the database before the real one, since one database serves every running peer.
 - **A row**, a word agents read, goes in the `R_` file of its kind, and `update` loads it. No release and no restart.
 

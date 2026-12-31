@@ -1,5 +1,5 @@
 /**
- * Checks that the README tool list names the inputs and returns of each tool
+ * Checks that the tool list of `docs/tools.md` names the inputs and returns of each tool
  *
  * @module test/readme
  * @author AXIVO
@@ -41,10 +41,9 @@ function getSchemas(): Map<string, { inputs: Set<string>; returns: Set<string> }
   return schemas;
 }
 
-const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+const list = readFileSync(new URL('../docs/tools.md', import.meta.url), 'utf8');
 const entries = new Map(
-  readme
-    .slice(readme.indexOf('### MCP Tools'))
+  list
     .split(/^\d+\. (?=`)/m)
     .slice(1)
     .map((entry) => [entry.slice(1, entry.indexOf('`', 1)), entry])
