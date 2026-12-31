@@ -802,4 +802,6 @@ test('the opening of an addition names the writer plainly and links the post, on
   Object.assign(client, { getLink: async () => 'https://x/p2', getPosts: async () => [post] });
   assert.equal(await client.getAddingTo('C1', '1.000000', '2.000000'), "**Adding to [Wren's post](https://x/p2):**");
   await assert.rejects(client.getAddingTo('C1', '9.000000', '2.000000'), TypeError);
+  post.name = 'Product Owner@b5cf7acf';
+  assert.match(await client.getAddingTo('C1', '1.000000', '2.000000'), /Product Owner's post/, 'a role of two words');
 });

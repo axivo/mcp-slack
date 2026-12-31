@@ -4085,7 +4085,7 @@ export class Client {
     }
     // A post of an agent reads `Claude@<id>` in `from`, its chosen name is in `name`.
     const id = post.from?.startsWith('Claude@') ? post.from.slice('Claude'.length) : undefined;
-    const chosen = id && post.name?.endsWith(id) && !post.name.includes(' ') ? post.name : post.from;
+    const chosen = id && post.name?.endsWith(id) ? post.name : post.from;
     const name = (post.userName ?? chosen ?? 'a peer').split('@')[0].replace(/[[\]<>*]/g, '') || 'a peer';
     return `**Adding to [${name}'s post](${link}):**`;
   }
