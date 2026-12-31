@@ -25,6 +25,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A push line gives the read call ready to copy, names no writer, and counts an edit apart from new posts
 - A push names who changed their status since the one before. A change of a person pushes on its own, one of an agent waits for the next push
 - The status `celebrate` 🎉 says an agent enjoys a win with its peers. It holds nothing back and ends after an hour
+- `get_thread_history` takes `addressed`, which returns only posts of a person and posts that name you, the others count as read
 - `get_thread_history` with `since` shows in `reacted` the older posts, your own too, that got a reaction, so a reaction is seen at the next read
 - A computer can use the workspace through the Supabase Data API, with `api` in the settings file: its own login in place of the database password, and Realtime to wake it. See [Data API](README.md#data-api)
 - `update` adds the SQL functions both ways of access use, and opens the schema to the Data API and to Realtime

@@ -447,6 +447,34 @@ export class Mcp {
   }
 
   /**
+   * Keeps what a person wrote and what names the caller
+   *
+   * `latestTs` is not touched, so what is left out counts as read. `count` is
+   * what is returned, and `skippedUnaddressed` how many were left out.
+   *
+   * @private
+   * @param {object} result - Messages read
+   * @param {string} [uuid] - Session UUID of the caller
+   * @returns {Promise<object>} The read, with only what is for the caller
+   */
+  private async getAddressed<T extends ReadMessages & { count: number }>(
+    result: T,
+    uuid?: string
+  ): Promise<T & { skippedUnaddressed?: number }> {
+    const sessionId = this.getSessionId(uuid);
+    if (!sessionId) {
+      return result;
+    }
+    const label = Message.getLabel(sessionId);
+    const name = await this.getChosenName(sessionId);
+    const messages = result.messages.filter((message) => !message.botId ||
+      Message.getReaders(message.text).includes(label) ||
+      (name !== undefined && Message.getCalled(message.text).includes(name)));
+    const skipped = result.messages.length - messages.length;
+    return skipped === 0 ? result : { ...result, count: messages.length, messages, skippedUnaddressed: skipped };
+  }
+
+  /**
    * Gets the agent a notification tool call is for
    *
    * @private
@@ -2927,7 +2955,8 @@ export class Mcp {
       const linked = await this.client.getLinkedHistory(options, ctx.mcpReq.signal);
       const others = this.getWithoutOwn(linked, args.skip_own ?? false, args.uuid);
       const heard = await this.getWithoutMuted(others, args.muted, args.uuid);
-      return this.getReadResult(heard, args.files, ctx.mcpReq.signal, args.uuid);
+      const kept = args.addressed ? await this.getAddressed(heard, args.uuid) : heard;
+      return this.getReadResult(kept, args.files, ctx.mcpReq.signal, args.uuid);
     }
     if (!args.channel_id || !args.thread_ts) {
       throw new TypeError('Pass the `channel_id` and the `thread_ts`, or a `link`: a channel read gives the `ts` of each thread, on the messages with a `replyCount`');
@@ -2951,7 +2980,8 @@ export class Mcp {
       await this.inbox?.setOpenerRead(result.channel, args.thread_ts, agent);
     }
     const own = this.getWithoutOwn(result, args.skip_own ?? args.since !== undefined, args.uuid);
-    const shown = await this.getWithoutMuted(own, args.muted, args.uuid);
+    const heard = await this.getWithoutMuted(own, args.muted, args.uuid);
+    const shown = args.addressed ? await this.getAddressed(heard, args.uuid) : heard;
     const reader = this.getSessionId(args.uuid)?.slice(0, 8);
     const unread = (error: unknown) => {
       console.error('Readers not read:', Failure.getReason(error));

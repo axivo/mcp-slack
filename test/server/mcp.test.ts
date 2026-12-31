@@ -1205,6 +1205,29 @@ test('get_notifications gives a claim back when the call fails after it, and tak
   assert.deepEqual(calls, [false, 'status back', 'given back'], 'a cancel that came during a claim gives it back');
 });
 
+test('addressed keeps what a person wrote and what names the caller', async () => {
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    getChosenName: async () => 'Alder',
+    getSessionId: () => 'aaaaaaaa-0000-0000-0000-000000000000'
+  });
+  const agent = (ts: string, text: string) => ({ botId: 'B1', text, ts });
+  const messages = [
+    { text: 'from a person', ts: '1', user: 'U1' },
+    agent('2', 'for nobody'),
+    agent('3', '&Alder by name'),
+    agent('4', 'Claude@aaaaaaaa by id'),
+    agent('5', '&Other by name')
+  ];
+  const call = Mcp.prototype['getAddressed' as never] as (result: unknown) => Promise<unknown>;
+  const result = await call.call(mcp, { count: 5, messages }) as {
+    count: number;
+    messages: { ts: string }[];
+    skippedUnaddressed: number;
+  };
+  assert.deepEqual(result.messages.map((message) => message.ts), ['1', '3', '4']);
+  assert.deepEqual([result.count, result.skippedUnaddressed], [3, 2]);
+});
+
 test('a call reads the rows only when the copy is old, whether the server listens or not', async () => {
   let reads = 0;
   const build = (listensRows: boolean, readAt: number) => Object.assign(Object.create(Mcp.prototype), {

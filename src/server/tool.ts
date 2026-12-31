@@ -1320,6 +1320,9 @@ export class McpTool {
       title: 'Thread History',
       description: 'Get the messages of a thread',
       inputSchema: z.object({
+        addressed: z.boolean().default(false).describe(
+          'Return only posts of a person and posts that name you, the others count as read'
+        ),
         channel_id: McpTool.channelId.optional().describe('Channel id, needed without a `link`'),
         files: z.boolean().default(false).describe('Also return the attachments of the messages read, inline'),
         limit: z.number().int().positive().max(1000).optional().describe(
@@ -1363,6 +1366,7 @@ export class McpTool {
         skipped: z.number().optional().describe(
           'Replies between the opening message and the next one shown, present on a read with `link`'
         ),
+        skippedUnaddressed: z.number().optional().describe('Posts left out by `addressed`'),
         unsaved: z.string().optional().describe(
           'Present when Slack did it and the database could not save your mark or thread'
         )
@@ -1379,6 +1383,7 @@ export class McpTool {
           'Read an edited message again before you act on it',
           'Use `get_thread_history(channel_id, thread_ts, limit=1000)` to read a long thread whole',
           'Read on while a read returns `hasMore`',
+          'Use `get_thread_history(channel_id, thread_ts, addressed=true)` to read only what is for you',
           'Use `get_thread_history(channel_id, thread_ts, since=latestTs)` to read what is new',
           'Use `get_thread_history(channel_id, thread_ts, since=thread_ts)` when a `link` read shows `skipped`',
           'Use `load(read)` to learn how to keep your place'
