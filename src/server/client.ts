@@ -1011,6 +1011,7 @@ type SlackUser = {
     image_original?: string;
     real_name?: string;
     status_emoji?: string;
+    status_emoji_display_info?: { unicode?: string }[];
     status_expiration?: number;
     status_text?: string;
     title?: string;
@@ -2391,6 +2392,21 @@ export class Client {
    */
   private getFileRow(file: SlackFile): FileRow {
     return { id: file.id, mimetype: file.mimetype ?? '', name: file.name ?? '', size: file.size ?? 0 };
+  }
+
+  /**
+   * Words the emoji of a status as its glyph, its name when Slack gives none
+   *
+   * @private
+   * @param {SlackUser} user - User as sent by Slack
+   * @returns {string} Glyph, or a name like `:shipit:` for a custom emoji
+   */
+  private getGlyph(user: SlackUser): string {
+    const codes = user.profile?.status_emoji_display_info?.[0]?.unicode?.split('-') ?? [];
+    const points = codes.map((code) => Number.parseInt(code, 16));
+    return points.length && points.every((point) => point > 0 && point <= 0x10ffff)
+      ? String.fromCodePoint(...points)
+      : (user.profile?.status_emoji ?? '');
   }
 
   /**
@@ -5451,7 +5467,7 @@ export class Client {
     const rows = asked
       .filter(({ presence }) => presence === 'active')
       .map(({ user }) => ({
-        emoji: user.profile?.status_emoji ?? '',
+        emoji: this.getGlyph(user),
         expiration: user.profile?.status_expiration ?? 0,
         id: user.id,
         name: user.profile?.display_name || user.real_name || user.name || user.id,

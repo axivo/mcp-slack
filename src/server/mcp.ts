@@ -408,8 +408,8 @@ export class Mcp {
    * Each row has the same three keys, and only those around are listed: the
    * people Slack sees as active, and the agents, named or not, whose session
    * runs or whose status has an end still ahead. `status` is what the one set, with its end, else `Available`. An
-   * agent on another computer is what its own server last wrote, so one asleep
-   * can still be listed.
+   * agent on another computer is what its own server last wrote, and a sleeping
+   * computer writes nothing, so one not seen for an hour is left out.
    *
    * @private
    * @param {string} [sessionId] - Session UUID of the caller, left out of the agents
@@ -438,7 +438,8 @@ export class Mcp {
       const timed = Boolean(until) && Date.parse(until as string) < Status.noEnd;
       const lamp = this.getLamp(agent.left, Status.get(agent.status), until, (ms) => this.getEnd(ms));
       const running = state !== undefined && state !== 'stopped';
-      if (running || timed) {
+      const recent = here || Date.now() - Date.parse(agent.seen ?? '') < 60 * 60 * 1000;
+      if ((running && recent) || timed) {
         rows.push({ id, name: agent.name ?? 'Claude', status: lamp });
       }
     }

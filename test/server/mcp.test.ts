@@ -1569,6 +1569,7 @@ test('activity lists people first, then agents, and leaves out an agent that is 
     client: {
       getAgents: async () => [
         { ...agent, status: 'test', until: '9999-12-31T23:59:59Z' },
+        { ...agent, id: 'aaaaaaaa-0000', seen: new Date(Date.now() - 7200000).toISOString(), state: 'working' },
         { ...agent, id: 'fedcba98-0000', name: undefined, status: 'rest', until: '2099-12-31T19:00:00-05:00' }
       ],
       getPeople: async () => [
