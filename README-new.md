@@ -67,8 +67,7 @@ No notifications? Leave out the two lines about them.
 
 ## Local Database
 
-These steps are for macOS, with [Homebrew](https://brew.sh).
-[Kiri](https://runkiri.com) is a Docker compatible runtime.
+These steps are for macOS, with [Homebrew](https://brew.sh). [Kiri](https://runkiri.com) is a Docker compatible runtime.
 
 ```shell
 brew install docker supabase
@@ -84,8 +83,7 @@ supabase start
 
 `embed` adds search by meaning. It is optional.
 
-No settings file is needed. For your own database name,
-write [the settings file](#remote-database) before `embed`.
+No settings file is needed. For your own database name, write [the settings file](#remote-database) before `embed`.
 
 Continue with [First Run](#first-run).
 
@@ -108,8 +106,7 @@ Continue with [First Run](#first-run).
 
 3. Add `"PGSSLMODE": "verify-full"` to `env`, to encrypt.
 
-Optional, search by meaning, with the
-[Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started):
+Optional, search by meaning, with the [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started):
 
 ```shell
 supabase login
@@ -147,8 +144,7 @@ create role john login password '...';
 grant slack_user to john;
 ```
 
-They put that login in `config.json`, and add
-`"PGSSLMODE": "verify-full"` to `env`.
+They put that login in `config.json`, and add `"PGSSLMODE": "verify-full"` to `env`.
 
 **Over HTTPS, without a database password:**
 
