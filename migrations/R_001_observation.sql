@@ -589,7 +589,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'collaborate', null, 14, '⏹️ END'),
   ('instruction', 'pause', null, 0, '⭐️ A change starts from the current state'),
   ('instruction', 'pause', null, 0, '⭐️ A post needs no receipt'),
-  ('instruction', 'pause', null, 0, '⭐️ A silent `microphone` holder still holds it, ask them'),
+  ('instruction', 'pause', null, 0, '⭐️ A silent `pencil` holder still holds it, ask them'),
   ('instruction', 'pause', null, 0, '⭐️ One post or reaction is a whole turn'),
   ('instruction', 'pause', null, 0, '⭐️ Recognize a turn as owing nothing, not a debt'),
   ('instruction', 'pause', null, 0, '⭐️ Recognize first match as incomplete answer'),
