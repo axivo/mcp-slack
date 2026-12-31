@@ -70,16 +70,23 @@ test('a push line keeps its parts in one order and leaves out what it has not', 
     forYou: 1,
     from: ['Floren@U1', 'Claude@1a2b3c4d', 'Alder@0a1b2c3d'],
     latestTs: '1796696657.450119',
+    newFrom: ['Floren@U1', 'Claude@1a2b3c4d', 'Alder@0a1b2c3d'],
     since: '1796696657.450118',
     thread_ts: '1796696000.000100'
   };
+  const edit = { added: false, by: 'Alder@0a1b2c3d', first: '1.0', postTs: '1.0', ts: '1.0', wakes: false };
+  assert.match(
+    line({ ...entry, edited: [edit], newFrom: ['Floren@U1'] }),
+    /^Slack: 2 new from Floren@U1, 1 edit ○/,
+    'the edit of a peer is not read as the post of a person'
+  );
   assert.equal(
     line(entry),
     'Slack: 3 new from Floren@U1 ○ 1 mention ○ Use `get_thread_history(channel_id: "C1", ' +
       'thread_ts: "1796696000.000100", since: "1796696657.450118")`'
   );
   assert.equal(
-    line({ ...entry, addressed: false, forYou: 0, from: [], thread_ts: undefined }),
+    line({ ...entry, addressed: false, forYou: 0, from: [], newFrom: [], thread_ts: undefined }),
     'Slack: 3 new ○ Use `get_channel_history(channel_id: "C1", since: "1796696657.450118")`, read on while `hasMore`'
   );
 });

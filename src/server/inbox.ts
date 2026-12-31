@@ -70,11 +70,12 @@ type Notification = {
   addressed: boolean;
   channel_id: string;
   count: number;
-  edited?: { added: boolean; first: string; postTs: string; ts: string; wakes: boolean }[];
+  edited?: { added: boolean; by?: string; first: string; postTs: string; ts: string; wakes: boolean }[];
   quiet?: number;
   forYou: number;
   from: string[];
   latestTs: string;
+  newFrom?: string[];
   reactedTs?: string;
   reactions?: number;
   since: string;
@@ -406,10 +407,11 @@ export class Inbox {
    * Builds the line of a push for one thread or channel
    *
    * Every line has the same parts in the same order, so several compare at
-   * a glance: how many posts are new or edited, which people wrote, how many
-   * mention the agent, then the call that reads them, ready to copy. Agents
-   * are not named, the read gives them. A part with nothing to say is left
-   * out. The text of a post is never in it.
+   * a glance: how many posts are new and which people wrote them, how many
+   * are edits and which people made them, how many mention the agent, then
+   * the call that reads them, ready to copy. Agents are not named, the read
+   * gives them. A part with nothing to say is left out. The text of a post is
+   * never in it.
    *
    * @private
    * @static
@@ -417,22 +419,25 @@ export class Inbox {
    * @returns {string} Line, led by the time of the newest post
    */
   private static getPushLine(entry: Notification): string {
-    const writers = entry.from.filter((writer) => !Inbox.agentPattern.test(writer)).join(', ');
-    const from = writers ? ` from ${writers}` : '';
+    const name = (writers: string[]): string => {
+      const people = [...new Set(writers.filter((writer) => !Inbox.agentPattern.test(writer)))];
+      return people.length ? ` from ${people.join(', ')}` : '';
+    };
     const at = Time.toServerLocal(new Date(Number(entry.latestTs) * 1000));
     const edited = entry.edited?.length ?? 0;
     const added = entry.count - edited;
+    const editors = (entry.edited ?? []).flatMap((edit) => (edit.by ? [edit.by] : []));
     let what = [
-      ...(added > 0 ? [`${added} new`] : []),
-      ...(edited ? [`${edited} ${edited === 1 ? 'edit' : 'edits'}`] : [])
+      ...(added > 0 ? [`${added} new${name(entry.newFrom ?? [])}`] : []),
+      ...(edited ? [`${edited} ${edited === 1 ? 'edit' : 'edits'}${name(editors)}`] : [])
     ].join(', ');
     if (entry.reactions === entry.count) {
-      what = `${entry.count} ${entry.count === 1 ? 'reaction on your post' : 'reactions on your posts'}`;
+      what = `${entry.count} ${entry.count === 1 ? 'reaction on your post' : 'reactions on your posts'}${name(entry.from)}`;
     }
     const channel = `channel_id: "${entry.channel_id}"`;
     const mentions = entry.forYou === 1 ? 'mention' : 'mentions';
     const parts = [
-      `${at ? `${at} ` : ''}Slack: ${what}${from}`,
+      `${at ? `${at} ` : ''}Slack: ${what}`,
       ...(entry.forYou ? [`${entry.forYou} ${mentions}`] : []),
       entry.thread_ts
         ? `Use \`get_thread_history(${channel}, thread_ts: "${entry.thread_ts}", since: "${entry.since}")\``
@@ -670,7 +675,7 @@ export class Inbox {
         known.ts = Time.isNewer(row.ts, known.ts) ? row.ts : known.ts;
         known.wakes = known.wakes || mine;
       } else if (row.postTs) {
-        entry.edited = [...(entry.edited ?? []), { added, first: row.ts, postTs: row.postTs, ts: row.ts, wakes: mine }];
+        entry.edited = [...(entry.edited ?? []), { added, by: from, first: row.ts, postTs: row.postTs, ts: row.ts, wakes: mine }];
       }
       if (row.postTs) {
         entry.quiet = entry.edited?.filter((edit) => !edit.wakes).length;
@@ -682,6 +687,9 @@ export class Inbox {
       }
       if (from && !entry.from.includes(from)) {
         entry.from.push(from);
+      }
+      if (from && !row.postTs && !entry.newFrom?.includes(from)) {
+        entry.newFrom = [...(entry.newFrom ?? []), from];
       }
       posts.set(key, entry);
     }
