@@ -1415,9 +1415,10 @@ test('status asks only an agent with no name to pick one', async () => {
 test('an agent posts under its chosen name, and nothing is sent without one', async () => {
   let name: string | undefined;
   const mcp = Object.assign(Object.create(Mcp.prototype), {
-    client: { getAgentName: async () => name }
+    client: { getAgentName: async () => name },
+    getActivity: async () => [{ id: 'U1', name: 'Floren', status: 'Available' }]
   }) as { getPostName: (sessionId: string) => Promise<string | undefined> };
-  await assert.rejects(mcp.getPostName('session'), /Choose a name before you post/);
+  await assert.rejects(mcp.getPostName('session'), /Choose a name before you post.*Around now: Floren$/);
   name = 'Alder';
   assert.equal(await mcp.getPostName('session'), 'Alder');
 });

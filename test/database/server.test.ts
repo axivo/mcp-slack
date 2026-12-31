@@ -98,6 +98,7 @@ test('two servers on the Data API alone work together, and a whisper wakes the o
   assert.ok((status.database as { schemaVersion: number }).schemaVersion > 0);
   await second.call('status');
   assert.deepEqual((await first.call('recall', { text: 'anything' })).memories, []);
+  await first.call('set_preferences', { name: 'Tester' });
   const post = await first.call('post_message', { channel_id: 'C0TEST', text: 'hello' });
   assert.equal(post.channel, 'C0TEST');
   const sent = Date.now();

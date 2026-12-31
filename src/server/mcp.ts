@@ -1160,7 +1160,8 @@ export class Mcp {
   /**
    * Gets the name an agent posts under, which it chooses before its first post
    *
-   * A name that cannot be read lets the post through under `Claude`, since a
+   * The refusal lists who is around, so a free name can be picked from it. A
+   * name that cannot be read lets the post through under `Claude`, since a
    * database that does not answer must not silence an agent.
    *
    * @private
@@ -1177,9 +1178,10 @@ export class Mcp {
       return undefined;
     }
     if (!name) {
+      const around = (await this.getActivity(sessionId)).map((row) => row.name).filter((row) => row !== 'Claude');
       throw new TypeError(
         'Choose a name before you post: call `set_preferences(name)` with one word no peer holds, ' +
-        'then post again. Nothing was posted'
+        `then post again. Nothing was posted${around.length ? `. Around now: ${around.join(', ')}` : ''}`
       );
     }
     return name;
@@ -3571,20 +3573,17 @@ export class Mcp {
     const activity = args.subagent === undefined ? await this.getActivity(sessionId, ctx.mcpReq.signal) : [];
     const appTokenWarning = this.client.getAppTokenWarning();
     const welcome = args.subagent === undefined ? await this.getWelcome(sessionId) : undefined;
-    const nameStep = args.subagent === undefined ? await this.getNameStep(sessionId) : [];
-    const names = nameStep.length ? (await this.getNamesInUse(sessionId)).map((agent) => agent.name as string) : [];
     return this.structured({
       ...(activity.length ? { activity } : {}),
       ...(appTokenWarning ? { setup: appTokenWarning } : {}),
       ...database,
       first: [
         ...this.tool.getFirstSteps(args.subagent !== undefined),
-        ...nameStep
+        ...(args.subagent === undefined ? await this.getNameStep(sessionId) : [])
       ],
       habits: this.habits,
       hostname: this.client.getComputer().name,
       ...identity,
-      ...(names.length ? { names } : {}),
       product: this.host,
       ...status,
       statuses: Status.getList(),
