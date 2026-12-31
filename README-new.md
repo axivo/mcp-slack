@@ -108,9 +108,11 @@ Continue with [First run](#first-run).
 
 3. Add `"PGSSLMODE": "verify-full"` to `env`, to encrypt.
 
-Optional, search by meaning:
+Optional, search by meaning, with the
+[Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started):
 
 ```shell
+supabase login
 npx @axivo/mcp-slack embed
 supabase link --project-ref <ref>
 supabase functions deploy embed
