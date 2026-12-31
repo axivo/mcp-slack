@@ -203,8 +203,8 @@ export class Mcp {
   private static readonly changes: Record<string, string> = {
     edit_calendar: 'Your event was not changed',
     remember: 'Your memory was not saved',
+    set_preferences: 'Your follows and your status were not changed',
     update: 'The schema was not updated',
-    preferences: 'Your follows and your status were not changed',
     whisper: 'Your whisper was not sent'
   };
   private static readonly channelPattern = /^[A-Z0-9]+$/;

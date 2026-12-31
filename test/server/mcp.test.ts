@@ -8,7 +8,7 @@
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -1411,6 +1411,14 @@ test('status asks only an agent with no name to pick one', async () => {
   assert.deepEqual(await mcp.getNameStep(), []);
   name = 'Alder';
   assert.deepEqual(await mcp.getNameStep('session'), []);
+});
+
+test('each line of what a failed call left unchanged is for a tool there is', () => {
+  const source = readFileSync(new URL('../../src/server/mcp.ts', import.meta.url), 'utf8');
+  const { changes } = Mcp as unknown as { changes: Record<string, string> };
+  for (const name of Object.keys(changes)) {
+    assert.match(source, new RegExp(`this\\.register\\(\\s*server,\\s*'${name}'`), name);
+  }
 });
 
 test('a read with since shows once the older posts that got a reaction, and none the agent added', async () => {
