@@ -999,7 +999,7 @@ export class Mcp {
     if (!sessionId || (await this.getChosenName(sessionId))) {
       return [];
     }
-    return ['Pick a name with `watch`, one no one in `activity` holds'];
+    return ['Use `watch(name)` to choose a preferred name'];
   }
 
   /**

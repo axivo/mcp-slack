@@ -1407,7 +1407,7 @@ test('status asks only an agent with no name to pick one', async () => {
   const mcp = Object.assign(Object.create(Mcp.prototype), {
     client: { getAgentName: async () => name }
   }) as { getNameStep: (sessionId?: string) => Promise<string[]> };
-  assert.match((await mcp.getNameStep('session'))[0], /Pick a name/);
+  assert.match((await mcp.getNameStep('session'))[0], /choose a preferred name/);
   assert.deepEqual(await mcp.getNameStep(), []);
   name = 'Alder';
   assert.deepEqual(await mcp.getNameStep('session'), []);
