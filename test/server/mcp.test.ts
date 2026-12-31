@@ -1402,6 +1402,17 @@ test('a name is saved as asked, a shared one says who uses it, and Claude is ref
   assert.deepEqual(set, ['Alder', 'Alder']);
 });
 
+test('status asks only an agent with no name to pick one', async () => {
+  let name: string | undefined;
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    client: { getAgentName: async () => name }
+  }) as { getNameStep: (sessionId?: string) => Promise<string[]> };
+  assert.match((await mcp.getNameStep('session'))[0], /Pick a name/);
+  assert.deepEqual(await mcp.getNameStep(), []);
+  name = 'Alder';
+  assert.deepEqual(await mcp.getNameStep('session'), []);
+});
+
 test('a read with since shows once the older posts that got a reaction, and none the agent added', async () => {
   const react = (name: string, count = 1) => [{ count, name, users: ['U1'] }];
   const mine = { name: 'Claude@abcdef12', text: 'my post\nsecond line', ts: '1794950600.000002' };

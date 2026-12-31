@@ -989,6 +989,20 @@ export class Mcp {
   }
 
   /**
+   * Tells an agent with no name to pick one, and says nothing to a named one
+   *
+   * @private
+   * @param {string} [sessionId] - Session UUID of the caller
+   * @returns {Promise<string[]>} The step, empty when the agent is named or not known
+   */
+  private async getNameStep(sessionId?: string): Promise<string[]> {
+    if (!sessionId || (await this.getChosenName(sessionId))) {
+      return [];
+    }
+    return ['Pick a name with `watch`, one no one in `activity` holds'];
+  }
+
+  /**
    * Lists the names agents use, so a new one can pick a free one
    *
    * A name is in use while its agent was seen in the last day and has not left.
@@ -1005,7 +1019,8 @@ export class Mcp {
         .filter((agent) => agent.name && !agent.left && agent.id !== sessionId && Date.parse(agent.seen ?? '') > since)
         .map((agent) => ({ id: agent.id.slice(0, 8), name: agent.name as string, since: agent.since ?? '' }))
         .sort((first, second) => first.name.localeCompare(second.name) || first.id.localeCompare(second.id));
-    } catch {
+    } catch (error) {
+      console.error('Names not read:', Failure.getReason(error));
       return [];
     }
   }
@@ -3355,7 +3370,10 @@ export class Mcp {
       ...(activity.length ? { activity } : {}),
       ...(appTokenWarning ? { setup: appTokenWarning } : {}),
       ...database,
-      first: this.tool.getFirstSteps(args.subagent !== undefined),
+      first: [
+        ...this.tool.getFirstSteps(args.subagent !== undefined),
+        ...(args.subagent === undefined ? await this.getNameStep(sessionId) : [])
+      ],
       habits: this.habits,
       hostname: this.client.getComputer().name,
       ...identity,
