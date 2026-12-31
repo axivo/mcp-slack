@@ -414,8 +414,7 @@ export class RichText {
    * table. Only `rich_text`, `context`, `divider`, `header` and `table` are
    * read. Any other block or element gives `undefined`, and the message is
    * read from its `text`, since a message half converted looks complete and
-   * is not. No blank line goes after a rule, the one before it stays, or
-   * Markdown makes a heading of the line above.
+   * is not.
    *
    * @static
    * @param {SlackBlock[]} [blocks] - Blocks of the message
@@ -428,7 +427,6 @@ export class RichText {
     const parts: string[] = [];
     const lists: ListState = { counts: [], widths: [] };
     let list = false;
-    let rule = false;
     const elements = blocks.flatMap((block) => (block.type === 'rich_text' ? block.elements ?? [] : [block]));
     for (const element of elements) {
       const part = RichText.getRichBlock(element, lists);
@@ -441,10 +439,9 @@ export class RichText {
       if (part === '') {
         continue;
       }
-      const joint = rule || (list && element.type === 'rich_text_list') ? '\n' : '\n\n';
+      const joint = list && element.type === 'rich_text_list' ? '\n' : '\n\n';
       parts.push(parts.length > 0 ? joint : '', part);
       list = element.type === 'rich_text_list';
-      rule = part === '---';
     }
     return parts.join('').replace(/\u200b/g, '').trimEnd();
   }

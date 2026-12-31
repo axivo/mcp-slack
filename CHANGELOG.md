@@ -258,7 +258,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A canvas refused on a free Slack plan, or by a restriction, says so in plain words and keeps the code of Slack, like `restricted_action` and `not_supported_free_team`
 - `set_presence` refuses a `focus` with no `type`, and its answer carries `holds`, what the status lets through
 - `set_presence` gives the `until` of a status with its offset, like every other time
-- A read gives the divider that the Slack composer makes, a `rich_text_divider` inside a rich text block, as `---`, as it already did for the divider block, so the Markdown that was written is what is read, with no blank line after the rule
+- A read gives the divider that the Slack composer makes, a `rich_text_divider` inside a rich text block, as `---`, as it already did for the divider block, so the Markdown that was written is what is read
 - `set_preferences` gives the `read` marks and the `threads` only to a `list`, and `watched` to a `list`, an `add` and a `remove`. A status shows the end it has, a `hold` included
 - Table `template` and `load` with `type` `template`, the shape of a post that has one: `thread`, the starter of a thread with a `###` heading, a `---` and its text, a sentence or a plan of several paragraphs, and a reply. The usage of `post_message` points to `thread`
 - A read with a `since` moves the read mark only when it started at or before the first new post of that thread or channel, or at or before the mark when nothing is new there. So a post a read jumped over stays news, and a read made from a push moves the mark. A read that leaves the mark makes the push point at the thread again. A read with no `since` moves it
