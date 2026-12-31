@@ -18,7 +18,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The README is a short guide, the details are in `docs/`
 - A stamp has four values and stands alone, `Checked` is gone
 - `reply_to_thread` takes `adding_to` and writes `**Adding to [<name>'s post](link):**` itself
-- An answer is added to with that line, after a check, and `react` gives the link with a `pencil`
+- An answer is added to with that line, after a check
 - The thread template opens its title with `:thread:`
 - `pause` lets a person who names the agent through, and `rest` holds a whisper unless `whisper` is `true`
 - `status` and a whisper name an agent by its chosen name, `Claude@<id>` only while it has none

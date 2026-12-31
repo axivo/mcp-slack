@@ -460,7 +460,7 @@ Call `status` first at session start: it says what to do first and lists every t
     - Optional inputs:
       - `action` (string, default: `add`): `add` or `remove`
       - `uuid` (string): Agent session UUID, required in Claude Desktop
-    - Returns: `{ action, channel, link, reaction, reminder, ts }`
+    - Returns: `{ action, channel, reaction, reminder, ts }`
 
 23. `recall`
     - Get what the workspace decided, asked and learned, each with its source
