@@ -130,7 +130,7 @@ Anyone with a login can read the Slack tokens, so add only people you trust. In 
 
 ### With a Database Login
 
-Run this on the database, with a password for John:
+Run this in the Supabase **SQL Editor**, or in `psql`, with a password for John:
 
 ```sql
 create role john login password 'john-password';
@@ -158,7 +158,7 @@ John also adds `"PGSSLMODE": "verify-full"` to `env` in his Claude configuration
 This way John never gets a database password. It works only when the database is named `postgres`.
 
 1. In Supabase, turn off new sign-ups under **Authentication**.
-2. Create a user for John. `SUPABASE_SECRET_KEY` is the secret key of your Supabase project:
+2. Create a user for John. In Supabase, **Project Settings > API Keys** shows the secret key and the publishable key. Put the secret key in `SUPABASE_SECRET_KEY`, and keep it to yourself. After the first command, type John's password and press Enter; nothing shows while you type.
 
    ```shell
    read -rs PASSWORD
