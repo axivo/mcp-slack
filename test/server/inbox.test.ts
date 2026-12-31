@@ -75,7 +75,7 @@ test('a push line keeps its parts in one order and leaves out what it has not', 
   };
   assert.equal(
     line(entry),
-    'Slack: 3 new in C1 from Floren ○ 1 for you ○ Thread 1796696000.000100 ○ Use `get_thread_history` since 1796696657.450118'
+    'Slack: 3 new from Floren ○ 1 for you ○ Thread 1796696000.000100 in C1 ○ Use `get_thread_history` since 1796696657.450118'
   );
   assert.equal(
     line({ ...entry, addressed: false, forYou: 0, from: [], thread_ts: undefined }),
@@ -939,17 +939,17 @@ test('the edit of an agent waits for the next push, unless it names the reader, 
   rows.push(row(at(300)));
   assert.equal(await read(), '', 'the edit of an agent wakes nobody');
   rows.push({ channel, threadTs: thread, ts: at(200), to: [] });
-  assert.match(await read(), /1 edited in thread \S+/);
+  assert.match(await read(), /1 edit from \S+ ○ Thread \S+ in \S+/);
   rows.splice(0, rows.length, row(at(300), [`Claude@${agent}`]));
-  assert.match(await read(), /1 for you.*1 edited/);
+  assert.match(await read(), /1 edit from .*1 for you/);
   inbox.pushedEdits.set(at(400), { ts: at(300), wakes: true });
   rows.push(row(at(100)));
   assert.equal(await read(), '', 'the same post is pointed at once until read');
   rows.splice(0, rows.length, { ...row(at(50), [`Claude@${agent}`]), first: at(50) });
-  assert.match(await read(), /1 edited/, 'an edit after the read is pointed at again');
+  assert.match(await read(), /1 edit from/, 'an edit after the read is pointed at again');
   inbox.pushedEdits.clear();
   rows.splice(0, rows.length, row(at(300)), row(at(200), [`Claude@${agent}`]));
-  assert.match(await read(), /1 for you.*1 edited/, 'a second edit that adds the name wakes');
+  assert.match(await read(), /1 edit from .*1 for you/, 'a second edit that adds the name wakes');
   rows.splice(0, rows.length, row(at(300)), { ...row(at(200)), author: undefined, from: 'U1' });
   assert.match(await read(), /1 for you/, 'the edit of a person wakes after the edit of an agent');
   inbox.pushedEdits.set(at(400), { ts: at(300), wakes: false });

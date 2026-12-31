@@ -406,8 +406,9 @@ export class Inbox {
    * Builds the line of a push for one thread or channel
    *
    * Every line has the same parts in the same order, so several compare at
-   * a glance: how many posts are new and from whom, how many are for the
-   * agent, the thread, then the call that reads them. A part with nothing
+   * a glance: how many posts are new or edited and from whom, how many are
+   * for the agent, the thread and its channel, then the call that reads them.
+   * The thread and the channel are each said once. A part with nothing
    * to say is left out. The text of a post is never in it.
    *
    * @private
@@ -420,17 +421,20 @@ export class Inbox {
     const others = entry.from.length - Inbox.maxPushWriters;
     const from = writers ? ` from ${writers}${others > 0 ? ` and ${others} more` : ''}` : '';
     const at = Time.toServerLocal(new Date(Number(entry.latestTs) * 1000));
-    let what = `${entry.count} new`;
+    const edited = entry.edited?.length ?? 0;
+    const added = entry.count - edited;
+    let what = [
+      ...(added > 0 ? [`${added} new`] : []),
+      ...(edited ? [`${edited} ${edited === 1 ? 'edit' : 'edits'}`] : [])
+    ].join(', ');
     if (entry.reactions === entry.count) {
       what = `${entry.count} ${entry.count === 1 ? 'reaction on your post' : 'reactions on your posts'}`;
     }
-    const edited = entry.edited?.length;
-    const where = entry.thread_ts ? ` in thread ${entry.thread_ts}` : '';
+    const where = entry.thread_ts ? '' : ` in ${entry.channel_id}`;
     const parts = [
-      `${at ? `${at} ` : ''}Slack: ${what} in ${entry.channel_id}${from}`,
+      `${at ? `${at} ` : ''}Slack: ${what}${where}${from}`,
       ...(entry.forYou ? [`${entry.forYou} for you`] : []),
-      ...(edited ? [`${edited} edited${where}`] : []),
-      ...(entry.thread_ts && !edited ? [`Thread ${entry.thread_ts}`] : []),
+      ...(entry.thread_ts ? [`Thread ${entry.thread_ts} in ${entry.channel_id}`] : []),
       entry.thread_ts
         ? `Use \`get_thread_history\` since ${entry.since}`
         : `Use \`get_channel_history\` since ${entry.since}, read on while \`hasMore\``
