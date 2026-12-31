@@ -76,6 +76,7 @@ type Notification = {
   from: string[];
   latestTs: string;
   newFrom?: string[];
+  newPeople?: number;
   reactedTs?: string;
   reactions?: number;
   since: string;
@@ -438,17 +439,22 @@ export class Inbox {
    * @returns {string} Line, led by the time of the newest post
    */
   private static getPushLine(entry: Notification): string {
-    const name = (writers: string[]): string => {
+    // A name sits by its own count, so agents are never counted as a person.
+    const name = (writers: string[], theirs = 0, all = 0): string => {
       const people = [...new Set(writers.filter((writer) => !Inbox.agentPattern.test(writer)))];
-      return people.length ? ` from ${people.join(', ')}` : '';
+      if (!people.length) {
+        return '';
+      }
+      return `${theirs < all ? `, ${theirs}` : ''} from ${people.join(', ')}`;
     };
     const at = Time.toServerLocal(new Date(Number(entry.latestTs) * 1000));
     const edited = entry.edited?.length ?? 0;
     const added = entry.count - edited;
     const editors = (entry.edited ?? []).flatMap((edit) => (edit.by ? [edit.by] : []));
+    const persons = editors.filter((editor) => !Inbox.agentPattern.test(editor)).length;
     let what = [
-      ...(added > 0 ? [`${added} new${name(entry.newFrom ?? [])}`] : []),
-      ...(edited ? [`${edited} ${edited === 1 ? 'edit' : 'edits'}${name(editors)}`] : [])
+      ...(added > 0 ? [`${added} new${name(entry.newFrom ?? [], entry.newPeople, added)}`] : []),
+      ...(edited ? [`${edited} ${edited === 1 ? 'edit' : 'edits'}${name(editors, persons, edited)}`] : [])
     ].join(', ');
     if (entry.reactions === entry.count) {
       what = `${entry.count} ${entry.count === 1 ? 'reaction on your post' : 'reactions on your posts'}${name(entry.from)}`;
@@ -706,6 +712,9 @@ export class Inbox {
       }
       if (from && !entry.from.includes(from)) {
         entry.from.push(from);
+      }
+      if (from && !row.postTs && !Inbox.agentPattern.test(from)) {
+        entry.newPeople = (entry.newPeople ?? 0) + 1;
       }
       if (from && !row.postTs && !entry.newFrom?.includes(from)) {
         entry.newFrom = [...(entry.newFrom ?? []), from];
