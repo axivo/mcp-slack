@@ -177,13 +177,12 @@ test('a local time of post_at, until and seen_since reaches the client with the 
     machineId: 'HERE'
   });
   await mcp.handleScheduleMessage({ action: 'add', channel_id: 'C0', post_at: local, text: 'hi' }, { mcpReq: {} });
-  await mcp.handleSetPreferences({ action: 'focus', type: 'meeting', until: local });
-  await mcp.handleSetPreferences({ action: 'list', until: 'not a time' });
-  assert.deepEqual(given, [offset, offset, 'not a time']);
+  await mcp.handleSetPresence({ action: 'focus', type: 'meeting', until: local });
+  assert.deepEqual(given, [offset, offset]);
   await mcp.handleGetAgents({ limit: 10, seen_since: local });
   const spaced = { action: 'add', channel_id: 'C0', post_at: '2027-04-02 09:00', text: 'hi' };
   await assert.rejects(mcp.handleScheduleMessage(spaced, { mcpReq: {} }), /`post_at` as a local time/);
-  await assert.rejects(mcp.handleSetPreferences({ action: 'focus', type: 'meeting', until: 'soon' }), /`until` as a local time/);
+  await assert.rejects(mcp.handleSetPresence({ action: 'focus', type: 'meeting', until: 'soon' }), /`until` as a local time/);
 });
 
 test('a quiet row reads unknown after 2 hours, or after twice the minutes of its scheduled task when longer', () => {
@@ -818,7 +817,7 @@ test('every tool is registered in the same order, and status gets the registered
     'get_channel_history', 'get_channel_members', 'get_channels', 'get_files', 'get_message_link', 'get_scheduled_task',
     'get_thread_history', 'get_upload_url', 'get_user_profile', 'get_users', 'post_message', 'recall', 'remember',
     'react', 'reply_to_thread', 'schedule_message', 'search', 'set_session', 'status', 'update', 'edit_calendar',
-    'get_calendar', 'get_notifications', 'set_preferences', 'whisper'
+    'get_calendar', 'get_notifications', 'set_preferences', 'set_presence', 'whisper'
   ]);
   assert.deepEqual(seen, [[25, { tool: 'x' }]]);
 });

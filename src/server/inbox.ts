@@ -146,7 +146,7 @@ type WatchOptions = {
 };
 
 /**
- * What a `set_preferences` call gives back
+ * What a `set_preferences` or `set_presence` call gives back
  */
 type WatchResult = {
   holds?: string;

@@ -203,7 +203,8 @@ export class Mcp {
   private static readonly changes: Record<string, string> = {
     edit_calendar: 'Your event was not changed',
     remember: 'Your memory was not saved',
-    set_preferences: 'Your follows and your status were not changed',
+    set_preferences: 'Your follows and your name were not changed',
+    set_presence: 'Your status was not changed',
     update: 'The schema was not updated',
     whisper: 'Your whisper was not sent'
   };
@@ -3307,17 +3308,38 @@ export class Mcp {
       channelId: args.channel_id,
       days: args.days,
       interval: args.interval,
-      note: args.note,
       threadTs: args.thread_ts,
-      title: args.title,
-      type: args.type,
-      until: args.action === 'focus' && args.until !== undefined ? Mcp.getOffsetTime(args.until, 'until') : args.until,
-      whisper: args.whisper
+      title: args.title
     });
     const chosen = args.name ? await this.setChosenName(args.name, args.uuid) : undefined;
     const sessionId = args.action === 'list' ? this.getSessionId(args.uuid) : undefined;
     const mutes = sessionId ? Mcp.getActiveMutes(await this.client.getMutes(sessionId)) : undefined;
     return this.structured({ ...watch, ...chosen, ...(mutes ? { mutes } : {}) });
+  }
+
+  /**
+   * Handles set_presence tool requests
+   *
+   * A goodbye is the `leave` of the inbox.
+   *
+   * @private
+   * @param {object} args - Tool arguments
+   * @returns {Promise<object>} Tool response with text and structured content
+   */
+  private async handleSetPresence(args: Input<'setPresence'>) {
+    const { agent, inbox } = this.getAgent(args.uuid);
+    const { holds, status, type, until } = await inbox.setWatch(agent, args.action === 'say_goodbye' ? 'leave' : args.action, {
+      note: args.note,
+      type: args.type,
+      until: args.action === 'focus' && args.until !== undefined ? Mcp.getOffsetTime(args.until, 'until') : args.until,
+      whisper: args.whisper
+    });
+    return this.structured({
+      ...(holds ? { holds } : {}),
+      status,
+      ...(type ? { type } : {}),
+      ...(until ? { until } : {})
+    });
   }
 
   /**
@@ -3746,6 +3768,7 @@ export class Mcp {
         this.handleGetNotifications.bind(this)
       );
       tools.setPreferences = this.register(server, 'set_preferences', this.tool.setPreferences(), this.handleSetPreferences.bind(this));
+      tools.setPresence = this.register(server, 'set_presence', this.tool.setPresence(), this.handleSetPresence.bind(this));
       tools.whisper = this.register(server, 'whisper', this.tool.whisper(), this.handleWhisper.bind(this));
     }
     const usage: Record<string, string[]> = { first: this.tool.getFirstSteps() };

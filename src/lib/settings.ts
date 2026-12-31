@@ -238,7 +238,7 @@ export class Settings {
     if (missing.length === 0) {
       return undefined;
     }
-    const later = 'Once Slack is set up, a restart adds `set_preferences`, `whisper`, the calendar and `get_notifications`. ' +
+    const later = 'Once Slack is set up, a restart adds `set_preferences`, `set_presence`, `whisper`, the calendar and `get_notifications`. ' +
       'Nothing you did caused this.';
     if (missing.some((name) => rows[name]?.warning)) {
       return `The database could not be read, so there is no ${missing.join(' and no ')} here. ` +

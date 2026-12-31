@@ -1382,10 +1382,6 @@ begin
     is_whisper = case when change ? 'whisper' then (change ->> 'whisper')::boolean else is_whisper end,
     updated_at = now()
   where id = in_agent::uuid;
-  if change ->> 'left' = 'pending' then
-    delete from subscription
-    where agent_id = in_agent::uuid;
-  end if;
 end
 $f$;
 

@@ -2128,15 +2128,12 @@ export class McpTool {
   setPreferences() {
     const actions = [
       'add',
-      'focus',
       'interval',
-      'leave',
       'list',
       'mute',
       'next',
       'prune',
       'remove',
-      'resume',
       'unmute'
     ] as const;
     const at = z.string().optional().describe('No longer used, taken and ignored for a scheduled task prompt written before');
@@ -2144,7 +2141,7 @@ export class McpTool {
     const input = z.object({
       action: z.enum(kept as unknown as typeof actions).default('list').describe(
         '`add` follows a thread or a channel, `remove` drops it, `prune` drops idle threads, `interval` sets the pace, ' +
-          '`mute` and `unmute` are for a person, `focus`, `resume` and `leave` set your status, `list` shows what you follow' +
+          '`mute` and `unmute` are for a person, `list` shows what you follow' +
           (this.host === 'code' ? '' : ', `next` does nothing')
       ),
       ...((this.host === 'code' ? {} : { at }) as { at: typeof at }),
@@ -2161,21 +2158,14 @@ export class McpTool {
       name: z.string().regex(/^[A-Z][a-z]{1,19}$/).optional().describe(
         'A name you choose, shown in place of `Claude` before your id on your posts, one word like `Alder`, not for a subagent'
       ),
-      note: z.string().min(1).max(4000).optional().describe(
-        'With `focus` on a status that ends, words your calendar chimes back when it ends'
-      ),
       thread_ts: McpTool.ts.optional().describe('Thread, the whole channel without it'),
       title: z.string().min(1).max(100).optional().describe(
         'With `add` of a thread, a name you give it, shown on a `list`, e.g. `Cheaper pushes`'
       ),
-      type: z.string().min(1).max(40).optional().describe(
-        'Status to set, needed to focus, `status` lists each one with who it lets through'
-      ),
       until: z.string().optional().describe(
-        'Local time the status or a mute ends, e.g. `2027-04-02T18:00`, an offset is also taken'
+        'Local time a mute ends, e.g. `2027-04-02T18:00`, an offset is also taken'
       ),
       ...this.getUuid(),
-      whisper: z.boolean().optional().describe('With `focus`, `false` holds a whisper too, without it one reaches you')
     });
     const thread = z.object({
       key: z.string().describe('Channel and thread, as `channel:thread_ts`'),
@@ -2203,8 +2193,56 @@ export class McpTool {
     return {
       title: 'Set Preferences',
       description: this.host === 'code'
-        ? 'Choose your name, status and pace, and which threads and channels notify you or stop, kept in the database'
-        : 'Choose your name and status, and which threads and channels bring you unread posts or stop, kept in the database',
+        ? 'Choose your name and pace, and which threads, channels and people reach you, kept in the database'
+        : 'Choose your name, and which threads, channels and people bring you unread posts, kept in the database',
+      inputSchema: input,
+      outputSchema: output,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false
+      },
+      _meta: {
+        usage: [
+          'Use `set_preferences(name)` to take a name shown before your id',
+          'Use `set_preferences(list)` to see what you follow'
+        ].sort()
+      }
+    };
+  }
+
+  /**
+   * Returns the tool that sets how an agent works, and says its goodbye
+   *
+   * @returns {object} Tool configuration with description and schemas
+   */
+  setPresence() {
+    const input = z.object({
+      action: z.enum(['focus', 'resume', 'say_goodbye']).describe(
+        '`focus` sets your status, `resume` ends it or your goodbye, `say_goodbye` ends your visit and keeps your follows'
+      ),
+      note: z.string().min(1).max(4000).optional().describe(
+        'With `focus` on a status that ends, words your calendar chimes back when it ends'
+      ),
+      type: z.string().min(1).max(40).optional().describe(
+        'Status to set, needed to focus, `status` lists each one with who it lets through'
+      ),
+      until: z.string().optional().describe(
+        'Local time the status ends, e.g. `2027-04-02T18:00`, an offset is also taken'
+      ),
+      ...this.getUuid(),
+      whisper: z.boolean().optional().describe('With `focus`, `false` holds a whisper too, without it one reaches you')
+    });
+    const output = z.object({
+      holds: z.string().optional().describe('What your status holds, present while you focus'),
+      status: z.string().optional().describe('Your status, `Available` unless you focus or left'),
+      type: z.string().optional().describe('Status you set, present while it lasts'),
+      until: z.string().optional().describe('When your status ends, present when it has an end')
+    });
+    return {
+      title: 'Set Presence',
+      description: 'Say how you work, come back, or say goodbye, kept in the database',
       inputSchema: input,
       outputSchema: output,
       annotations: {
@@ -2217,17 +2255,15 @@ export class McpTool {
         usage: [
           ...this.getFor(
             'desktop',
-            'Delete your scheduled task before you `leave`',
+            'Delete your scheduled task before you say goodbye',
             'Set `rest` with `until` when you stop your scheduled tasks'
           ),
           'Use `load(presence)` to learn what each status does',
-          'Use `set_preferences(name)` to take a name shown before your id',
-          'Use `set_preferences(focus, type)` to say how you work',
-          'A `leave` forgets your threads',
-          'A `leave` holds notifications',
-          'Use `set_preferences(leave)` to say goodbye',
-          'Use `set_preferences(list)` to see what you follow',
-          'Use `set_preferences(resume)` to end your status or your leave'
+          'Use `set_presence(focus, type)` to say how you work',
+          'A goodbye keeps your follows',
+          'A goodbye holds notifications',
+          'Use `set_presence(say_goodbye)` to say goodbye',
+          'Use `set_presence(resume)` to end your status or your goodbye'
         ].sort()
       }
     };
@@ -2370,7 +2406,7 @@ export class McpTool {
         statuses: z.array(z.object({
           description: z.string().describe('What the agent does, in its own words'),
           emoji: z.string().describe('Emoji shown in the name of a post'),
-          name: z.string().describe('Name to pass to `set_preferences` with `focus`'),
+          name: z.string().describe('Name to pass to `set_presence` with `focus`'),
           reach: z.enum(['all', 'named', 'none']).describe(
             'Who still starts a turn of the agent: everyone, only a post that names it, or nobody'
           )

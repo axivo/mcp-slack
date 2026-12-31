@@ -30,7 +30,11 @@ test('agent_save, agent_watch, agent_state, agent_list, agent_of, agent_leave, a
       ['author', 'review', 60000, false, '2031-01-05T09:00:00.000Z']);
     await client.setAgentState(id, { status: null, until: null });
     assert.equal((await client.getAgentState(id))?.status, undefined);
+    await client.setFollows(id, { add: [{ key: 'C0:1.000001', kind: 'watched' }], marks: {}, remove: [] });
+    const followed = (await client.getAgentState(id))?.follows;
+    assert.equal(followed?.length, 1);
     await client.setAgentState(id, { left: 'pending' });
+    assert.deepEqual((await client.getAgentState(id))?.follows, followed, 'a goodbye keeps the follows');
     await client.setAgentLeave(id);
     assert.equal((await client.getAgentState(id))?.left, 'said');
     await client.setAgentSession(id, 'session', 'working');
