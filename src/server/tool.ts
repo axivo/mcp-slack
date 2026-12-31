@@ -2220,7 +2220,7 @@ export class McpTool {
         activity: z.array(z.object({
           id: z.string().describe('8 characters that reach this agent alone, as `Claude@<id>`'),
           name: z.string().describe('Name it goes by, pick a different one for your own'),
-          since: z.string().describe('When its session started')
+          since: z.string().describe('When it first joined, a resume keeps it')
         })).optional().describe('Named agents active in the last day, absent when there is none'),
         botId: z.string().optional().describe('Bot id of the token, absent while `setup` is present'),
         database: z.object({
