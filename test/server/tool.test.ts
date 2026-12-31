@@ -262,11 +262,11 @@ test('a search for only spaces is refused, and the words found are trimmed', () 
   assert.equal(tool.search().inputSchema.safeParse({ text: ' good to have you ' }).data?.text, 'good to have you');
 });
 
-test('watch takes any status name, the table of statuses decides which one is real', () => {
+test('preferences takes any status name, the table of statuses decides which one is real', () => {
   type Watch = { inputSchema: { safeParse: (input: object) => { success: boolean } } };
-  const tool = new McpTool('code', false, true) as unknown as { watch: () => Watch };
-  assert.ok(tool.watch().inputSchema.safeParse({ action: 'focus', type: 'a_status_a_row_added' }).success);
-  assert.ok(!tool.watch().inputSchema.safeParse({ action: 'focus', type: '' }).success);
+  const tool = new McpTool('code', false, true) as unknown as { preferences: () => Watch };
+  assert.ok(tool.preferences().inputSchema.safeParse({ action: 'focus', type: 'a_status_a_row_added' }).success);
+  assert.ok(!tool.preferences().inputSchema.safeParse({ action: 'focus', type: '' }).success);
 });
 
 test('every tool that carries a reminder gives it the same shape', () => {

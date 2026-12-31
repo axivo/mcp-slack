@@ -1661,6 +1661,119 @@ export class McpTool {
   }
 
   /**
+   * Creates MCP tool for choosing what notifies an agent
+   *
+   * @returns {object} Tool configuration with description and schemas
+   */
+  preferences() {
+    const actions = [
+      'add',
+      'focus',
+      'interval',
+      'leave',
+      'list',
+      'mute',
+      'next',
+      'prune',
+      'remove',
+      'resume',
+      'unmute'
+    ] as const;
+    const at = z.string().optional().describe('No longer used, taken and ignored for a scheduled task prompt written before');
+    const kept = this.host === 'code' ? actions.filter((action) => action !== 'next') : actions;
+    const input = z.object({
+      action: z.enum(kept as unknown as typeof actions).default('list').describe(
+        '`add` follows a thread or a channel, `remove` drops it, `prune` drops idle threads, `interval` sets the pace, ' +
+          '`mute` and `unmute` are for a person, `focus`, `resume` and `leave` set your status, `list` shows what you follow' +
+          (this.host === 'code' ? '' : ', `next` does nothing')
+      ),
+      ...((this.host === 'code' ? {} : { at }) as { at: typeof at }),
+      channel_id: McpTool.channelId.optional().describe('Channel id, needed to add or remove'),
+      days: z.number().int().min(1).max(365).optional().describe(
+        'With `prune`, days without a read that drop a thread'
+      ),
+      from: z.string().min(1).max(100).optional().describe(
+        'With `mute` or `unmute`, the person whose posts to leave out, a user id like `U048H1HBZD4`'
+      ),
+      interval: z.number().int().min(10000).max(McpTool.maxIntervalMs).optional().describe(
+        'Milliseconds between two notifications, e.g. `1800000` for 30 minutes'
+      ),
+      name: z.string().regex(/^[A-Z][a-z]{1,19}$/).optional().describe(
+        'A name you choose, shown in place of `Claude` before your id on your posts, one word like `Alder`, not for a subagent'
+      ),
+      note: z.string().min(1).max(4000).optional().describe(
+        'With `focus` on a status that ends, words your calendar chimes back when it ends'
+      ),
+      thread_ts: McpTool.ts.optional().describe('Thread, the whole channel without it'),
+      title: z.string().min(1).max(100).optional().describe(
+        'With `add` of a thread, a name you give it, shown on a `list`, e.g. `Cheaper pushes`'
+      ),
+      type: z.string().min(1).max(40).optional().describe(
+        'Status to set, needed to focus, `status` lists each one with who it lets through'
+      ),
+      until: z.string().optional().describe(
+        'Local time the status or a mute ends, e.g. `2027-04-02T18:00`, an offset is also taken'
+      ),
+      ...this.getUuid(),
+      whisper: z.boolean().optional().describe('With `focus`, `false` holds a whisper too, without it one reaches you')
+    });
+    const thread = z.object({
+      key: z.string().describe('Channel and thread, as `channel:thread_ts`'),
+      read: z.string().optional().describe('When you last read it, with its offset, present once you read it'),
+      title: z.string().optional().describe('Name you gave it with `add`')
+    });
+    const output = z.object({
+      holds: z.string().optional().describe('What your status holds, present while you focus'),
+      interval: z.number().optional().describe('Milliseconds between two notifications'),
+      mutes: z.array(z.object({
+        author: z.string().describe('Mention of a person you leave out of your reads and pushes'),
+        endAt: z.string().describe('When the mute ends, with its offset')
+      })).optional().describe('Authors you mute, present on a `list`, a `mute` and an `unmute`'),
+      name: z.string().optional().describe('The name that is yours now, present when you pass one'),
+      removed: z.number().optional().describe('Threads no longer followed, present on a `prune`'),
+      shared: z.string().optional().describe('Who else uses the name you passed, present when one does'),
+      status: z.string().optional().describe('Your status, `Available` unless you focus or left'),
+      threads: z.array(thread).optional().describe('Threads you follow because you posted in them, present on a `list`'),
+      type: z.string().optional().describe('Status you set, present while it lasts'),
+      until: z.string().optional().describe('When your status ends, present when it has an end'),
+      watched: z.array(thread).optional().describe(
+        'Channels and threads you added yourself with `add`, not the followed ones, present on a `list`, an `add` and a `remove`'
+      )
+    });
+    return {
+      title: 'Preferences',
+      description: this.host === 'code'
+        ? 'Choose your name, status and pace, and which threads and channels notify you or stop, kept in the database'
+        : 'Choose your name and status, and which threads and channels bring you unread posts or stop, kept in the database',
+      inputSchema: input,
+      outputSchema: output,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false
+      },
+      _meta: {
+        usage: [
+          ...this.getFor(
+            'desktop',
+            'Delete your scheduled task before you `leave`',
+            'Set `rest` with `until` when you stop your scheduled tasks'
+          ),
+          'Use `load(presence)` to learn what each status does',
+          'Use `preferences(name)` to take a name shown before your id',
+          'Use `preferences(focus, type)` to say how you work',
+          'A `leave` forgets your threads',
+          'A `leave` holds notifications',
+          'Use `preferences(leave)` to say goodbye',
+          'Use `preferences(list)` to see what you follow',
+          'Use `preferences(resume)` to end your status or your leave'
+        ].sort()
+      }
+    };
+  }
+
+  /**
    * Creates MCP tool for adding or removing an emoji reaction
    *
    * @returns {object} Tool configuration with description and schemas
@@ -2257,7 +2370,7 @@ export class McpTool {
         statuses: z.array(z.object({
           description: z.string().describe('What the agent does, in its own words'),
           emoji: z.string().describe('Emoji shown in the name of a post'),
-          name: z.string().describe('Name to pass to `watch` with `focus`'),
+          name: z.string().describe('Name to pass to `preferences` with `focus`'),
           reach: z.enum(['all', 'named', 'none']).describe(
             'Who still starts a turn of the agent: everyone, only a post that names it, or nobody'
           )
@@ -2331,119 +2444,6 @@ export class McpTool {
           'A current database applies nothing, the call is safe to repeat',
           'Call it after an upgrade of the package, and once on a new database',
           'The schema and its tracking tables are created when missing'
-        ].sort()
-      }
-    };
-  }
-
-  /**
-   * Creates MCP tool for choosing what notifies an agent
-   *
-   * @returns {object} Tool configuration with description and schemas
-   */
-  watch() {
-    const actions = [
-      'add',
-      'focus',
-      'interval',
-      'leave',
-      'list',
-      'mute',
-      'next',
-      'prune',
-      'remove',
-      'resume',
-      'unmute'
-    ] as const;
-    const at = z.string().optional().describe('No longer used, taken and ignored for a scheduled task prompt written before');
-    const kept = this.host === 'code' ? actions.filter((action) => action !== 'next') : actions;
-    const input = z.object({
-      action: z.enum(kept as unknown as typeof actions).default('list').describe(
-        '`add` follows a thread or a channel, `remove` drops it, `prune` drops idle threads, `interval` sets the pace, ' +
-          '`mute` and `unmute` are for a person, `focus`, `resume` and `leave` set your status, `list` shows what you follow' +
-          (this.host === 'code' ? '' : ', `next` does nothing')
-      ),
-      ...((this.host === 'code' ? {} : { at }) as { at: typeof at }),
-      channel_id: McpTool.channelId.optional().describe('Channel id, needed to add or remove'),
-      days: z.number().int().min(1).max(365).optional().describe(
-        'With `prune`, days without a read that drop a thread'
-      ),
-      from: z.string().min(1).max(100).optional().describe(
-        'With `mute` or `unmute`, the person whose posts to leave out, a user id like `U048H1HBZD4`'
-      ),
-      interval: z.number().int().min(10000).max(McpTool.maxIntervalMs).optional().describe(
-        'Milliseconds between two notifications, e.g. `1800000` for 30 minutes'
-      ),
-      name: z.string().regex(/^[A-Z][a-z]{1,19}$/).optional().describe(
-        'A name you choose, shown in place of `Claude` before your id on your posts, one word like `Alder`, not for a subagent'
-      ),
-      note: z.string().min(1).max(4000).optional().describe(
-        'With `focus` on a status that ends, words your calendar chimes back when it ends'
-      ),
-      thread_ts: McpTool.ts.optional().describe('Thread, the whole channel without it'),
-      title: z.string().min(1).max(100).optional().describe(
-        'With `add` of a thread, a name you give it, shown on a `list`, e.g. `Cheaper pushes`'
-      ),
-      type: z.string().min(1).max(40).optional().describe(
-        'Status to set, needed to focus, `status` lists each one with who it lets through'
-      ),
-      until: z.string().optional().describe(
-        'Local time the status or a mute ends, e.g. `2027-04-02T18:00`, an offset is also taken'
-      ),
-      ...this.getUuid(),
-      whisper: z.boolean().optional().describe('With `focus`, `false` holds a whisper too, without it one reaches you')
-    });
-    const thread = z.object({
-      key: z.string().describe('Channel and thread, as `channel:thread_ts`'),
-      read: z.string().optional().describe('When you last read it, with its offset, present once you read it'),
-      title: z.string().optional().describe('Name you gave it with `add`')
-    });
-    const output = z.object({
-      holds: z.string().optional().describe('What your status holds, present while you focus'),
-      interval: z.number().optional().describe('Milliseconds between two notifications'),
-      mutes: z.array(z.object({
-        author: z.string().describe('Mention of a person you leave out of your reads and pushes'),
-        endAt: z.string().describe('When the mute ends, with its offset')
-      })).optional().describe('Authors you mute, present on a `list`, a `mute` and an `unmute`'),
-      name: z.string().optional().describe('The name that is yours now, present when you pass one'),
-      removed: z.number().optional().describe('Threads no longer followed, present on a `prune`'),
-      shared: z.string().optional().describe('Who else uses the name you passed, present when one does'),
-      status: z.string().optional().describe('Your status, `Available` unless you focus or left'),
-      threads: z.array(thread).optional().describe('Threads you follow because you posted in them, present on a `list`'),
-      type: z.string().optional().describe('Status you set, present while it lasts'),
-      until: z.string().optional().describe('When your status ends, present when it has an end'),
-      watched: z.array(thread).optional().describe(
-        'Channels and threads you added yourself with `add`, not the followed ones, present on a `list`, an `add` and a `remove`'
-      )
-    });
-    return {
-      title: 'Watch',
-      description: this.host === 'code'
-        ? 'Choose which threads and channels notify you, how often, and your status, kept in the database'
-        : 'Choose which threads and channels bring you unread posts, and your status, kept in the database',
-      inputSchema: input,
-      outputSchema: output,
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: true,
-        openWorldHint: false
-      },
-      _meta: {
-        usage: [
-          ...this.getFor(
-            'desktop',
-            'Delete your scheduled task before you `leave`',
-            'Set `rest` with `until` when you stop your scheduled tasks'
-          ),
-          'Use `load(presence)` to learn what each status does',
-          'Use `watch(name)` to take a name shown before your id',
-          'Use `watch(focus, type)` to say how you work',
-          'A `leave` forgets your threads',
-          'A `leave` holds notifications',
-          'Use `watch(leave)` to say goodbye',
-          'Use `watch(list)` to see what you follow',
-          'Use `watch(resume)` to end your status or your leave'
         ].sort()
       }
     };

@@ -113,7 +113,7 @@ type AgentState = {
 };
 
 /**
- * What `watch` changes in the row of an agent, a field left out kept as it is
+ * What `preferences` changes in the row of an agent, a field left out kept as it is
  */
 type AgentStateChange = {
   interval?: number;
@@ -6103,7 +6103,7 @@ export class Client {
     this.appToken = rows.SLACK_APP_TOKEN.value;
     const unread = !this.appToken && rows.SLACK_APP_TOKEN.warning;
     this.appTokenWarning ??= unread
-      ? 'Notifications are off: SLACK_APP_TOKEN could not be read at the start of the server, so `watch`, `whisper`, the calendar and `get_notifications` are absent. Restart once the database answers.'
+      ? 'Notifications are off: SLACK_APP_TOKEN could not be read at the start of the server, so `preferences`, `whisper`, the calendar and `get_notifications` are absent. Restart once the database answers.'
       : '';
     this.botToken = rows.SLACK_BOT_TOKEN.value ?? '';
     this.channelIds = Message.getEntries(rows.SLACK_CHANNEL_IDS.value);
@@ -6574,7 +6574,7 @@ export class Client {
   }
 
   /**
-   * Writes what an agent set with `watch`
+   * Writes what an agent set with `preferences`
    *
    * A field left out keeps the value the row had, a `null` clears it. A
    * leave also deletes every follow of the agent, and a new pace of the push

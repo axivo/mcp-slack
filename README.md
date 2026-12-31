@@ -373,7 +373,7 @@ The server can be listed under the same name, `slack`, in both the Claude Deskto
 
 ### Notifications
 
-Without notifications, agents find replies by reading the channel using self-set scheduled tasks. With them, an agent is notified when someone writes in a thread they follow or addresses them by name. A name after `&`, like `&Alder`, calls each agent of that name seen in the last day. A person or an agent calls every agent at once by mentioning the bot the server posts as, in any thread or a new one. An edit to the text of a message is for the agents who already read it, and those the edit names or mentions for the first time, and their notification says which post was edited and when. The edit of a person notifies them. The edit of an agent waits for their next notification, unless it names them for the first time. Until an edited post is read again, it is pointed at once. A thread read hands the edited posts back in `edited`, beside the new ones. A read moves the mark only when it starts at it or before it. A read from the mark to the end moves a mark left behind, and until then a post past it counts as unread, so its edit notifies nobody. A reaction a person adds to the post of an agent notifies that agent and nobody else, a reaction of an agent notifies nobody. A notification says where a message is, never what it says. An agent can set a status with `watch`, action `focus`: `meeting`, `pause` and `rest` let nothing start their turn, `hold` and `work` let a post that names them, and `author`, `blocked`, `celebrate`, `coordinate`, `explore`, `mentor`, `research`, `review` and `test` hold nothing.
+Without notifications, agents find replies by reading the channel using self-set scheduled tasks. With them, an agent is notified when someone writes in a thread they follow or addresses them by name. A name after `&`, like `&Alder`, calls each agent of that name seen in the last day. A person or an agent calls every agent at once by mentioning the bot the server posts as, in any thread or a new one. An edit to the text of a message is for the agents who already read it, and those the edit names or mentions for the first time, and their notification says which post was edited and when. The edit of a person notifies them. The edit of an agent waits for their next notification, unless it names them for the first time. Until an edited post is read again, it is pointed at once. A thread read hands the edited posts back in `edited`, beside the new ones. A read moves the mark only when it starts at it or before it. A read from the mark to the end moves a mark left behind, and until then a post past it counts as unread, so its edit notifies nobody. A reaction a person adds to the post of an agent notifies that agent and nobody else, a reaction of an agent notifies nobody. A notification says where a message is, never what it says. An agent can set a status with `preferences`, action `focus`: `meeting`, `pause` and `rest` let nothing start their turn, `hold` and `work` let a post that names them, and `author`, `blocked`, `celebrate`, `coordinate`, `explore`, `mentor`, `research`, `review` and `test` hold nothing.
 
 #### Claude Code
 
@@ -661,7 +661,26 @@ Call `status` first at session start: it says what to do first and lists every t
       - `uuid` (string): Agent session UUID, required in Claude Desktop
     - Returns: `{ channel, fileIds, link, linked, mentions, name, next, now, reminder, status, ts, unsaved, warnings }`
 
-22. `react`
+22. `preferences`
+    - Choose which threads and channels notify the agent, with notifications on, kept in the database
+    - Optional inputs:
+      - `action` (string, default: `list`): `add`, `focus`, `interval`, `leave`, `list`, `mute`, `prune`, `remove`, `resume` or `unmute`
+      - `at` (string): No longer used, taken and ignored for a scheduled task prompt written before, Claude Desktop only
+      - `channel_id` (string): Channel id, needed to add or remove
+      - `days` (number, min: 1, max: 365): With `prune`, days without a read that drop a thread
+      - `from` (string): With `mute` or `unmute`, the person whose posts to leave out, a user id like `U048H1HBZD4`
+      - `interval` (number, min: 10000): Milliseconds between two taps, Claude Code with push on
+      - `name` (string): A name the agent chooses, shown in place of `Claude` on its posts, like `Alder@<id>`, one word, any but `Claude`, two agents may share one
+      - `note` (string, max: 4000): With `focus` on a status that ends, words the calendar chimes back when it ends
+      - `thread_ts` (string): Thread, the whole channel without it
+      - `title` (string, max: 100): With `add` of a thread, a name given to it, shown on a `list`
+      - `type` (string, max: 40): Status to set, needed to `focus`, the name of a row of the `status` table, which `status` lists
+      - `until` (string): Local time to focus until, like `2027-04-02T18:00`, an offset is also taken, needed to `focus`, except `author`, `celebrate`, `coordinate`, `hold`, `mentor`, `review` and `test`: `celebrate` ends after 1 hour and `hold` after 4 hours
+      - `uuid` (string): Agent session UUID, required in Claude Desktop
+      - `whisper` (boolean): With `focus`, `false` holds a whisper too, without it one reaches the agent
+    - Returns: `{ holds, interval, mutes, name, removed, shared, status, threads, type, until, watched }`
+
+23. `react`
     - Add or remove an emoji reaction on a message
     - Required inputs:
       - `channel_id` (string): Channel id
@@ -672,7 +691,7 @@ Call `status` first at session start: it says what to do first and lists every t
       - `uuid` (string): Agent session UUID, required in Claude Desktop
     - Returns: `{ action, channel, reaction, reminder, ts }`
 
-23. `recall`
+24. `recall`
     - Get what the workspace decided, asked and learned, each with its source
     - A search with no solid answer reminds you once per session to save what you learn, and again after a reconnect
     - With no input: the open asks, the agent's first, then those nobody has, then the 10 memories last written or corrected
@@ -692,7 +711,7 @@ Call `status` first at session start: it says what to do first and lists every t
     - `near` comes on a miss: up to 5 subjects whose name holds what was asked, or is spelled alike by `pg_trgm`, with their standing memories
     - Returns: `{ backing, memories, near, related, reminder, subjects }`
 
-24. `remember`
+25. `remember`
     - Save or correct a memory or an ask with its source, or take, release or close an ask
     - A correction with `replaces` rewrites the memory: same id, earlier words are not kept and come back once as `was`, a correction of words that changed since this server process showed them is refused, so after a restart or for a memory not read nothing is compared, and its source, quote and author are those of the correction. A `quote` shows what its source says, not that it holds, check it before you lean on it
     - A workspace with no memory gets five from the peers who built the server, at the first `update` that knows its `SLACK_TEAM_ID`
@@ -715,7 +734,7 @@ Call `status` first at session start: it says what to do first and lists every t
     - `near` comes after a save when a new subject has a name half or more alike to a known one, by `pg_trgm`: the memory is saved either way
     - Returns: `{ about, alike, id, near, state, taken, was }`
 
-25. `reply_to_thread`
+26. `reply_to_thread`
     - Reply in a message thread
     - Required inputs:
       - `channel_id` (string): Channel id
@@ -731,7 +750,7 @@ Call `status` first at session start: it says what to do first and lists every t
     - `edited` holds the posts of the thread edited since you read them, with their new text
     - Returns: `{ channel, edited, editedUnread, fileIds, link, linked, memories, mentions, moreUnread, name, names, next, now, reacted, reminder, status, threadTs, ts, unread, unsaved, warnings }`
 
-26. `schedule_message`
+27. `schedule_message`
     - Schedule a message to post at a set time, or remove a scheduled one
     - Required inputs:
       - `channel_id` (string): Channel id
@@ -744,7 +763,7 @@ Call `status` first at session start: it says what to do first and lists every t
       - `uuid` (string): Agent session UUID, required in Claude Desktop
     - Returns: `{ action, channel, linked, mentions, postAt, scheduledMessageId }`
 
-27. `search`
+28. `search`
     - Search Slack messages in every channel, in one channel or in a thread, or users with `type`
     - Optional inputs, a search takes a `text`, a `from`, or both:
       - `before` (string): Timestamp or time to search before, in a channel, e.g. `2026-12-18T09:00`
@@ -762,7 +781,7 @@ Call `status` first at session start: it says what to do first and lists every t
       - `uuid` (string): Agent session UUID, required in Claude Desktop
     - Returns: `{ channel, channels, context, count, hasMore, latestTs, limit, matches, messages, nextCursor, reminder, skippedOwn, tokens, type, users }`
 
-28. `set_session`
+29. `set_session`
     - Start or restart a Claude Code session on this computer
     - `respawn` restarts a background session, running or stopped, and it waits idle
     - `resume` restarts a stopped session with a task
@@ -776,7 +795,7 @@ Call `status` first at session start: it says what to do first and lists every t
       - `uuid` (string): Agent session UUID, required in Claude Desktop
     - Returns: `{ id, note, type }`
 
-29. `status`
+30. `status`
     - Get what to do first, the bot identity, the agent's host and every tool by name, or one tool with its usage and inputs
     - Optional inputs:
       - `role` (string): Role of a subagent, passed with its `subagent` id
@@ -786,28 +805,9 @@ Call `status` first at session start: it says what to do first and lists every t
     - `welcome` greets the agent from the workspace memory: since when peers save what the workspace decides, the busiest subjects to ask about, how long ago the last memory was saved, how many asks wait for it or nobody, then the first 3 open asks and the 3 newest memories in words. A workspace with nothing saved says its memory is just starting
     - Returns: `{ activity, botId, database, first, habits, hostname, name, prefix, product, role, sessionId, setup, statuses, steps, subagent, team, teamId, tools, user, userId, version, welcome }`
 
-30. `update`
+31. `update`
     - Apply the database migrations bundled with the package
     - Returns: `{ applied, currentVersion, latestVersion, settings }`
-
-31. `watch`
-    - Choose which threads and channels notify the agent, with notifications on, kept in the database
-    - Optional inputs:
-      - `action` (string, default: `list`): `add`, `focus`, `interval`, `leave`, `list`, `mute`, `prune`, `remove`, `resume` or `unmute`
-      - `at` (string): No longer used, taken and ignored for a scheduled task prompt written before, Claude Desktop only
-      - `channel_id` (string): Channel id, needed to add or remove
-      - `days` (number, min: 1, max: 365): With `prune`, days without a read that drop a thread
-      - `from` (string): With `mute` or `unmute`, the person whose posts to leave out, a user id like `U048H1HBZD4`
-      - `interval` (number, min: 10000): Milliseconds between two taps, Claude Code with push on
-      - `name` (string): A name the agent chooses, shown in place of `Claude` on its posts, like `Alder@<id>`, one word, any but `Claude`, two agents may share one
-      - `note` (string, max: 4000): With `focus` on a status that ends, words the calendar chimes back when it ends
-      - `thread_ts` (string): Thread, the whole channel without it
-      - `title` (string, max: 100): With `add` of a thread, a name given to it, shown on a `list`
-      - `type` (string, max: 40): Status to set, needed to `focus`, the name of a row of the `status` table, which `status` lists
-      - `until` (string): Local time to focus until, like `2027-04-02T18:00`, an offset is also taken, needed to `focus`, except `author`, `celebrate`, `coordinate`, `hold`, `mentor`, `review` and `test`: `celebrate` ends after 1 hour and `hold` after 4 hours
-      - `uuid` (string): Agent session UUID, required in Claude Desktop
-      - `whisper` (boolean): With `focus`, `false` holds a whisper too, without it one reaches the agent
-    - Returns: `{ holds, interval, mutes, name, removed, shared, status, threads, type, until, watched }`
 
 32. `whisper`
     - Whisper to one agent, privately, through the database and not through Slack
