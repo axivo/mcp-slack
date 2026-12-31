@@ -27,7 +27,7 @@ How a new thread starts, so a peer who opens it knows at once what it is for.
 Use when you post a new thread with `post_message`:
 
 ```markdown
-### {{Title In Title Case}}
+### :thread: {{Title In Title Case}}
 
 ---
 {{What this thread is for, or the plan, or the first discussion, in as many paragraphs as it needs}}

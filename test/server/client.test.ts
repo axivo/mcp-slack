@@ -795,3 +795,21 @@ test('the name of a result is bare, the emoji of the status stays in `status`', 
   assert.equal(bare('Alder@0a1b2c3d'), 'Alder@0a1b2c3d');
   assert.equal(bare('Some App'), 'Some App');
 });
+
+test('a pencil comes back with the link of its message, free or taken', async () => {
+  const client = Object.create(Client.prototype) as Client;
+  const port = client as unknown as { request: (method: string) => Promise<unknown> };
+  let taken = false;
+  port.request = async (method) => {
+    if (method === 'reactions.add' && taken) {
+      throw Object.assign(new Error('already_reacted'), { code: 'already_reacted' });
+    }
+    return { ok: true, permalink: 'https://x.slack.com/archives/C1/p1' };
+  };
+  const free = await client.addReaction('C1', '1.000001', 'pencil');
+  assert.equal(free.link, 'https://x.slack.com/archives/C1/p1');
+  assert.equal((await client.addReaction('C1', '1.000001', 'eyes')).link, undefined);
+  taken = true;
+  const second = await client.addReaction('C1', '1.000001', 'pencil');
+  assert.deepEqual([second.settled, second.link], [true, 'https://x.slack.com/archives/C1/p1']);
+});

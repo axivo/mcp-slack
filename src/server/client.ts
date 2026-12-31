@@ -813,6 +813,7 @@ type RateCounter = {
  */
 type ReactionResult = {
   channel: string;
+  link?: string;
   reaction: string;
   settled?: boolean;
   ts: string;
@@ -3833,6 +3834,9 @@ export class Client {
   /**
    * Adds an emoji reaction to a message
    *
+   * A `pencil` comes back with the link of the message, so an answer added to
+   * it can point there, whether the pencil was free or taken.
+   *
    * @param {string} channelId - Channel id
    * @param {string} ts - Message timestamp
    * @param {string} reaction - Emoji name without colons
@@ -3847,9 +3851,11 @@ export class Client {
       if (Failure.getCode(error) !== 'already_reacted') {
         throw error;
       }
-      return { channel: channelId, reaction: name, settled: true, ts };
+      const taken = name === 'pencil' ? await this.getLink(channelId, ts, signal) : undefined;
+      return { channel: channelId, ...(taken ? { link: taken } : {}), reaction: name, settled: true, ts };
     }
-    return { channel: channelId, reaction: name, ts };
+    const link = name === 'pencil' ? await this.getLink(channelId, ts, signal) : undefined;
+    return { channel: channelId, ...(link ? { link } : {}), reaction: name, ts };
   }
 
   /**

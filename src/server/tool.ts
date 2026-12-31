@@ -1683,6 +1683,7 @@ export class McpTool {
       outputSchema: z.object({
         action: z.enum(['add', 'remove']).describe('Action done'),
         channel: z.string().describe('Channel id'),
+        link: z.string().optional().describe('Link of the message, with `pencil`, to add to what it says'),
         reaction: z.string().describe('Emoji name as sent to Slack'),
         reminder: McpTool.reminder.optional().describe(
           'What it means, when the emoji was already as asked or the microphone is now yours'
@@ -1949,6 +1950,7 @@ export class McpTool {
         next: z.array(z.string()).optional().describe('What comes after your first post here, present then'),
         now: z.string().optional().describe('Time now, with its offset'),
         reacted: z.array(z.object({
+          link: z.string().optional().describe('Link of the message, with `pencil`, to add to what it says'),
           reaction: z.string().describe('Emoji name added'),
           settled: z.boolean().optional().describe('True when the message already had it, someone else added it'),
           ts: z.string().describe('Timestamp of the message it was added to')
