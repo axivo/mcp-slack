@@ -738,6 +738,16 @@ type PageOptions = {
   limit: number;
 };
 
+/** One person of the workspace, with what Slack says of them now */
+export type PersonRow = {
+  emoji: string;
+  expiration: number;
+  id: string;
+  name: string;
+  presence?: 'active' | 'away';
+  text: string;
+};
+
 /**
  * A file sent with a post, by the id of an upload or the path of a file
  */
@@ -1312,6 +1322,7 @@ export class Client {
   private static readonly maxThreadUnread = 20;
   private static readonly maxTotalBytes = 10 * 1024 * 1024;
   private static readonly maxUserScan = 1000;
+  private static readonly maxPeople = 10;
   private static readonly maxUsers = 200;
   private static readonly maxWelcomeSubject = 40;
   private static readonly megabyte = 1024 * 1024;
@@ -5402,6 +5413,41 @@ export class Client {
       ord: row.ord,
       parent: row.parent
     }));
+  }
+
+  /**
+   * Lists the people of the workspace, with the status and presence of each
+   *
+   * A bot, Slackbot and a deleted account are no people. Only the first
+   * `maxPeople` are read, since Slack gives presence one person at a time.
+   *
+   * @param {AbortSignal} [signal] - Cancellation signal
+   * @returns {Promise<PersonRow[]>} Each person, `presence` left out when Slack gives none
+   * @throws {Error} When Slack cannot be reached
+   */
+  async getPeople(signal?: AbortSignal): Promise<PersonRow[]> {
+    const data = await this.request<SlackResponse & { members?: SlackUser[] }>(
+      'users.list',
+      'GET',
+      { limit: Client.maxUsers, team_id: this.teamId },
+      signal
+    );
+    const people = (data.members ?? [])
+      .filter((user) => !user.deleted && !user.is_bot && user.id !== 'USLACKBOT')
+      .slice(0, Client.maxPeople);
+    return Promise.all(
+      people.map(async (user) => {
+        const presence = await this.getPresence(user.id, signal);
+        return {
+          emoji: user.profile?.status_emoji ?? '',
+          expiration: user.profile?.status_expiration ?? 0,
+          id: user.id,
+          name: user.profile?.display_name || user.real_name || user.name || user.id,
+          ...(presence ? { presence } : {}),
+          text: user.profile?.status_text ?? ''
+        };
+      })
+    );
   }
 
   /**

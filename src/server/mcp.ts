@@ -33,7 +33,7 @@ import { Skill } from '../lib/skill.js';
 import { Status, type StatusRow } from '../lib/status.js';
 import { Time } from '../lib/time.js';
 import { Usage, type UsageContext, type UsagePlan } from '../lib/usage.js';
-import type { Client } from './client.js';
+import type { Client, PersonRow } from './client.js';
 import { Inbox } from './inbox.js';
 import { McpTool } from './tool.js';
 
@@ -49,6 +49,13 @@ type ActiveSession = {
   socket?: string;
   started: number;
 };
+
+/** One row of `activity` in `status` */
+interface Activity {
+  id: string;
+  name: string;
+  status: string;
+}
 
 /**
  * A content block of a tool result: text, an inline image, or an embedded file
@@ -393,6 +400,50 @@ export class Mcp {
     return windows
       .filter((window) => Date.parse(window.endAt) > Date.now())
       .map(({ author, endAt }) => ({ author, endAt }));
+  }
+
+  /**
+   * Lists who is around, the people of the workspace then the named agents
+   *
+   * Each row has the same three keys. `status` is what the one set, with its
+   * end. With none set it reads `Available` while Slack sees the person, or
+   * while the session of the agent runs, and `Away` otherwise. An agent on
+   * another computer is what its own server last wrote, so one asleep can
+   * still read `Available`.
+   *
+   * @private
+   * @param {string} [sessionId] - Session UUID of the caller, left out of the agents
+   * @param {AbortSignal} [signal] - Cancellation signal
+   * @returns {Promise<object[]>} One row for each, a part that cannot be read is left out
+   */
+  private async getActivity(sessionId?: string, signal?: AbortSignal): Promise<Activity[]> {
+    const rows: Activity[] = [];
+    try {
+      for (const person of await this.client.getPeople(signal)) {
+        rows.push({
+          id: person.id,
+          name: person.name,
+          status: this.getPersonStatus(person)
+        });
+      }
+    } catch (error) {
+      console.error('People not read:', Failure.getReason(error));
+    }
+    const states = this.getStates();
+    for (const agent of await this.getNamesInUse(sessionId)) {
+      const id = agent.id.slice(0, 8);
+      const here = agent.machineId === this.machineId;
+      const state = Mcp.getState(agent, here, here && agent.product === 'code' ? states.get(id) : undefined);
+      const until = agent.until && Date.parse(agent.until) > Date.now() ? agent.until : undefined;
+      const lamp = this.getLamp(agent.left, Status.get(agent.status), until);
+      const running = state !== undefined && state !== 'stopped';
+      rows.push({
+        id,
+        name: agent.name as string,
+        status: running || lamp !== '\u{1F7E2} Available' ? lamp : '\u26aa Away'
+      });
+    }
+    return rows;
   }
 
   /**
@@ -1004,22 +1055,21 @@ export class Mcp {
   }
 
   /**
-   * Lists the names agents use, so a new one can pick a free one
+   * Lists the named agents in use, so a new one can pick a free name
    *
    * A name is in use while its agent was seen in the last day and has not left.
    * The list only helps a choice, so a failed read gives none.
    *
    * @private
    * @param {string} [sessionId] - Session UUID of the caller, whose own name is left out
-   * @returns {Promise<object[]>} Each name with the id of its agent and when it started, by name
+   * @returns {Promise<object[]>} Rows of the agents, by name
    */
-  private async getNamesInUse(sessionId?: string): Promise<{ id: string; name: string; since: string }[]> {
+  private async getNamesInUse(sessionId?: string): ReturnType<Client['getAgents']> {
     try {
       const since = Date.now() - 24 * 60 * 60 * 1000;
       return (await this.client.getAgents())
         .filter((agent) => agent.name && !agent.left && agent.id !== sessionId && Date.parse(agent.seen ?? '') > since)
-        .map((agent) => ({ id: agent.id.slice(0, 8), name: agent.name as string, since: agent.since ?? '' }))
-        .sort((first, second) => first.name.localeCompare(second.name) || first.id.localeCompare(second.id));
+        .sort((first, second) => String(first.name).localeCompare(String(second.name)) || first.id.localeCompare(second.id));
     } catch (error) {
       console.error('Names not read:', Failure.getReason(error));
       return [];
@@ -1056,6 +1106,22 @@ export class Mcp {
       throw new TypeError(`Pass \`${key}\` as a local time like \`2027-04-02T09:00\`, or with its offset`);
     }
     return time;
+  }
+
+  /**
+   * Words the status a person set in Slack, their presence when there is none
+   *
+   * @private
+   * @param {PersonRow} person - Person of the workspace
+   * @returns {string} Like `:bus: Commuting until` and the time it ends, or `Available` or `Away`
+   */
+  private getPersonStatus(person: PersonRow): string {
+    const ends = person.expiration * 1000;
+    const words = [person.emoji, person.text].filter(Boolean).join(' ');
+    if (!words || (ends && ends <= Date.now())) {
+      return person.presence === 'active' ? '\u{1F7E2} Available' : '\u26aa Away';
+    }
+    return ends ? `${words} until ${this.client.getTime(ends)}` : words;
   }
 
   /**
@@ -3414,7 +3480,7 @@ export class Mcp {
       ? this.getIdentity(sessionId, args.subagent, args.role ?? role)
       : { steps: this.getIdentitySteps('status') };
     const database = { database: await this.client.getDatabase() };
-    const activity = args.subagent === undefined ? await this.getNamesInUse(sessionId) : [];
+    const activity = args.subagent === undefined ? await this.getActivity(sessionId, ctx.mcpReq.signal) : [];
     const appTokenWarning = this.client.getAppTokenWarning();
     const welcome = args.subagent === undefined ? await this.getWelcome(sessionId) : undefined;
     return this.structured({
@@ -3806,7 +3872,7 @@ export class Mcp {
     }
     const others = (await this.getNamesInUse(sessionId))
       .filter((used) => used.name === name)
-      .map((used) => `${used.name}@${used.id}`);
+      .map((used) => `${used.name}@${used.id.slice(0, 8)}`);
     return {
       name,
       ...(others.length

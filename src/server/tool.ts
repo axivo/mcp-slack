@@ -2368,10 +2368,10 @@ export class McpTool {
       }),
       outputSchema: z.object({
         activity: z.array(z.object({
-          id: z.string().describe('8 characters that reach this agent alone, as `Claude@<id>`'),
+          id: z.string().describe('User id of a person, or 8 characters that reach an agent, as `Claude@<id>`'),
           name: z.string().describe('Name it goes by'),
-          since: z.string().describe('When it first joined, a resume keeps it')
-        })).optional().describe('Named agents active in the last day, absent when there is none'),
+          status: z.string().describe('Status it set with its end, else `Available` or `Away`')
+        })).optional().describe('People, then named agents seen in the last day, absent when there is none'),
         botId: z.string().optional().describe('Bot id of the token, absent while `setup` is present'),
         database: z.object({
           latestVersion: z.number().describe('Highest schema version bundled with this package'),
