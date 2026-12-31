@@ -70,7 +70,7 @@ test('a header, a divider, a context and a table', () => {
   ];
   assert.equal(
     RichText.getRich(blocks),
-    "## Title\n\n---\n\nSent using <@U2>\n\n| h1 | h2 |\n| --- | --- |\n| a\\|b | c |"
+    "## Title\n\n---\nSent using <@U2>\n\n| h1 | h2 |\n| --- | --- |\n| a\\|b | c |"
   );
 });
 
@@ -80,7 +80,7 @@ test('a divider the composer makes, inside a rich text block, comes back as the 
     { type: 'rich_text_divider' },
     section(text('The sentence.'))
   );
-  assert.equal(RichText.getRich(blocks), '**Title**\n\n---\n\nThe sentence.');
+  assert.equal(RichText.getRich(blocks), '**Title**\n\n---\nThe sentence.');
 });
 
 test('blocks typed by Slack are read, a raw cell of a table with its text', () => {
