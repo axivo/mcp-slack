@@ -723,19 +723,22 @@ export class Mcp {
   /**
    * Builds what an agent or one of its subagents is named and addressed with
    *
-   * An agent is named by the first 8 characters of its session UUID. A
+   * An agent is named by its chosen name and the first 8 characters of its
+   * session UUID, `Claude` while it has none. A
    * subagent has its role, `Subagent` when it has none, and its id.
    *
    * @private
    * @param {string} sessionId - Session UUID
    * @param {string} [subagent] - Id of the subagent
    * @param {string} [role] - Role of the subagent
+   * @param {string} [chosen] - Name the agent chose
    * @returns {Identity} Name, reader prefix and session UUID, with the role and id of a subagent
    */
-  private getIdentity(sessionId: string, subagent?: string, role?: string): Identity {
+  private getIdentity(sessionId: string, subagent?: string, role?: string, chosen?: string): Identity {
     const short = sessionId.slice(0, 8);
     if (!subagent) {
-      return { name: `Claude@${short}`, prefix: `Claude@${short}:`, sessionId };
+      const called = `${chosen ?? 'Claude'}@${short}`;
+      return { name: called, prefix: `${called}:`, sessionId };
     }
     const named = role ?? 'Subagent';
     return { name: `${named}@${subagent}`, prefix: `${named}@${subagent}:`, role: named, sessionId, subagent };
@@ -2541,7 +2544,8 @@ export class Mcp {
     if (args.subagent !== undefined && !role) {
       throw new TypeError(this.getUnknownSubagent(args.subagent));
     }
-    const identity = this.getIdentity(sessionId, subagent, args.role ?? role);
+    const chosen = subagent ? undefined : await this.getChosenName(sessionId);
+    const identity = this.getIdentity(sessionId, subagent, args.role ?? role, chosen);
     return this.structured({ habits: this.habits, product: this.host, ...identity });
   }
 
@@ -3567,8 +3571,9 @@ export class Mcp {
     if (sessionId && args.subagent !== undefined && !role) {
       throw new TypeError(this.getUnknownSubagent(args.subagent));
     }
+    const chosen = sessionId && args.subagent === undefined ? await this.getChosenName(sessionId) : undefined;
     const identity = sessionId
-      ? this.getIdentity(sessionId, args.subagent, args.role ?? role)
+      ? this.getIdentity(sessionId, args.subagent, args.role ?? role, chosen)
       : { steps: this.getIdentitySteps('status') };
     const database = { database: await this.client.getDatabase() };
     const activity = args.subagent === undefined ? await this.getActivity(sessionId, ctx.mcpReq.signal) : [];

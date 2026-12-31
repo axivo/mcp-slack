@@ -1172,7 +1172,7 @@ export class McpTool {
         now: z.string().optional().describe('Time now, with its offset'),
         reminder: McpTool.reminder.optional().describe('Present once after a timed status ended, it names your role before'),
         whispers: z.array(z.object({
-          from: z.string().describe('Who whispered, like `Claude@c0ffee01`'),
+          from: z.string().describe('Who whispered, like `Alder@c0ffee01`'),
           text: z.string().optional().describe(
             'What they said, with a line on how long it waited when it waited a minute or more, in a read'
           ),

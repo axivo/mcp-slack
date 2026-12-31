@@ -46,12 +46,13 @@ function build(rows: Row[], known = true) {
       return rows.splice(0);
     },
     getAgentId: async () => (known ? session : undefined),
+    getAgentName: async () => undefined as string | undefined,
     peekWhispers: async () => {
       calls.peek += 1;
       return rows.map(({ from, waited }) => ({ from, waited }));
     }
   };
-  return { calls, inbox: new Inbox(store as never), rows };
+  return { calls, inbox: new Inbox(store as never), rows, store };
 }
 
 /**
@@ -89,6 +90,12 @@ test('a push line keeps its parts in one order and leaves out what it has not', 
     line({ ...entry, addressed: false, forYou: 0, from: [], newFrom: [], thread_ts: undefined }),
     'Slack: 3 new ○ Use `get_channel_history(channel_id: "C1", since: "1796696657.450118")`, read on while `hasMore`'
   );
+});
+
+test('a whisper says who sent it by their chosen name', async () => {
+  const { inbox, store } = build([{ body: 'hello', from: '1a2b3c4d', id: 'a', waited: 0 }]);
+  store.getAgentName = async () => 'Alder';
+  assert.equal((await inbox.getWhispers(agent, false))[0].from, 'Alder@1a2b3c4d');
 });
 
 test('a look gives who whispered and how long it waited, and never the text', async () => {

@@ -107,6 +107,7 @@ type Store = Pick<
   | 'claimWhispers'
   | 'deleteStatusRings'
   | 'getAgentId'
+  | 'getAgentName'
   | 'getAgentState'
   | 'getMutes'
   | 'getNextDue'
@@ -263,6 +264,24 @@ export class Inbox {
       }
     } catch (error) {
       console.error('Status not cleared:', Failure.getReason(error));
+    }
+  }
+
+  /**
+   * Gets what an agent is called, its chosen name before its id
+   *
+   * @private
+   * @param {string} short - First 8 characters of the session UUID
+   * @returns {Promise<string>} `Name@id`, or `Claude@id` when it chose none or the name is not read
+   */
+  private async getCalled(short: string): Promise<string> {
+    try {
+      const id = await this.store.getAgentId(short);
+      const name = id ? await this.store.getAgentName(id) : undefined;
+      return name ? `${name}@${short}` : Message.getLabel(short);
+    } catch (error) {
+      console.error('Name not read:', Failure.getReason(error));
+      return Message.getLabel(short);
     }
   }
 
@@ -922,7 +941,7 @@ export class Inbox {
   private async pushWhispers(socketPath: string, sessionId: string): Promise<void> {
     for (const row of await this.store.claimWhispers(sessionId, Inbox.maxWhispers)) {
       const body = Message.getBody(row.body, row.waited, this.getWritten(row.waited));
-      const envelope = Message.getEnvelope(socketPath, body, row.id, { id: row.from });
+      const envelope = Message.getEnvelope(socketPath, body, row.id, { name: await this.getCalled(row.from) });
       const release = () => this.store.releaseWhispers([row.id]);
       this.writeMessage(socketPath, envelope, `whisper:${row.id}`, 'Whisper', release);
     }
@@ -1197,15 +1216,17 @@ export class Inbox {
       return [];
     }
     if (peek) {
-      return (await this.store.peekWhispers(id, Inbox.maxWhispers)).map((row) => ({
-        from: Message.getLabel(row.from),
+      const held = await this.store.peekWhispers(id, Inbox.maxWhispers);
+      return Promise.all(held.map(async (row) => ({
+        from: await this.getCalled(row.from),
         waited: Message.getAge(row.waited)
-      }));
+      })));
     }
-    return (await this.store.claimWhispers(id, Inbox.maxWhispers)).map((row) => ({
-      from: Message.getLabel(row.from),
+    const claimed = await this.store.claimWhispers(id, Inbox.maxWhispers);
+    return Promise.all(claimed.map(async (row) => ({
+      from: await this.getCalled(row.from),
       text: Message.getBody(row.body, row.waited, this.getWritten(row.waited))
-    }));
+    })));
   }
 
   /**
