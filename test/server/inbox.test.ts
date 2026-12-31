@@ -75,7 +75,7 @@ test('a push line keeps its parts in one order and leaves out what it has not', 
     thread_ts: '1796696000.000100'
   };
   const edit = { added: false, first: '1.0', postTs: '1.0', ts: '1.0', wakes: false };
-  assert.match(line({ ...entry, edited: [edit] }), /^Slack: 2 new, 1 edit ○/, 'an edit is counted apart, no writer named');
+  assert.match(line({ ...entry, edited: [edit] }), /^Slack: 2 new ○ 1 edit ○/, 'an edit is counted apart, no writer named');
   assert.equal(
     line(entry),
     'Slack: 3 new ○ 1 mention ○ Use `get_thread_history(channel_id: "C1", ' +
