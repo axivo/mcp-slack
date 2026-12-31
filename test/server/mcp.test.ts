@@ -1620,5 +1620,6 @@ test('an owner given by its chosen name is kept as the id of the agent', () => {
   assert.equal(Memory.checkOwner('Alder@0a1b2c3d'), 'Claude@0a1b2c3d');
   assert.equal(Memory.checkOwner('Claude@0a1b2c3d'), 'Claude@0a1b2c3d');
   assert.equal(Memory.checkOwner('<@U1>'), '<@U1>');
+  assert.equal(Memory.getKeptName('Alder@0a1b2c3d'), 'Claude@0a1b2c3d');
   assert.throws(() => Memory.checkOwner('Alder'), /An `owner` is/);
 });

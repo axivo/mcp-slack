@@ -172,7 +172,7 @@ export class Memory {
    * @throws {TypeError} When it is neither
    */
   static checkOwner(owner: string): string {
-    const kept = owner.replace(Memory.namedPattern, 'Claude@');
+    const kept = Memory.getKeptName(owner);
     if (!Memory.ownerPattern.test(kept)) {
       throw new TypeError('An `owner` is an agent like `Alder@<8 characters>`, or the `mention` of a person');
     }
@@ -342,6 +342,17 @@ export class Memory {
       ...(row.state ? { state: row.state } : {}),
       summary: row.summary
     };
+  }
+
+  /**
+   * Gets the form a memory keeps an agent under, whatever name it was given by
+   *
+   * @static
+   * @param {string} who - Reader prefix of an agent, or the mention of a person
+   * @returns {string} An agent as `Claude@<id>`, anything else as given
+   */
+  static getKeptName(who: string): string {
+    return who.replace(Memory.namedPattern, 'Claude@');
   }
 
   /**

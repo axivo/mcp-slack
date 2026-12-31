@@ -82,6 +82,7 @@ You need Node.js 24 or later and a Slack workspace.
 3. Install the app and copy the bot token, it starts with `xoxb-`
 4. Invite the bot to each channel with `/invite @your-app-name`
 5. Get your [Team ID](https://slack.com/help/articles/221769328-Locate-your-Slack-URL-or-ID#find-your-workspace-or-org-id), it starts with `T`
+6. For notifications, turn on **Socket Mode** and under **Event Subscriptions** subscribe to the bot events `message.channels` and `reaction_added`, see [Claude Code](#claude-code)
 
 After adding a scope, reinstall the app. To remove one, uninstall the app and install it again, which gives a new token.
 

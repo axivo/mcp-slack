@@ -3133,7 +3133,8 @@ export class Mcp {
         .catch((error) => console.error('Memory opening not saved:', Failure.getReason(error)));
       return this.getRecallOne(args, viewer);
     }
-    const filter = { about: args.about, by: args.by, state: args.state, text: args.text, viewer };
+    const by = args.by ? Memory.getKeptName(args.by) : undefined;
+    const filter = { about: args.about, by, state: args.state, text: args.text, viewer };
     const anyWord = (args.text && Memory.getAnyWord(args.text)) ?? args.text;
     const rows = await this.client.getMemories({ ...filter, rank: args.text, text: anyWord });
     let meaning: typeof rows = [];
@@ -3142,7 +3143,7 @@ export class Mcp {
       try {
         const ids = await this.client.getNearestMemories(args.text);
         if (ids?.length) {
-          const near = { about: args.about, by: args.by, ids, state: args.state, viewer };
+          const near = { about: args.about, by, ids, state: args.state, viewer };
           const found = await this.client.getMemories(near);
           meaning = found.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
         }
