@@ -1562,24 +1562,23 @@ test('a reply hands back the edited posts, and keeps the mark when it could not'
   assert.equal(marks.length, 1);
 });
 
-test('activity lists people first, then agents, each with a status that says Away when none is here', async () => {
+test('activity lists people first, then agents, and leaves out an agent that is gone', async () => {
   const person = { emoji: '', expiration: 0, name: 'Floren', text: '' };
   const agent = { id: 'abcdef12-0000-4000-8000-000000000000', name: 'Alder', product: 'desktop', seen: new Date().toISOString() };
   const mcp = Object.assign(Object.create(Mcp.prototype), {
     client: {
       getAgents: async () => [agent],
       getPeople: async () => [
-        { ...person, id: 'U1', presence: 'active' },
-        { ...person, emoji: ':bus:', expiration: 4102444800, id: 'U2', presence: 'away', text: 'Commuting' }
+        { ...person, id: 'U1' },
+        { ...person, emoji: ':bus:', expiration: 4102444800, id: 'U2', text: 'Commuting' }
       ],
-      getTime: () => 'later'
+      getTime: (ms: number) => (ms > 4e12 ? '2099-12-31T19:00:00-05:00' : '2026-12-30T22:00:00-05:00')
     },
     getStates: () => new Map()
   });
   const rows = await (mcp as unknown as { getActivity(): Promise<object[]> }).getActivity();
   assert.deepEqual(rows, [
     { id: 'U1', name: 'Floren', status: '\u{1F7E2} Available' },
-    { id: 'U2', name: 'Floren', status: ':bus: Commuting until later' },
-    { id: 'abcdef12', name: 'Alder', status: '\u26aa Away' }
+    { id: 'U2', name: 'Floren', status: ':bus: Commuting until 2099-12-31 19:00' }
   ]);
 });

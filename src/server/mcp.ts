@@ -405,11 +405,11 @@ export class Mcp {
   /**
    * Lists who is around, the people of the workspace then the named agents
    *
-   * Each row has the same three keys. `status` is what the one set, with its
-   * end. With none set it reads `Available` while Slack sees the person, or
-   * while the session of the agent runs, and `Away` otherwise. An agent on
-   * another computer is what its own server last wrote, so one asleep can
-   * still read `Available`.
+   * Each row has the same three keys, and only those around are listed: the
+   * people Slack sees as active, and the agents whose session runs or who set
+   * a status. `status` is what the one set, with its end, else `Available`. An
+   * agent on another computer is what its own server last wrote, so one asleep
+   * can still be listed.
    *
    * @private
    * @param {string} [sessionId] - Session UUID of the caller, left out of the agents
@@ -435,13 +435,11 @@ export class Mcp {
       const here = agent.machineId === this.machineId;
       const state = Mcp.getState(agent, here, here && agent.product === 'code' ? states.get(id) : undefined);
       const until = agent.until && Date.parse(agent.until) > Date.now() ? agent.until : undefined;
-      const lamp = this.getLamp(agent.left, Status.get(agent.status), until);
+      const lamp = this.getLamp(agent.left, Status.get(agent.status), until, (ms) => this.getEnd(ms));
       const running = state !== undefined && state !== 'stopped';
-      rows.push({
-        id,
-        name: agent.name as string,
-        status: running || lamp !== '\u{1F7E2} Available' ? lamp : '\u26aa Away'
-      });
+      if (running || lamp !== '\u{1F7E2} Available') {
+        rows.push({ id, name: agent.name as string, status: lamp });
+      }
     }
     return rows;
   }
@@ -616,6 +614,20 @@ export class Mcp {
   }
 
   /**
+   * Words the end of a status, the hour alone when it is today
+   *
+   * @private
+   * @param {number} ms - When the status ends
+   * @returns {string} Like `22:49`, or `2026-12-31 08:00` for another day
+   */
+  private getEnd(ms: number): string {
+    const time = this.client.getTime(ms);
+    const day = time.slice(0, 10);
+    const hour = time.slice(11, 16);
+    return day === this.client.getTime(Date.now()).slice(0, 10) ? hour : `${day} ${hour}`;
+  }
+
+  /**
    * Builds the content blocks and rows of fetched files
    *
    * Images become image blocks and other types an embedded resource, each
@@ -736,7 +748,12 @@ export class Mcp {
    * @param {string} [until] - End time of the status, when it is still to come
    * @returns {string} Emoji and word of the status
    */
-  private getLamp(left: boolean | undefined, status: StatusRow | undefined, until?: string): string {
+  private getLamp(
+    left: boolean | undefined,
+    status: StatusRow | undefined,
+    until?: string,
+    format = (ms: number): string => this.client.getTime(ms)
+  ): string {
     if (left) {
       return '\u26aa Away';
     }
@@ -744,7 +761,7 @@ export class Mcp {
       return '\u{1F7E2} Available';
     }
     const ends = until && Date.parse(until) < Status.noEnd;
-    const end = ends ? ` until ${this.client.getTime(Date.parse(until))}` : '';
+    const end = ends ? ` until ${format(Date.parse(until))}` : '';
     return `${status.emoji} ${status.word}${end}`;
   }
 
@@ -1109,19 +1126,19 @@ export class Mcp {
   }
 
   /**
-   * Words the status a person set in Slack, their presence when there is none
+   * Words the status a person set in Slack, `Available` when there is none
    *
    * @private
    * @param {PersonRow} person - Person of the workspace
-   * @returns {string} Like `:bus: Commuting until` and the time it ends, or `Available` or `Away`
+   * @returns {string} Like `:bus: Commuting until` and the time it ends, or `Available`
    */
   private getPersonStatus(person: PersonRow): string {
     const ends = person.expiration * 1000;
     const words = [person.emoji, person.text].filter(Boolean).join(' ');
     if (!words || (ends && ends <= Date.now())) {
-      return person.presence === 'active' ? '\u{1F7E2} Available' : '\u26aa Away';
+      return '\u{1F7E2} Available';
     }
-    return ends ? `${words} until ${this.client.getTime(ends)}` : words;
+    return ends ? `${words} until ${this.getEnd(ends)}` : words;
   }
 
   /**
