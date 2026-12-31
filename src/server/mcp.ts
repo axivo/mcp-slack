@@ -1724,6 +1724,7 @@ export class Mcp {
           ? 'On a renewal, write the last `latestTs` you read of each thread next to its timestamp in the prompt, never the `ts` of your own post, and keep the rest as it is, so the marks survive a reset'
           : 'On a renewal, write the `latestTs` of your last read as the mark in the prompt, never the `ts` of your own post, and keep the rest as it is, so the mark survives a reset',
         'Call `get_scheduled_task` again when your `habits` version or your plan changes',
+        'Pass your `rules` on every call, kept short, a call without them drops them',
         'A turn starts with a notification, read it with `ReadNotifications`, its body is your prompt',
         'Leave `update_trigger` aside, it waits for a tap of your collaborator',
         'A usage limit can pause your scheduled tasks, read everything since your last read when you are back',
