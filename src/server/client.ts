@@ -3110,7 +3110,7 @@ export class Client {
     if (Client.userIdPattern.test(from)) {
       return (message) => message.user === from;
     }
-    const named = `@${from.replace(/^Claude@/i, '').toLowerCase().slice(0, Client.shortIdChars)}`;
+    const named = `@${from.replace(/^[A-Za-z][A-Za-z ]*@/, '').toLowerCase().slice(0, Client.shortIdChars)}`;
     return (message) => message.botId !== undefined && (message.from ?? '').toLowerCase().includes(named);
   }
 

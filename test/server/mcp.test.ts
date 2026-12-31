@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { Message } from '../../dist/lib/message.js';
 import { Time } from '../../dist/lib/time.js';
+import { Memory } from '../../dist/lib/memory.js';
 import { Mcp } from '../../dist/server/mcp.js';
 import { McpTool } from '../../dist/server/tool.js';
 
@@ -1613,4 +1614,11 @@ test('a row of a named agent gives that name as its from, a person and an app ke
       { from: 'Claude@0a1b2c3d', name: 'Some App' }
     ] }
   );
+});
+
+test('an owner given by its chosen name is kept as the id of the agent', () => {
+  assert.equal(Memory.checkOwner('Alder@0a1b2c3d'), 'Claude@0a1b2c3d');
+  assert.equal(Memory.checkOwner('Claude@0a1b2c3d'), 'Claude@0a1b2c3d');
+  assert.equal(Memory.checkOwner('<@U1>'), '<@U1>');
+  assert.throws(() => Memory.checkOwner('Alder'), /An `owner` is/);
 });

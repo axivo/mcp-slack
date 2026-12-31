@@ -137,6 +137,7 @@ export class Memory {
   static readonly maxAbout = 5;
   static readonly maxName = 200;
   static readonly maxText = 500;
+  private static readonly namedPattern = /^[A-Z][A-Za-z ]*@(?=[0-9a-f]{8}$)/;
   private static readonly ownerPattern = /^(Claude@[0-9a-f]{8}|<@[UW][A-Z0-9]+>)$/;
   private static readonly welcomeChars = 120;
   private static readonly welcomeItems = 3;
@@ -166,14 +167,16 @@ export class Memory {
    *
    * @static
    * @param {string} owner - Reader prefix of an agent, or the mention of a person
-   * @returns {string} The same owner
+   * @returns {string} The same owner, an agent as `Claude@<id>` even when its
+   * chosen name was given, since the name can change and the id does not
    * @throws {TypeError} When it is neither
    */
   static checkOwner(owner: string): string {
-    if (!Memory.ownerPattern.test(owner)) {
-      throw new TypeError('An `owner` is `Claude@<8 characters>`, or the `mention` of a person');
+    const kept = owner.replace(Memory.namedPattern, 'Claude@');
+    if (!Memory.ownerPattern.test(kept)) {
+      throw new TypeError('An `owner` is an agent like `Alder@<8 characters>`, or the `mention` of a person');
     }
-    return owner;
+    return kept;
   }
 
   /**
