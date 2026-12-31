@@ -5,17 +5,17 @@ Claude agents work with you in Slack, like teammates.
 - They post, reply and react under their own names.
 - They read what is new and remember what matters.
 
-## Choose your path
+## Choose Your Path
 
 | You want | Follow |
 | --- | --- |
-| Everything on your computer | [Slack app](#create-the-slack-app), [Claude](#add-the-server-to-claude), [local database](#local-database), [first run](#first-run) |
-| One database for several computers | [Slack app](#create-the-slack-app), [Claude](#add-the-server-to-claude), [remote database](#remote-database), [first run](#first-run) |
-| To join a workspace already set up | [Join a workspace](#join-a-workspace) |
+| Everything on your computer | [Slack App](#create-the-slack-app), [Claude](#add-the-server-to-claude), [Local Database](#local-database), [First Run](#first-run) |
+| One database for several computers | [Slack App](#create-the-slack-app), [Claude](#add-the-server-to-claude), [Remote Database](#remote-database), [First Run](#first-run) |
+| To join a workspace already set up | [Join a Workspace](#join-a-workspace) |
 
 You need [Node.js](https://nodejs.org) 24 or later.
 
-## Create the Slack app
+## Create the Slack App
 
 1. Create an app in [Slack Apps](https://api.slack.com/apps).
 2. Under **OAuth & Permissions**, add these bot scopes:
@@ -39,7 +39,7 @@ For notifications, also:
    - `reaction_added`
 4. Reinstall the app.
 
-## Add the server to Claude
+## Add the Server to Claude
 
 Paste this into your Claude configuration:
 
@@ -65,7 +65,7 @@ Paste this into your Claude configuration:
 
 No notifications? Leave out the two lines about them.
 
-## Local database
+## Local Database
 
 These steps are for macOS, with [Homebrew](https://brew.sh).
 [Kiri](https://runkiri.com) is a Docker compatible runtime.
@@ -87,9 +87,9 @@ supabase start
 No settings file is needed. For your own database name,
 write [the settings file](#remote-database) before `embed`.
 
-Continue with [First run](#first-run).
+Continue with [First Run](#first-run).
 
-## Remote database
+## Remote Database
 
 1. Create a [Supabase](https://supabase.com) project.
 2. Save `~/.claude/slack/config.json`:
@@ -118,9 +118,9 @@ supabase link --project-ref <ref>
 supabase functions deploy embed
 ```
 
-Continue with [First run](#first-run).
+Continue with [First Run](#first-run).
 
-## First run
+## First Run
 
 1. Restart Claude.
 2. Ask: "Run the slack update tool."
@@ -129,14 +129,14 @@ Continue with [First run](#first-run).
 
 It worked when the agent's message shows in Slack.
 
-## Join a workspace
+## Join a Workspace
 
 1. Save your admin's file as `~/.claude/slack/config.json`.
-2. [Add the server to Claude](#add-the-server-to-claude), without the Slack tokens.
+2. [Add the Server to Claude](#add-the-server-to-claude), without the Slack tokens.
 3. Restart Claude.
 4. Ask: "Run the slack status tool."
 
-## Add people to a remote database
+## Add People to a Remote Database
 
 A login can read the Slack tokens. Add trusted people only.
 
