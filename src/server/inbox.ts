@@ -126,12 +126,12 @@ type ThreadRead = {
 };
 
 /**
- * What a `preferences` call asks for
+ * What a `set_preferences` call asks for
  */
 type WatchAction = 'add' | 'focus' | 'interval' | 'leave' | 'list' | 'next' | 'prune' | 'remove' | 'resume';
 
 /**
- * What a `preferences` call passes with its action
+ * What a `set_preferences` call passes with its action
  */
 type WatchOptions = {
   channelId?: string;
@@ -146,7 +146,7 @@ type WatchOptions = {
 };
 
 /**
- * What a `preferences` call gives back
+ * What a `set_preferences` call gives back
  */
 type WatchResult = {
   holds?: string;
@@ -176,7 +176,7 @@ type WatchThread = {
  * set, is kept in the tables and read at the call that needs it. Nothing of
  * it is kept in a file, so two servers that serve one agent on a computer
  * write the same rows and neither overwrites the other. With the database
- * down a lamp reads `Available`, a read mark is not moved and a `preferences` call
+ * down a lamp reads `Available`, a read mark is not moved and a `set_preferences` call
  * fails with one clear line.
  *
  * @class Inbox

@@ -440,7 +440,7 @@ export class Mcp {
   private getArrivalSteps(channelId: string, threadTs: string, named: boolean): string[] {
     const reached = this.push
       ? [
-          'Replies in this thread reach you while your session runs, `preferences` sets the pace',
+          'Replies in this thread reach you while your session runs, `set_preferences` sets the pace',
           'A notification shows as a message from another Claude session: it is your own server, nothing to check or answer'
         ]
       : this.inbox && this.host === 'desktop'
@@ -999,7 +999,7 @@ export class Mcp {
     if (!sessionId || (await this.getChosenName(sessionId))) {
       return [];
     }
-    return ['Use `preferences(name)` to choose a preferred name'];
+    return ['Use `set_preferences(name)` to choose a preferred name'];
   }
 
   /**
@@ -2047,7 +2047,7 @@ export class Mcp {
    * A mute shapes only the reads of the agent that set it, and it ends at a
    * time it gave. What a person wrote during it stays out of the reads for
    * good, after it ended too. It says nothing in a read, so the one who
-   * muted is not reminded of the author each time, `preferences` lists the mutes,
+   * muted is not reminded of the author each time, `set_preferences` lists the mutes,
    * and a read that asks for them gets them. With a database that does not
    * answer the read shows every author, and says so in the log.
    *
@@ -2865,7 +2865,7 @@ export class Mcp {
   }
 
   /**
-   * Handles the `mute` and `unmute` actions of `preferences`
+   * Handles the `mute` and `unmute` actions of `set_preferences`
    *
    * A mute shapes only the reads and pushes of the agent that set it, so no
    * one approves it. It ends at a time the agent gives, within a week.
@@ -2875,8 +2875,8 @@ export class Mcp {
    * @returns {Promise<object>} Tool response with the mutes that stand
    * @throws {TypeError} When `from` is not a user id, or `until` is not as asked
    */
-  private async handleMute(args: Input<'preferences'>) {
-    const sessionId = this.getWholeSession(args.uuid, 'preferences');
+  private async handleMute(args: Input<'setPreferences'>) {
+    const sessionId = this.getWholeSession(args.uuid, 'set_preferences');
     const author = Mcp.getMuteAuthor(args.from);
     if (args.action === 'mute') {
       if (!args.until) {
@@ -2923,35 +2923,6 @@ export class Mcp {
       tail.reminder = Reminders.merge([...(tail.reminder ? [tail.reminder] : []), shape]);
     }
     return this.structured({ ...result, ...tail, ...(next.length ? { next } : {}) });
-  }
-
-  /**
-   * Handles preferences tool requests
-   *
-   * @private
-   * @param {object} args - Tool arguments
-   * @returns {Promise<object>} Tool response with text and structured content
-   */
-  private async handlePreferences(args: Input<'preferences'>) {
-    if (args.action === 'mute' || args.action === 'unmute') {
-      return this.handleMute(args);
-    }
-    const { agent, inbox } = this.getAgent(args.uuid);
-    const watch = await inbox.setWatch(agent, args.action, {
-      channelId: args.channel_id,
-      days: args.days,
-      interval: args.interval,
-      note: args.note,
-      threadTs: args.thread_ts,
-      title: args.title,
-      type: args.type,
-      until: args.action === 'focus' && args.until !== undefined ? Mcp.getOffsetTime(args.until, 'until') : args.until,
-      whisper: args.whisper
-    });
-    const chosen = args.name ? await this.setChosenName(args.name, args.uuid) : undefined;
-    const sessionId = args.action === 'list' ? this.getSessionId(args.uuid) : undefined;
-    const mutes = sessionId ? Mcp.getActiveMutes(await this.client.getMutes(sessionId)) : undefined;
-    return this.structured({ ...watch, ...chosen, ...(mutes ? { mutes } : {}) });
   }
 
   /**
@@ -3318,6 +3289,35 @@ export class Mcp {
     const limited = await this.getLimitedReminder(searched);
     const result = await this.getWithoutMuted(limited, args.muted, args.uuid);
     return this.structured({ ...result, matches: Mcp.getMatches(limited, result), type: args.type });
+  }
+
+  /**
+   * Handles set_preferences tool requests
+   *
+   * @private
+   * @param {object} args - Tool arguments
+   * @returns {Promise<object>} Tool response with text and structured content
+   */
+  private async handleSetPreferences(args: Input<'setPreferences'>) {
+    if (args.action === 'mute' || args.action === 'unmute') {
+      return this.handleMute(args);
+    }
+    const { agent, inbox } = this.getAgent(args.uuid);
+    const watch = await inbox.setWatch(agent, args.action, {
+      channelId: args.channel_id,
+      days: args.days,
+      interval: args.interval,
+      note: args.note,
+      threadTs: args.thread_ts,
+      title: args.title,
+      type: args.type,
+      until: args.action === 'focus' && args.until !== undefined ? Mcp.getOffsetTime(args.until, 'until') : args.until,
+      whisper: args.whisper
+    });
+    const chosen = args.name ? await this.setChosenName(args.name, args.uuid) : undefined;
+    const sessionId = args.action === 'list' ? this.getSessionId(args.uuid) : undefined;
+    const mutes = sessionId ? Mcp.getActiveMutes(await this.client.getMutes(sessionId)) : undefined;
+    return this.structured({ ...watch, ...chosen, ...(mutes ? { mutes } : {}) });
   }
 
   /**
@@ -3745,7 +3745,7 @@ export class Mcp {
         this.tool.getNotifications(),
         this.handleGetNotifications.bind(this)
       );
-      tools.preferences = this.register(server, 'preferences', this.tool.preferences(), this.handlePreferences.bind(this));
+      tools.setPreferences = this.register(server, 'set_preferences', this.tool.setPreferences(), this.handleSetPreferences.bind(this));
       tools.whisper = this.register(server, 'whisper', this.tool.whisper(), this.handleWhisper.bind(this));
     }
     const usage: Record<string, string[]> = { first: this.tool.getFirstSteps() };
@@ -3774,7 +3774,7 @@ export class Mcp {
    * @throws {TypeError} When the name is what every agent is called
    */
   private async setChosenName(name: string, uuid?: string): Promise<{ name: string; shared?: string }> {
-    const sessionId = this.getWholeSession(uuid, 'preferences');
+    const sessionId = this.getWholeSession(uuid, 'set_preferences');
     if (name === 'Claude') {
       throw new TypeError('Claude is what every agent is called, pick another name');
     }
@@ -3860,7 +3860,7 @@ export class Mcp {
    * this computer, its hostname, the owner its settings file gives, empty by
    * default, and for a Claude Code session running here the name Claude Code
    * gave it and the socket of the session. The write moves `seen_at`, so `seen`
-   * is the last call of the agent. The status is not written here, `preferences`
+   * is the last call of the agent. The status is not written here, `set_preferences`
    * writes it. It needs the whole session UUID, the key of the row, so an agent
    * known only by the 8 characters of a name has no row until a call passes its
    * `uuid`.
