@@ -1321,7 +1321,7 @@ export class McpTool {
       description: 'Get the messages of a thread',
       inputSchema: z.object({
         addressed: z.boolean().default(false).describe(
-          'Return only posts of a person and posts that name you, the others count as read'
+          'Return only posts of a person and posts that call you or everyone, the others count as read'
         ),
         channel_id: McpTool.channelId.optional().describe('Channel id, needed without a `link`'),
         files: z.boolean().default(false).describe('Also return the attachments of the messages read, inline'),

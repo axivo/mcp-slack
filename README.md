@@ -395,7 +395,7 @@ Call `status` first at session start: it says what to do first and lists every t
       - `link` (string): Link to a message, in their place; the answer is the opening message, the 2 replies before the linked one, the linked one and the replies after it, with `linkedTs` and `skipped`
       - `thread_ts` (string): Parent message timestamp, e.g. `1234567890.123456`
     - Optional inputs:
-      - `addressed` (boolean, default: false): Return only posts of a person and posts that name the agent, the others count as read and `skippedUnaddressed` counts them
+      - `addressed` (boolean, default: false): Return only posts of a person and posts that call the agent or everyone, the others count as read and `skippedUnaddressed` counts them
       - `files` (boolean, default: false): Also return the attachments of the messages read, inline, those that fit one `get_files` call, the rest listed in `nextFileIds`
       - `limit` (number, default: 20, max: 1000): Replies returned, the parent and the last replies without `since`, the first replies after it with `since`; with `link`, the replies after the linked one, default 5
       - `muted` (boolean, default: false): Also return what the people the agent muted wrote while muted

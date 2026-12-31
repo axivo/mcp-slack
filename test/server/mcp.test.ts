@@ -1207,6 +1207,7 @@ test('get_notifications gives a claim back when the call fails after it, and tak
 
 test('addressed keeps what a person wrote and what names the caller', async () => {
   const mcp = Object.assign(Object.create(Mcp.prototype), {
+    client: { getBotUserId: async () => 'UBOT' },
     getChosenName: async () => 'Alder',
     getSessionId: () => 'aaaaaaaa-0000-0000-0000-000000000000'
   });
@@ -1216,16 +1217,17 @@ test('addressed keeps what a person wrote and what names the caller', async () =
     agent('2', 'for nobody'),
     agent('3', '&Alder by name'),
     agent('4', 'Claude@aaaaaaaa by id'),
-    agent('5', '&Other by name')
+    agent('5', '&Other by name'),
+    agent('6', '<@UBOT> calls everyone')
   ];
   const call = Mcp.prototype['getAddressed' as never] as (result: unknown) => Promise<unknown>;
-  const result = await call.call(mcp, { count: 5, messages }) as {
+  const result = await call.call(mcp, { count: 6, messages }) as {
     count: number;
     messages: { ts: string }[];
     skippedUnaddressed: number;
   };
-  assert.deepEqual(result.messages.map((message) => message.ts), ['1', '3', '4']);
-  assert.deepEqual([result.count, result.skippedUnaddressed], [3, 2]);
+  assert.deepEqual(result.messages.map((message) => message.ts), ['1', '3', '4', '6']);
+  assert.deepEqual([result.count, result.skippedUnaddressed], [4, 2]);
 });
 
 test('a call reads the rows only when the copy is old, whether the server listens or not', async () => {

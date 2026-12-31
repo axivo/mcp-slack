@@ -447,7 +447,7 @@ export class Mcp {
   }
 
   /**
-   * Keeps what a person wrote and what names the caller
+   * Keeps what a person wrote, what names the caller and what calls everyone
    *
    * `latestTs` is not touched, so what is left out counts as read. `count` is
    * what is returned, and `skippedUnaddressed` how many were left out.
@@ -467,7 +467,15 @@ export class Mcp {
     }
     const label = Message.getLabel(sessionId);
     const name = await this.getChosenName(sessionId);
+    let botId: string | undefined;
+    try {
+      botId = await this.client.getBotUserId();
+    } catch (error) {
+      console.error('Bot id not read, nothing is left out:', Failure.getReason(error));
+      return result;
+    }
     const messages = result.messages.filter((message) => !message.botId ||
+      (botId !== undefined && Message.isWorkspaceMention(message.text, botId, true)) ||
       Message.getReaders(message.text).includes(label) ||
       (name !== undefined && Message.getCalled(message.text).includes(name)));
     const skipped = result.messages.length - messages.length;
