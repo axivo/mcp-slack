@@ -91,6 +91,11 @@ type PushLines = {
   marks: Map<string, string>;
 };
 
+/**
+ * Gives a claim back, so the next read finds it
+ */
+export type Release = () => Promise<void>;
+
 /** What changed on the status board, and the board to keep once it is told */
 type StatusChanges = {
   line: string;
@@ -1000,10 +1005,11 @@ export class Inbox {
    *
    * @param {string} agent - First 8 characters of the session UUID
    * @param {boolean} peek - Look at the chimes without taking them
+   * @param {Release[]} [releases] - Gets what gives back a claim, for a call that fails after it
    * @returns {Promise<HeldChime[]>} Chimes waiting, the earliest first
    * @throws {Error} When the database cannot be reached
    */
-  async getChimes(agent: string, peek: boolean): Promise<HeldChime[]> {
+  async getChimes(agent: string, peek: boolean, releases: Release[] = []): Promise<HeldChime[]> {
     const id = await this.getId(agent);
     if (!id) {
       return [];
@@ -1014,6 +1020,7 @@ export class Inbox {
       }));
     }
     const claimed = await this.store.claimChimes(id, Inbox.maxChimes);
+    releases.push(() => this.store.releaseChimes(claimed.map((row) => row.id)));
     return Promise.all(claimed.map(async (row) => ({
       text: Calendar.getBody(row.note, row.late, row.rings, row.names, { at: Time.toServerLocal(new Date()) })
     })));
@@ -1205,10 +1212,11 @@ export class Inbox {
    *
    * @param {string} agent - First 8 characters of the session UUID
    * @param {boolean} peek - Look at the whispers without taking them
+   * @param {Release[]} [releases] - Gets what gives back a claim, for a call that fails after it
    * @returns {Promise<HeldWhisper[]>} Whispers waiting, oldest first
    * @throws {Error} When the database cannot be reached
    */
-  async getWhispers(agent: string, peek: boolean): Promise<HeldWhisper[]> {
+  async getWhispers(agent: string, peek: boolean, releases: Release[] = []): Promise<HeldWhisper[]> {
     const id = await this.getId(agent);
     if (!id) {
       return [];
@@ -1221,6 +1229,7 @@ export class Inbox {
       })));
     }
     const claimed = await this.store.claimWhispers(id, Inbox.maxWhispers);
+    releases.push(() => this.store.releaseWhispers(claimed.map((row) => row.id)));
     return Promise.all(claimed.map(async (row) => ({
       from: await this.getCalled(row.from),
       text: Message.getBody(row.body, row.waited, this.getWritten(row.waited))

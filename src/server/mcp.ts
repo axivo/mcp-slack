@@ -34,7 +34,7 @@ import { Status, type StatusRow } from '../lib/status.js';
 import { Time } from '../lib/time.js';
 import { Usage, type UsageContext, type UsagePlan } from '../lib/usage.js';
 import type { Client, PersonRow } from './client.js';
-import { Inbox } from './inbox.js';
+import { Inbox, type Release } from './inbox.js';
 import { McpTool } from './tool.js';
 
 /**
@@ -2829,34 +2829,44 @@ export class Mcp {
   private async handleGetNotifications(args: Input<'getNotifications'>, ctx: ServerContext) {
     const { agent, inbox } = this.getAgent(args.uuid);
     const notifications = await inbox.getNotifications(agent, args.wait_seconds, ctx.mcpReq.signal);
+    // A call the host gave up on answers nobody, so it takes nothing.
+    const peek = args.peek || Boolean(ctx.mcpReq.signal?.aborted);
     const nextDueAt = this.push ? undefined : await inbox.getNextDue(agent);
-    const quo = this.push ? undefined : await inbox.getStatusQuo(agent, args.peek ?? false);
+    const quo = this.push ? undefined : await inbox.getStatusQuo(agent, peek);
     const reminder = quo ? await this.getReminderRows('status_quo', { status: quo }) : undefined;
-    const chimes = this.push ? [] : await inbox.getChimes(agent, args.peek);
-    const whispers = this.push ? [] : await inbox.getWhispers(agent, args.peek);
-    if (this.host === 'desktop' && !this.sessionId && !args.peek) {
-      for (const entry of notifications) {
-        void inbox.setRead(entry.channel_id, entry.latestTs, entry.thread_ts, agent);
+    const releases: Release[] = [];
+    try {
+      const chimes = this.push ? [] : await inbox.getChimes(agent, peek, releases);
+      const whispers = this.push ? [] : await inbox.getWhispers(agent, peek, releases);
+      if (this.host === 'desktop' && !this.sessionId && !peek) {
+        for (const entry of notifications) {
+          void inbox.setRead(entry.channel_id, entry.latestTs, entry.thread_ts, agent);
+        }
       }
+      return this.structured({
+        ...(chimes.length > 0 ? { chimes } : {}),
+        ...(nextDueAt ? { nextDueAt } : {}),
+        notifications: notifications.map((entry) => ({
+          addressed: entry.addressed,
+          channel_id: entry.channel_id,
+          count: entry.count,
+          ...(entry.edited ? { edited: entry.edited.map(({ added, postTs, ts }) => ({ added, postTs, ts })) } : {}),
+          forYou: entry.forYou,
+          from: entry.from,
+          latestTs: entry.latestTs,
+          since: entry.since,
+          thread_ts: entry.thread_ts
+        })),
+        now: this.getNow(),
+        ...(reminder ? { reminder } : {}),
+        ...(whispers.length > 0 ? { whispers } : {})
+      });
+    } catch (error) {
+      for (const release of releases) {
+        await release().catch((failure) => console.error('Claim not given back:', Failure.getReason(failure)));
+      }
+      throw error;
     }
-    return this.structured({
-      ...(chimes.length > 0 ? { chimes } : {}),
-      ...(nextDueAt ? { nextDueAt } : {}),
-      notifications: notifications.map((entry) => ({
-        addressed: entry.addressed,
-        channel_id: entry.channel_id,
-        count: entry.count,
-        ...(entry.edited ? { edited: entry.edited.map(({ added, postTs, ts }) => ({ added, postTs, ts })) } : {}),
-        forYou: entry.forYou,
-        from: entry.from,
-        latestTs: entry.latestTs,
-        since: entry.since,
-        thread_ts: entry.thread_ts
-      })),
-      now: this.getNow(),
-      ...(reminder ? { reminder } : {}),
-      ...(whispers.length > 0 ? { whispers } : {})
-    });
   }
 
   /**

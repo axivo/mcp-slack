@@ -1166,6 +1166,34 @@ test('get_notifications gives only the fields its output schema declares', async
   assert.deepEqual(JSON.parse(JSON.stringify(given)), { ...entry, edited: [edit] });
 });
 
+test('get_notifications gives a claim back when the call fails after it, and takes none once cancelled', async () => {
+  const calls: unknown[] = [];
+  const inbox = {
+    getChimes: async (_agent: string, peek: boolean, releases: (() => Promise<void>)[]) => {
+      calls.push(peek);
+      releases.push(async () => void calls.push('given back'));
+      return [];
+    },
+    getNextDue: async () => undefined,
+    getNotifications: async () => [],
+    getStatusQuo: async () => undefined,
+    getWhispers: async () => {
+      throw new Error('the database is down');
+    }
+  };
+  const mcp = Object.assign(Object.create(Mcp.prototype), {
+    getAgent: () => ({ agent: 'aaaaaaaa', inbox }),
+    host: 'desktop',
+    push: false,
+    sessionId: undefined
+  });
+  const call = Mcp.prototype['handleGetNotifications' as never] as (a: unknown, c: unknown) => Promise<unknown>;
+  const args = { peek: false, wait_seconds: 0 };
+  await assert.rejects(call.call(mcp, args, { mcpReq: {} }), /the database is down/);
+  await assert.rejects(call.call(mcp, args, { mcpReq: { signal: AbortSignal.abort() } }), /the database is down/);
+  assert.deepEqual(calls, [false, 'given back', true, 'given back']);
+});
+
 test('a call reads the rows only when the copy is old, whether the server listens or not', async () => {
   let reads = 0;
   const build = (listensRows: boolean, readAt: number) => Object.assign(Object.create(Mcp.prototype), {
