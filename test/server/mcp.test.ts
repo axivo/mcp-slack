@@ -1176,7 +1176,10 @@ test('get_notifications gives a claim back when the call fails after it, and tak
     },
     getNextDue: async () => undefined,
     getNotifications: async () => [],
-    getStatusQuo: async () => undefined,
+    getStatusQuo: async (_agent: string, _peek: boolean, releases: (() => Promise<void>)[]) => {
+      releases.push(async () => void calls.push('status back'));
+      return undefined;
+    },
     getWhispers: async () => {
       throw new Error('the database is down');
     }
@@ -1191,7 +1194,7 @@ test('get_notifications gives a claim back when the call fails after it, and tak
   const args = { peek: false, wait_seconds: 0 };
   await assert.rejects(call.call(mcp, args, { mcpReq: {} }), /the database is down/);
   await assert.rejects(call.call(mcp, args, { mcpReq: { signal: AbortSignal.abort() } }), /the database is down/);
-  assert.deepEqual(calls, [false, 'given back', true, 'given back']);
+  assert.deepEqual(calls, [false, 'status back', 'given back', true, 'status back', 'given back']);
   const late = new AbortController();
   inbox.getWhispers = async () => {
     late.abort();
@@ -1199,7 +1202,7 @@ test('get_notifications gives a claim back when the call fails after it, and tak
   };
   calls.length = 0;
   await assert.rejects(call.call(mcp, args, { mcpReq: { signal: late.signal } }), /aborted/);
-  assert.deepEqual(calls, [false, 'given back'], 'a cancel that came during a claim gives it back');
+  assert.deepEqual(calls, [false, 'status back', 'given back'], 'a cancel that came during a claim gives it back');
 });
 
 test('a call reads the rows only when the copy is old, whether the server listens or not', async () => {

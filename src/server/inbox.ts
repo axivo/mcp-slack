@@ -1188,14 +1188,21 @@ export class Inbox {
    *
    * @param {string} agent - First 8 characters of the session UUID
    * @param {boolean} peek - Whether to leave it in place
+   * @param {Release[]} [releases] - Gets what puts it back, for a call that fails after it
    * @returns {Promise<string | undefined>} Word of the status, nothing while a status lasts or none was replaced
    * @throws {Error} When the database cannot be reached
    */
-  async getStatusQuo(agent: string, peek: boolean): Promise<string | undefined> {
+  async getStatusQuo(agent: string, peek: boolean, releases: Release[] = []): Promise<string | undefined> {
     const state = await this.getState(agent);
     const word = (state.focusUntil ?? 0) > Date.now() || state.left ? undefined : Status.get(state.statusQuo)?.word;
     if (word && !peek) {
       await this.clearStatusQuo(agent);
+      releases.push(async () => {
+        const id = await this.getId(agent);
+        if (id) {
+          await this.store.setAgentState(id, { statusQuo: state.statusQuo });
+        }
+      });
     }
     return word;
   }

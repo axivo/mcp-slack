@@ -2833,10 +2833,10 @@ export class Mcp {
     // A call the host gave up on answers nobody, so it takes nothing.
     const peek = args.peek || Boolean(ctx.mcpReq.signal?.aborted);
     const nextDueAt = this.push ? undefined : await inbox.getNextDue(agent);
-    const quo = this.push ? undefined : await inbox.getStatusQuo(agent, peek);
-    const reminder = quo ? await this.getReminderRows('status_quo', { status: quo }) : undefined;
     const releases: Release[] = [];
     try {
+      const quo = this.push ? undefined : await inbox.getStatusQuo(agent, peek, releases);
+      const reminder = quo ? await this.getReminderRows('status_quo', { status: quo }) : undefined;
       const chimes = this.push ? [] : await inbox.getChimes(agent, peek, releases);
       const whispers = this.push ? [] : await inbox.getWhispers(agent, peek, releases);
       // A cancel that came during a claim gives it back.
