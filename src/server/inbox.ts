@@ -70,13 +70,11 @@ type Notification = {
   addressed: boolean;
   channel_id: string;
   count: number;
-  edited?: { added: boolean; by?: string; first: string; postTs: string; ts: string; wakes: boolean }[];
+  edited?: { added: boolean; first: string; postTs: string; ts: string; wakes: boolean }[];
   quiet?: number;
   forYou: number;
   from: string[];
   latestTs: string;
-  newFrom?: string[];
-  newPeople?: number;
   reactedTs?: string;
   reactions?: number;
   since: string;
@@ -427,11 +425,10 @@ export class Inbox {
    * Builds the line of a push for one thread or channel
    *
    * Every line has the same parts in the same order, so several compare at
-   * a glance: how many posts are new and which people wrote them, how many
-   * are edits and which people made them, how many mention the agent, then
-   * the call that reads them, ready to copy. Agents are not named, the read
-   * gives them. A part with nothing to say is left out. The text of a post is
-   * never in it.
+   * a glance: how many posts are new or edited, how many mention the agent,
+   * then the call that reads them, ready to copy. No writer is named, the
+   * read gives each one. A part with nothing to say is left out. The text of
+   * a post is never in it.
    *
    * @private
    * @static
@@ -439,25 +436,15 @@ export class Inbox {
    * @returns {string} Line, led by the time of the newest post
    */
   private static getPushLine(entry: Notification): string {
-    // A name sits by its own count, so agents are never counted as a person.
-    const name = (writers: string[], theirs = 0, all = 0): string => {
-      const people = [...new Set(writers.filter((writer) => !Inbox.agentPattern.test(writer)))];
-      if (!people.length) {
-        return '';
-      }
-      return `${theirs < all ? `, ${theirs}` : ''} from ${people.join(', ')}`;
-    };
     const at = Time.toServerLocal(new Date(Number(entry.latestTs) * 1000));
     const edited = entry.edited?.length ?? 0;
     const added = entry.count - edited;
-    const editors = (entry.edited ?? []).flatMap((edit) => (edit.by ? [edit.by] : []));
-    const persons = editors.filter((editor) => !Inbox.agentPattern.test(editor)).length;
     let what = [
-      ...(added > 0 ? [`${added} new${name(entry.newFrom ?? [], entry.newPeople, added)}`] : []),
-      ...(edited ? [`${edited} ${edited === 1 ? 'edit' : 'edits'}${name(editors, persons, edited)}`] : [])
+      ...(added > 0 ? [`${added} new`] : []),
+      ...(edited ? [`${edited} ${edited === 1 ? 'edit' : 'edits'}`] : [])
     ].join(', ');
     if (entry.reactions === entry.count) {
-      what = `${entry.count} ${entry.count === 1 ? 'reaction on your post' : 'reactions on your posts'}${name(entry.from)}`;
+      what = `${entry.count} ${entry.count === 1 ? 'reaction on your post' : 'reactions on your posts'}`;
     }
     const channel = `channel_id: "${entry.channel_id}"`;
     const mentions = entry.forYou === 1 ? 'mention' : 'mentions';
@@ -700,7 +687,7 @@ export class Inbox {
         known.ts = Time.isNewer(row.ts, known.ts) ? row.ts : known.ts;
         known.wakes = known.wakes || mine;
       } else if (row.postTs) {
-        entry.edited = [...(entry.edited ?? []), { added, by: from, first: row.ts, postTs: row.postTs, ts: row.ts, wakes: mine }];
+        entry.edited = [...(entry.edited ?? []), { added, first: row.ts, postTs: row.postTs, ts: row.ts, wakes: mine }];
       }
       if (row.postTs) {
         entry.quiet = entry.edited?.filter((edit) => !edit.wakes).length;
@@ -712,12 +699,6 @@ export class Inbox {
       }
       if (from && !entry.from.includes(from)) {
         entry.from.push(from);
-      }
-      if (from && !row.postTs && !Inbox.agentPattern.test(from)) {
-        entry.newPeople = (entry.newPeople ?? 0) + 1;
-      }
-      if (from && !row.postTs && !entry.newFrom?.includes(from)) {
-        entry.newFrom = [...(entry.newFrom ?? []), from];
       }
       posts.set(key, entry);
     }

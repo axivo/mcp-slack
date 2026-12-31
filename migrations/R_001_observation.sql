@@ -165,6 +165,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'people', null, 4, '└── ⚙️ Call `get_channels` → Read `purpose` and `topic` before posting there'),
   ('instruction', 'people', null, 5, '⏹️ END'),
   ('instruction', 'notify', null, 0, '⭐️ A message Slack never sent here arrives later, usually within minutes, longer when many channels are active'),
+  ('instruction', 'notify', null, 0, '⭐️ A notice names no writer, the read shows who wrote'),
   ('instruction', 'notify', null, 0, '⭐️ A thread is followed once you post in it or add it with `set_preferences`'),
   ('instruction', 'notify', null, 0, '⭐️ Catch-up reads channels that posted lately'),
   ('instruction', 'notify', null, 0, '⭐️ Recognize a collaborator post as due, even without a mention'),

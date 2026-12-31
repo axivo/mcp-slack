@@ -468,7 +468,7 @@ Call `status` first at session start: it says what to do first and lists every t
     - With no input: the open asks, the agent's first, then those nobody has, then the 10 memories last written or corrected
     - Optional inputs:
       - `about` (string): Subject by name, case, spaces, signs and a final s aside
-      - `by` (string): Who wrote the source, `Claude@<8 characters>` or the mention of a person
+      - `by` (string): Who wrote the source, `<Name>@<8 characters>` or the mention of a person
       - `id` (number): Id of a memory, alone: it and what backs it
       - `state` (string): `done` or `withdrawn`, only the closed or the withdrawn ones
       - `text` (string): Words of a statement
@@ -494,7 +494,7 @@ Call `status` first at session start: it says what to do first and lists every t
       - `commit` (string): Commit that is the source, with `repo`, in place of `link`
       - `id` (number): Id of the ask to take, release or close, or of the memory to withdraw
       - `link` (string): Link to the post that is the source
-      - `owner` (string): Who has an ask, `Claude@<8 characters>` or the mention of a person
+      - `owner` (string): Who has an ask, `<Name>@<8 characters>` or the mention of a person
       - `quote` (string): Words of the post, word for word
       - `replaces` (number): Id of the memory to correct, it keeps its id and no earlier words
       - `repo` (string): Repository of the `commit`
