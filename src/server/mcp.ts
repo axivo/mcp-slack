@@ -2838,6 +2838,10 @@ export class Mcp {
     try {
       const chimes = this.push ? [] : await inbox.getChimes(agent, peek, releases);
       const whispers = this.push ? [] : await inbox.getWhispers(agent, peek, releases);
+      // A cancel that came during a claim gives it back.
+      if (!peek) {
+        ctx.mcpReq.signal?.throwIfAborted();
+      }
       if (this.host === 'desktop' && !this.sessionId && !peek) {
         for (const entry of notifications) {
           void inbox.setRead(entry.channel_id, entry.latestTs, entry.thread_ts, agent);

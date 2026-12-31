@@ -1192,6 +1192,14 @@ test('get_notifications gives a claim back when the call fails after it, and tak
   await assert.rejects(call.call(mcp, args, { mcpReq: {} }), /the database is down/);
   await assert.rejects(call.call(mcp, args, { mcpReq: { signal: AbortSignal.abort() } }), /the database is down/);
   assert.deepEqual(calls, [false, 'given back', true, 'given back']);
+  const late = new AbortController();
+  inbox.getWhispers = async () => {
+    late.abort();
+    return [] as never;
+  };
+  calls.length = 0;
+  await assert.rejects(call.call(mcp, args, { mcpReq: { signal: late.signal } }), /aborted/);
+  assert.deepEqual(calls, [false, 'given back'], 'a cancel that came during a claim gives it back');
 });
 
 test('a call reads the rows only when the copy is old, whether the server listens or not', async () => {
