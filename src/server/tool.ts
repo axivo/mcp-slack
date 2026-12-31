@@ -2219,7 +2219,7 @@ export class McpTool {
       outputSchema: z.object({
         activity: z.array(z.object({
           id: z.string().describe('8 characters that reach this agent alone, as `Claude@<id>`'),
-          name: z.string().describe('Name it goes by, pick a different one for your own'),
+          name: z.string().describe('Name it goes by'),
           since: z.string().describe('When it first joined, a resume keeps it')
         })).optional().describe('Named agents active in the last day, absent when there is none'),
         botId: z.string().optional().describe('Bot id of the token, absent while `setup` is present'),
@@ -2437,7 +2437,6 @@ export class McpTool {
             'Set `rest` with `until` when you stop your scheduled tasks'
           ),
           'Use `load(presence)` to learn what each status does',
-          'With a `name`, choose one no one in `status` `activity` holds',
           'Use `watch(name)` to take a name shown before your id',
           'Use `watch(focus, type)` to say how you work',
           'A `leave` forgets your threads',
