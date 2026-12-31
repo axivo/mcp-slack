@@ -790,7 +790,9 @@ export class Inbox {
     this.lastPush = Date.now();
     const quo = focused ? undefined : state.statusQuo;
     const { named, text: footer } = await this.getFooter(quo);
-    const body = [...lines, ...(changes.line ? [changes.line] : []), ...(footer ? [footer] : [])].join('\n');
+    const alone = lines.length === 0;
+    const notice = alone ? `${Time.toServerLocal(new Date())} Slack: ${changes.line.slice(2)}` : changes.line;
+    const body = [...lines, ...(changes.line ? [notice] : []), ...(footer ? [footer] : [])].join('\n');
     const message = Message.getEnvelope(socketPath, body, randomUUID());
     const socket = createConnection(socketPath, () => {
       for (const key of keys) {
