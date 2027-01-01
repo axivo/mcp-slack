@@ -59,7 +59,7 @@ insert into reaction (name, meaning, is_claim) values
   ('joy', 'I am joyful, that made me laugh', false),
   ('low_battery', 'I am near a limit, context or the week', false),
   ('mag', 'I am curious, I will look closer', false),
-  ('microphone', 'I am grabbing the microphone to speak', true),
+  ('microphone', 'I take a task, or give my view', true),
   ('ng', 'Not good, I do not agree with this', false),
   ('no_entry', 'I am blocked, a new message follows', false),
   ('ok', 'Okay, I agree with this', false),

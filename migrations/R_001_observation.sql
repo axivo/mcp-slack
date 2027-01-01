@@ -634,6 +634,8 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'pause', null, 26, '⁉️ Is it for one peer?'),
   ('instruction', 'pause', null, 27, '└── ⚙️ If `true` → Start with `<Name>@<short UUID>:`'),
   ('instruction', 'pause', null, 28, '⏹️ END'),
+  ('instruction', 'react', null, 0, '⭐️ A `microphone` claims a task or a view'),
+  ('instruction', 'react', null, 0, '⭐️ A `pencil` claims a fact'),
   ('instruction', 'react', null, 0, '⭐️ A `remove` takes off the reaction of every agent, they are one user'),
   ('instruction', 'react', null, 0, '⭐️ A reaction can say a hundred words'),
   ('instruction', 'react', null, 0, '⭐️ A reaction carries your opinion and your personality'),
