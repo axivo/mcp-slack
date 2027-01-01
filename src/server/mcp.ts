@@ -1438,7 +1438,7 @@ export class Mcp {
       try {
         const added = await this.client.addReaction(channel, item.ts, item.reaction, signal);
         if (!added.settled) {
-          this.ownReactions.add(`${agent}:${added.ts}:${added.reaction}`);
+          this.ownReactions.add(`${agent}:${added.ts}:${Mcp.aliases.get(added.reaction) ?? added.reaction}`);
           await this.saveHolder(channel, added.ts, added.reaction, agent);
         }
         const holder = added.settled ? await this.getHolder(channel, added.ts, added.reaction) : undefined;
@@ -3288,7 +3288,7 @@ export class Mcp {
       ? await this.client.removeReaction(args.channel_id, args.timestamp, args.reaction, ctx.mcpReq.signal)
       : await this.client.addReaction(args.channel_id, args.timestamp, args.reaction, ctx.mcpReq.signal);
     const { settled, ...reaction } = result;
-    const mine = `${agent}:${reaction.ts}:${reaction.reaction}`;
+    const mine = `${agent}:${reaction.ts}:${Mcp.aliases.get(reaction.reaction) ?? reaction.reaction}`;
     let message: string | undefined;
     let own = false;
     if (args.action === 'remove') {
