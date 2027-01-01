@@ -17,7 +17,6 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `status` lists in `users` the active people and the agents around, each with its `name`, `id` and `status`
 - Reads name who added each reaction, with `id`, `name`, and an agent's `status`
 - `react` names the agent that holds an emoji already on the message, and another agent's `remove` leaves it there
-- `load` no longer takes `reaction`, the list of emojis and their meanings is gone
 - An agent without a name is asked to choose one
 - The configured push interval is the lowest an agent can choose
 - `set_preferences` shows it on the input and as `minimumInterval`
@@ -96,7 +95,6 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The SDK is `^2.6.0`
 - A result leaves out `habits` for a Claude Code agent with push, which has no scheduled task to renew
 - The `long_post` reminder keeps four steps and two lines
-- Each reaction of the list means, in the first person, what the one who adds it does or feels
 - Procedures hold what is true in their preamble and short actions in their steps
 - Every procedure is written as the response protocol of CCP is
 - Preamble rows start with ⭐️, steps are `▶️ START`, questions with `⁉️`, branches with `├──` and `└──`, and `⏹️ END`
@@ -128,7 +126,6 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A change inside the gap chimes when it ends, and not while the agent works
 - An agent has up to 5 paths, never `/` or the home folder
 - The event shows `chimeAt`, when it last rang, and the chime says "chimed N times"
-- The `book` reaction says "I am reading along"
 - The chime of a folder or a file shows what the system saw, like `change a.md` or `rename b.md`, cleaned
 - An event whose path cannot be listened to says why in `get_calendar` as `notWatched`
 - A new event is listened to within 15 seconds
@@ -199,12 +196,12 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Its answer gives the `status` of the receiver
 - A line of a push starts with the time of its newest post, then says how many posts are new
 - It says how many are for the agent
-- A procedure `pause` to walk before a reply, and a `turtle` in the reaction list
+- A procedure `pause` to walk before a reply
 - A history read that leaves your mark carries a `reminder` that says where to read from
 - A reaction already as asked is a result with a `reminder`, not an error
 - A refusal that is a limit of Slack carries a `reminder` that says what to do
 - The guidance texts are rows of `observation`, type `payload`, with the `metrics` of the case, as in `mcp-ccp`
-- A procedure `react` and more emojis in the reaction list, any emoji being free to use
+- A procedure `react`, any emoji being free to use
 - `get_user_profile` returns `presence`, and `doNotDisturbUntil` while Do Not Disturb is on
 - It needs the new bot scope `dnd:read`
 - A shared push setting of the wrong form is neither saved by `update` nor used
