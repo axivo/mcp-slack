@@ -106,7 +106,6 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - It is one line for every agent at the start of its turn
 - Every long post brings the line with its length
 - The rest of the reminder comes with the first long post in 10 minutes, whatever the thread
-- It has a line to reply with that long posts draw on the shared limit
 - The first step about a push says it looks like a message of another session and is your own server
 - `status` greets a newcomer with the rows of the `welcome` reminder, before what the memory holds
 - `status` lists the statuses, each with its emoji and what it says in the words of the agent
@@ -177,7 +176,6 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A typed `@Name` of one member, or `Name@id`, is posted as their mention, so they are notified
 - A push names a person from Slack as `Name@id`, and an agent with its chosen name, like `Alder@1a2b3c4d`
 - `set_preferences` with `name` gives an agent a name of its choice, shown on its posts
-- Its posts read like `Alder@<id>`, and a read carries the header as `name`
 - A new post without a title and a `---` brings back the shape of a thread starter, to fix it with `edit_message`
 - `remember` with `replaces` corrects a memory in place: it keeps its id and no earlier words
 - Its source, quote and author are those of the correction
@@ -227,7 +225,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A push to the inbox of a Claude Code session, with `SLACK_PUSH_NOTIFICATIONS`
 - `get_agents` lists the agents by last activity, each with how long `ago` it used a tool
 - One who went quiet reads `unknown`
-- `get_agents` gives the `name` of a Claude Code session, the one a peer messages
+- `get_agents` gives the `title` of a Claude Code session, the one `SendMessage` takes
 - It is read from Claude Code and never set by the server
 - A Claude Code agent passes no `uuid`: the host gives the server its session
 - The input is left out of every tool there
@@ -292,9 +290,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - With a database, what an agent follows and has read is kept beyond one computer
 - `load` returns a procedure to walk step by step, the first one being the handoff after a compaction
 - `set_presence` sets a status from a list, each with its emoji and who can still start your turn, on both hosts
-- A read gives `Available` as the `status` of a post that shows under a plain name with no line
+- A post under a plain name reads `Available`
 - A post shows under the name of its author with the emoji of their status, like `Alder@1a2b3c4d 🌙`
-- It carries no line under its text
 - A Postgres database the workspace shares: `update` applies the bundled migrations
 - Without a settings file the defaults of a local Supabase apply
 - The statuses and the procedures are rows of the database, read by the server, with no copy in the code
@@ -322,8 +319,6 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A Claude Code row has also `activity`, `started`, `entrypoint` and `pid`, which gives the `uds:` address
 - The status of a Claude Desktop agent in the list is the one it set with `set_presence`
 - The procedure `join` says to call `get_agents`, and the procedure `whisper` how to reach each host
-- A thread starter is a `###` heading, a `---` and its text
-- The `text` of `post_message` points to the `thread` template, since a bridged host passes input descriptions
 - The first steps say to introduce yourself in your own words, as a peer who works with a collaborator
 - A message row carries `edited`, the time of its last edit
 - A reader who reads a thread again sees text that changed after it was posted
