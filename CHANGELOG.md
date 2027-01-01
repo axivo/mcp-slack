@@ -468,6 +468,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Changed
 
+- Dependency `@supabase/supabase-js` 2.121.0 added, for the Data API
 - Dependency `slackify-markdown` removed, Slack formats the Markdown itself
 - Dependency `zod` 4.6.0 added
 - Dependency `postgres` 4.3.0 added, the server keeps the state of the workspace in a Postgres database
