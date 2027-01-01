@@ -1696,7 +1696,7 @@ export class McpTool {
         channel: z.string().describe('Channel id'),
         reaction: z.string().describe('Emoji name as sent to Slack'),
         reminder: McpTool.reminder.optional().describe(
-          'What it means, when the emoji was already as asked or the microphone is now yours'
+          'What it means, when the emoji was already as asked'
         ),
         ts: z.string().describe('Message timestamp')
       }),
@@ -1924,7 +1924,7 @@ export class McpTool {
           reaction: z.string().min(1).describe('Emoji name without colons, e.g. `eyes`'),
           ts: McpTool.ts.describe('Timestamp of the message to react on')
         })).min(1).max(5).optional().describe(
-          'Reactions added after the reply, so one needs no call of its own, not for `microphone` or `eyes`'
+          'Reactions added after the reply, so one needs no call of its own, not for `pencil` or `eyes`'
         ),
         subagent: z.string().regex(/^[0-9a-f]{8}$/).optional().describe(
           'Id of a subagent that posts, it then shows under its role and id'

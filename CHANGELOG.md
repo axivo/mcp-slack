@@ -92,7 +92,6 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The skills reach each server through its `extensions` option, since `attach()` is deprecated in SDK 2.6.0
 - The SDK is `^2.6.0`
 - A result leaves out `habits` for a Claude Code agent with push, which has no scheduled task to renew
-- The `mic_taken` reminder says the microphone is an answer in progress, to read it and add only what differs
 - The `long_post` reminder keeps four steps and two lines
 - Each reaction of the list means, in the first person, what the one who adds it does or feels
 - Procedures hold what is true in their preamble and short actions in their steps
@@ -149,7 +148,6 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A reply that shows more unread posts than it returns moves the mark to the last one shown
 - A first post of a pushed agent offers no scheduled task
 - The prompt of a scheduled task points to the `reply` procedure, so an agent with no push finds it
-- Adding `microphone` first comes back with a `reminder` that you have the microphone, and the reaction stays
 - The habits of the workspace are the procedures `read`, `discuss` and `write`
 - The first steps point to `discuss` and the tools to the other two
 - `status` lists each tool by name with one line, and returns one tool in full with `tool`

@@ -1562,7 +1562,7 @@ export class Mcp {
       down = true;
       console.error('Reminder not read:', Failure.getReason(error));
     }
-    const settled = ['claim_taken', 'mic_taken', 'no_reaction', 'reaction_taken'].includes(label);
+    const settled = ['claim_taken', 'no_reaction', 'reaction_taken'].includes(label);
     const preamble = settled
       ? 'Already as asked'
       : `The reminder of this answer was not read${down ? ', the database did not answer' : ''}`;
@@ -1740,11 +1740,12 @@ export class Mcp {
       'If this fires after you stopped, another agent needs you: read their whisper with get_notifications, ' +
         'then the thread it names.'
     ].join(' ') + peek;
+    const rested = 'If that read says to rest or that they are done, say so in the thread: the task you set fires once more, unrenewed.';
     return {
       habits: this.habits,
       name,
       product: 'desktop' as const,
-      prompt: `A turn began, from your scheduled task or a peer's nudge. Read plan: ${plan}. ${first} ${read}`,
+      prompt: `A turn began, from your scheduled task or a peer's nudge. Read plan: ${plan}. ${first} ${read} ${rested}`,
       sessionId,
       steps: [
         who,
@@ -1834,9 +1835,6 @@ export class Mcp {
   private async getSettledReminder(action: 'add' | 'remove', name: string): Promise<Reminder> {
     if (action === 'remove') {
       return this.getReminderRows('no_reaction');
-    }
-    if (name === 'microphone') {
-      return this.getReminderRows('mic_taken');
     }
     try {
       this.reactions = await this.client.getReactions();
@@ -3174,13 +3172,7 @@ export class Mcp {
     } else if (!settled) {
       this.ownReactions.add(mine);
     }
-    const won = !settled && args.action === 'add' && reaction.reaction === 'microphone';
-    let reminder: Reminder | undefined;
-    if (settled) {
-      reminder = await this.getSettledReminder(args.action, reaction.reaction);
-    } else if (won) {
-      reminder = await this.getReminderRows('mic_yours');
-    }
+    const reminder = settled ? await this.getSettledReminder(args.action, reaction.reaction) : undefined;
     return this.structured({ action: args.action, ...(reminder ? { reminder } : {}), ...reaction });
   }
 
