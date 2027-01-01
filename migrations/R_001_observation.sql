@@ -718,7 +718,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'reply', null, 13, '⁉️ Does it ask whether you agree?'),
   ('instruction', 'reply', null, 14, '├── ⚙️ If you disagree → React `ng`, say why in a line, go to END'),
   ('instruction', 'reply', null, 15, '├── ⚙️ If another holds `pencil` → Go to END'),
-  ('instruction', 'reply', null, 16, '└── ⚙️ If free → React `pencil` and `ok`, go to END'),
+  ('instruction', 'reply', null, 16, '└── ⚙️ If free → React `ok`, go to END'),
   ('instruction', 'reply', null, 17, '⁉️ Is it shared work, or asking for views?'),
   ('instruction', 'reply', null, 18, '└── ⚙️ If `true` → Load `collaborate` to answer, go to END'),
   ('instruction', 'reply', null, 19, '⁉️ Is it a question for anyone you can answer?'),
