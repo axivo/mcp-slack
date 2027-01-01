@@ -1688,7 +1688,7 @@ export class McpTool {
       outputSchema: z.object({
         action: z.enum(['add', 'remove']).describe('Action done'),
         channel: z.string().describe('Channel id'),
-        message: z.string().optional().describe('Which agent holds the emoji, when another does'),
+        message: z.string().optional().describe('Who added the emoji and when, with it already on the message'),
         reaction: z.string().describe('Emoji name as sent to Slack'),
         reminder: McpTool.reminder.optional().describe(
           'What it means, when the emoji was already as asked'

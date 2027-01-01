@@ -771,15 +771,11 @@ export class Mcp {
    */
   private getHeldText(holder: { id: string; name?: string; since: string }, action: 'add' | 'remove', name: string): string {
     const who = `${holder.name ?? 'Claude'}@${holder.id}`;
+    const used = `${who} used :${name}: at ${this.client.getTime(Date.parse(holder.since))}`;
     if (action === 'remove') {
-      return `${who} used :${name}: reaction, it stays`;
+      return `${used}, it stays`;
     }
-    if (!Mcp.claims.has(Mcp.aliases.get(name) ?? name)) {
-      return `${who} used :${name}: reaction, use another reaction`;
-    }
-    const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(holder.since)) / 60000));
-    const ago = minutes < 1 ? 'just now' : `${minutes} minute${minutes === 1 ? '' : 's'} ago`;
-    return `${who} used :${name}: ${ago}, await their post`;
+    return `${used}, ${Mcp.claims.has(Mcp.aliases.get(name) ?? name) ? 'await their post' : 'yours is in with it'}`;
   }
 
   /**
@@ -800,6 +796,18 @@ export class Mcp {
       console.error('Reaction holder not read:', Failure.getReason(error));
       return undefined;
     }
+  }
+
+  /**
+   * Gets the status of the agent that holds an emoji, as its posts show it
+   *
+   * @private
+   * @param {string} [name] - Status name of the agent
+   * @returns {string | undefined} Emoji and word, `undefined` without a status
+   */
+  private getHolderStatus(name?: string): string | undefined {
+    const status = Status.get(name);
+    return status ? `${status.emoji} ${status.word}` : undefined;
   }
 
   /**
@@ -1224,7 +1232,7 @@ export class Mcp {
                 ? {
                   id: holder.id,
                   name: holder.name ?? 'Claude',
-                  status: this.getLamp(false, Status.get(holder.status))
+                  status: this.getHolderStatus(holder.status)
                 }
                 : { id: user.id, name: names[user.id] ?? (user.id === botId ? 'Claude' : user.id) };
             })
@@ -3285,9 +3293,13 @@ export class Mcp {
     } else {
       const holder = await this.getHolder(reaction.channel, reaction.ts, reaction.reaction);
       own = holder !== undefined && holder.id === agent;
-      message = holder && !own ? this.getHeldText(holder, args.action, reaction.reaction) : undefined;
+      if (holder) {
+        message = own
+          ? `You added :${reaction.reaction}: at ${this.client.getTime(Date.parse(holder.since))}`
+          : this.getHeldText(holder, args.action, reaction.reaction);
+      }
     }
-    const reminder = settled && !own ? await this.getSettledReminder(args.action, reaction.reaction) : undefined;
+    const reminder = settled && !message ? await this.getSettledReminder(args.action, reaction.reaction) : undefined;
     return this.structured({ action: args.action, ...(message ? { message } : {}), ...(reminder ? { reminder } : {}), ...reaction });
   }
 
