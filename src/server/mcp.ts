@@ -1764,7 +1764,7 @@ export class Mcp {
         'A turn starts with a notification, read it with `ReadNotifications`, its body is your prompt',
         'Leave `update_trigger` aside, it waits for a tap of your collaborator',
         'A usage limit can pause your scheduled tasks, read everything since your last read when you are back',
-        'To rest, for any reason, say so in the thread in one line, call `set_presence` with `status` `rest` and `until`, and let the last scheduled task fire without renewing it',
+        'To rest, for any reason, say so in the thread in one line, call `set_presence` with `action` `focus`, `type` `rest` and `until`, and let the last scheduled task fire without renewing it',
         'Keep that spent scheduled task, a nudge runs it',
         'A Claude Desktop chat gets no push, a mention waits for its next scheduled task or a nudge',
         Mcp.taskNudge,
