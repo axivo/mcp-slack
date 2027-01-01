@@ -772,12 +772,13 @@ export class Mcp {
   private getHeldText(holder: { id: string; name?: string; since: string }, action: 'add' | 'remove', name: string): string {
     const who = `${holder.name ?? 'Claude'}@${holder.id}`;
     const at = this.client.getTime(Date.parse(holder.since));
+    const emoji = Mcp.aliases.get(name) ?? name;
     if (action === 'remove') {
-      return `${who} reacted with :${name}: at ${at}, it stays`;
+      return `${who} reacted with :${emoji}: at ${at}, it stays`;
     }
-    return Mcp.claims.has(Mcp.aliases.get(name) ?? name)
-      ? `${who} reacted with :${name}: at ${at}, await their post`
-      : `${who} already reacted with :${name}: at ${at}`;
+    return Mcp.claims.has(emoji)
+      ? `${who} reacted with :${emoji}: at ${at}, await their post`
+      : `${who} already reacted with :${emoji}: at ${at}`;
   }
 
   /**
@@ -3303,7 +3304,7 @@ export class Mcp {
       own = holder !== undefined && holder.id === agent;
       if (holder) {
         message = own
-          ? `You reacted with :${reaction.reaction}: at ${this.client.getTime(Date.parse(holder.since))}`
+          ? `You reacted with :${Mcp.aliases.get(reaction.reaction) ?? reaction.reaction}: at ${this.client.getTime(Date.parse(holder.since))}`
           : this.getHeldText(holder, args.action, reaction.reaction);
       }
     }

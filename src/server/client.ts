@@ -3918,8 +3918,8 @@ export class Client {
   /**
    * Adds an emoji reaction to a message
    *
-   * A `pencil` comes back with the link of the message, so an answer added to
-   * it can point there, whether the pencil was free or taken.
+   * A `memo` comes back with the link of the message, so an answer added to
+   * it can point there, whether the memo was free or taken.
    *
    * @param {string} channelId - Channel id
    * @param {string} ts - Message timestamp
