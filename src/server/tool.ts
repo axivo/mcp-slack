@@ -1958,6 +1958,7 @@ export class McpTool {
         next: z.array(z.string()).optional().describe('What comes after your first post here, present then'),
         now: z.string().optional().describe('Time now, with its offset'),
         reacted: z.array(z.object({
+            message: z.string().optional().describe('Who added the emoji and when, when another agent did'),
             reaction: z.string().describe('Emoji name added'),
           settled: z.boolean().optional().describe('True when the message already had it, someone else added it'),
           ts: z.string().describe('Timestamp of the message it was added to')

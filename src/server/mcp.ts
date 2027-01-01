@@ -773,7 +773,7 @@ export class Mcp {
     const who = `${holder.name ?? 'Claude'}@${holder.id}`;
     const at = this.client.getTime(Date.parse(holder.since));
     if (action === 'remove') {
-      return `${who} used :${name}: at ${at}, it stays`;
+      return `${who} reacted with :${name}: at ${at}, it stays`;
     }
     return Mcp.claims.has(Mcp.aliases.get(name) ?? name)
       ? `${who} used :${name}: at ${at}, await their post`
@@ -1432,7 +1432,7 @@ export class Mcp {
     signal?: AbortSignal,
     agent?: string
   ) {
-    const reacted: { reaction: string; settled?: boolean; ts: string }[] = [];
+    const reacted: { message?: string; reaction: string; settled?: boolean; ts: string }[] = [];
     const warnings: string[] = [];
     for (const item of reactions ?? []) {
       try {
@@ -1441,7 +1441,14 @@ export class Mcp {
           this.ownReactions.add(`${agent}:${added.ts}:${added.reaction}`);
           await this.saveHolder(channel, added.ts, added.reaction, agent);
         }
-        reacted.push({ reaction: added.reaction, ...(added.settled ? { settled: true } : {}), ts: added.ts });
+        const holder = added.settled ? await this.getHolder(channel, added.ts, added.reaction) : undefined;
+        const message = holder && holder.id !== agent ? this.getHeldText(holder, 'add', added.reaction) : undefined;
+        reacted.push({
+          ...(message ? { message } : {}),
+          reaction: added.reaction,
+          ...(added.settled ? { settled: true } : {}),
+          ts: added.ts
+        });
       } catch (error) {
         warnings.push(`Reaction ${item.reaction} on ${item.ts} not added: ${Failure.getReason(error)}`);
       }
@@ -3168,14 +3175,13 @@ export class Mcp {
    *
    * A procedure is read from the `observation` table at each call, so an
    * agent walks the text the table holds now. The rows are those of the
-   * caller's host. With `type` `reaction` the rows are the emojis of the
-   * `reaction` table and what each says, and with `type` `template` the
-   * templates of the `template` table, the same for every host.
+   * caller's host. With `type` `template` the rows are the templates of the
+   * `template` table, the same for every host.
    *
    * @private
    * @param {object} args - Tool arguments
    * @returns {Promise<object>} Tool response with text and structured content
-   * @throws {TypeError} When a `name` is passed with `type` `reaction`, or names no procedure or template
+   * @throws {TypeError} When a `name` names no procedure or template
    * @throws {Error} When the database cannot be reached
    */
   private async handleLoad(args: Input<'load'>) {
@@ -3896,7 +3902,7 @@ export class Mcp {
   }
 
   /**
-   * Reads the procedures, the reactions, the statuses and the words of a
+   * Reads the procedures, the statuses and the words of a
    * refused call into memory
    *
    * A read that fails keeps what was there, is said in the log, and leaves the
@@ -4194,7 +4200,7 @@ export class Mcp {
    * Computes the mark of what an agent is told
    *
    * The first steps, the usage lines and input schemas of every tool, the
-   * identity texts, the scheduled task, the reactions and the procedures `load`
+   * identity texts, the scheduled task and the procedures `load`
    * returns for this host, hashed into 8 characters. It is computed again each
    * time the procedures of the table are read, at start, at each `load`, at
    * each change of the table, and at a call once the copy is `rowsAgeMs` old
@@ -4203,7 +4209,7 @@ export class Mcp {
    *
    * What the mark was made of is kept in the table `habits`, once for each mark
    * of a product, so a later `get_scheduled_task` with this mark can say what
-   * changed since. Nothing is kept before the procedures and the reactions were
+   * changed since. Nothing is kept before the procedures were
    * read once and the tools registered, so a mark made of a half-built start
    * leaves no row, and a snapshot with no `usage` would read as every line
    * added. A server that cannot write it logs and goes on: the mark works

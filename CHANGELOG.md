@@ -265,8 +265,6 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The usage of `load` and the procedures `join`, `read` and `react` point to it
 - A line of `usage` or of the first steps is 120 characters at most
 - A sequence of steps is a procedure that `load` returns
-- `load` with `type` `reaction` returns the emojis the workspace uses and what each means
-- They come from the new table `reaction`, with `claim` on the ones that mean an agent has the thing
 - `react` takes any emoji
 - `edit_calendar` sets and removes, and `get_calendar` reads, the events an agent sets for itself
 - An event is once or repeating every minutes, hours, days or weeks
