@@ -232,7 +232,7 @@ export class Mcp {
   private static readonly leadShortPost = 60;
   private static readonly leadTotalChars = 600;
   // Slack lists an emoji under one name, whichever alias added it.
-  private static readonly aliases = new Map([['pencil', 'memo'], ['thumbsdown', '-1'], ['thumbsup', '+1']]);
+  private static readonly aliases = new Map([['thumbsdown', '-1'], ['thumbsup', '+1']]);
   // The first agent to add one of these goes first.
   private static readonly claims = new Set(['eyes', 'memo']);
   private static readonly maxReacted = 5;
