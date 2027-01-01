@@ -1737,3 +1737,14 @@ test('a reply that adds to a post opens with the label the server writes, and po
   await assert.rejects(mcp.handleReplyToThread(args, { mcpReq: {} }), /is in the thread/);
   assert.deepEqual(sent, []);
 });
+
+test('the text of a held emoji names its holder and the time, by what was asked', () => {
+  type Text = (this: unknown, holder: object, action: string, name: string) => string;
+  const getHeldText = (Mcp.prototype as unknown as { getHeldText: Text }).getHeldText;
+  const self = { client: { getTime: () => 'T' } };
+  const holder = { id: 'aaaaaaaa', name: 'Wren', since: '2027-01-01T12:00:00Z' };
+  const text = (action: string, name: string) => getHeldText.call(self, holder, action, name);
+  assert.equal(text('add', 'pencil'), 'Wren@aaaaaaaa used :pencil: at T, await their post');
+  assert.equal(text('add', 'ok'), 'Wren@aaaaaaaa already used :ok: at T, yours is with it');
+  assert.equal(text('remove', 'ok'), 'Wren@aaaaaaaa used :ok: at T, it stays');
+});
