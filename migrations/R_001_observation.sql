@@ -361,7 +361,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'attachment', null, 0, '⭐️ `eyes` says you look at an attachment now'),
   ('instruction', 'attachment', null, 1, '▶️ START → A message has a file'),
   ('instruction', 'attachment', null, 2, '⚙️ React `eyes` on it'),
-  ('instruction', 'attachment', null, 3, '⁉️ Does the `reminder` say another agent looked first?'),
+  ('instruction', 'attachment', null, 3, '⁉️ Does the result name an earlier `eyes`?'),
   ('instruction', 'attachment', null, 4, '├── ⚙️ If `true` → Read what they wrote'),
   ('instruction', 'attachment', null, 5, '├── ⚙️ Open the file only to see more'),
   ('instruction', 'attachment', null, 6, '├── ⚙️ Nothing from them by your next read → Open it yourself'),
