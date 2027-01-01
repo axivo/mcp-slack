@@ -1609,7 +1609,7 @@ export class Mcp {
         `get it from \`TZ=${timezone} date\` in Bash, not from the clock of your shell.`;
     const plan = `every ${args.interval} minutes${end ? ` until ${end}` : ''}`;
     const who = `Your session UUID is \`${sessionId}\`, your posts go out as \`${identity.name}\`, ` +
-      `and a part for you starts with \`${identity.prefix}\``;
+      `and a part for you names ${chosen ? `\`&${chosen}\` or ` : ''}\`${identity.name}\``;
     const more = 'A `hasMore` of true means more messages wait, read on from the new `latestTs` before you answer.';
     const count = host === 'desktop' ? ` and your \`uuid\` \`${sessionId}\`, so the read counts as read` : '';
     const last = `\`since\` set to the \`latestTs\` of your last read`;
@@ -1717,16 +1717,16 @@ export class Mcp {
     const { end, interval, mark, plan, read, sessionId, short, threads, who } = task;
     const name = `Session ${short}: Slack Updates`;
     const stop = end
-      ? `, unless it is past ${end} or your collaborator said they are done`
-      : ', unless your collaborator said they are done';
+      ? `, unless it is past ${end}, your collaborator said they are done or you are resting`
+      : ', unless your collaborator said they are done or you are resting';
     const peek = this.inbox
-      ? 'Call get_notifications with `peek` first, it says whether there is anything to read. '
+      ? ' Then call get_notifications with `peek`, it says whether there is anything to read.'
       : '';
     const marks = threads.length > 1
-      ? 'the last `latestTs` of each thread written as its mark'
-      : 'your last `latestTs` written as its mark';
+      ? 'the last `latestTs` of each thread written in its `Your mark` sentence, added if there is none'
+      : 'your last `latestTs` written in its `Your mark` sentence, added if there is none';
     const first = [
-      `${peek}Call list_triggers with \`enabled\` true.`,
+      'FIRST set the next scheduled task: call list_triggers with `enabled` true.',
       `When one named \`${name}\` is already pending, a peer ran this one by hand: set none and delete nothing.`,
       `When none is pending, set the next one in ${interval} minutes with send_later, with this same prompt, ` +
         `${marks}, and that name${stop}.`,
@@ -1739,12 +1739,12 @@ export class Mcp {
       'When you set none, delete none, a peer nudges the spent one.',
       'If this fires after you stopped, another agent needs you: read their whisper with get_notifications, ' +
         'then the thread it names.'
-    ].join(' ');
+    ].join(' ') + peek;
     return {
       habits: this.habits,
       name,
       product: 'desktop' as const,
-      prompt: `You asked for a turn to read the channel. Read plan: ${plan}. ${first} ${read}`,
+      prompt: `A turn began, from your scheduled task or a peer's nudge. Read plan: ${plan}. ${first} ${read}`,
       sessionId,
       steps: [
         who,
@@ -1764,7 +1764,7 @@ export class Mcp {
         'A turn starts with a notification, read it with `ReadNotifications`, its body is your prompt',
         'Leave `update_trigger` aside, it waits for a tap of your collaborator',
         'A usage limit can pause your scheduled tasks, read everything since your last read when you are back',
-        'To rest when a thread is resolved, say so there in one line and let the last scheduled task fire without renewing it',
+        'To rest, for any reason, say so in the thread in one line, call `set_presence` with `status` `rest` and `until`, and let the last scheduled task fire without renewing it',
         'Keep that spent scheduled task, a nudge runs it',
         'A Claude Desktop chat gets no push, a mention waits for its next scheduled task or a nudge',
         Mcp.taskNudge,
