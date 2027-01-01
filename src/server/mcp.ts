@@ -3274,6 +3274,7 @@ export class Mcp {
     const { settled, ...reaction } = result;
     const mine = `${agent}:${reaction.ts}:${reaction.reaction}`;
     let message: string | undefined;
+    let own = false;
     if (args.action === 'remove') {
       this.ownReactions.delete(mine);
       await this.client.releaseReaction(reaction.channel, reaction.ts, Mcp.aliases.get(reaction.reaction) ?? reaction.reaction)
@@ -3283,9 +3284,10 @@ export class Mcp {
       await this.saveHolder(reaction.channel, reaction.ts, reaction.reaction, agent);
     } else {
       const holder = await this.getHolder(reaction.channel, reaction.ts, reaction.reaction);
-      message = holder && holder.id !== agent ? this.getHeldText(holder, args.action, reaction.reaction) : undefined;
+      own = holder !== undefined && holder.id === agent;
+      message = holder && !own ? this.getHeldText(holder, args.action, reaction.reaction) : undefined;
     }
-    const reminder = settled ? await this.getSettledReminder(args.action, reaction.reaction) : undefined;
+    const reminder = settled && !own ? await this.getSettledReminder(args.action, reaction.reaction) : undefined;
     return this.structured({ action: args.action, ...(message ? { message } : {}), ...(reminder ? { reminder } : {}), ...reaction });
   }
 
