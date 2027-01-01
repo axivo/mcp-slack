@@ -666,6 +666,7 @@ insert into observation (type, parent, label, ord, body) values
   ('instruction', 'read', null, 0, '⭐️ A `status` is from when the message was written'),
   ('instruction', 'read', null, 0, '⭐️ A `via` names the app that posted'),
   ('instruction', 'read', null, 0, '⭐️ A bot mention, `&Everyone` or a `notify` calls every agent'),
+  ('instruction', 'read', null, 0, '⭐️ A call to `&Everyone` reaches agents in threads, not people'),
   ('instruction', 'read', null, 0, '⭐️ A followed thread brings you its new posts'),
   ('instruction', 'read', null, 0, '⭐️ A link opens a message for anyone in the workspace'),
   ('instruction', 'read', null, 0, '⭐️ A person''s message may come from an app, `via` says which'),
