@@ -364,6 +364,15 @@ test('a call of the channel in a reply calls no agent, as in Slack, a mention of
   assert.equal(Message.isWorkspaceMention('<@U0WORK1> look', 'U0WORK1', true), true);
 });
 
+test('a call of everyone calls every agent, in a reply too, in any case, and not from code or a quote', () => {
+  for (const text of ['&amp;Everyone look', '&everyone', 'hi &EVERYONE.', '<!everyone>', '&lt;!everyone> look']) {
+    assert.equal(Message.isWorkspaceMention(text, 'U0WORK1', true), true, text);
+  }
+  for (const text of ['`&everyone`', '&gt; &amp;Everyone', '```\n&lt;!everyone>\n```', 'R&everyone', '&Everyones']) {
+    assert.equal(Message.isWorkspaceMention(text, 'U0WORK1', true), false, text);
+  }
+});
+
 test('the id part of a name calls its agent, the name alone does not', () => {
   assert.deepEqual(Message.getReaders('Alder@7ff5759c, can you look?'), ['Claude@7ff5759c']);
   assert.deepEqual(Message.getReaders('Alder, can you look? @Alder'), []);

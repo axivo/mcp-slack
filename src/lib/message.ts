@@ -69,6 +69,7 @@ export class Message {
   private static readonly controlPattern = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
   private static readonly calledPattern = /(?<![0-9A-Za-z])&(?:amp;)?([A-Z][a-z]{1,19})(?![0-9A-Za-z])/g;
   private static readonly codePattern = /`[^`\n]*`/g;
+  private static readonly everyonePattern = /(?<![0-9A-Za-z])&(?:amp;)?everyone(?![0-9A-Za-z])|(?:<|&lt;)!everyone(?![0-9A-Za-z])/i;
   private static readonly fencePattern = /```[\s\S]*?```/g;
   private static readonly framePattern = /<(\/?)cross-session-message/gi;
   private static readonly idPattern = /^[0-9a-f]{8}$/;
@@ -379,11 +380,12 @@ export class Message {
   /**
    * Says whether a post calls every agent
    *
-   * A mention of the bot does, and so does a call of the channel, `<!channel>`,
-   * `<!here>` or `<!everyone>`, except in a reply, where Slack calls no one.
-   * Only a real one counts, the one Slack writes when it is picked from its
-   * list. One inside code or a quoted line is there to be read, not to call
-   * anyone. A `>>>` quotes all that follows it.
+   * A mention of the bot does, and so does `&Everyone`, in any case, or
+   * `<!everyone>`, real or typed, in a reply too. `<!channel>` and `<!here>`
+   * count only outside a reply, where Slack calls them, and only a real one,
+   * the one Slack writes when it is picked from its list. A call inside code or
+   * a quoted line is there to be read, not to call anyone. A `>>>` quotes all
+   * that follows it.
    *
    * @static
    * @param {string} text - Text of the post, as Slack sends it
@@ -397,7 +399,7 @@ export class Message {
       .replace(/`[^`\n]*`/g, '')
       .replace(/^[ \t]*(?:&gt;|>){3}[\s\S]*/m, '')
       .replace(/^[ \t]*(?:&gt;|>).*$/gm, '');
-    const call = threaded ? '' : '|<!(?:channel|here|everyone)(?:\\|[^>]*)?>';
-    return new RegExp(`<@${botId}(?:\\|[^>]*)?>${call}`).test(said);
+    const call = threaded ? '' : '|<!(?:channel|here)(?:\\|[^>]*)?>';
+    return Message.everyonePattern.test(said) || new RegExp(`<@${botId}(?:\\|[^>]*)?>${call}`).test(said);
   }
 }

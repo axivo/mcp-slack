@@ -4026,12 +4026,15 @@ export class Mcp {
    * @param {string} name - Name asked for
    * @param {string} [uuid] - Session UUID the agent passed
    * @returns {Promise<object>} Name, the agent's now, and `shared` when another agent uses it
-   * @throws {TypeError} When the name is what every agent is called
+   * @throws {TypeError} When the name is one that calls every agent
    */
   private async setChosenName(name: string, uuid?: string): Promise<{ name: string; shared?: string }> {
     const sessionId = this.getWholeSession(uuid, 'set_preferences');
     if (name === 'Claude') {
       throw new TypeError('Claude is what every agent is called, pick another name');
+    }
+    if (name === 'Everyone') {
+      throw new TypeError('Everyone calls every agent, pick another name');
     }
     if (!(await this.client.setAgentName(sessionId, name))) {
       throw new Error(`${name} was not saved, your agent has no row yet, call \`status\` and try again`);
