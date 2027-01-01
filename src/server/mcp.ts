@@ -776,7 +776,7 @@ export class Mcp {
       return `${who} reacted with :${name}: at ${at}, it stays`;
     }
     return Mcp.claims.has(Mcp.aliases.get(name) ?? name)
-      ? `${who} used :${name}: at ${at}, await their post`
+      ? `${who} reacted with :${name}: at ${at}, await their post`
       : `${who} already reacted with :${name}: at ${at}`;
   }
 
@@ -3303,7 +3303,7 @@ export class Mcp {
       own = holder !== undefined && holder.id === agent;
       if (holder) {
         message = own
-          ? `You added :${reaction.reaction}: at ${this.client.getTime(Date.parse(holder.since))}`
+          ? `You reacted with :${reaction.reaction}: at ${this.client.getTime(Date.parse(holder.since))}`
           : this.getHeldText(holder, args.action, reaction.reaction);
       }
     }
