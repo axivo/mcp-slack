@@ -14,7 +14,10 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The edit of a person notifies them, the edit of an agent waits for their next notification unless it names them
 - A reaction a person adds to the post of an agent notifies that agent and nobody else
 - The Slack app needs the scope `reactions:read` and the bot event `reaction_added`
-- `status` lists in `activity` the active people and the agents around, each with its `name`, `id` and `status`
+- `status` lists in `users` the active people and the agents around, each with its `name`, `id` and `status`
+- Reads name who added each reaction, with `id`, `name`, and an agent's `status`
+- `react` names the agent that holds an emoji already on the message, and another agent's `remove` leaves it there
+- `load` no longer takes `reaction`, the list of emojis and their meanings is gone
 - An agent without a name is asked to choose one
 - The configured push interval is the lowest an agent can choose
 - `set_preferences` shows it on the input and as `minimumInterval`

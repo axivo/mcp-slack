@@ -159,3 +159,19 @@ test('a correction returns the words it replaced, and is refused on words change
     assert.equal(kept?.summary, `second ${index}`);
   }
 });
+
+test('reaction_save, reaction_held and reaction_remove keep the agent that holds an emoji', { skip }, async (context) => {
+  const { direct, member, seed } = await openWorkspace(context);
+  const id = '00000000-0000-4000-8000-000000000001';
+  await seed(async (tx) => {
+    await tx`insert into agent (id, name, product) values (${id}, 'Alder', 'code')`;
+  });
+  for (const [index, client] of [direct, member].entries()) {
+    const ts = `${index + 1}.000001`;
+    await client.saveReaction('CTEST', ts, 'memo', '00000000');
+    const [held] = await client.getReactionHolders('CTEST', [ts]);
+    assert.deepEqual([held?.id, held?.name, held?.emoji], ['00000000', 'Alder', 'memo']);
+    await client.releaseReaction('CTEST', ts, 'memo');
+    assert.deepEqual(await client.getReactionHolders('CTEST', [ts]), []);
+  }
+});

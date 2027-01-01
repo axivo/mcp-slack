@@ -537,19 +537,48 @@ language sql stable security invoker set search_path from current as $f$
   ) t
 $f$;
 
-create or replace function reaction_list(
-  in_most  int
+-- A save says the emoji was fresh on Slack, so it replaces whoever held it.
+create or replace function reaction_save(
+  in_channel  text,
+  in_ts       text,
+  in_emoji    text,
+  in_short    text
+)
+returns void
+language sql volatile security invoker set search_path from current as $f$
+  insert into reaction (channel_id, ts, emoji, agent_id)
+  select in_channel, in_ts, in_emoji, id
+  from agent
+  where short = in_short
+    and type = 'agent'
+  order by seen_at desc
+  limit 1
+  on conflict (channel_id, ts, emoji) do update set agent_id = excluded.agent_id, created_at = now()
+$f$;
+
+create or replace function reaction_remove(
+  in_channel  text,
+  in_ts       text,
+  in_emoji    text
+)
+returns void
+language sql volatile security invoker set search_path from current as $f$
+  delete from reaction where channel_id = in_channel and ts = in_ts and emoji = in_emoji
+$f$;
+
+create or replace function reaction_held(
+  in_channel  text,
+  in_ts       text[]
 )
 returns jsonb
 language sql stable security invoker set search_path from current as $f$
-  select coalesce(jsonb_agg(jsonb_build_object('name', name, 'meaning', meaning, 'is_claim', is_claim) order by name), '[]')
-  from (
-    select name, meaning, is_claim
-    from reaction
-    where is_active
-    order by name
-    limit in_most
-  ) t
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'ts', r.ts, 'emoji', r.emoji, 'id', a.short, 'name', a.name, 'status', a.status, 'since', r.created_at
+  ) order by r.ts, r.emoji), '[]')
+  from reaction r
+  join agent a on a.id = r.agent_id
+  where r.channel_id = in_channel
+    and r.ts = any(in_ts)
 $f$;
 
 create or replace function status_list()
@@ -640,7 +669,6 @@ language sql stable security invoker set search_path from current as $f$
       'memories', (select count(*) from memory),
       'subjects', (select count(*) from node),
       'procedures', (select count(distinct parent) from observation where type = 'instruction' and is_active),
-      'reactions', (select count(*) from reaction where is_active),
       'statuses', (select count(*) from status where is_active),
       'templates', (select count(*) from template where is_active)
     )
@@ -1940,9 +1968,6 @@ for each row execute function wake_servers('event');
 create or replace trigger observation_wake after insert or update or delete or truncate on observation
 for each statement execute function wake_servers('rows');
 
-create or replace trigger reaction_wake after insert or update or delete or truncate on reaction
-for each statement execute function wake_servers('rows');
-
 create or replace trigger status_wake after insert or update or delete or truncate on status
 for each statement execute function wake_servers('rows');
 
@@ -1974,7 +1999,8 @@ begin
         'memory_ask', 'memory_backing', 'memory_check', 'memory_closest', 'memory_hit_open', 'memory_hit_save',
         'memory_list', 'memory_near_names', 'memory_near_nodes', 'memory_page', 'memory_release', 'memory_save',
         'memory_scored', 'memory_source', 'memory_span', 'memory_subject', 'memory_subjects', 'memory_vectors',
-        'memory_withdraw', 'mute_add', 'mute_lift', 'mute_read', 'observation_list', 'reaction_list', 'read_by',
+        'memory_withdraw', 'mute_add', 'mute_lift', 'mute_read', 'observation_list', 'reaction_held', 'reaction_remove',
+        'reaction_save', 'read_by',
         'ring_remove', 'scan_due', 'scan_save', 'status_list', 'template_list', 'unread_list', 'upload_names',
         'upload_write', 'watch_list', 'whisper_claim', 'whisper_peek', 'whisper_release', 'whisper_send'
       )

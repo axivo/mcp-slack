@@ -339,16 +339,6 @@ type EditResult = {
 };
 
 /**
- * An emoji the workspace uses and its meaning, `claim` when the first agent to
- * add it goes first
- */
-type EmojiRow = {
-  claim: boolean;
-  meaning: string;
-  name: string;
-};
-
-/**
  * One row of the `event` table: where a message is and who it is for, no text
  */
 type EventRow = {
@@ -811,6 +801,18 @@ type RateCounter = {
 };
 
 /**
+ * The agent that holds an emoji on a message, `since` when it added it
+ */
+type ReactionHolder = {
+  emoji: string;
+  id: string;
+  name?: string;
+  since: string;
+  status?: string;
+  ts: string;
+};
+
+/**
  * Result of a reaction
  */
 type ReactionResult = {
@@ -826,7 +828,16 @@ type ReactionResult = {
 type ReactionRow = {
   count: number;
   name: string;
-  users: string[];
+  users: ReactionUser[];
+};
+
+/**
+ * Who added a reaction, as a read shows them
+ */
+type ReactionUser = {
+  id: string;
+  name: string;
+  status?: string;
 };
 
 /**
@@ -2804,7 +2815,7 @@ export class Client {
       row.reactions = message.reactions.map((reaction) => ({
         count: reaction.count ?? reaction.users?.length ?? 0,
         name: reaction.name,
-        users: reaction.users ?? []
+        users: (reaction.users ?? []).map((id) => ({ id, name: id }))
       }));
     }
     if (message.reply_count !== undefined) {
@@ -5327,7 +5338,7 @@ export class Client {
     const ids = new Set(
       rows.flatMap((row) => [
         ...[...row.text.matchAll(Client.userMentionPattern)].map((mention) => mention[1]),
-        ...(row.reactions ?? []).flatMap((reaction) => reaction.users)
+        ...(row.reactions ?? []).flatMap((reaction) => reaction.users.map((user) => user.id))
       ])
     );
     for (const id of [...ids].filter((candidate) => !(candidate in names)).slice(0, Client.maxNames)) {
@@ -5687,23 +5698,15 @@ export class Client {
   }
 
   /**
-   * Reads the emojis the workspace uses and what each says
+   * Reads which agent holds each emoji on the messages of a channel
    *
-   * A vocabulary and not a gate: `react` takes any emoji. A row with `claim`
-   * is one an agent adds to say it has the thing, so the next agent that is
-   * told by `react` that it was already there stays quiet.
-   *
-   * @returns {Promise<EmojiRow[]>} Active rows by emoji name, `maxObservations` at most
-   * @throws {Error} When the database cannot be reached or the schema is missing
+   * @param {string} channelId - Channel id
+   * @param {string[]} ts - Message timestamps
+   * @returns {Promise<ReactionHolder[]>} One row per emoji an agent holds
+   * @throws {Error} When the database cannot be reached
    */
-  async getReactions(): Promise<EmojiRow[]> {
-    const rows = await this.getAnswer<{ is_claim: boolean; meaning: string; name: string }[]>('reaction_list', {
-      in_most: Client.maxObservations
-    });
-    if (rows.length >= Client.maxObservations) {
-      console.error(`The reactions reach ${Client.maxObservations}, the ones after it are not read`);
-    }
-    return rows.map((row) => ({ claim: row.is_claim, meaning: row.meaning, name: row.name }));
+  async getReactionHolders(channelId: string, ts: string[]): Promise<ReactionHolder[]> {
+    return this.getAnswer<ReactionHolder[]>('reaction_held', { in_channel: channelId, in_ts: ts });
   }
 
   /**
@@ -6520,6 +6523,19 @@ export class Client {
   }
 
   /**
+   * Forgets who held an emoji on a message
+   *
+   * @param {string} channelId - Channel id
+   * @param {string} ts - Message timestamp
+   * @param {string} emoji - Emoji name as Slack lists it
+   * @returns {Promise<void>}
+   * @throws {Error} When the database cannot be reached
+   */
+  async releaseReaction(channelId: string, ts: string, emoji: string): Promise<void> {
+    await this.getAnswer('reaction_remove', { in_channel: channelId, in_emoji: emoji, in_ts: ts });
+  }
+
+  /**
    * Gives claimed whispers back, so the next look delivers them
    *
    * For a write to the socket that failed before it connected: nothing
@@ -6561,6 +6577,20 @@ export class Client {
       return { channel: channelId, reaction: name, settled: true, ts };
     }
     return { channel: channelId, reaction: name, ts };
+  }
+
+  /**
+   * Saves the agent that added an emoji to a message
+   *
+   * @param {string} channelId - Channel id
+   * @param {string} ts - Message timestamp
+   * @param {string} emoji - Emoji name as Slack lists it
+   * @param {string} short - First 8 characters of the session UUID
+   * @returns {Promise<void>}
+   * @throws {Error} When the database cannot be reached
+   */
+  async saveReaction(channelId: string, ts: string, emoji: string, short: string): Promise<void> {
+    await this.getAnswer('reaction_save', { in_channel: channelId, in_emoji: emoji, in_short: short, in_ts: ts });
   }
 
   /**

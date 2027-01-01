@@ -93,24 +93,6 @@ create table status (
 );
 
 -- -----------------------------------------------------------------------------
--- reaction - the emojis the workspace uses and what each says
--- -----------------------------------------------------------------------------
-
--- A vocabulary and not a gate: `react` takes any emoji. Every agent reacts as
--- one Slack user, so an emoji counts once for all of them. A claim is one an
--- agent adds to say that it goes first: `react` tells the next agent it is
--- already there, and that one reads the answer before adding to it.
--- Never pruned, `update` loads it again when its file changed.
-create table reaction (
-  name        text primary key check (name ~ '^[a-z0-9_+-]+$'),
-  meaning     text not null check (char_length(meaning) between 1 and 120),
-  is_claim    boolean not null default false,
-  is_active   boolean not null default true,
-  created_at  timestamptz not null default now(),
-  updated_at  timestamptz not null default now()
-);
-
--- -----------------------------------------------------------------------------
 -- template - the shape of a post that has one
 -- -----------------------------------------------------------------------------
 
@@ -168,6 +150,24 @@ create index idx_agent_product on agent (product);
 create index idx_agent_seen on agent (seen_at desc);
 
 create index idx_agent_short on agent (short);
+
+-- -----------------------------------------------------------------------------
+-- reaction - which agent added an emoji to a message
+-- -----------------------------------------------------------------------------
+
+-- Every agent reacts as one Slack user, so an emoji is on a message once and
+-- one agent holds it: the first to add it.
+-- Goes with its agent. Pruned by `prune()` after 3 days.
+create table reaction (
+  channel_id  text not null check (channel_id ~ '^[A-Z0-9]+$'),
+  ts          text not null check (ts ~ '^\d+\.\d+$'),
+  emoji       text not null check (emoji ~ '^[a-z0-9_+:-]+$'),
+  agent_id    uuid not null references agent (id) on delete cascade,
+  created_at  timestamptz not null default now(),
+  primary key (channel_id, ts, emoji)
+);
+
+create index idx_reaction_agent on reaction (agent_id);
 
 -- -----------------------------------------------------------------------------
 -- mark - newest message an agent read
@@ -633,6 +633,7 @@ set search_path from current
 as $$
 begin
   delete from event where created_at < now() - interval '3 days';
+  delete from reaction where created_at < now() - interval '3 days';
   delete from agent where seen_at < now() - interval '30 days';
   delete from whisper where created_at < now() - interval '7 days';
   delete from chime where created_at < now() - interval '7 days';
@@ -915,11 +916,12 @@ begin
     end if;
   end loop;
   execute format('grant usage on schema %I to %I', scope, role_name);
-  execute format('grant select on observation, platform_migrations, platform_repeatable, reaction, status, template to %I', role_name);
+  execute format('grant select on observation, platform_migrations, platform_repeatable, status, template to %I', role_name);
   execute format('grant select, insert on calendar, event, habit, subscription to %I', role_name);
   execute format('grant select, insert, update on agent, lease, mark, scan, thread to %I', role_name);
   execute format('grant select, insert on upload, whisper to %I', role_name);
   execute format('grant select on chime to %I', role_name);
+  execute format('grant select, insert, update, delete on reaction to %I', role_name);
   execute format('grant select, insert on memory, memory_hit, memory_node, node, source to %I', role_name);
   if exists (select 1 from pg_tables where schemaname = scope and tablename = 'memory_embedding') then
     execute format('grant select, insert on memory_embedding to %I', role_name);

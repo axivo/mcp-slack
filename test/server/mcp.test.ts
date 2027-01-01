@@ -204,7 +204,6 @@ test('the habits are not loaded while the procedures could not be read, so no ro
     getObservations: async () => {
       throw new Error('down');
     },
-    getReactions: async () => [],
     getStatuses: async () => [],
     setHabits: async (_product: string, mark: string) => {
       kept.push(mark);
@@ -286,6 +285,7 @@ test('a reply returns the unread posts of its thread without its own, and counts
     },
     getEditedPosts: async () => ({}),
     getLeads: async () => ({}),
+    getNamed: async <T>(_: string, messages: T) => messages,
     getSessionId: () => '0123456789abcdef',
     getWithoutMuted: async <T>(result: T) => result,
     getWithoutOwn: <T>(result: T) => result,
@@ -316,6 +316,7 @@ test('a reply with more unread posts than it returns moves the mark to the last 
     },
     getEditedPosts: async () => ({}),
     getLeads: async () => ({}),
+    getNamed: async <T>(_: string, messages: T) => messages,
     getSessionId: () => '0123456789abcdef',
     getWithoutMuted: async <T>(result: T) => result,
     getWithoutOwn: <T>(result: T) => result,
@@ -1653,6 +1654,7 @@ test('a reply hands back the edited posts, and keeps the mark when it could not'
     },
     getEditedPosts: async () => edits,
     getLeads: async () => ({}),
+    getNamed: async <T>(_: string, messages: T) => messages,
     getSessionId: () => '0123456789abcdef',
     getWithoutMuted: async <T>(result: T) => result,
     getWithoutOwn: <T>(result: T) => result,

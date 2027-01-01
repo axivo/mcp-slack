@@ -168,6 +168,7 @@ type UsageFields = { context?: number; limit?: UsagePlan; tokens?: UsageContext[
  * @class Mcp
  */
 export class Mcp {
+  private botUserId?: string;
   private chatShown: Map<string, number> = new Map();
   private client: Client;
   private habits: string = '';
@@ -185,7 +186,6 @@ export class Mcp {
   private postShown: Map<string, number> = new Map();
   private procedures: ProcedureRow[] | undefined;
   private push: boolean;
-  private reactions: Awaited<ReturnType<Client['getReactions']>> = [];
   private readonly ownReactions = new Set<string>();
   private readonly shownReactions = new Map<string, string>();
   private readAt: number = 0;
@@ -231,6 +231,10 @@ export class Mcp {
   private static readonly leadPosts = 3;
   private static readonly leadShortPost = 60;
   private static readonly leadTotalChars = 600;
+  // Slack lists an emoji under one name, whichever alias added it.
+  private static readonly aliases = new Map([['pencil', 'memo'], ['thumbsdown', '-1'], ['thumbsup', '+1']]);
+  // The first agent to add one of these goes first.
+  private static readonly claims = new Set(['eyes', 'memo']);
   private static readonly maxReacted = 5;
   private static readonly maxReactedText = 100;
   private static readonly maxReadFiles = 10;
@@ -757,6 +761,48 @@ export class Mcp {
   }
 
   /**
+   * Gets the sentence that names who holds an emoji
+   *
+   * @private
+   * @param {object} holder - Holder of the emoji
+   * @param {'add' | 'remove'} action - What was asked
+   * @param {string} name - Emoji name as sent to Slack
+   * @returns {string} Sentence
+   */
+  private getHeldText(holder: { id: string; name?: string; since: string }, action: 'add' | 'remove', name: string): string {
+    const who = `${holder.name ?? 'Claude'}@${holder.id}`;
+    if (action === 'remove') {
+      return `${who} used :${name}: reaction, it stays`;
+    }
+    if (!Mcp.claims.has(Mcp.aliases.get(name) ?? name)) {
+      return `${who} used :${name}: reaction, use another reaction`;
+    }
+    const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(holder.since)) / 60000));
+    const ago = minutes < 1 ? 'just now' : `${minutes} minute${minutes === 1 ? '' : 's'} ago`;
+    return `${who} used :${name}: ${ago}, await their post`;
+  }
+
+  /**
+   * Gets who holds an emoji on a message
+   *
+   * @private
+   * @param {string} channel - Channel id
+   * @param {string} ts - Message timestamp
+   * @param {string} name - Emoji name as sent to Slack
+   * @returns {Promise<object | undefined>} Holder, `undefined` when not known
+   */
+  private async getHolder(channel: string, ts: string, name: string) {
+    const emoji = Mcp.aliases.get(name) ?? name;
+    try {
+      const held = await this.client.getReactionHolders(channel, [ts]);
+      return held.find((row) => row.emoji === emoji);
+    } catch (error) {
+      console.error('Reaction holder not read:', Failure.getReason(error));
+      return undefined;
+    }
+  }
+
+  /**
    * Builds what an agent or one of its subagents is named and addressed with
    *
    * An agent is named by its chosen name and the first 8 characters of its
@@ -1134,6 +1180,62 @@ export class Mcp {
   }
 
   /**
+   * Gets messages whose reactions name who added them
+   *
+   * Every agent reacts as one Slack user, so the id of that user is replaced
+   * by the agent that holds the emoji.
+   *
+   * @private
+   * @param {string} channel - Channel id
+   * @param {object[]} messages - Messages read, with their replies
+   * @param {object} names - Names of the people, by user id
+   * @returns {Promise<object[]>} The messages, each reaction with its users as rows
+   */
+  private async getNamed<T extends ReadMessages['messages'][number]>(
+    channel: string,
+    messages: T[],
+    names: Record<string, string>
+  ): Promise<T[]> {
+    const rows = messages.flatMap((message) => [message, ...(message.replies ?? [])]);
+    const ts = rows.filter((row) => row.reactions?.length).map((row) => row.ts);
+    if (ts.length === 0) {
+      return messages;
+    }
+    let held: Awaited<ReturnType<Client['getReactionHolders']>> = [];
+    let botId: string | undefined;
+    try {
+      botId = this.botUserId ??= await this.client.getBotUserId();
+      held = await this.client.getReactionHolders(channel, ts);
+    } catch (error) {
+      console.error('Reaction holders not read:', Failure.getReason(error));
+    }
+    const name = (message: ReadMessages['messages'][number]): ReadMessages['messages'][number] => ({
+      ...message,
+      ...(message.replies ? { replies: message.replies.map(name) } : {}),
+      ...(message.reactions
+        ? {
+          reactions: message.reactions.map((reaction) => ({
+            ...reaction,
+            users: reaction.users.map((user) => {
+              const holder = user.id === botId
+                ? held.find((row) => row.ts === message.ts && row.emoji === reaction.name)
+                : undefined;
+              return holder
+                ? {
+                  id: holder.id,
+                  name: holder.name ?? 'Claude',
+                  status: this.getLamp(false, Status.get(holder.status))
+                }
+                : { id: user.id, name: names[user.id] ?? (user.id === botId ? 'Claude' : user.id) };
+            })
+          }))
+        }
+        : {})
+    });
+    return messages.map((message) => name(message) as T);
+  }
+
+  /**
    * Lists the named agents in use, so a new one can pick a free name
    *
    * A name is in use while its agent was seen in the last day and has not left.
@@ -1327,6 +1429,7 @@ export class Mcp {
         const added = await this.client.addReaction(channel, item.ts, item.reaction, signal);
         if (!added.settled) {
           this.ownReactions.add(`${agent}:${added.ts}:${added.reaction}`);
+          await this.saveHolder(channel, added.ts, added.reaction, agent);
         }
         reacted.push({ reaction: added.reaction, ...(added.settled ? { settled: true } : {}), ts: added.ts });
       } catch (error) {
@@ -1466,6 +1569,15 @@ export class Mcp {
     const { edited = [], reacted = [] } = result as { edited?: ReadMessages['messages']; reacted?: ReadMessages['messages'] };
     const older = [...edited, ...reacted];
     const names = await this.client.getNames([...result.messages, ...older], signal);
+    const { channel } = result as { channel?: string };
+    if (channel) {
+      result = {
+        ...result,
+        messages: await this.getNamed(channel, result.messages, names),
+        ...(edited.length > 0 ? { edited: await this.getNamed(channel, edited, names) } : {}),
+        ...(reacted.length > 0 ? { reacted: await this.getNamed(channel, reacted, names) } : {})
+      };
+    }
     const usage = await this.getUsage(uuid);
     const origins = new Map<string, string>();
     for (const message of result.messages.flatMap((row) => [row, ...(row.replies ?? [])])) {
@@ -1822,10 +1934,7 @@ export class Mcp {
   }
 
   /**
-   * Reminds what it means that a reaction was already as asked
-   *
-   * Slack refuses such a call. Nothing went wrong, so it is answered as a
-   * result, since an error reads as a fault of the caller.
+   * Gets the reminder of an emoji that was already as asked
    *
    * @private
    * @param {'add' | 'remove'} action - What was asked
@@ -1836,13 +1945,7 @@ export class Mcp {
     if (action === 'remove') {
       return this.getReminderRows('no_reaction');
     }
-    try {
-      this.reactions = await this.client.getReactions();
-    } catch (error) {
-      console.error('Reactions not read:', Failure.getReason(error));
-    }
-    const claimed = this.reactions.some((row) => row.name === name && row.claim);
-    return this.getReminderRows(claimed ? 'claim_taken' : 'reaction_taken');
+    return this.getReminderRows(Mcp.claims.has(Mcp.aliases.get(name) ?? name) ? 'claim_taken' : 'reaction_taken');
   }
 
   /**
@@ -2100,8 +2203,10 @@ export class Mcp {
         await this.inbox?.setRead(channelId, read.latestTs, threadTs, agent, since);
       }
       const leads = await this.getLeads(unread, uuid);
-      const fresh = unread.length > 0 ? { ...leads, ...(read.hasMore ? { moreUnread: true } : {}), unread } : {};
-      return unread.length > 0 || edited.edited ? { ...edited, ...fresh, names } : edited;
+      const named = await this.getNamed(channelId, unread, names);
+      const changed = edited.edited ? { ...edited, edited: await this.getNamed(channelId, edited.edited, names) } : edited;
+      const fresh = unread.length > 0 ? { ...leads, ...(read.hasMore ? { moreUnread: true } : {}), unread: named } : {};
+      return unread.length > 0 || edited.edited ? { ...changed, ...fresh, names } : edited;
     } catch (error) {
       console.error('Unread posts not read:', Failure.getReason(error));
       return {};
@@ -3072,14 +3177,6 @@ export class Mcp {
       }
       return this.structured({ template: { rows } });
     }
-    if (args.type === 'reaction') {
-      if (args.name !== undefined) {
-        throw new TypeError('A `name` names a procedure, leave it out to load the reactions');
-      }
-      this.reactions = await this.client.getReactions();
-      this.setHabits();
-      return this.structured({ reaction: { rows: this.reactions } });
-    }
     this.procedures = await this.client.getObservations();
     this.setHabits();
     const rows = Procedure.get(this.host, this.procedures, args.name);
@@ -3162,18 +3259,34 @@ export class Mcp {
    * @returns {Promise<object>} Tool response with text and structured content
    */
   private async handleReact(args: Input<'react'>, ctx: ServerContext) {
+    const agent = this.getSessionId(args.uuid)?.slice(0, 8);
+    if (args.action === 'remove') {
+      const name = args.reaction.replace(/^:|:$/g, '');
+      const holder = await this.getHolder(args.channel_id, args.timestamp, name);
+      if (holder && holder.id !== agent) {
+        const message = this.getHeldText(holder, args.action, name);
+        return this.structured({ action: args.action, channel: args.channel_id, message, reaction: name, ts: args.timestamp });
+      }
+    }
     const result = args.action === 'remove'
       ? await this.client.removeReaction(args.channel_id, args.timestamp, args.reaction, ctx.mcpReq.signal)
       : await this.client.addReaction(args.channel_id, args.timestamp, args.reaction, ctx.mcpReq.signal);
     const { settled, ...reaction } = result;
-    const mine = `${this.getSessionId(args.uuid)?.slice(0, 8)}:${reaction.ts}:${reaction.reaction}`;
+    const mine = `${agent}:${reaction.ts}:${reaction.reaction}`;
+    let message: string | undefined;
     if (args.action === 'remove') {
       this.ownReactions.delete(mine);
+      await this.client.releaseReaction(reaction.channel, reaction.ts, Mcp.aliases.get(reaction.reaction) ?? reaction.reaction)
+        .catch((error) => console.error('Reaction holder not forgotten:', Failure.getReason(error)));
     } else if (!settled) {
       this.ownReactions.add(mine);
+      await this.saveHolder(reaction.channel, reaction.ts, reaction.reaction, agent);
+    } else {
+      const holder = await this.getHolder(reaction.channel, reaction.ts, reaction.reaction);
+      message = holder && holder.id !== agent ? this.getHeldText(holder, args.action, reaction.reaction) : undefined;
     }
     const reminder = settled ? await this.getSettledReminder(args.action, reaction.reaction) : undefined;
-    return this.structured({ action: args.action, ...(reminder ? { reminder } : {}), ...reaction });
+    return this.structured({ action: args.action, ...(message ? { message } : {}), ...(reminder ? { reminder } : {}), ...reaction });
   }
 
   /**
@@ -3512,7 +3625,9 @@ export class Mcp {
       }, signal);
     const limited = await this.getLimitedReminder(searched);
     const result = await this.getWithoutMuted(limited, args.muted, args.uuid);
-    return this.structured({ ...result, matches: Mcp.getMatches(limited, result), type: args.type });
+    const names = await this.client.getNames(result.messages, signal);
+    const messages = await this.getNamed(result.channel, result.messages, names);
+    return this.structured({ ...result, matches: Mcp.getMatches(limited, result), messages, type: args.type });
   }
 
   /**
@@ -3642,7 +3757,7 @@ export class Mcp {
     const appTokenWarning = this.client.getAppTokenWarning();
     const welcome = args.subagent === undefined ? await this.getWelcome(sessionId) : undefined;
     return this.structured({
-      ...(activity.length ? { activity } : {}),
+      ...(activity.length ? { users: activity } : {}),
       ...(appTokenWarning ? { setup: appTokenWarning } : {}),
       ...database,
       first: [
@@ -3776,13 +3891,12 @@ export class Mcp {
    */
   private async readRowsOnce(): Promise<void> {
     this.readAt = Date.now();
-    const [procedures, reactions, statuses] = await Promise.allSettled([
+    const [procedures, statuses] = await Promise.allSettled([
       this.client.getObservations(),
-      this.client.getReactions(),
       this.client.getStatuses()
     ]);
-    this.readFailed = [procedures, reactions, statuses].some((result) => result.status === 'rejected');
-    for (const [name, result] of [['Procedures', procedures], ['Reactions', reactions], ['Statuses', statuses]] as const) {
+    this.readFailed = [procedures, statuses].some((result) => result.status === 'rejected');
+    for (const [name, result] of [['Procedures', procedures], ['Statuses', statuses]] as const) {
       if (result.status === 'rejected') {
         console.error(`${name} not read:`, Failure.getReason(result.reason));
       }
@@ -3794,10 +3908,7 @@ export class Mcp {
       if (procedures.status === 'fulfilled') {
         target.procedures = procedures.value;
       }
-      if (reactions.status === 'fulfilled') {
-        target.reactions = reactions.value;
-      }
-      if (procedures.status === 'fulfilled' && reactions.status === 'fulfilled') {
+      if (procedures.status === 'fulfilled') {
         target.loaded = true;
       }
       target.setHabits();
@@ -4009,6 +4120,27 @@ export class Mcp {
   }
 
   /**
+   * Saves who added an emoji, the reaction stands when this fails
+   *
+   * @private
+   * @param {string} channel - Channel id
+   * @param {string} ts - Message timestamp
+   * @param {string} name - Emoji name as sent to Slack
+   * @param {string} [agent] - First 8 characters of the session UUID
+   * @returns {Promise<void>}
+   */
+  private async saveHolder(channel: string, ts: string, name: string, agent?: string): Promise<void> {
+    if (!agent) {
+      return;
+    }
+    try {
+      await this.client.saveReaction(channel, ts, Mcp.aliases.get(name) ?? name, agent);
+    } catch (error) {
+      console.error('Reaction holder not saved:', Failure.getReason(error));
+    }
+  }
+
+  /**
    * Gives the agent the name it asked for
    *
    * Two agents may share a name, the id keeps them apart, so a shared one is
@@ -4071,7 +4203,6 @@ export class Mcp {
       identity: this.getIdentity(Mcp.sampleUuid),
       inputs: this.inputs,
       procedures: Procedure.get(this.host, this.procedures ?? []),
-      reactions: this.reactions,
       scheduledTask: this.getScheduledTask(sample, this.host),
       status: this.getIdentitySteps('status'),
       subagent: this.getIdentity(Mcp.sampleUuid, '00000000', 'Role'),

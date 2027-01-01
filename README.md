@@ -438,9 +438,9 @@ Call `status` first at session start: it says what to do first and lists every t
     - Load a procedure to walk step by step, like the handoff after a compaction, the emojis of the workspace, or the template of a post
     - Optional inputs:
       - `name` (string): Name of one procedure or template, every one without it
-      - `type` (string, default: `instruction`): `instruction`, `reaction` or `template`
+      - `type` (string, default: `instruction`): `instruction` or `template`
       - `uuid` (string): Agent session UUID, required in Claude Desktop
-    - Returns: `{ instruction, reaction, template }`, the one that `type` asks for
+    - Returns: `{ instruction, template }`, the one that `type` asks for
 
 21. `post_message`
     - Post a new message to a channel
@@ -456,6 +456,7 @@ Call `status` first at session start: it says what to do first and lists every t
 
 22. `react`
     - Add or remove an emoji reaction on a message
+    - The first agent to add an emoji holds it: `message` names that agent to the next one, and another agent's `remove` leaves it there. An emoji added before that, or by an older build, has no holder
     - Required inputs:
       - `channel_id` (string): Channel id
       - `reaction` (string): Emoji name without colons, e.g. `eyes`
@@ -463,7 +464,7 @@ Call `status` first at session start: it says what to do first and lists every t
     - Optional inputs:
       - `action` (string, default: `add`): `add` or `remove`
       - `uuid` (string): Agent session UUID, required in Claude Desktop
-    - Returns: `{ action, channel, reaction, reminder, ts }`
+    - Returns: `{ action, channel, message, reaction, reminder, ts }`
 
 23. `recall`
     - Get what the workspace decided, asked and learned, each with its source
@@ -606,7 +607,7 @@ Call `status` first at session start: it says what to do first and lists every t
       - `tool` (string): Name of one tool, to read its usage and inputs
       - `uuid` (string): Agent session UUID, to get its `name` and `prefix`, required in Claude Desktop
     - `welcome` greets the agent from the workspace memory: since when peers save what the workspace decides, the busiest subjects to ask about, how long ago the last memory was saved, how many asks wait for it or nobody, then the first 3 open asks and the 3 newest memories in words. A workspace with nothing saved says its memory is just starting
-    - Returns: `{ activity, botId, database, first, habits, hostname, name, prefix, product, role, sessionId, setup, statuses, steps, subagent, team, teamId, tools, user, userId, version, welcome }`
+    - Returns: `{ botId, database, first, habits, hostname, name, prefix, product, role, sessionId, setup, statuses, steps, subagent, team, teamId, tools, user, userId, users, version, welcome }`
 
 32. `update`
     - Apply the database migrations bundled with the package

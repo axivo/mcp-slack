@@ -16,7 +16,6 @@ test('the reference rows read the same over the Data API as over SQL', { skip },
   const { direct, member, outsider } = await openWorkspace(context);
   const reads: [string, (client: typeof direct) => Promise<unknown[] | object>][] = [
     ['observation_list', (client) => client.getObservations()],
-    ['reaction_list', (client) => client.getReactions()],
     ['status_list', (client) => client.getStatuses()],
     ['template_list', (client) => client.getTemplates()],
     ['database_snapshot', (client) => client.getDatabase()]

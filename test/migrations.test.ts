@@ -165,7 +165,7 @@ test('every row of a procedure or reminder starts with a marker', () => {
 });
 
 test('the delete of a repeatable table keeps every name its insert writes, and only those', () => {
-  for (const [name, column] of [['R_002_status', 'name'], ['R_003_reaction', 'name'], ['R_004_template', 'id']]) {
+  for (const [name, column] of [['R_002_status', 'name'], ['R_004_template', 'id']]) {
     const sql = readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8');
     const list = sql.match(new RegExp(`where ${column} not in \\(([^)]*)\\)`))?.[1] ?? '';
     const kept = [...list.matchAll(/'([^']+)'/g)].map((match) => match[1]);
@@ -176,7 +176,7 @@ test('the delete of a repeatable table keeps every name its insert writes, and o
 });
 
 test('the upsert of a repeatable table stamps a row only when one of its values changed', () => {
-  for (const name of ['R_002_status', 'R_003_reaction', 'R_004_template']) {
+  for (const name of ['R_002_status', 'R_004_template']) {
     const sql = readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8');
     const upsert = sql.slice(sql.lastIndexOf('on conflict'));
     const [set, where = ''] = upsert.split(/\nwhere /);
@@ -198,7 +198,7 @@ test('calendar_due drops an event only for an unknown zone, any other error keep
 });
 
 test('every list of rows is whole: each row ends with a comma, the last with a semicolon or its conflict clause', () => {
-  for (const name of ['R_001_observation', 'R_003_reaction']) {
+  for (const name of ['R_001_observation']) {
     const lines = readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8').split('\n');
     lines.forEach((line, index) => {
       if (!/^  \('/.test(line) || !/\)[,;]?$/.test(line)) {

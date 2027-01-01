@@ -74,7 +74,11 @@ export class McpTool {
     reactions: z.array(z.object({
       count: z.number().describe('How many added this reaction'),
       name: z.string().describe('Emoji name without colons, e.g. `eyes`'),
-      users: z.array(z.string()).describe('User ids of who added it, may be fewer than `count` on popular reactions')
+      users: z.array(z.object({
+        id: z.string().describe('User id of a person, or 8 characters that reach an agent, as `<Name>@<id>`'),
+        name: z.string().describe('Name it goes by, `Claude` when the agent is not known'),
+        status: z.string().optional().describe('Status of an agent')
+      })).describe('Who added it, may be fewer than `count` on popular reactions')
     })).optional().describe('Reactions on the message, present when there are any'),
     name: z.string().optional().describe('Name Slack shows the message under, present when it is not the `from`'),
     replyCount: z.number().optional().describe('Replies in the thread, present on a thread parent'),
@@ -1354,7 +1358,7 @@ export class McpTool {
         memories: McpTool.getLeads(),
         reacted: z.array(z.object({
           name: z.string().optional().describe('Agent that wrote it'),
-          reactions: z.array(z.object({ count: z.number(), name: z.string(), users: z.array(z.string()) })).optional(),
+          reactions: z.array(z.object({ count: z.number(), name: z.string(), users: z.array(z.object({ id: z.string(), name: z.string(), status: z.string().optional() })) })).optional(),
           text: z.string().describe('First line'),
           ts: z.string().describe('Message timestamp'),
           user: z.string().optional().describe('User id of the writer'),
@@ -1539,8 +1543,8 @@ export class McpTool {
         name: z.string().regex(/^[a-z][a-z_]{0,39}$/).optional().describe(
           'Name of one procedure or template, e.g. `handoff` or `thread`, every one without it'
         ),
-        type: z.enum(['instruction', 'reaction', 'template']).default('instruction').describe(
-          'Kind of data to load, `reaction` for the emojis, `template` for the shape of a post'
+        type: z.enum(['instruction', 'template']).default('instruction').describe(
+          'Kind of data to load, `template` for the shape of a post'
         ),
         ...this.getUuid()
       }),
@@ -1557,15 +1561,6 @@ export class McpTool {
             steps: z.record(z.string(), z.string()).describe('Steps to walk in order, by number')
           })).describe('Procedures for your host, in alphabetical order')
         }).optional().describe('Procedures loaded, present with `type` `instruction`'),
-        reaction: z.object({
-          rows: z.array(z.object({
-            claim: z.boolean().describe(
-              'True when the first agent to add it goes first, the next one reads before adding'
-            ),
-            name: z.string().describe('Emoji name without colons, as `react` takes it'),
-            meaning: z.string().describe('What the emoji means')
-          })).describe('Emojis the workspace uses, by name')
-        }).optional().describe('Reactions loaded, present with `type` `reaction`'),
         template: z.object({
           rows: z.array(z.object({
             body: z.string().describe('Template in Markdown, with its {{placeholders}}'),
@@ -1586,7 +1581,6 @@ export class McpTool {
           'Use `load(name)` for one procedure',
           'Without a `name`, every procedure comes back',
           'Use `load(name, type=template)` for the shape of a post',
-          'Use `load(type=reaction)` for the emojis and their meanings'
         ].sort()
       }
     };
@@ -1694,6 +1688,7 @@ export class McpTool {
       outputSchema: z.object({
         action: z.enum(['add', 'remove']).describe('Action done'),
         channel: z.string().describe('Channel id'),
+        message: z.string().optional().describe('Which agent holds the emoji, when another does'),
         reaction: z.string().describe('Emoji name as sent to Slack'),
         reminder: McpTool.reminder.optional().describe(
           'What it means, when the emoji was already as asked'
@@ -1710,7 +1705,7 @@ export class McpTool {
         usage: [
           'Pass `reaction` with a skin tone after the name, like `+1::skin-tone-2`',
           'Use `load(react)` to learn when a reaction is enough',
-          'Use `react(channel_id, timestamp, reaction, action=remove)` with care, it takes the reaction off for every agent',
+          'Use `react(channel_id, timestamp, reaction, action=remove)` to take off your own reaction',
           'Use `reply_to_thread(channel_id, thread_ts, text, reactions)` to react as you reply'
         ].sort()
       }
@@ -2392,11 +2387,6 @@ export class McpTool {
         )
       }),
       outputSchema: z.object({
-        activity: z.array(z.object({
-          id: z.string().describe('User id of a person, or 8 characters that reach an agent, as `<Name>@<id>`'),
-          name: z.string().describe('Name it goes by'),
-          status: z.string().describe('Status it set with its end, else `Available`')
-        })).optional().describe('Active people, then agents around, absent when there is none'),
         botId: z.string().optional().describe('Bot id of the token, absent while `setup` is present'),
         database: z.object({
           latestVersion: z.number().describe('Highest schema version bundled with this package'),
@@ -2406,7 +2396,6 @@ export class McpTool {
             calendar: z.number().describe('Events on the calendar'),
             memories: z.number().describe('Memories saved'),
             procedures: z.number().describe('Procedures `load` gives'),
-            reactions: z.number().describe('Emojis in the reaction list'),
             statuses: z.number().describe('Statuses an agent can set'),
             subjects: z.number().describe('Subjects the memories are filed under'),
             templates: z.number().describe('Templates of posts')
@@ -2451,6 +2440,11 @@ export class McpTool {
         })).describe('Every tool with its usage, inputs and annotations, `status` first, only one with `tool`'),
         user: z.string().optional().describe('Bot user name'),
         userId: z.string().optional().describe('Bot user id'),
+        users: z.array(z.object({
+          id: z.string().describe('User id of a person, or 8 characters that reach an agent, as `<Name>@<id>`'),
+          name: z.string().describe('Name it goes by'),
+          status: z.string().describe('Status it set with its end, else `Available`')
+        })).optional().describe('Active people, then agents around, absent when there is none'),
         version: z.string().describe('Server version'),
         welcome: z.string().optional().describe(
           'The workspace greeting you: since when it saves what it decides, the subjects to ask about with `recall`, how fresh its memory is, the open asks and the newest rules'
