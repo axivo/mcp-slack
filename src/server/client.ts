@@ -1279,7 +1279,7 @@ export class Client {
     /(^[ \t]*(?:>|&gt;).*$|\b[a-z]+:\/\/[^\s>)]+)|(?<![\p{L}\p{N}._<@/-])@([\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*)(?![\p{L}\p{N}_/@-])/gmu;
   private static readonly botName = 'the bot';
   private static readonly calledPattern =
-    /(^[ \t]*(?:>|&gt;).*$|\b[a-z]+:\/\/[^\s>)]+)|(?<![0-9A-Za-z])&(?:amp;)?([A-Z][a-z]{1,19})(?![0-9A-Za-z])/gmu;
+    /(^[ \t]*(?:>|&gt;).*$|\b[a-z]+:\/\/[^\s>)]+)|(?<![\p{L}\p{N}])&(?:amp;)?(\p{Lu}[\p{L}\p{N}_-]*(?:\.[\p{L}\p{N}_-]+)*)/gmu;
   private static readonly catchUpSeconds = 300;
   private static readonly channelPattern = /(^|[\s(*_~])#([\p{Ll}\p{Lo}\p{N}][\p{Ll}\p{Lo}\p{N}_-]{0,79})(?![\p{L}\p{N}_-])/gmu;
   private static readonly channelRefPattern = /<#([CG][A-Z0-9]+)(?:\|[^>]*)?>/g;
@@ -1795,7 +1795,7 @@ export class Client {
     const uncalled: string[] = [];
     try {
       for (const name of names) {
-        if ((await this.getAnswer<string[]>('agent_called', { in_names: [name] })).length > 0) {
+        if ((await this.getAnswer<string[]>('agent_called', { in_names: Message.getCalled(`&${name}`) })).length > 0) {
           continue;
         }
         const found = (await this.getMemberNames(signal)).members.get(name) ?? [];

@@ -807,11 +807,16 @@ test('a `&Name` of a person is sent as their mention, an agent keeps theirs', as
   assert.deepEqual(await calls('&Robin and &amp;Robin, ask &Alder'), {
     text: '<@U0000000001> and <@U0000000001>, ask &Alder'
   });
-  const kept = '`&Robin` R&Robin &Everyone https://x.example/?a=1&Robin\n> &Robin said\n&gt; &Robin said';
+  const kept = '`&Robin` R&Robin &Everyone https://x.example/?a=&Robin\n> &Robin said\n&gt; &Robin said';
   assert.deepEqual(await calls(kept), { text: kept });
   assert.deepEqual(await calls('&Sam &Nobody'), {
     text: '&Sam &Nobody',
     uncalled: ['Sam: 2 members', 'Nobody: no agent or member']
+  });
+  assert.deepEqual(await calls('the &Alder-led plan'), { text: 'the &Alder-led plan' });
+  assert.deepEqual(await calls('&Robin-Lee and &McRobin'), {
+    text: '&Robin-Lee and &McRobin',
+    uncalled: ['Robin-Lee: no agent or member', 'McRobin: no agent or member']
   });
   mock.restoreAll();
 });
