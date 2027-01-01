@@ -1279,7 +1279,7 @@ export class Client {
     /(^[ \t]*(?:>|&gt;).*$|\b[a-z]+:\/\/[^\s>)]+)|(?<![\p{L}\p{N}._<@/-])@([\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*)(?![\p{L}\p{N}_/@-])/gmu;
   private static readonly botName = 'the bot';
   private static readonly calledPattern =
-    /(^[ \t]*(?:>|&gt;).*$|\b[a-z]+:\/\/[^\s>)]+)|(?<![\p{L}\p{N}])&(?:amp;)?(\p{Lu}[\p{L}\p{N}_-]*(?:\.[\p{L}\p{N}_-]+)*)/gmu;
+    /(^[ \t]*(?:>|&gt;).*$|\b[a-z]+:\/\/[^\s>)]+)|(?<![\p{L}\p{N}])&(?:amp;)?(\p{Lu}[\p{L}\p{N}_]*(?:[.-][\p{L}\p{N}_]+)*)/gmu;
   private static readonly catchUpSeconds = 300;
   private static readonly channelPattern = /(^|[\s(*_~])#([\p{Ll}\p{Lo}\p{N}][\p{Ll}\p{Lo}\p{N}_-]{0,79})(?![\p{L}\p{N}_-])/gmu;
   private static readonly channelRefPattern = /<#([CG][A-Z0-9]+)(?:\|[^>]*)?>/g;

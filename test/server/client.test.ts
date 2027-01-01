@@ -813,6 +813,7 @@ test('a `&Name` of a person is sent as their mention, an agent keeps theirs', as
     text: '&Sam &Nobody',
     uncalled: ['Sam: 2 members', 'Nobody: no agent or member']
   });
+  assert.deepEqual(await calls('&Robin- thanks'), { text: '<@U0000000001>- thanks' });
   assert.deepEqual(await calls('the &Alder-led plan'), { text: 'the &Alder-led plan' });
   assert.deepEqual(await calls('&Robin-Lee and &McRobin'), {
     text: '&Robin-Lee and &McRobin',
