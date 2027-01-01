@@ -1745,6 +1745,7 @@ test('the text of a held emoji names its holder and the time, by what was asked'
   const holder = { id: 'aaaaaaaa', name: 'Wren', since: '2027-01-01T12:00:00Z' };
   const text = (action: string, name: string) => getHeldText.call(self, holder, action, name);
   assert.equal(text('add', 'memo'), 'Wren@aaaaaaaa reacted with :memo: at T, await their post');
-  assert.equal(text('add', 'ok'), 'Wren@aaaaaaaa already reacted with :ok: at T');
+  assert.equal(text('add', 'ok'), 'Wren@aaaaaaaa reacted with :ok: at T');
+  assert.equal(text('add', 'eyes'), 'Wren@aaaaaaaa reacted with :eyes: at T');
   assert.equal(text('remove', 'ok'), 'Wren@aaaaaaaa reacted with :ok: at T, it stays');
 });

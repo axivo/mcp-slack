@@ -234,7 +234,7 @@ export class Mcp {
   // Slack lists an emoji under one name, whichever alias added it.
   private static readonly aliases = new Map([['thumbsdown', '-1'], ['thumbsup', '+1']]);
   // The first agent to add one of these goes first.
-  private static readonly claims = new Set(['eyes', 'memo']);
+  private static readonly claim = 'memo';
   private static readonly maxReacted = 5;
   private static readonly maxReactedText = 100;
   private static readonly maxReadFiles = 10;
@@ -776,9 +776,9 @@ export class Mcp {
     if (action === 'remove') {
       return `${who} reacted with :${emoji}: at ${at}, it stays`;
     }
-    return Mcp.claims.has(emoji)
+    return emoji === Mcp.claim
       ? `${who} reacted with :${emoji}: at ${at}, await their post`
-      : `${who} already reacted with :${emoji}: at ${at}`;
+      : `${who} reacted with :${emoji}: at ${at}`;
   }
 
   /**
@@ -1963,7 +1963,7 @@ export class Mcp {
     if (action === 'remove') {
       return this.getReminderRows('no_reaction');
     }
-    return this.getReminderRows(Mcp.claims.has(Mcp.aliases.get(name) ?? name) ? 'claim_taken' : 'reaction_taken');
+    return this.getReminderRows((Mcp.aliases.get(name) ?? name) === Mcp.claim ? 'claim_taken' : 'reaction_taken');
   }
 
   /**
