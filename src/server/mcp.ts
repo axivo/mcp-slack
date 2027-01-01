@@ -1975,7 +1975,7 @@ export class Mcp {
     if (action === 'remove') {
       return this.getReminderRows('no_reaction');
     }
-    return this.getReminderRows((this.getEmoji(name)) === Mcp.claim ? 'claim_taken' : 'reaction_taken');
+    return this.getReminderRows(this.getEmoji(name) === Mcp.claim ? 'claim_taken' : 'reaction_taken');
   }
 
   /**
