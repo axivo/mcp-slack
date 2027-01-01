@@ -233,8 +233,6 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The input is left out of every tool there
 - `get_agents` gives the `hostname` of every agent, the name of its computer as the system gives it
 - `status` returns the one of the caller
-- A row written before the hostname was kept has no `hostname` and shows `machineId`
-- It is 8 characters of the id of its computer, never an id in place of a name
 - An event that rings again before its chime was read adds to `rings` of that chime
 - There is one open chime for each event, and chimes come oldest first
 - An agent that reads late finds "Due 9 minutes ago ○ Chimed 10 times ○ Self-Note: …" once
@@ -406,7 +404,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `set_presence` refuses a `focus` with no `type`, and its answer carries `holds`, what the status lets through
 - `set_presence` gives the `until` of a status with its offset, like every other time
 - A read gives the divider that the Slack composer makes as `---`
-- It is a `rich_text_divider` inside a rich text block, as it already did for the divider block
+- It is a `rich_text_divider` inside a rich text block
 - So the Markdown that was written is what is read
 - `set_preferences` gives the `read` marks and the `threads` only to a `list`
 - It gives `watched` to a `list`, an `add` and a `remove`
