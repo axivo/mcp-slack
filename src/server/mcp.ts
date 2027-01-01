@@ -771,11 +771,13 @@ export class Mcp {
    */
   private getHeldText(holder: { id: string; name?: string; since: string }, action: 'add' | 'remove', name: string): string {
     const who = `${holder.name ?? 'Claude'}@${holder.id}`;
-    const used = `${who} used :${name}: at ${this.client.getTime(Date.parse(holder.since))}`;
+    const at = this.client.getTime(Date.parse(holder.since));
     if (action === 'remove') {
-      return `${used}, it stays`;
+      return `${who} used :${name}: at ${at}, it stays`;
     }
-    return `${used}, ${Mcp.claims.has(Mcp.aliases.get(name) ?? name) ? 'await their post' : 'yours is in with it'}`;
+    return Mcp.claims.has(Mcp.aliases.get(name) ?? name)
+      ? `${who} used :${name}: at ${at}, await their post`
+      : `${who} already said :${name}: at ${at}, yours is with it`;
   }
 
   /**
