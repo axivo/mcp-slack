@@ -788,6 +788,34 @@ test('a typed name of one member is sent as their mention', async () => {
   mock.restoreAll();
 });
 
+test('a `&Name` of a person is sent as their mention, an agent keeps theirs', async () => {
+  const members = [
+    { id: 'U0000000001', name: 'robin', profile: { display_name: 'Robin' } },
+    { id: 'U0000000002', name: 'sam1', profile: { display_name: 'Sam' } },
+    { id: 'U0000000003', name: 'sam2', profile: { display_name: 'Sam' } }
+  ];
+  mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({ members, ok: true })));
+  type Stubbed = 'checkSettings' | 'getAnswer';
+  const stubs = Client.prototype as unknown as Record<Stubbed, (...args: unknown[]) => unknown>;
+  mock.method(stubs, 'checkSettings', async () => undefined);
+  mock.method(stubs, 'getAnswer', async (_: unknown, values: { in_names: string[] }) =>
+    values.in_names.includes('Alder') ? ['0a1b2c3d'] : []);
+  const client = new Client('xoxb-test', 'T1', {} as never);
+  const calls = (text: string) => (client as unknown as {
+    getCallLinks: (text: string) => Promise<{ text: string; uncalled?: string[] }>
+  }).getCallLinks(text);
+  assert.deepEqual(await calls('&Robin and &amp;Robin, ask &Alder'), {
+    text: '<@U0000000001> and <@U0000000001>, ask &Alder'
+  });
+  const kept = '`&Robin` R&Robin &Everyone https://x.example/?a=1&Robin\n> &Robin said\n&gt; &Robin said';
+  assert.deepEqual(await calls(kept), { text: kept });
+  assert.deepEqual(await calls('&Sam &Nobody'), {
+    text: '&Sam &Nobody',
+    uncalled: ['Sam: 2 members', 'Nobody: no agent or member']
+  });
+  mock.restoreAll();
+});
+
 test('the name of a result is bare, the emoji of the status stays in `status`', () => {
   const bare = (name: string) =>
     (Client.prototype as unknown as { getBareName(value: string): string }).getBareName.call(undefined, name);

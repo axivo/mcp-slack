@@ -335,6 +335,7 @@ type EditResult = {
   linked?: string[];
   text: string;
   ts: string;
+  uncalled?: string[];
 };
 
 /**
@@ -768,6 +769,7 @@ type PostResult = {
   name: string;
   threadTs?: string;
   ts?: string;
+  uncalled?: string[];
   warnings?: string[];
 };
 
@@ -873,6 +875,7 @@ type ScheduleResult = {
   mentions?: MentionRow[];
   postAt: string;
   scheduledMessageId: string;
+  uncalled?: string[];
 };
 
 /**
@@ -1275,6 +1278,8 @@ export class Client {
   private static readonly atPattern =
     /(^[ \t]*(?:>|&gt;).*$|\b[a-z]+:\/\/[^\s>)]+)|(?<![\p{L}\p{N}._<@/-])@([\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*)(?![\p{L}\p{N}_/@-])/gmu;
   private static readonly botName = 'the bot';
+  private static readonly calledPattern =
+    /(^[ \t]*(?:>|&gt;).*$|\b[a-z]+:\/\/[^\s>)]+)|(?<![0-9A-Za-z])&(?:amp;)?([A-Z][a-z]{1,19})(?![0-9A-Za-z])/gmu;
   private static readonly catchUpSeconds = 300;
   private static readonly channelPattern = /(^|[\s(*_~])#([\p{Ll}\p{Lo}\p{N}][\p{Ll}\p{Lo}\p{N}_-]{0,79})(?![\p{L}\p{N}_-])/gmu;
   private static readonly channelRefPattern = /<#([CG][A-Z0-9]+)(?:\|[^>]*)?>/g;
@@ -1762,6 +1767,55 @@ export class Client {
       });
     }
     return this.botId;
+  }
+
+  /**
+   * Writes a `&Name` that calls a person as their mention
+   *
+   * `&Name` calls agents, so a name some agent holds stays as written. Any
+   * other becomes `<@id>` when exactly one member who is a person has it. The
+   * rest stay as written and are listed, so the writer learns they rang
+   * nobody. `&Everyone`, code, links and quoted lines are left alone, and a
+   * lookup that fails leaves the text as written.
+   *
+   * @private
+   * @param {string} text - Message text
+   * @param {AbortSignal} [signal] - Cancellation signal
+   * @returns {Promise<object>} Text with its mentions, and the `uncalled` names when there are any
+   */
+  private async getCallLinks(text: string, signal?: AbortSignal): Promise<{ text: string; uncalled?: string[] }> {
+    const parts = text.split(Client.codePattern);
+    const names = new Set(parts.filter((_, index) => index % 2 === 0)
+      .flatMap((part) => [...part.matchAll(Client.calledPattern)].map((match) => match[2]))
+      .filter((name) => name !== undefined && name !== 'Everyone'));
+    if (names.size === 0) {
+      return { text };
+    }
+    const mentions = new Map<string, string>();
+    const uncalled: string[] = [];
+    try {
+      for (const name of names) {
+        if ((await this.getAnswer<string[]>('agent_called', { in_names: [name] })).length > 0) {
+          continue;
+        }
+        const found = (await this.getMemberNames(signal)).members.get(name) ?? [];
+        if (found.length === 1) {
+          mentions.set(name, found[0]);
+        } else {
+          uncalled.push(found.length === 0 ? `${name}: no agent or member` : `${name}: ${found.length} members`);
+        }
+      }
+    } catch (error) {
+      if (signal?.aborted) {
+        throw error;
+      }
+      console.error('Called names not looked up, the post is sent with them as written:', Failure.getReason(error));
+      return { text };
+    }
+    const link = (found: string, quoted: string | undefined, name: string | undefined): string =>
+      (quoted ? undefined : mentions.get(name ?? '')) ?? found;
+    const sent = parts.map((part, index) => index % 2 === 0 ? part.replace(Client.calledPattern, link) : part);
+    return { text: sent.join(''), ...(uncalled.length > 0 ? { uncalled } : {}) };
   }
 
   /**
@@ -2584,11 +2638,14 @@ export class Client {
    * @private
    * @param {string} text - Message text
    * @param {AbortSignal} [signal] - Cancellation signal
-   * @returns {Promise<object>} Text with its references, and the `linked` channel names when there are any
+   * @returns {Promise<object>} Text with its references, the `linked` channel names and the `uncalled` names when any
    */
-  private async getLinks(text: string, signal?: AbortSignal): Promise<{ linked?: string[]; text: string }> {
+  private async getLinks(
+    text: string,
+    signal?: AbortSignal
+  ): Promise<{ linked?: string[]; text: string; uncalled?: string[] }> {
     const sent = await this.getChannelLinks(text, signal);
-    return { ...sent, text: await this.getMemberLinks(sent.text, signal) };
+    return { ...sent, ...await this.getCallLinks(await this.getMemberLinks(sent.text, signal), signal) };
   }
 
   /**
@@ -2615,15 +2672,10 @@ export class Client {
     if (!parts.some(isNamed)) {
       return text;
     }
-    const members = new Map<string, string[]>();
-    const known = new Set<string>();
+    let members: Map<string, string[]>;
+    let known: Set<string>;
     try {
-      for (const user of await this.getMembers(signal)) {
-        known.add(user.mention);
-        for (const name of new Set([user.displayName, user.name])) {
-          members.set(name, [...(members.get(name) ?? []), user.mention]);
-        }
-      }
+      ({ known, members } = await this.getMemberNames(signal));
     } catch (error) {
       if (signal?.aborted) {
         throw error;
@@ -2640,6 +2692,26 @@ export class Client {
     return parts.map((part, index) => isProse(part, index)
       ? part.replace(Client.taggedPattern, tag).replace(Client.atPattern, link)
       : part).join('');
+  }
+
+  /**
+   * Reads the mentions of the members, and who holds each name
+   *
+   * @private
+   * @param {AbortSignal} [signal] - Cancellation signal
+   * @returns {Promise<object>} The `known` mentions, and the `members` mentions by display or user name
+   * @throws {Error} When Slack does not list the members
+   */
+  private async getMemberNames(signal?: AbortSignal): Promise<{ known: Set<string>; members: Map<string, string[]> }> {
+    const members = new Map<string, string[]>();
+    const known = new Set<string>();
+    for (const user of await this.getMembers(signal)) {
+      known.add(user.mention);
+      for (const name of new Set([user.displayName, user.name])) {
+        members.set(name, [...(members.get(name) ?? []), user.mention]);
+      }
+    }
+    return { known, members };
   }
 
   /**
@@ -3472,6 +3544,7 @@ export class Client {
       fileIds,
       ...(link ? { link } : {}),
       ...(sent.linked ? { linked: sent.linked } : {}),
+      ...(sent.uncalled ? { uncalled: sent.uncalled } : {}),
       ...mentions,
       name: Client.botName,
       ...(threadTs ? { threadTs } : {}),
@@ -3492,7 +3565,7 @@ export class Client {
    *
    * @private
    * @param {string} channelId - Channel id
-   * @param {{ text: string, linked?: string[] }} sent - Text of the post
+   * @param {{ text: string, linked?: string[], uncalled?: string[] }} sent - Text of the post
    * @param {string[]} fileIds - Uploaded files, not yet finished
    * @param {string} author - Name the message shows under
    * @param {string} [threadTs] - Parent message timestamp of a reply
@@ -3501,7 +3574,7 @@ export class Client {
    */
   private async postLinked(
     channelId: string,
-    sent: { text: string; linked?: string[] },
+    sent: { text: string; linked?: string[]; uncalled?: string[] },
     fileIds: string[],
     author: string,
     threadTs?: string,
@@ -3532,6 +3605,7 @@ export class Client {
       fileIds,
       link,
       ...(sent.linked ? { linked: sent.linked } : {}),
+      ...(sent.uncalled ? { uncalled: sent.uncalled } : {}),
       ...mentions,
       name: this.getBareName(data.name ?? Client.botName),
       ...(threadTs ? { threadTs } : {}),
@@ -4055,6 +4129,7 @@ export class Client {
     return {
       channel: data.channel,
       ...(sent.linked ? { linked: sent.linked } : {}),
+      ...(sent.uncalled ? { uncalled: sent.uncalled } : {}),
       text: RichText.getText(data.text ?? text),
       ts: data.ts
     };
@@ -6363,6 +6438,7 @@ export class Client {
       channel: data.channel,
       link,
       ...(sent.linked ? { linked: sent.linked } : {}),
+      ...(sent.uncalled ? { uncalled: sent.uncalled } : {}),
       ...mentions,
       name: this.getBareName(data.name ?? Client.botName),
       ts: data.ts,
@@ -6417,6 +6493,7 @@ export class Client {
       channel: data.channel,
       link,
       ...(sent.linked ? { linked: sent.linked } : {}),
+      ...(sent.uncalled ? { uncalled: sent.uncalled } : {}),
       ...mentions,
       name: this.getBareName(data.name ?? Client.botName),
       threadTs: data.message?.thread_ts ?? threadTs,
@@ -6520,6 +6597,7 @@ export class Client {
     return {
       channel: data.channel,
       ...(sent.linked ? { linked: sent.linked } : {}),
+      ...(sent.uncalled ? { uncalled: sent.uncalled } : {}),
       ...mentions,
       postAt: options.postAt,
       scheduledMessageId: data.scheduled_message_id

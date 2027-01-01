@@ -542,7 +542,10 @@ export class McpTool {
           'Channel names sent as links, present when a `#name` in the text was linked'
         ),
         text: z.string().describe('Message text, decoded for reading'),
-        ts: z.string().describe('Message timestamp')
+        ts: z.string().describe('Message timestamp'),
+        uncalled: z.array(z.string()).optional().describe(
+          '`&Name` that rang nobody, each with why, present when there is one'
+        )
       }),
       annotations: {
         readOnlyHint: false,
@@ -1641,6 +1644,9 @@ export class McpTool {
         ts: z.string().optional().describe(
           'Timestamp of the new message, use it as `thread_ts` to reply, absent when Slack gave none for files'
         ),
+        uncalled: z.array(z.string()).optional().describe(
+          '`&Name` that rang nobody, each with why, present when there is one'
+        ),
         unsaved: z.string().optional().describe(
           'Present when Slack did it and the database could not save your mark or thread'
         ),
@@ -1967,6 +1973,9 @@ export class McpTool {
         status: McpTool.status,
         threadTs: z.string().describe('Parent message timestamp'),
         ts: z.string().optional().describe('Timestamp of the reply, absent when Slack gave none for files'),
+        uncalled: z.array(z.string()).optional().describe(
+          '`&Name` that rang nobody, each with why, present when there is one'
+        ),
         unread: McpTool.getMessages().shape.messages.optional().describe(
           'Posts of the thread since your last read, without yours'
         ),
@@ -2036,7 +2045,10 @@ export class McpTool {
           timezone: z.string().optional().describe('Their timezone, e.g. `Europe/Moscow`, absent for a bot')
         })).optional().describe('Members the text mentions, present when there are any'),
         postAt: z.string().optional().describe('Time the message posts at, with its offset, present when added'),
-        scheduledMessageId: z.string().describe('Scheduled message id')
+        scheduledMessageId: z.string().describe('Scheduled message id'),
+        uncalled: z.array(z.string()).optional().describe(
+          '`&Name` that rang nobody, each with why, present when there is one'
+        )
       }),
       annotations: {
         readOnlyHint: false,

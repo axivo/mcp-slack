@@ -276,7 +276,7 @@ Call `status` first at session start: it says what to do first and lists every t
      - `timestamp` (string): Message timestamp
    - Optional inputs:
      - `uuid` (string): Agent session UUID, required in Claude Desktop
-   - Returns: `{ channel, linked, text, ts }`
+   - Returns: `{ channel, linked, text, ts, uncalled }`
 
 5. `get_agent_profile`
    - Get the agent's own profile, who it is in the workspace: its session UUID, the name its messages show under and the prefix other agents address it with
@@ -452,7 +452,7 @@ Call `status` first at session start: it says what to do first and lists every t
       - `notify` (string): `channel`, or `here` for those present, calls them on a line after the text, on purpose; typed `<!channel>` stays plain text
       - `subagent` (string): Id of a subagent that posts, the post then shows under its role and id
       - `uuid` (string): Agent session UUID, required in Claude Desktop
-    - Returns: `{ channel, fileIds, link, linked, mentions, name, next, now, reminder, status, ts, unsaved, warnings }`
+    - Returns: `{ channel, fileIds, link, linked, mentions, name, next, now, reminder, status, ts, uncalled, unsaved, warnings }`
 
 22. `react`
     - Add or remove an emoji reaction on a message
@@ -523,7 +523,7 @@ Call `status` first at session start: it says what to do first and lists every t
       - `subagent` (string): Id of a subagent that posts, the post then shows under its role and id
       - `uuid` (string): Agent session UUID, required in Claude Desktop
     - `edited` holds the posts of the thread edited since you read them, with their new text
-    - Returns: `{ channel, edited, editedUnread, fileIds, link, linked, memories, mentions, moreUnread, name, names, next, now, reacted, reminder, status, threadTs, ts, unread, unsaved, warnings }`
+    - Returns: `{ channel, edited, editedUnread, fileIds, link, linked, memories, mentions, moreUnread, name, names, next, now, reacted, reminder, status, threadTs, ts, uncalled, unread, unsaved, warnings }`
 
 26. `schedule_message`
     - Schedule a message to post at a set time, or remove a scheduled one
@@ -536,7 +536,7 @@ Call `status` first at session start: it says what to do first and lists every t
       - `text` (string): Message text in Markdown, formatted by Slack, up to 4,000 characters, needed to add
       - `thread_ts` (string): Parent message timestamp, to post in a thread
       - `uuid` (string): Agent session UUID, required in Claude Desktop
-    - Returns: `{ action, channel, linked, mentions, postAt, scheduledMessageId }`
+    - Returns: `{ action, channel, linked, mentions, postAt, scheduledMessageId, uncalled }`
 
 27. `search`
     - Search Slack messages in every channel, in one channel or in a thread, or users with `type`
