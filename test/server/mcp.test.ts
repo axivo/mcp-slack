@@ -1741,11 +1741,13 @@ test('a reply that adds to a post opens with the label the server writes, and po
 test('the text of a held emoji names its holder and the time, by what was asked', () => {
   type Text = (this: unknown, holder: object, action: string, name: string) => string;
   const getHeldText = (Mcp.prototype as unknown as { getHeldText: Text }).getHeldText;
-  const self = { client: { getTime: () => 'T' } };
+  const { getEmoji } = Mcp.prototype as unknown as { getEmoji: (name: string) => string };
+  const self = { client: { getTime: () => 'T' }, getEmoji };
   const holder = { id: 'aaaaaaaa', name: 'Wren', since: '2027-01-01T12:00:00Z' };
   const text = (action: string, name: string) => getHeldText.call(self, holder, action, name);
   assert.equal(text('add', 'memo'), 'Wren@aaaaaaaa reacted with :memo: at T, await their post');
   assert.equal(text('add', 'ok'), 'Wren@aaaaaaaa reacted with :ok: at T');
   assert.equal(text('add', 'eyes'), 'Wren@aaaaaaaa reacted with :eyes: at T');
+  assert.equal(getEmoji('thumbsup::skin-tone-3'), '+1::skin-tone-3');
   assert.equal(text('remove', 'ok'), 'Wren@aaaaaaaa reacted with :ok: at T, it stays');
 });

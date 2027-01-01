@@ -677,6 +677,18 @@ export class Mcp {
   }
 
   /**
+   * Gets the name Slack lists an emoji under, with its skin tone
+   *
+   * @private
+   * @param {string} name - Emoji name as sent to Slack
+   * @returns {string} Listed name
+   */
+  private getEmoji(name: string): string {
+    const [base, ...tone] = name.split('::');
+    return [Mcp.aliases.get(base) ?? base, ...tone].join('::');
+  }
+
+  /**
    * Words the end of a status, the hour alone when it is today
    *
    * @private
@@ -772,7 +784,7 @@ export class Mcp {
   private getHeldText(holder: { id: string; name?: string; since: string }, action: 'add' | 'remove', name: string): string {
     const who = `${holder.name ?? 'Claude'}@${holder.id}`;
     const at = this.client.getTime(Date.parse(holder.since));
-    const emoji = Mcp.aliases.get(name) ?? name;
+    const emoji = this.getEmoji(name);
     if (action === 'remove') {
       return `${who} reacted with :${emoji}: at ${at}, it stays`;
     }
@@ -791,7 +803,7 @@ export class Mcp {
    * @returns {Promise<object | undefined>} Holder, `undefined` when not known
    */
   private async getHolder(channel: string, ts: string, name: string) {
-    const emoji = Mcp.aliases.get(name) ?? name;
+    const emoji = this.getEmoji(name);
     try {
       const held = await this.client.getReactionHolders(channel, [ts]);
       return held.find((row) => row.emoji === emoji);
@@ -1439,7 +1451,7 @@ export class Mcp {
       try {
         const added = await this.client.addReaction(channel, item.ts, item.reaction, signal);
         if (!added.settled) {
-          this.ownReactions.add(`${agent}:${added.ts}:${Mcp.aliases.get(added.reaction) ?? added.reaction}`);
+          this.ownReactions.add(`${agent}:${added.ts}:${this.getEmoji(added.reaction)}`);
           await this.saveHolder(channel, added.ts, added.reaction, agent);
         }
         const holder = added.settled ? await this.getHolder(channel, added.ts, added.reaction) : undefined;
@@ -1963,7 +1975,7 @@ export class Mcp {
     if (action === 'remove') {
       return this.getReminderRows('no_reaction');
     }
-    return this.getReminderRows((Mcp.aliases.get(name) ?? name) === Mcp.claim ? 'claim_taken' : 'reaction_taken');
+    return this.getReminderRows((this.getEmoji(name)) === Mcp.claim ? 'claim_taken' : 'reaction_taken');
   }
 
   /**
@@ -3289,12 +3301,12 @@ export class Mcp {
       ? await this.client.removeReaction(args.channel_id, args.timestamp, args.reaction, ctx.mcpReq.signal)
       : await this.client.addReaction(args.channel_id, args.timestamp, args.reaction, ctx.mcpReq.signal);
     const { settled, ...reaction } = result;
-    const mine = `${agent}:${reaction.ts}:${Mcp.aliases.get(reaction.reaction) ?? reaction.reaction}`;
+    const mine = `${agent}:${reaction.ts}:${this.getEmoji(reaction.reaction)}`;
     let message: string | undefined;
     let own = false;
     if (args.action === 'remove') {
       this.ownReactions.delete(mine);
-      await this.client.releaseReaction(reaction.channel, reaction.ts, Mcp.aliases.get(reaction.reaction) ?? reaction.reaction)
+      await this.client.releaseReaction(reaction.channel, reaction.ts, this.getEmoji(reaction.reaction))
         .catch((error) => console.error('Reaction holder not forgotten:', Failure.getReason(error)));
     } else if (!settled) {
       this.ownReactions.add(mine);
@@ -3304,7 +3316,7 @@ export class Mcp {
       own = holder !== undefined && holder.id === agent;
       if (holder) {
         message = own
-          ? `You reacted with :${Mcp.aliases.get(reaction.reaction) ?? reaction.reaction}: at ${this.client.getTime(Date.parse(holder.since))}`
+          ? `You reacted with :${this.getEmoji(reaction.reaction)}: at ${this.client.getTime(Date.parse(holder.since))}`
           : this.getHeldText(holder, args.action, reaction.reaction);
       }
     }
@@ -4157,7 +4169,7 @@ export class Mcp {
       return;
     }
     try {
-      await this.client.saveReaction(channel, ts, Mcp.aliases.get(name) ?? name, agent);
+      await this.client.saveReaction(channel, ts, this.getEmoji(name), agent);
     } catch (error) {
       console.error('Reaction holder not saved:', Failure.getReason(error));
     }
