@@ -777,7 +777,7 @@ export class Mcp {
     }
     return Mcp.claims.has(Mcp.aliases.get(name) ?? name)
       ? `${who} used :${name}: at ${at}, await their post`
-      : `${who} already reacted with :${name}: at ${at}, yours is with it`;
+      : `${who} already reacted with :${name}: at ${at}`;
   }
 
   /**
